@@ -581,6 +581,22 @@ describe('GRN-2: the Questions card', () => {
     expect(s.busy).toBe(false)
   })
 
+  test('GRN-3.1: answered in another tab whose next turn still runs: the sentence says so, and the chat is read again', async () => {
+    let reads = 0
+    const answered = message({ id: REPLY, role: 'person', status: 'done', text: 'My answers to your questions: …', answers: { messageId: A, skipped: false, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    const { store } = setup({
+      'specs.agentChats.get': () => (++reads === 1 ? { chat: chat({ needsInput: true }), messages: [question('Design it.'), CARD] } : { chat: chat({ needsInput: false }), messages: [question('Design it.'), CARD, answered, message({ id: NEXT, status: 'streaming', text: '' })] }),
+      'specs.agentChats.send': () => ({ status: 409, code: 'turn_in_progress' }),
+    })
+    await store.open(CHAT)
+    expect(await store.answer({ messageId: A, skipped: true })).toBe(false)
+    const s = store.snapshot()
+    expect(reads).toBe(2)
+    expect(s.problem?.key).toBe('specs.agent.chat.errors.turnInProgress')
+    expect(s.messages.map((m) => m.id)).toEqual([Q, A, REPLY, NEXT])
+    store.stop()
+  })
+
   test('another refusal (the chat switched off) keeps the card open with its sentence; nothing is read again', async () => {
     let reads = 0
     const { store } = setup({

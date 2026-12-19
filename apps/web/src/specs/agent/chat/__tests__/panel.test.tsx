@@ -310,6 +310,32 @@ describe('GRN-2: the Questions card', () => {
     expect(liveWords([question, asked], (k, v) => en(k, v))).toBe(en('specs.agent.chat.questions.asked', { count: 3 }))
   })
 
+  test('GRN-3.1: a card of defaults opens with each default chosen and marked Default, says so, and Submit is ready', () => {
+    const defaults = answer({
+      questions: [
+        { id: 'q1', kind: 'choice', text: 'Can an Owner cancel an invitation?', options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], recommended: 'a', other: true, preselected: true },
+        { id: 'q2', kind: 'choice', text: 'Lock after how many tries?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '5' }], recommended: 'b', other: false },
+      ],
+    })
+    const html = view({ messages: [question, defaults] })
+    // q1's default is checked; q2 (recommended, not preselected) has nothing checked
+    expect(html.match(/type="radio"[^>]*checked=""/g)).toHaveLength(1)
+    expect(html).toMatch(/<input type="radio" name="[^"]+-q1"[^>]*checked="" value="a"/)
+    expect(html).toContain('data-question-default="q1:a"')
+    expect(html).not.toContain('data-question-default="q2:')
+    const text = textOf(html)
+    expect(text).toContain(`Yes ${en('specs.agent.chat.questions.default')}`)
+    expect(text).toContain(`5 ${en('specs.agent.chat.questions.recommended')}`)
+    expect(text).toContain(en('specs.agent.chat.questions.defaultsChosen'))
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-questions-submit=""/)
+    expect(text).not.toContain(en('specs.agent.chat.questions.nothingYet'))
+    // a card without defaults does not say so
+    expect(view({ messages: [question, asked] })).not.toContain('data-questions-defaults')
+    // answered with the default: the read-only card says Default
+    const kept = view({ messages: [question, defaults, reply({ messageId: defaults.id, skipped: false, answers: [{ questionId: 'q1', optionId: 'a' }] })] })
+    expect(textOf(kept)).toContain(`${en('specs.agent.chat.questions.yourAnswer', { answer: 'Yes' })} ${en('specs.agent.chat.questions.default')}`)
+  })
+
   test('while a request of the chat is on its way, every control waits', () => {
     const html = view({ messages: [question, asked], busy: true })
     expect(html.match(/type="radio"[^>]*disabled=""/g)).toHaveLength(5)

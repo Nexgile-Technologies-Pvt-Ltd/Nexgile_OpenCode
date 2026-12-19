@@ -52,10 +52,10 @@ export interface SkillScenario {
   rules: AnswerRule[]
   /**
    * The rubric's second run, in a new chat: the same question again after the first run's note is applied
-   * (`apply`), the same question with every card skipped (`skip`), or another question with no skill chosen and no
-   * document (`question`: the agent finds the skill in the project's list).
+   * (`apply`), the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or
+   * another question with no skill chosen and no document (`question`: the agent finds the skill in the project's list).
    */
-  second?: { apply: 'note' } | { skip: true } | { question: string }
+  second?: { apply: 'note' } | { skip: true; answers?: number } | { question: string }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
 }
@@ -101,6 +101,8 @@ export const questionOf = (q: AgentChatQuestion): SkillRunQuestion => ({
   text: q.text,
   options: q.kind === 'choice' ? q.options.map((o) => o.label) : [],
   recommended: q.kind === 'choice' ? (q.options.find((o) => o.id === q.recommended)?.label ?? null) : null,
+  preselected: q.kind === 'choice' && q.preselected === true,
+  other: q.kind === 'choice' && q.other,
 })
 
 export function proposalOf(p: AgentChatProposal): SkillRunProposal {
@@ -221,7 +223,7 @@ function transcript(run: SkillRun): string {
           `Tool calls: ${a.calls.map((c) => `${c.name}(${JSON.stringify(c.arguments).slice(0, 400)})${c.accepted === false ? ' [refused]' : ''}`).join('; ') || 'none'}`,
           `The agent answered:\n${a.text || '(no text)'}`,
           a.card
-            ? `Its Questions card:\n${a.card.map((q, n) => `${n + 1}. ${q.text}${q.options.map((o) => `\n   - ${o}${o === q.recommended ? ' (recommended)' : ''}`).join('')}`).join('\n')}`
+            ? `Its Questions card:\n${a.card.map((q, n) => `${n + 1}. ${q.text}${q.options.map((o) => `\n   - ${o}${o === q.recommended ? (q.preselected ? ' (the default, shown chosen)' : ' (recommended)') : ''}`).join('')}`).join('\n')}`
             : 'No Questions card.',
           ...a.proposals.map((p) => `Proposal (${p.kind}${p.documentType ? ` ${p.documentType}` : ''}) "${p.title ?? p.summary}":\n${p.markdown ?? p.items.join('\n')}`),
         ].join('\n\n'),

@@ -32,12 +32,12 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-lockout', 'greenfield-pantry'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
       expect(b).toEqual(a)
-      const ids = [a.projectId, ...a.documents.map((d) => d.id), ...a.knowledge.map((n) => n.id), ...a.testCases.map((c) => c.id)]
+      const ids = [a.projectId, ...a.documents.map((d) => d.id), ...a.knowledge.map((n) => n.id), ...a.testCases.map((c) => c.id), ...a.comments.map((c) => c.id)]
       expect(new Set(ids).size).toBe(ids.length)
       for (const id of ids) expect(SPECS_MCP_TOOLS.read_knowledge_file.input.safeParse({ fileId: id }).success).toBe(true)
       expect(a.org).toBe(FIXTURE_ORG)
@@ -68,6 +68,42 @@ describe('the fixture projects', () => {
     expect(brownfield.testCases).toEqual([])
   })
 
+  test('the invitations project (GRN-3.1): three decisions left open, one only in a comment on criterion 1.1', async () => {
+    const invites = loadSkillFixture('greenfield-invites')
+    expect([invites.key, invites.kind, invites.repository]).toEqual(['INV', 'greenfield', null])
+    expect(invites.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'invitations/requirements'])
+    const requirements = invites.documents.find((d) => d.kind === 'requirements')!
+    expect(requirements.markdown).toContain('Open question: how long does an invitation link stay valid?')
+    expect(requirements.markdown).toContain('(to decide: let them in, or refuse)')
+    expect(invites.comments).toEqual([{ id: expect.any(String), documentId: requirements.id, quote: 'WHEN an Owner enters an email address and a role and presses Invite', author: { id: expect.any(String), name: 'Mia Member' }, body: expect.stringContaining('Should Admins be able to invite too') }])
+    // list_document_comments answers its open threads (none resolved), and not_found for another project's document
+    const chat = startSkillChat({ fixture: invites, contextDocumentId: requirements.id })
+    await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id })))
+    const [open, resolved, elsewhere] = chat.turns[0]!.calls
+    expect((open!.result as { threads: unknown[] }).threads).toHaveLength(1)
+    expect(resolved!.result).toEqual({ threads: [], nextCursor: null })
+    expect([elsewhere!.accepted, elsewhere!.code]).toEqual([false, 'not_found'])
+    expect(brownfield.comments).toEqual([])
+  })
+
+  test('a broken comments file is refused: a quote the document does not hold once, or no author', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'specs', 's'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'spec.json'), JSON.stringify({ name: 'S', type: 'feature' }))
+    writeFileSync(join(dir, 'p', 'specs', 's', 'requirements.md'), '# R\n\nA line. A line.\n')
+    const comments = (c: unknown) => writeFileSync(join(dir, 'p', 'specs', 's', 'comments.json'), JSON.stringify([c]))
+    comments({ document: 'requirements', quote: 'A line.', author: 'Mia', body: 'Twice?' })
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/specs/s/comments.json: comment 1 needs document')
+    comments({ document: 'requirements', body: 'No author' })
+    expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
+    comments({ document: 'design', author: 'Mia', body: 'No such document' })
+    expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
+    comments({ document: 'requirements', author: 'Mia', body: 'On the whole document' })
+    expect(loadSkillFixture('p', { dir }).comments).toMatchObject([{ quote: null, body: 'On the whole document' }])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   test('a broken cases file is refused', () => {
     const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
     mkdirSync(join(dir, 'p', 'tests'), { recursive: true })
@@ -93,7 +129,8 @@ describe('the prompt of a turn', () => {
         const chat = startSkillChat({ fixture: f })
         const turn = await chat.ask('Help me with this.', scriptedSkillModel([[{ text: 'Sure.' }]]), { chosen: k.name })
         const { prompt } = turn
-        expect(prompt).toContain(`<skill name="${k.name}" title="${k.title}">`)
+        // the title as an attribute: `&` and quotes escaped (GRN-3.1's "Quick requirements Q&A")
+        expect(prompt).toContain(`<skill name="${k.name}" title="${k.title.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`)
         expect(prompt.indexOf(`<skill name="${k.name}"`)).toBeLessThan(prompt.lastIndexOf('Help me with this.'))
         expect(prompt).toContain(f.name)
         expect(prompt).toContain(f.key)

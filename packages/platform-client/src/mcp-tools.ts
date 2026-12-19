@@ -769,7 +769,10 @@ const ProposeDeleteInput = z
   })
   .refine(exactlyOne(['spec', 'document', 'item', 'comment']), { message: 'give exactly one of spec, document, item and comment' })
 
-/** GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. */
+/**
+ * GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. GRN-3.1:
+ * `preselect` shows the recommended option already chosen (the default of a simple question).
+ */
 const AskedQuestion = z
   .strictObject({
     question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('The question, one or two sentences'),
@@ -781,9 +784,14 @@ const AskedQuestion = z
       .describe('2 to 6 short answers to choose from; leave out for a question the person answers in their own words'),
     recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index in options of the answer you recommend, if any'),
     other: z.boolean().optional().describe('Also offer a box for another answer (multiple choice only)'),
+    preselect: z
+      .boolean()
+      .optional()
+      .describe('Show the recommended option already chosen: for a simple question with a default answer, which the person changes only when they disagree (needs recommended)'),
   })
-  .refine((q) => q.options !== undefined || (q.recommended === undefined && q.other === undefined), { message: 'recommended and other go with options' })
+  .refine((q) => q.options !== undefined || (q.recommended === undefined && q.other === undefined && q.preselect === undefined), { message: 'recommended, other and preselect go with options' })
   .refine((q) => q.recommended === undefined || (q.options !== undefined && q.recommended < q.options.length), { message: 'recommended is the index of one of the options' })
+  .refine((q) => q.preselect !== true || q.recommended !== undefined, { message: 'preselect needs recommended: the option to show chosen' })
 
 const AskQuestionsInput = z.strictObject({
   questions: z.array(AskedQuestion).min(1).max(AGENT_CHAT_LIMITS.questionsPerCard).describe('1 to 8 questions, the most important first'),
@@ -1702,7 +1710,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Ask the person questions',
     description:
-      "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
+      "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend, and with preselect show it already chosen for a simple question with a default) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
     input: AskQuestionsInput,
     output: AskQuestionsOutput,
   }),

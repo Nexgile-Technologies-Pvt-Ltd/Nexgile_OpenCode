@@ -40,6 +40,16 @@ export interface CardDraft {
 
 export const emptyDraft = (): CardDraft => ({ picks: {}, note: '' })
 
+/** GRN-3.1: a choice question whose recommended option the card shows already chosen (the default of a simple question). */
+export const isPreselected = (question: AgentChatQuestion): boolean => question.kind === 'choice' && question.preselected === true && question.options.some((o) => o.id === question.recommended)
+
+/** The draft a card opens with: each preselected question's default chosen, nothing else. */
+export function initialDraft(questions: readonly AgentChatQuestion[]): CardDraft {
+  const picks: Record<string, QuestionPick> = {}
+  for (const q of questions) if (q.kind === 'choice' && isPreselected(q)) picks[q.id] = { choice: q.recommended, text: '' }
+  return { picks, note: '' }
+}
+
 export const OTHER = 'other'
 
 export const pickOf = (draft: CardDraft, questionId: string): QuestionPick => draft.picks[questionId] ?? { choice: null, text: '' }
@@ -96,9 +106,12 @@ export function skippedAnswers(card: Pick<AgentChatMessage, 'id'>, draft: CardDr
   return { messageId: card.id, skipped: true, ...(note ? { note } : {}) }
 }
 
-/** One question of the read-only card: the option chosen (and whether the agent recommended it), another answer, words, or nothing. */
+/**
+ * One question of the read-only card: the option chosen (and whether the agent recommended it, or it was the default the
+ * card showed chosen), another answer, words, or nothing.
+ */
 export type AnsweredLine =
-  | { kind: 'option'; label: string; recommended: boolean }
+  | { kind: 'option'; label: string; recommended: boolean; preselected: boolean }
   | { kind: 'other'; text: string }
   | { kind: 'text'; text: string }
   | { kind: 'none' }
@@ -110,7 +123,7 @@ export function answeredLine(question: AgentChatQuestion, answers: Pick<AgentCha
   if (question.kind === 'text') return a.text ? { kind: 'text', text: a.text } : { kind: 'none' }
   if (a.optionId) {
     const option = question.options.find((o) => o.id === a.optionId)
-    return option ? { kind: 'option', label: option.label, recommended: question.recommended === option.id } : { kind: 'none' }
+    return option ? { kind: 'option', label: option.label, recommended: question.recommended === option.id, preselected: question.recommended === option.id && isPreselected(question) } : { kind: 'none' }
   }
   return a.text ? { kind: 'other', text: a.text } : { kind: 'none' }
 }

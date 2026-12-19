@@ -49,7 +49,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { AgentChatDeltaEvent, AgentChatDoneEvent, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
+import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -972,6 +972,53 @@ describe('GRN-2: the agent asks', () => {
     expect(next.prompt).toContain(`## The question\n\n${answers}`)
     expect(await ended(res.body.messageId)).toMatchObject({ status: 'done' })
     expect((await api.call(P.editor, 'GET', chatPath(chatId))).body.chat.needsInput).toBe(false)
+  })
+
+  test('GRN-3.1: a default asked with preselect is stored and answered as preselected; the other questions have none; without recommended it is refused', async () => {
+    let token = ''
+    let release: () => void = () => {}
+    const chatId = await newChat(P.editor)
+    script = (t) => {
+      if (token || t.req.chatId !== chatId) return defaultScript(t)
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'A few simple ones: the defaults are chosen.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 2 } })
+    }
+    const s = await sent(P.editor, chatId, 'Ask me the simple questions.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const client = await mcpClient(token)
+    try {
+      // a default without the option to show chosen is refused, and asks nothing
+      const refused = (await client.callTool({ name: 'ask_questions', arguments: { questions: [{ question: 'Cancel?', options: ['Yes', 'No'], preselect: true }] } })) as { isError?: boolean; content?: Array<{ text?: string }> }
+      expect(refused.isError).toBe(true)
+      expect(JSON.stringify(refused.content)).toContain('preselect needs recommended')
+      const res = (await client.callTool({
+        name: 'ask_questions',
+        arguments: {
+          questions: [
+            { question: 'Can an Owner cancel an invitation?', options: ['Yes', 'No'], recommended: 0, other: true, preselect: true },
+            { question: 'Which subject line?', options: ['You are invited', 'Join us'], recommended: 1 },
+          ],
+        },
+      })) as { structuredContent?: unknown }
+      expect(res.structuredContent).toEqual({ asked: 2 })
+    } finally {
+      await client.close()
+      release()
+    }
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    const got = await api.call(P.editor, 'GET', chatPath(chatId))
+    const card = got.body.messages.at(-1).questions
+    expect(AgentChatQuestions.parse(card)).toEqual(card)
+    expect(card.map((q: Record<string, unknown>) => [q.id, q.recommended, q.preselected ?? 'none'])).toEqual([
+      ['q1', 'a', true],
+      ['q2', 'b', 'none'],
+    ])
+    // the default kept, as the card sends it: the agent reads it as its recommendation
+    const answered = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(answered.status).toBe(202)
+    const next = (await until(() => requests.find((r) => r.messageId === answered.body.messageId), Boolean, 5000, 'the runner call of the answers'))!
+    expect(next.followUp).toContain('1. Can an Owner cancel an invitation?\n   Answer: Yes (your recommendation)\n2. Which subject line?\n   Not answered.')
+    expect(await ended(answered.body.messageId)).toMatchObject({ status: 'done' })
   })
 
   test('with specs.agent_questions off, or without the tools, the prompt does not offer the card', async () => {

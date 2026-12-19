@@ -67,6 +67,17 @@ export interface FixtureNote {
   markdown: string
 }
 
+/** GRN-3.1: an open comment thread on a spec's document, with its one comment (`specs/<slug>/comments.json`). */
+export interface FixtureComment {
+  id: string
+  /** The document it is on. */
+  documentId: string
+  /** The passage it is on, exactly as in the document; null for a comment on the whole document. */
+  quote: string | null
+  author: { id: string; name: string }
+  body: string
+}
+
 /** A test case of the project (TST-1), as `list_test_cases` lists it. */
 export interface FixtureTestCase {
   id: string
@@ -96,6 +107,8 @@ export interface SkillFixture {
   knowledge: FixtureNote[]
   /** Test cases (`tests/cases.json`). */
   testCases: FixtureTestCase[]
+  /** Open comment threads on the specs' documents (`specs/<slug>/comments.json`). */
+  comments: FixtureComment[]
 }
 
 /** A UUID (version 7's layout) from the parts: the same parts give the same id. */
@@ -151,6 +164,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
   if ((kind === 'brownfield') !== (repository !== null)) throw new Error(`${folder}/project.json: a brownfield project names its repository, a greenfield one none`)
 
   const documents: FixtureDocument[] = []
+  const comments: FixtureComment[] = []
   for (const docKind of ['product', 'steering'] as const) {
     for (const file of markdownFiles(join(root, docKind))) {
       const markdown = read(join(root, docKind, file))
@@ -168,6 +182,15 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       if (!existsSync(path)) continue
       const markdown = read(path)
       documents.push({ id: fixtureId(folder, 'spec', slug, docKind), kind: docKind, title: titleOf(markdown, docKind), name: null, spec, markdown, revision: 1, skillSource: null })
+    }
+    const commentsFile = join(specsDir, slug, 'comments.json')
+    for (const [i, raw] of (existsSync(commentsFile) ? (JSON.parse(read(commentsFile)) as unknown[]) : []).entries()) {
+      const c = raw as { document?: unknown; quote?: unknown; author?: unknown; body?: unknown }
+      const doc = documents.find((d) => d.spec?.slug === slug && d.kind === c.document)
+      const quote = typeof c.quote === 'string' ? c.quote : null
+      const ok = doc !== undefined && typeof c.author === 'string' && typeof c.body === 'string' && c.body.trim() !== '' && (c.quote === undefined || (quote !== null && doc.markdown.split(quote).length === 2))
+      if (!ok) throw new Error(`${folder}/specs/${slug}/comments.json: comment ${i + 1} needs document (a kind of the spec), author, body and, if quote, text found once in the document`)
+      comments.push({ id: fixtureId(folder, 'comment', slug, String(i)), documentId: doc.id, quote, author: { id: fixtureId('person', String(c.author)), name: String(c.author) }, body: String(c.body) })
     }
   }
   const skills = (options.catalogue ?? BUILTIN_SKILLS).map((k) => skillCopy(folder, k))
@@ -188,5 +211,5 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/tests/cases.json: case ${i + 1} needs key (TC-n), title, status, criteria and steps`)
     return { id: fixtureId(folder, 'test-case', c.key!), key: c.key!, title: c.title!, status: c.status!, criteria: [...c.criteria!], steps: c.steps!.map((st) => ({ action: st.action, expected: st.expected })) }
   })
-  return { folder, name, key, description, kind, repository, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases }
+  return { folder, name, key, description, kind, repository, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
 }

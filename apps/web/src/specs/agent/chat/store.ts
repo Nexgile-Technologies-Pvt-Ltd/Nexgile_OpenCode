@@ -20,7 +20,8 @@
  *   (`specs.testCases.list`'s `allowed`): Create drafts shows only with `tests.write` (`testsWrite`).
  * - GRN-2: `answer(answers)` sends the answers to the Questions card of the chat's last answer, or its skip, as the
  *   person's next message (the server writes its text); a card answered meanwhile (another tab) answers 409
- *   `questions_closed`, and the chat is read again so that the card shows what was sent. The chat list's `needsInput`
+ *   `questions_closed` (or `turn_in_progress` while the turn the answers started still runs), and the chat is read again
+ *   so that the card shows what was sent. The chat list's `needsInput`
  *   follows: on when an answer ends with a card, off once a message follows it.
  * - AGT-4.3: the box's chips go with the next question. `addReferences` adds what the `@` picker or **Add to chat**
  *   names (each once, at most 30, passages at most 64 KB in all; a refusal is a sentence in `notices`). `addFiles`
@@ -832,8 +833,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error) })
-        // answered or closed meanwhile (another tab, another message): show the chat as it is now
-        if (codeOf(error) === 'questions_closed' && state.chatId === chatId) {
+        // answered or closed meanwhile (another tab, another message), or answered there with its next turn still
+        // running (GRN-3.1's test found that tab's card left open): show the chat as it is now
+        if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) {
           const problem = state.problem
           await open(chatId)
           if (!stopped && state.chatId === chatId) set({ problem })

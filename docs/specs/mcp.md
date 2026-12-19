@@ -539,14 +539,15 @@ themselves. Not listed while the kill switch `specs.agent_test_cases` is off (a 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
 ends the turn: `questions` is 1 to 8 entries, each a `question` (one line, up to 500 characters) with `options` (2 to 6
 short answers of up to 200 characters, none repeated) or without them (the person answers in their own words, up to
-2,000 characters); `recommended` is the index of the option the agent recommends, and `other` offers a box for another
-answer. The answer is `asked` (how many questions the card shows). A turn asks once: a second call answers
+2,000 characters); `recommended` is the index of the option the agent recommends, `other` offers a box for another
+answer, and `preselect` (GRN-3.1, with `recommended`) shows the recommended option already chosen, the default of a
+simple question the person changes only when they disagree. The answer is `asked` (how many questions the card shows). A turn asks once: a second call answers
 `forbidden`. The person answers some or all of the questions (and may add a note) or skips them, and the agent reads
 that as their next message ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). It needs no `specs:write`: it
 changes nothing of the project. Not listed for any other caller, for an automation's turn (nobody reads its chat; it
 leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
-`recommended` or `other` without options), `feature_disabled`.
+`recommended`, `other` or `preselect` without options, `preselect` without `recommended`), `feature_disabled`.
 
 ### `get_workflow_state`
 
@@ -700,6 +701,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-3.1):** `ask_questions` takes `preselect` on a multiple-choice question: the card shows its
+  recommended option already chosen. A client that leaves it out sees no change.
 - **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):
   the result, comment and evidence of the one execution the turn runs. A test turn's token lists only
   `get_test_case`, `record_test_result` and `file_bug`, bound to that execution. Kill switch `specs.tests_agent`.

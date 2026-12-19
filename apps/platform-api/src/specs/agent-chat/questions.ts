@@ -2,7 +2,8 @@
  * GRN-2: the Questions card of an Ask the agent answer.
  *
  * - `questionsCardOf`: the card the Specs tool `ask_questions` stores (mcp/tools/ask-questions.ts) from what the agent
- *   asked: ids `q1` … `q8`, option ids `a` … `f`, every text on one line and trimmed, the recommended option by its id.
+ *   asked: ids `q1` … `q8`, option ids `a` … `f`, every text on one line and trimmed, the recommended option by its id
+ *   (GRN-3.1: `preselected` when the agent asked to show it already chosen, the default of a simple question).
  *   A question or option left empty by that, or an option repeated in its question, is a problem the agent is told.
  * - `checkedAnswers`: the person's answers to the card, checked against it (service.ts `sendMessage`): each question
  *   once, an option of the question or text where the question takes it, nothing with a skip. They are stored as given
@@ -40,7 +41,8 @@ export function questionsCardOf(input: SpecsMcpToolInput<'ask_questions'>): { ca
       seen.add(key)
     }
     const options = labels.map((label, k) => ({ id: OPTION_IDS[k]!, label }))
-    card.push({ id, kind: 'choice', text, options, recommended: q.recommended === undefined ? null : OPTION_IDS[q.recommended]!, other: q.other === true })
+    const recommended = q.recommended === undefined ? null : OPTION_IDS[q.recommended]!
+    card.push({ id, kind: 'choice', text, options, recommended, other: q.other === true, ...(q.preselect === true && recommended !== null ? { preselected: true as const } : {}) })
   }
   return { card }
 }

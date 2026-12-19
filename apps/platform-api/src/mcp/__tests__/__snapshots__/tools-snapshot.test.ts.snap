@@ -5785,7 +5785,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Ask the person questions",
     },
-    "description": "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
+    "description": "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend, and with preselect show it already chosen for a simple question with a default) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -5811,6 +5811,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "other": {
                 "description": "Also offer a box for another answer (multiple choice only)",
+                "type": "boolean",
+              },
+              "preselect": {
+                "description": "Show the recommended option already chosen: for a simple question with a default answer, which the person changes only when they disagree (needs recommended)",
                 "type": "boolean",
               },
               "question": {

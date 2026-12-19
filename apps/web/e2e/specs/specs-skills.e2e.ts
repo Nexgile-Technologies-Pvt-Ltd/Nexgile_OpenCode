@@ -427,8 +427,8 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/plan', 'builtin/agent-operating-guide', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases'])
-  expect([shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/draft-test-cases')]).toEqual([1, 1, 1])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases'])
+  expect([shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/draft-test-cases')]).toEqual([1, 1, 1, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -532,12 +532,13 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   const project = await createProject(team, { name: 'Tied rules', key: 'TR' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
-  // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide and
-  // Draft test cases (TST-2.2, chosen for a draft rather than read before every one) to none
+  // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
+  // Quick requirements Q&A (GRN-3.1) and Draft test cases (TST-2.2), chosen rather than read before every change, to none
   const copies = await allSkills(team, project.id)
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
     ['plan', [], []],
     ['agent-operating-guide', [], []],
+    ['quick-requirements-qa', [], []],
     ['requirements-writing-rules', ['requirements.write'], []],
     ['design-writing-rules', ['design.write'], []],
     ['work-item-writing-rules', ['work_items.write'], []],

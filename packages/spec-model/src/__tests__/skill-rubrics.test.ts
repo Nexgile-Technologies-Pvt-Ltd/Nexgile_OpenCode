@@ -65,6 +65,17 @@ describe('the shipped rubrics', () => {
     expect(rubric.scenario).toContain('brownfield-hello');
     expect(rubric.notes).toContain('Second run');
   });
+
+  it("Quick requirements Q&A's rubric as written (GRN-3.1): 10 criteria, 20 points, 15 to pass, four Musts, two for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'quick-requirements-qa.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/quick-requirements-qa', version: 1, points: 20, pass: 15, title: 'Rubric: Quick requirements Q&A (GRN-3.1, #678)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 6, 7, 9]);
+    expect(RUBRIC_CHECKS['builtin/quick-requirements-qa']!.judged).toEqual([4, 10]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([4, 10]);
+    expect(rubric.scenario).toContain('greenfield-invites');
+    expect(rubric.notes).toContain('Second run');
+  });
 });
 
 const GOOD = [

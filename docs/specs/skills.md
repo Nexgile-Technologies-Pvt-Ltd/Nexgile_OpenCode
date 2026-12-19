@@ -147,7 +147,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1 (#670) | Not yet |
-| Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |
+| Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
+| Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
@@ -194,6 +195,39 @@ together and the agent reads it from the project's list. The agent:
 - Its rubric for the run with a real model is
   [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
   "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.
+
+### Quick requirements Q&A
+
+`quick-requirements-qa` (category Requirements, GRN-3.1, issue #678) interviews the team about a requirements document
+that is already drafted (a spec's requirements, a bug report or a feature document), as 8090's **Quick Requirements
+Q&A** does: the questions that change what gets built first, then the simple ones with defaults, then the edits. Ask
+"Ask me the questions that would change what we build, and update the requirements with my answers" in a chat on the
+document with it chosen, or ask for the document's open decisions and the agent reads it from the project's list. The
+agent:
+
+1. reads the document, its open comments (`list_document_comments`: a question a teammate asked in a comment is an
+   open decision too), the documents it links to or names (`read_spec_document`) and the requirements writing rules;
+2. asks at most 5 questions whose answers change what is built, most important first, in one card: each names the
+   requirement or criterion it concerns and offers options with the answer the project's documents support marked
+   **Recommended**, and a box for the team's own words;
+3. then asks up to 8 simple questions in a second card, each with its default already chosen and marked **Default**
+   (`preselect` of `ask_questions`, [ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)): the person changes only
+   what they disagree with and presses **Submit answers**. A card holds 8 questions, so the batch is at most 8, not
+   the 10 GRN-3 names;
+4. writes nothing while it asks. Once both cards are answered it suggests the edits on the document, each quoting
+   only the passage the answer changes and with a note naming the question it answers ("First card, question 2 (…):
+   …"), and ends with one line per suggestion and the questions still open.
+
+- **A skip.** A skipped first card is not a decision: the agent settles none of its questions, not even with its
+  recommendation, and lists them as still open. A skipped second card keeps every default.
+- Without the question cards it asks the questions as a numbered list and waits for the reply; when the person's role
+  may not suggest, it writes the edits in its answer under each question.
+- It has no `rules` line. GRN-3.2 (#679) adds **Quick design Q&A** and the "Ask me questions" action of the document
+  toolbars that runs both.
+- Its rubric for the run with a real model is
+  [`quick-requirements-qa.rubric.md`](../../packages/spec-model/src/skills/rubrics/quick-requirements-qa.rubric.md):
+  on the `greenfield-invites` project, whose requirements leave three decisions open (one only in a comment), the
+  recommended answers and the defaults kept, and a second chat whose cards are skipped.
 
 ### Agent operating guide
 
@@ -282,15 +316,18 @@ and nightly with a real model scored by a rubric.
   (**Hello world**, `NEX`: the fake GitHub's `hello-world` repository, product and steering documents, the spec
   `greeting` with its three documents, and a note), used by the agent operating guide and Plan, and
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
-  test case `TC-1`), used by Draft test cases. Every project also has a copy of each shipped built-in skill, as a new
-  project does.
+  test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
+  and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
+  (`comments.json`)), used by Quick requirements Q&A. Every project also has a copy of each shipped built-in skill, as
+  a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation
   with each card and the answers. A scripted model's tool calls are checked as the Specs MCP server checks them (the
   tool is offered, its input passes its schema, what it names is in the project, the person's role allows it, the
   writing rules were read, a quote is in the document, a card is valid and asked once, proposed test cases name
-  criteria their spec has) and the reads answer from the fixture, checked against each tool's output schema.
+  criteria their spec has) and the reads answer from the fixture (a document's comments too), checked against each
+  tool's output schema. The person answers a card by option, in words, by keeping its defaults, or with a skip.
   `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
   rubric.
 - **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
-import { answeredLine, cardStanding, checkDraft, emptyDraft, OTHER, skippedAnswers, submittedAnswers, type CardDraft } from '../questions'
+import { answeredLine, cardStanding, checkDraft, emptyDraft, initialDraft, isPreselected, OTHER, skippedAnswers, submittedAnswers, type CardDraft } from '../questions'
 
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
 const CARD = '01a2273d-97a2-7000-9e62-0000000000b2'
@@ -115,11 +115,55 @@ describe('the read-only card', () => {
         { questionId: 'q3', text: 'Priya' },
       ],
     }
-    expect(QUESTIONS.map((q) => answeredLine(q, sent))).toEqual([{ kind: 'option', label: 'PostgreSQL', recommended: true }, { kind: 'none' }, { kind: 'text', text: 'Priya' }])
+    expect(QUESTIONS.map((q) => answeredLine(q, sent))).toEqual([{ kind: 'option', label: 'PostgreSQL', recommended: true, preselected: false }, { kind: 'none' }, { kind: 'text', text: 'Priya' }])
     expect(answeredLine(QUESTIONS[0]!, { skipped: false, answers: [{ questionId: 'q1', text: 'CockroachDB' }] })).toEqual({ kind: 'other', text: 'CockroachDB' })
-    expect(answeredLine(QUESTIONS[1]!, { skipped: false, answers: [{ questionId: 'q2', optionId: 'b' }] })).toEqual({ kind: 'option', label: '5', recommended: false })
+    expect(answeredLine(QUESTIONS[1]!, { skipped: false, answers: [{ questionId: 'q2', optionId: 'b' }] })).toEqual({ kind: 'option', label: '5', recommended: false, preselected: false })
     // skipped: nothing is answered; an option the card no longer has shows as not answered
     expect(QUESTIONS.map((q) => answeredLine(q, { skipped: true, answers: [] }).kind)).toEqual(['none', 'none', 'none'])
     expect(answeredLine(QUESTIONS[1]!, { skipped: false, answers: [{ questionId: 'q2', optionId: 'f' }] })).toEqual({ kind: 'none' })
+  })
+})
+
+describe('GRN-3.1: defaults the card shows chosen', () => {
+  const DEFAULTS: AgentChatQuestion[] = [
+    { id: 'q1', kind: 'choice', text: 'Can an Owner cancel an invitation?', options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], recommended: 'a', other: true, preselected: true },
+    { id: 'q2', kind: 'choice', text: 'Which subject line? 招待 🙂', options: [{ id: 'a', label: 'You are invited' }, { id: 'b', label: 'Join us' }], recommended: 'b', other: false, preselected: true },
+    // recommended but not preselected, and a free-text question: nothing chosen
+    { id: 'q3', kind: 'choice', text: 'Lock after how many tries?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '5' }], recommended: 'b', other: false },
+    { id: 'q4', kind: 'text', text: 'Anything else?' },
+  ]
+
+  test('the card opens with each default chosen: Submit may be pressed at once and sends the defaults', () => {
+    const d = initialDraft(DEFAULTS)
+    expect(d).toEqual({ picks: { q1: { choice: 'a', text: '' }, q2: { choice: 'b', text: '' } }, note: '' })
+    expect(checkDraft(DEFAULTS, d)).toMatchObject({ answered: 2, canSubmit: true, canSkip: true })
+    expect(submittedAnswers({ id: CARD, questions: DEFAULTS }, d)).toEqual({ messageId: CARD, answers: [{ questionId: 'q1', optionId: 'a' }, { questionId: 'q2', optionId: 'b' }] })
+    // a card without defaults opens empty, as before
+    expect(initialDraft(QUESTIONS)).toEqual(emptyDraft())
+  })
+
+  test('a default changed, or replaced by another answer, sends what the person chose', () => {
+    const d = initialDraft(DEFAULTS)
+    const changed = { ...d, picks: { ...d.picks, q1: { choice: OTHER, text: ' Only before it is opened ' }, q2: { choice: 'a', text: '' } } }
+    expect(submittedAnswers({ id: CARD, questions: DEFAULTS }, changed).answers).toEqual([
+      { questionId: 'q1', text: 'Only before it is opened' },
+      { questionId: 'q2', optionId: 'a' },
+    ])
+    // another answer chosen but left empty: that question is not answered, the other default still goes
+    const blank = { ...d, picks: { ...d.picks, q1: { choice: OTHER, text: '  ' } } }
+    expect(checkDraft(DEFAULTS, blank)).toMatchObject({ answered: 1, canSubmit: true })
+  })
+
+  test('only a choice whose recommended option it has is preselected; the read-only card says Default', () => {
+    expect(DEFAULTS.map(isPreselected)).toEqual([true, true, false, false])
+    // a stored card that says preselected without a recommendation it has (never written so) chooses nothing
+    const odd: AgentChatQuestion = { id: 'q1', kind: 'choice', text: 'Odd?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: null, other: false, preselected: true }
+    expect([isPreselected(odd), initialDraft([odd])]).toEqual([false, emptyDraft()])
+    const sent = { skipped: false, answers: [{ questionId: 'q1', optionId: 'a' }, { questionId: 'q2', optionId: 'a' }, { questionId: 'q3', optionId: 'b' }] }
+    expect(DEFAULTS.slice(0, 3).map((q) => answeredLine(q, sent))).toEqual([
+      { kind: 'option', label: 'Yes', recommended: true, preselected: true },
+      { kind: 'option', label: 'You are invited', recommended: false, preselected: false },
+      { kind: 'option', label: '5', recommended: true, preselected: false },
+    ])
   })
 })

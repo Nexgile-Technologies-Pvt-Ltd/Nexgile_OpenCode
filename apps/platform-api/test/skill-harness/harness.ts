@@ -24,13 +24,13 @@
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
- *   `list_test_cases`. The
+ *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1). The
  *   writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with
  *   `chat.apply` is a knowledge note of the project from then on. Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
- * `checkedAnswers`), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
+ * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
 import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
@@ -186,11 +186,16 @@ export interface SkillTurn {
   endedBy: 'answer' | 'questions' | 'steps'
 }
 
-/** The person's answers to a card: by question number (from 1) and option number (from 1) or label, or their own text. */
+/**
+ * The person's answers to a card: by question number (from 1) and option number (from 1) or label, or their own text.
+ * `keepDefaults` sends each default the card shows chosen (GRN-3.1's `preselected`) that `answers` does not change, as
+ * the web card does when the person submits it.
+ */
 export interface SkillCardAnswers {
   skipped?: boolean
   note?: string
   answers?: Array<{ question: number; option?: number | string; text?: string }>
+  keepDefaults?: boolean
 }
 
 export interface SkillAskOptions {
@@ -241,7 +246,15 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
     message: t.message,
     text: t.answer,
     calls: t.calls.map((c) => ({ name: c.name, arguments: (c.arguments ?? {}) as Record<string, unknown>, accepted: c.accepted, code: c.code })),
-    card: t.card ? t.card.map((q) => ({ text: q.text, options: q.kind === 'choice' ? q.options.map((o) => o.label) : [], recommended: q.kind === 'choice' ? (q.options.find((o) => o.id === q.recommended)?.label ?? null) : null })) : null,
+    card: t.card
+      ? t.card.map((q) => ({
+          text: q.text,
+          options: q.kind === 'choice' ? q.options.map((o) => o.label) : [],
+          recommended: q.kind === 'choice' ? (q.options.find((o) => o.id === q.recommended)?.label ?? null) : null,
+          preselected: q.kind === 'choice' && q.preselected === true,
+          other: q.kind === 'choice' && q.other,
+        }))
+      : null,
     proposals: t.proposals.map((p): SkillRunProposal => {
       const text = (k: string) => (typeof p.input[k] === 'string' ? (p.input[k] as string) : null)
       const listed = Array.isArray(p.input.items) ? p.input.items : Array.isArray(p.input.cases) ? p.input.cases : []
@@ -565,6 +578,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'work_items.write')
         return propose(turn, 'propose_work_items', input, 'work_items')
       }
+      case 'list_document_comments': {
+        // GRN-3.1: the fixture's comments are open threads of one comment each, by a person
+        const doc = documentOf(str('document')!)
+        const status = str('status') ?? 'open'
+        const threads = status === 'resolved' ? [] : fixture.comments.filter((c) => c.documentId === doc.id)
+        return {
+          threads: threads.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((c) => ({
+            id: c.id,
+            status: 'open',
+            quote: c.quote,
+            orphaned: false,
+            comments: [{ id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: 'person', body: c.body, createdAt: STAMP }],
+            url: `https://app.test/threads/${c.id}`,
+          })),
+          nextCursor: null,
+        }
+      }
       case 'list_test_cases': {
         project(str('project'))
         const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -634,10 +664,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const last = turns.at(-1)
       if (!last?.card) throw new Error('the last answer asked no questions')
       const card = last.card
+      const named = new Set((given.answers ?? []).map((a) => a.question))
+      const defaults: NonNullable<SkillCardAnswers['answers']> = given.keepDefaults
+        ? card.flatMap((q, i) => (q.kind === 'choice' && q.preselected === true && q.recommended !== null && !named.has(i + 1) ? [{ question: i + 1, option: q.options.findIndex((o) => o.id === q.recommended) + 1 }] : []))
+        : []
       const answers: AgentChatAnswers = {
         messageId: fixtureId(fixture.folder, 'answer', String(last.index)),
         skipped: given.skipped ?? false,
-        answers: (given.answers ?? []).map((a) => {
+        answers: [...(given.answers ?? []), ...defaults].map((a) => {
           const q = card[a.question - 1]
           if (!q) throw new Error(`the card has no question ${a.question}`)
           if (a.option === undefined) return { questionId: q.id, text: a.text ?? '' }

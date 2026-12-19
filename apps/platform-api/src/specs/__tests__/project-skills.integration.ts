@@ -133,6 +133,7 @@ describe('create', () => {
       'draft-test-cases',
       'house-style',
       'plan',
+      'quick-requirements-qa',
       'requirements-writing-rules',
       'review-a',
       'review-b',

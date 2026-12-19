@@ -75,7 +75,7 @@
  *
  * GRN-2: when the agent needs a decision it asks in a **Questions** card (the Specs tool `ask_questions`, a chat turn's
  * only; the turn ends after it): up to 8 questions, each multiple choice (2 to 6 options, at most one recommended, an
- * optional box for another answer) or free text. The answer carries them (`questions`) and the chat `needsInput` until
+ * optional box for another answer; GRN-3.1: the recommended one may be shown already chosen, `preselected`) or free text. The answer carries them (`questions`) and the chat `needsInput` until
  * the person answers: **send** with `answers` (some or all of them, and a note) or `answers.skipped`, for the chat's last
  * message only and once (else 409 `questions_closed`). The platform writes the answers as the person's message
  * (`text`, what the agent reads as their words) and keeps them as given (`answers`) for the card's read-only state.
@@ -603,6 +603,11 @@ export const AgentChatQuestion = z.discriminatedUnion('kind', [
     recommended: OptionId.nullable(),
     /** The card offers a box for another answer. */
     other: z.boolean(),
+    /**
+     * GRN-3.1: the recommended option is shown already chosen (a simple question's default answer), so the person
+     * changes it only when they disagree. Present only when true; a card stored before it has none.
+     */
+    preselected: z.literal(true).optional(),
   }),
   z.strictObject({ id: QuestionId, kind: z.literal('text'), text: questionText }),
 ])

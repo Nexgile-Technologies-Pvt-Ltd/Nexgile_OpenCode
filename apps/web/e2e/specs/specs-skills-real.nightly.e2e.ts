@@ -15,8 +15,8 @@
  *    asks nothing more (`support/skill-runs.ts`). Each answer is recorded with its tool calls (from the requests the
  *    model's proxy forwarded), its card and its proposals.
  * 3. A rubric with a second run asks in a new chat: the same question after the note the run proposed is applied (the
- *    agent operating guide's), the same question skipping every card (Plan's), or another question with no skill
- *    chosen (Draft test cases': cases the person pasted).
+ *    agent operating guide's), the same question skipping every card (Plan's, and Quick requirements Q&A's over its
+ *    two cards), or another question with no skill chosen (Draft test cases': cases the person pasted).
  * 4. The criteria a check decides are scored by the skill's checks (`@nexgile/spec-model/skills/rubric-checks`), the
  *    others by a judge model (the same real model), and the score is printed with `[ssk-3.2]`, one line per criterion,
  *    and attached with the run. The test fails when the run misses a **Must** or the pass mark.
@@ -35,6 +35,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { planScenario } from './skills-real/plan.ts'
+import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { applyNote, contextDocument, isJudge, judgeCriteria, reportScore, runDocuments, runSkillChat, type SkillScenario } from './support/skill-runs.ts'
 import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -42,7 +43,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, draftTestCasesScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, draftTestCasesScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -91,7 +92,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         await applyNote(team, first, { as: EDITOR })
         run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 3 }, realModel, { as: EDITOR })).answers
       } else if (scenario.second && 'skip' in scenario.second) {
-        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: 2 }, realModel, { as: EDITOR, skip: true })).answers
+        run.second = (await runSkillChat(team, project, { ...scenario, maxAnswers: scenario.second.answers ?? 2 }, realModel, { as: EDITOR, skip: true })).answers
       } else if (scenario.second && 'question' in scenario.second) {
         run.second = (await runSkillChat(team, project, { ...scenario, question: scenario.second.question, maxAnswers: 2 }, realModel, { as: EDITOR, unchosen: true })).answers
       }

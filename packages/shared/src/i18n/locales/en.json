@@ -7730,6 +7730,8 @@
   "specs.agent.chat.questions.asked_one": "The agent asks you a question.",
   "specs.agent.chat.questions.asked_other": "The agent asks you {{count}} questions.",
   "specs.agent.chat.questions.closed": "These questions were not answered: a later message went on without them.",
+  "specs.agent.chat.questions.default": "Default",
+  "specs.agent.chat.questions.defaultsChosen": "The defaults are chosen already: change only the answers you disagree with, then submit.",
   "specs.agent.chat.questions.intro": "Answer the ones you can and add a note if you like, or skip them all. The agent goes on either way.",
   "specs.agent.chat.questions.notAnswered": "Not answered",
   "specs.agent.chat.questions.note": "Note for the agent (optional)",

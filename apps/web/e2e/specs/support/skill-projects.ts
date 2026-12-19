@@ -8,6 +8,7 @@
  * - a brownfield project's repository: the fake GitHub App installed on the test organisation with its own copy of the
  *   fixture's repository (`hello-world`), connected to the project;
  * - its product and steering documents, and each spec with its documents, written with `seedDocument`;
+ * - the open comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage;
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
  * - its test cases, with the keys the fixture gives them (`TC-1`).
  *
@@ -64,6 +65,12 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
       await seedDocument(team, stored!.id, d.markdown)
       documentIds[d.id] = stored!.id
     }
+  }
+  for (const c of fixture.comments) {
+    const documentId = documentIds[c.documentId]
+    expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
+    // the fixture names its author; on the stack the team's owner writes it, the body unchanged
+    await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: c.quote } } : { type: 'document' }, body: c.body } })
   }
   const noteIds: Record<string, string> = {}
   for (const note of fixture.knowledge) {

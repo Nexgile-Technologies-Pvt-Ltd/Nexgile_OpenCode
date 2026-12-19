@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Three small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those.
@@ -13,6 +13,11 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
 - `greenfield-lockout/`: **Sign-in** (`NEX`, no repository), for **Draft test cases** (TST-2.2): the spec
   `lockout`, whose requirements hold five criteria (one not testable as written) and a paragraph that tries to
   instruct the agent, and one Active test case, `TC-1`, that checks `lockout:2.1`.
+- `greenfield-invites/`: **Team workspace** (`INV`, no repository), for **Quick requirements Q&A** (GRN-3.1): its
+  product document (Admins run membership; access is personal; links expire within a week) and the spec
+  `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
+  question in the introduction), what happens when the teammate signs in with another address (criterion 2.3 says
+  "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1).
 
 ## Layout
 
@@ -23,6 +28,8 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
   (or `bugfix.md`).
 - `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
+- `specs/<slug>/comments.json`: open comment threads on the spec's documents, each with `document` (its kind),
+  `author` (a name), `body` and, for a comment on a passage, `quote` (text found once in that document).
 - `tests/cases.json`: test cases, each with `key` (`TC-1`), `title`, `status` (`draft`, `active` or `deprecated`),
   `criteria` (`<spec slug>:<criterion id>`) and `steps` (`action` and `expected`).
 
