@@ -4,7 +4,7 @@
  * payload lists (or null when it may not list them all).
  */
 import { describe, expect, test } from 'bun:test'
-import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES } from '@nexgile/platform-client'
+import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES, type AutomationTrigger } from '@nexgile/platform-client'
 import { AUDIT_ACTIONS } from '../../audit/catalogue.ts'
 import { AUTOMATION_ACTIVITY_EVENTS, AUTOMATION_ACTIVITY_VERBS, testsSummary } from '../triggers/activity.ts'
 import { branchMatches, PUSH_PAYLOAD_COMMITS_MAX, PUSH_PAYLOAD_FILES_PER_COMMIT, PUSH_PAYLOAD_PATHS_MAX, pushedBranch, pushedPaths } from '../triggers/code-push.ts'
@@ -191,13 +191,18 @@ describe('job keys', () => {
 })
 
 describe('waitsForTime', () => {
-  const base = { enabled: true, pausedReason: null, nextRunAt: new Date(), trigger: { type: 'schedule' as const, cron: '0 9 * * *', timezone: 'UTC' } }
+  const schedule = { type: 'schedule' as const, cron: '0 9 * * *', timezone: 'UTC' }
+  const base = { enabled: true, pausedReason: null, nextRunAt: new Date(), triggers: [schedule] as AutomationTrigger[] }
   test('on, not paused, a schedule or once with a time', () => {
     expect(waitsForTime(base)).toBe(true)
-    expect(waitsForTime({ ...base, trigger: { type: 'once', runAt: '2026-12-07T03:30:00Z' } })).toBe(true)
+    expect(waitsForTime({ ...base, triggers: [{ type: 'once', runAt: '2026-12-07T03:30:00Z' }] })).toBe(true)
     expect(waitsForTime({ ...base, enabled: false })).toBe(false)
     expect(waitsForTime({ ...base, pausedReason: 'failing' })).toBe(false)
     expect(waitsForTime({ ...base, nextRunAt: null })).toBe(false)
-    expect(waitsForTime({ ...base, trigger: { type: 'knowledge_file_added' } })).toBe(false)
+    expect(waitsForTime({ ...base, triggers: [{ type: 'knowledge_file_added' }] })).toBe(false)
+  })
+  test('AUTO-3: any of several triggers that is a schedule or once', () => {
+    expect(waitsForTime({ ...base, triggers: [{ type: 'knowledge_file_added' }, schedule] })).toBe(true)
+    expect(waitsForTime({ ...base, triggers: [{ type: 'knowledge_file_added' }, { type: 'feedback_created' }] })).toBe(false)
   })
 })

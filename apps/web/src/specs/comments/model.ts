@@ -56,6 +56,10 @@ export function commentAuthor(comment: Pick<SpecComment, 'source' | 'sourceRef' 
     case 'agent':
       return t('specs.comments.source.agent', { name: person })
     case 'automation':
+      // AUTO-3: a Test run's comment says so
+      if (comment.sourceRef.testRun === true) {
+        return comment.sourceRef.automationName ? t('specs.comments.source.automationNamedTest', { name: comment.sourceRef.automationName }) : t('specs.comments.source.automationTest')
+      }
       return comment.sourceRef.automationName ? t('specs.comments.source.automationNamed', { name: comment.sourceRef.automationName }) : t('specs.comments.source.automation')
     case 'mcp':
       return comment.sourceRef.clientName ? t('specs.comments.source.mcpNamed', { name: person, client: comment.sourceRef.clientName }) : t('specs.comments.source.mcp', { name: person })

@@ -23,7 +23,11 @@ who it runs as, its last run and its state: **On**, **Off**, **Paused** (with wh
 
 ## Triggers
 
-An automation has one trigger.
+An automation has one to five triggers (AUTO-3), of any mix of the types below. It runs when any of them fires: a
+review that runs when a design is created **and** when it is edited has the two triggers "A document is created" and
+"A document is edited", both for design documents. **Add a trigger** in the editor adds one (its type has the focus);
+**Remove** takes one away. Two triggers that are the same (the same type and the same settings) are refused, and the
+editor names the second.
 
 | Trigger | Runs when | Settings |
 |---|---|---|
@@ -69,6 +73,23 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 BUG-3"), so the agent reads the case with `get_test_case` before it acts. A run's page says what started it in words
 ("BUG-3 was reported", "A test run ended: 7 passed, 2 failed, 1 other") with a link to the case, the test run or the
 bug.
+
+### Several triggers
+
+- **One event, one run.** An event that two of the automation's triggers match (an edit of a design, for an
+  automation with "a design is edited" and "any document is edited"; a push to `main` for two push triggers of the
+  same repository) starts one run, which names the first of them.
+- **Each run says which trigger fired it.** With several triggers, the run's page says "Trigger 2: A document is
+  edited…" (`triggerIndex` in the run's summary, counted from 0); with one, nothing changes.
+- **Quiet minutes.** An edit that more than one "A document is edited" trigger matches (or two "A test case is
+  edited" triggers) waits for the shortest of their quiet periods.
+- **A creation and an edit.** Creating a document (or a test case) and editing it are two events, so each runs the
+  automation once. When the creation's run began after the edit was made (the run read the edited document or case
+  already), the edit starts no second run.
+- **Times.** With a schedule and a once time, the next run is the sooner of them; two due in the same minute run once.
+- **Pushes.** Each push trigger has its repository and branches. "Only pushes that change a linked file" skips a push
+  only when every trigger the push matches has it ticked.
+- An automation saved before AUTO-3 keeps its one trigger; the API answers it in `trigger` and in `triggers`.
 
 ### Pushes that change a linked file
 
@@ -308,6 +329,41 @@ Every run, also one that did not start, is in the automation's **Run history**, 
 **Queued**, **Running**, **Waiting for approval**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
 seconds while a run is going. **Run now** starts a run at once.
 
+### Test on a real record
+
+**Test**, on an automation's page for the project's Editors, Admins and Owners, runs the automation once on a record
+you pick, as the person it runs as, also while it is turned off, to try it before you turn it on (AUTO-3).
+
+1. With several triggers, choose the trigger to test.
+2. Pick a record of the project that trigger fires for, newest first (up to 50; type words of its name to narrow the
+   list): a document of its kinds, a work item of its spec and labels, a feedback item of its theme, a knowledge file,
+   a push of its repository, or for a Tests trigger a test case (by its key, `TC-12`), a test run that has ended or a
+   bug (`BUG-3`). A push can be picked only once it has started a run of an automation of the organisation, since
+   GitHub's pushes are kept only as runs. A schedule or a once time needs no record: the test runs as if its time had
+   come.
+3. Press **Run test**. A status says it started, with a link to the run; it shows in the run history.
+
+A test run:
+
+- is marked **Test** in the run history and on its page ("Test by <person>, on the record they picked");
+- does not count toward **Most runs a day**, and is not stopped by it; Pause all, a paused automation, the kill switch
+  and the organisation's runs per hour still apply;
+- marks what it writes: a suggestion or comment says "Test run" beside the automation's name; a webhook carries the
+  header `X-Nexgile-Test-Run: true`; the agent's first message says it is a test;
+- runs on the record as the trigger's own run would: an agent job works on that document, a prompt's conversation
+  starts on it, and a webhook's `{{event.<name>}}` gets the same ids, keys and counts (a test run's results as they
+  are now).
+
+A record deleted meanwhile, or one the trigger no longer fires for (its filters changed), is named, and the list is read
+again.
+
+### Calls waiting on the project's home
+
+A call of a **Run the agent with a prompt** automation that waits for approval (see
+[Calls that wait for approval](#calls-that-wait-for-approval)) is listed under **Needs attention** on the project's
+home, with the automation's name and the tool, until it is approved, rejected or expires. The person the automation
+runs as sees the calls of their runs; project Admins and Owners see every one. Other members do not see them there.
+
 A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and
 what it did: the agent job and its document, the agent's chat, the cloud task's thread and work item, or the code the
 webhook's endpoint answered. Runs are kept for 90 days.
@@ -331,7 +387,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
 - An operator can turn automations off for every organisation (OPS-16's kill switch `specs.automations`, or
-  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on and Run now then say "Automations are turned off for your
+  `AUTOMATIONS_DISABLED=true`): creating, adding a recommended automation, turning on, Run now and Test then say "Automations are turned off for your
   organisation right now", and runs are skipped. See [kill-switches.md](../runbooks/kill-switches.md).
 
 ## How they differ from desktop automations

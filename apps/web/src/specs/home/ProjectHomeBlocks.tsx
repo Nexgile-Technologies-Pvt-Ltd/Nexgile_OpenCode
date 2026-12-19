@@ -23,9 +23,11 @@ import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
+import { toolWords } from '../automations/model'
 import {
   approvalHref,
   attentionTotal,
+  automationCallHref,
   blockedHref,
   commentsHref,
   homeDocumentLabel,
@@ -282,6 +284,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={proposalHref(place)}
             label={`${p.key} ${p.title}`}
             detail={t(p.verdict === 'done' ? 'specs.project.attention.proposedDone' : 'specs.project.attention.proposedPartial', { when: when(p.createdAt) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="automationCalls" title={t('specs.project.attention.automationCalls')} count={n.automationCalls.count} shown={n.automationCalls.items.length}>
+        {n.automationCalls.items.map(c => (
+          <Entry
+            key={c.callId}
+            kind="automationCall"
+            href={automationCallHref(c.runId, place)}
+            label={c.automationName}
+            detail={t(c.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(c.tool, (k: string) => t(k)), when: when(c.createdAt) })}
           />
         ))}
       </AttentionList>

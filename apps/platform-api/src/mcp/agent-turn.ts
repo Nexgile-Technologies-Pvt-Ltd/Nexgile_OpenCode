@@ -52,6 +52,8 @@ export interface AutomationTurnRef {
   tools: Readonly<Record<string, AgentPromptToolPolicy>>
   /** AUTO-1.2: set only for a call a person approved (it runs after the turn's answer ended). */
   approved?: boolean
+  /** AUTO-3: the run is a person's Test (what it writes says "Test run"). */
+  test?: boolean
 }
 
 /** The chat turn a token was issued for (and, for an automation's turn, its run). */

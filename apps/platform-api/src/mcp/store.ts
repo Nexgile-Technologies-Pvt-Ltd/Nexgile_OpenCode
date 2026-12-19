@@ -79,6 +79,7 @@ interface AutomationTurnRow {
   runStatus: string | null
   chainDepth: number | null
   tools: Record<string, AgentPromptToolPolicy> | null
+  test: boolean | null
 }
 
 /**
@@ -91,7 +92,7 @@ async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationT
     turn.orgId,
     (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
-             r.effective_permissions->'agentTools' as tools
+             r.effective_permissions->'agentTools' as tools, r.test
       from spec_agent_chats c
       left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
       left join automations a on a.org_id = c.org_id and a.id = c.automation_id
@@ -108,6 +109,7 @@ async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationT
     runStatus: live ? r.runStatus : null,
     chainDepth: r.chainDepth ?? 0,
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
+    ...(r.test ? { test: true } : {}),
   }
 }
 

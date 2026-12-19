@@ -292,6 +292,13 @@
  * input and output, which TST-4.3's Run with agent dialog and progress read, add 2,473 bytes minified and 627 gzip
  * (382,209 and 89,677 on Linux before them, after DOC-6, BRN-1.1 and SSK-3.3; 384,682 and 90,304 with them), past
  * 374 KB by 1,706 bytes and 88 KB gzip by 192. The budget is now 376 KB minified and 89 KB gzip.
+ *
+ * AUTO-3 (2026-12-19): an automation's one to five triggers (`AutomationTriggers`, `triggers` on the automation and
+ * its create and edit bodies), Test (`testRecordTypeOf` with TST-6's Tests records, the test record shapes and the two
+ * routes), a run's `test`, a suggestion's `testRun` and the project home's `automationCalls`, which the automation
+ * editor, its Test section and the home's Needs attention use, add 2,758 bytes minified and 746 gzip (384,682 and
+ * 90,304 on Linux before them, with TST-4.2; 387,440 and 91,050 with them), past 376 KB by 2,416 bytes. The budget is
+ * now 379 KB minified; 89 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -307,7 +314,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 376 * 1024, gzipBytes: 89 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 379 * 1024, gzipBytes: 89 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

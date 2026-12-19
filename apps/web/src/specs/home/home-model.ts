@@ -12,7 +12,7 @@
 import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatState } from '../agent/chat/store'
-import { projectSettingsPath, specPath, workItemPath, workItemsPath } from '../paths'
+import { automationRunPath, projectSettingsPath, specPath, workItemPath, workItemsPath } from '../paths'
 
 /** Where the home's links lead: the organisation's slug and the project's key. */
 export interface HomePlace {
@@ -57,7 +57,12 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
 /** How many things need the person: the lists' counts together. */
 export function attentionTotal(home: Pick<ProjectHome, 'needsAttention'>): number {
   const n = home.needsAttention
-  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count
+  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count
+}
+
+/** AUTO-3: an automation's call that waits for the person: its run's page, where Approve and Reject are. */
+export function automationCallHref(runId: string, place: HomePlace): string {
+  return automationRunPath(place.orgSlug, place.projectKey, runId)
 }
 
 /** An approval asked of the person: the phase's document of the spec. */

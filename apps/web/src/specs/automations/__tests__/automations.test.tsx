@@ -89,6 +89,7 @@ function automation(overrides: Partial<Automation> = {}): Automation {
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
+    test: false,
     id: RUN,
     automationId: AUTOMATION,
     status: 'succeeded',

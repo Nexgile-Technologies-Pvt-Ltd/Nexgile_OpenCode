@@ -53,6 +53,7 @@ import { agentPromptMessage } from '../agent-prompt.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
 import {
   cloudRunOfRun,
+  firedTrigger,
   lockRun,
   markRunStarted,
   markRunWaiting,
@@ -159,7 +160,8 @@ export async function agentJobInput(tx: OrgTx, automation: AutomationRow, run: R
   let { specId, documentId, target } = a
   if (!specId && !documentId) {
     const s = run.triggerSummary
-    const kinds = automation.trigger.type === 'document_created' ? (automation.trigger.kinds ?? []) : []
+    const fired = firedTrigger(automation, run)
+    const kinds = fired.type === 'document_created' ? (fired.kinds ?? []) : []
     if (!target && kinds.length === 1 && (SPEC_TARGETS as readonly string[]).includes(kinds[0] as string)) target = kinds[0] as (typeof SPEC_TARGETS)[number]
     const doc = str(s.documentId) ?? (s.objectType === 'spec_document' ? str(s.objectId) : null)
     if (doc) {

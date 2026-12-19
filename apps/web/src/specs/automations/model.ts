@@ -12,6 +12,9 @@
  *   (`pendingCallProblem`, `callArgumentLines`) and whose conversation a run is (`agentChatOf`).
  * - AUTO-2.2: a Recommended entry's trigger in words, which repositories it may still be added for, what an update to
  *   its newer version changes (`updateChanges`) and the sentences of a failed Add or update.
+ * - AUTO-3: an automation's one to five triggers (the draft's first trigger and `moreTriggers`; a field of another
+ *   trigger is named `triggers.<n>.<field>`), all of them in words (`triggersText`), and a Test: the records it may
+ *   pick, which trigger a run came from, and the sentence of a failed Test (`testProblem`).
  *
  * Nothing here shows a webhook header value, a secret, a prompt of another person or a URL path: a webhook is named by
  * its host.
@@ -25,13 +28,16 @@ import {
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
+  AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
   AutomationAction,
   AutomationName,
   AutomationRestrictions,
   AutomationTrigger,
+  AutomationTriggers,
   DEFAULT_AUTOMATION_RESTRICTIONS,
   SecretRef,
+  testRecordTypeOf,
   type AgentPromptToolPolicy,
   type Automation,
   type AutomationActionType,
@@ -42,15 +48,19 @@ import {
   type AutomationRun,
   type AutomationRunStatus,
   type AutomationSkipReason,
+  type AutomationTestRecord,
+  type AutomationTestRecordType,
   type AutomationTriggerType,
   type AutomationsPause,
   type RecommendedAutomation,
   type SpecsRole,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { dateTimeFormat } from '../../format'
+import { dateTimeFormat, listFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { BUG_STATUS_KEYS } from '../tests/bugs-model'
+import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
 import { testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -367,6 +377,26 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
   }
 }
 
+/** AUTO-3: an automation's triggers (one before AUTO-3's API answered `triggers`). */
+export function triggersOf(a: Pick<Automation, 'trigger'> & { triggers?: Automation['triggers'] }): AutomationTrigger[] {
+  return a.triggers && a.triggers.length > 0 ? a.triggers : [a.trigger]
+}
+
+/** AUTO-3: every trigger of an automation in words, as one sentence of alternatives ("A, B, or C"). */
+export function triggersText(
+  triggers: readonly AutomationTrigger[],
+  locale: string,
+  t: (key: string, values?: Record<string, string | number>) => string,
+  repositoryName?: (id: string) => string | null,
+): string {
+  const each = triggers.map((trigger) => {
+    const w = triggerWords(trigger, locale, (k) => t(k), repositoryName)
+    return t(w.key, w.values)
+  })
+  if (each.length < 2) return each[0] ?? ''
+  return listFormat(locale, { style: 'long', type: 'disjunction' }).format(each)
+}
+
 /** A webhook's host (never its path or query, which may carry a token). */
 export function webhookHost(url: string): string {
   try {
@@ -455,6 +485,13 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
   const s = run.triggerSummary
   const type = typeof s.type === 'string' ? s.type : ''
   if (type === 'manual') return { key: 'specs.automations.run.firedManual', values: { person: run.requestedBy?.name ?? deletedName } }
+  // AUTO-3: a person's Test on a record of the trigger's type
+  if (s.test === true) {
+    const recordType = Object.hasOwn(TRIGGER_TYPE_KEYS, type) ? testRecordTypeOf({ type: type as AutomationTriggerType }) : null
+    return recordType
+      ? { key: 'specs.automations.run.firedTest', values: { person: run.requestedBy?.name ?? deletedName, record: t(TEST_RECORD_TYPE_KEYS[recordType]) } }
+      : { key: 'specs.automations.run.firedTestNoRecord', values: { person: run.requestedBy?.name ?? deletedName } }
+  }
   if ((type === 'schedule' || type === 'once') && typeof s.dueAt === 'string') return { key: 'specs.automations.run.firedDue', values: { when: dateTime(s.dueAt, locale) } }
   if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
   if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
@@ -497,6 +534,16 @@ export function firedTestsLink(run: Pick<AutomationRun, 'triggerSummary'>, orgSl
   if (type === 'bug_reported' && bugKey) return { href: testBugPath(orgSlug, projectKey, Number(bugKey.slice(4))), key: 'specs.automations.run.openBug', values: { bug: bugKey } }
   if (type === 'test_run_completed' && typeof s.testRunId === 'string' && /^[0-9a-f-]{36}$/i.test(s.testRunId)) return { href: testRunPath(orgSlug, projectKey, s.testRunId), key: 'specs.automations.run.openTestRun' }
   return null
+}
+
+/**
+ * AUTO-3: which of the automation's triggers started a run (1 for the first), when it has several and the run names
+ * one that is still there with the run's type; null otherwise (Run now, one trigger, or the triggers changed since).
+ */
+export function firedTriggerNumber(run: Pick<AutomationRun, 'triggerSummary'>, triggers: readonly AutomationTrigger[]): number | null {
+  const index = run.triggerSummary.triggerIndex
+  if (triggers.length < 2 || typeof index !== 'number' || !Number.isInteger(index)) return null
+  return triggers[index]?.type === run.triggerSummary.type ? index + 1 : null
 }
 
 /** A time of a run's page in the locale ("—" for none). */
@@ -581,6 +628,16 @@ export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
   return type === 'work_item_created' || type === 'work_item_status'
 }
 
+/** AUTO-3: whether one of the draft's triggers is a Tests trigger (TST-6: an agent job then names its own spec). */
+export function draftHasTestsTrigger(d: Pick<AutomationDraft, 'triggerType' | 'moreTriggers'>): boolean {
+  return [d.triggerType, ...d.moreTriggers.map((m) => m.triggerType)].some(isTestsTrigger)
+}
+
+/** AUTO-3: whether one of the draft's triggers comes with a work item. */
+export function draftHasTriggerWorkItem(d: Pick<AutomationDraft, 'triggerType' | 'moreTriggers'>): boolean {
+  return [d.triggerType, ...d.moreTriggers.map((m) => m.triggerType)].some(hasTriggerWorkItem)
+}
+
 // ── the editor ──────────────────────────────────────────────────────────────
 
 export interface HeaderDraft {
@@ -590,9 +647,8 @@ export interface HeaderDraft {
   secret: boolean
 }
 
-/** The editor's fields as the form holds them (text for numbers and lists). */
-export interface AutomationDraft {
-  name: string
+/** One trigger's fields as the form holds them (text for numbers and lists). */
+export interface TriggerDraft {
   triggerType: AutomationTriggerType
   cron: string
   timezone: string
@@ -613,6 +669,13 @@ export interface AutomationDraft {
   statusTo: WorkItemStatus[]
   /** A feedback trigger's theme, kept as it was ('' any). */
   themeId: string
+}
+
+/** The editor's fields as the form holds them: the first trigger's fields, and AUTO-3's other triggers. */
+export interface AutomationDraft extends TriggerDraft {
+  name: string
+  /** AUTO-3: the triggers after the first (up to `AUTOMATION_LIMITS.triggers - 1`). */
+  moreTriggers: TriggerDraft[]
   actionType: AutomationActionType
   jobKind: string
   /** '' the trigger's document. */
@@ -647,6 +710,7 @@ export interface AutomationDraft {
 /** The editor's fields a problem can be shown under. */
 export const DRAFT_FIELDS = [
   'name',
+  'triggerType',
   'cron',
   'timezone',
   'runAt',
@@ -675,9 +739,28 @@ export const DRAFT_FIELDS = [
 ] as const
 export type DraftField = (typeof DRAFT_FIELDS)[number]
 
+/** The fields of a trigger, in the form's order. */
+export const TRIGGER_FIELDS = ['triggerType', 'cron', 'timezone', 'runAt', 'repositoryId', 'branches', 'kinds', 'quietMinutes', 'labels', 'statusTo'] as const satisfies readonly DraftField[]
+export type TriggerField = (typeof TRIGGER_FIELDS)[number]
+
+/** AUTO-3: a field of the trigger at `n` (1 to 4: the first trigger's fields are named alone). */
+export type MoreTriggerField = `triggers.${number}.${TriggerField}`
+/** A field a problem is shown under: one of the form's, or one of another trigger's. */
+export type FieldKey = DraftField | MoreTriggerField
+
+/** The field `field` of the trigger at `index` (0: the first trigger's own name). */
+export const triggerFieldKey = (index: number, field: TriggerField): FieldKey => (index === 0 ? field : `triggers.${index}.${field}`)
+
+/** Which trigger and field a key names (index 0 for the first trigger's and every other field). */
+export function fieldKeyParts(key: FieldKey): { index: number; field: DraftField } {
+  const m = /^triggers\.(\d+)\.(\w+)$/.exec(key)
+  return m ? { index: Number(m[1]), field: m[2] as DraftField } : { index: 0, field: key as DraftField }
+}
+
 /** The label of each field, for "Check <field>". */
 export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   name: 'specs.automations.editor.name',
+  triggerType: 'specs.automations.editor.triggerType',
   cron: 'specs.automations.editor.cron',
   timezone: 'specs.automations.editor.timezone',
   runAt: 'specs.automations.editor.runAt',
@@ -739,13 +822,9 @@ export function browserTimezone(): string {
   }
 }
 
-/** The form of an automation, or of a new one (run by `me`, every weekday at 09:00 in `timezone`). */
-export function draftOf(a: Automation | null, me: string, timezone: string): AutomationDraft {
-  const r = a?.restrictions ?? DEFAULT_AUTOMATION_RESTRICTIONS
-  const t = a?.trigger
-  const act = a?.action
+/** One trigger's fields (a new automation's: every weekday at 09:00 in `timezone`). */
+export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: string): TriggerDraft {
   return {
-    name: a?.name ?? '',
     triggerType: t?.type ?? 'schedule',
     cron: t?.type === 'schedule' ? t.cron : '0 9 * * 1-5',
     timezone: t?.type === 'schedule' ? t.timezone : timezone,
@@ -760,6 +839,25 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     statusFrom: t?.type === 'work_item_status' ? [...(t.from ?? [])] : [],
     statusTo: t?.type === 'work_item_status' ? [...t.to] : ['in_progress'],
     themeId: t?.type === 'feedback_created' ? (t.themeId ?? '') : '',
+  }
+}
+
+/** AUTO-3: the fields of a trigger the person adds: the first type the automation has none of yet. */
+export function newTriggerDraft(d: Pick<AutomationDraft, 'triggerType' | 'moreTriggers'>, timezone: string): TriggerDraft {
+  const used = new Set([d.triggerType, ...d.moreTriggers.map((m) => m.triggerType)])
+  const type = AUTOMATION_TRIGGER_TYPES.find((x) => !used.has(x)) ?? 'document_edited'
+  return { ...triggerDraftOf(undefined, timezone), triggerType: type }
+}
+
+/** The form of an automation, or of a new one (run by `me`, every weekday at 09:00 in `timezone`). */
+export function draftOf(a: Automation | null, me: string, timezone: string): AutomationDraft {
+  const r = a?.restrictions ?? DEFAULT_AUTOMATION_RESTRICTIONS
+  const triggers = a ? triggersOf(a) : []
+  const act = a?.action
+  return {
+    name: a?.name ?? '',
+    ...triggerDraftOf(triggers[0], timezone),
+    moreTriggers: triggers.slice(1).map((t) => triggerDraftOf(t, timezone)),
     actionType: act?.type ?? 'agent_job',
     jobKind: act?.type === 'agent_job' ? act.kind : 'refine',
     target: act?.type === 'agent_job' ? (act.target ?? '') : '',
@@ -789,8 +887,8 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
   }
 }
 
-/** The trigger the draft describes (not yet checked). */
-function triggerInput(d: AutomationDraft): unknown {
+/** The trigger a trigger's fields describe (not yet checked). */
+function triggerInput(d: TriggerDraft): unknown {
   switch (d.triggerType) {
     case 'schedule':
       return { type: 'schedule', cron: d.cron.trim(), timezone: d.timezone.trim() }
@@ -835,7 +933,7 @@ function actionInput(d: AutomationDraft): unknown {
         ...(d.instruction.trim() ? { instruction: d.instruction.trim() } : {}),
       }
     case 'cloud_task':
-      return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && hasTriggerWorkItem(d.triggerType) }
+      return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && draftHasTriggerWorkItem(d) }
     case 'webhook':
       return {
         type: 'webhook',
@@ -849,14 +947,19 @@ function actionInput(d: AutomationDraft): unknown {
   }
 }
 
-/** Which form field a path of the shapes (or of a server's 400) belongs to. */
-export function fieldOfPath(path: readonly (string | number)[]): DraftField | null {
-  const [head, second] = path.map(String).filter((p) => p !== 'body')
+const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
+
+/** Which form field a path of the shapes (or of a server's 400) belongs to; AUTO-3: `triggers.<n>.<field>`. */
+export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null {
+  const [head, second, third] = path.map(String).filter((p) => p !== 'body')
   if (head === 'name') return 'name'
   if (head === 'runAsUserId') return 'runAsUserId'
-  if (head === 'trigger') {
-    const map: Record<string, DraftField> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
-    return (second && map[second]) || null
+  if (head === 'trigger') return (second && TRIGGER_PATH_FIELDS[second]) || null
+  if (head === 'triggers') {
+    const index = Number(second)
+    if (!Number.isInteger(index) || index < 0 || index >= AUTOMATION_LIMITS.triggers) return 'triggerType'
+    // a trigger as a whole (the same as another): its type
+    return triggerFieldKey(index, (third && TRIGGER_PATH_FIELDS[third]) || 'triggerType')
   }
   if (head === 'action') {
     const map: Record<string, DraftField> = {
@@ -882,29 +985,54 @@ export function fieldOfPath(path: readonly (string | number)[]): DraftField | nu
   return null
 }
 
-export interface DraftBody {
+/** One trigger as the body sends it, or `trigger` alone for one (AUTO-3: `triggers` for several). */
+export type DraftBody = {
   name: string
-  trigger: AutomationTrigger
   action: AutomationAction
   restrictions: AutomationRestrictions
+} & ({ trigger: AutomationTrigger; triggers?: undefined } | { triggers: AutomationTrigger[]; trigger?: undefined })
+
+export type DraftCheck = { ok: true; body: DraftBody } | { ok: false; fields: FieldKey[] }
+
+/** The trigger fields of one trigger's shape problems (AUTO-3: at `index`). */
+function triggerProblems(td: TriggerDraft, index: number, bad: Set<FieldKey>): AutomationTrigger | null {
+  const parsed = AutomationTrigger.safeParse(triggerInput(td))
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const field = (issue.path[0] !== undefined && TRIGGER_PATH_FIELDS[String(issue.path[0])]) || (td.triggerType === 'schedule' ? 'cron' : 'runAt')
+      bad.add(triggerFieldKey(index, field))
+    }
+  }
+  // platform-api checks that the name exists (`scheduleProblem`); the browser knows the same IANA names
+  if (td.triggerType === 'schedule' && !knownTimezone(td.timezone.trim())) bad.add(triggerFieldKey(index, 'timezone'))
+  return parsed.success ? parsed.data : null
 }
 
-export type DraftCheck = { ok: true; body: DraftBody } | { ok: false; fields: DraftField[] }
+/** The keys with problems in the form's order: the name, each trigger's fields in turn, then the rest. */
+function orderedFields(bad: ReadonlySet<FieldKey>, triggerCount: number): FieldKey[] {
+  const triggerKeys = Array.from({ length: triggerCount }, (_, i) => TRIGGER_FIELDS.map((f) => triggerFieldKey(i, f))).flat()
+  const rest = DRAFT_FIELDS.filter((f) => f !== 'name' && !(TRIGGER_FIELDS as readonly string[]).includes(f))
+  return (['name', ...triggerKeys, ...rest] as FieldKey[]).filter((k) => bad.has(k))
+}
 
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
 export function bodyOf(d: AutomationDraft): DraftCheck {
-  const bad = new Set<DraftField>()
+  const bad = new Set<FieldKey>()
   const name = AutomationName.safeParse(d.name.trim())
   if (!name.success) bad.add('name')
-  const trigger = AutomationTrigger.safeParse(triggerInput(d))
-  if (!trigger.success) for (const issue of trigger.error.issues) bad.add(fieldOfPath(['trigger', ...issue.path.map(String)]) ?? (d.triggerType === 'schedule' ? 'cron' : 'runAt'))
-  // platform-api checks that the name exists (`scheduleProblem`); the browser knows the same IANA names
-  if (d.triggerType === 'schedule' && !knownTimezone(d.timezone.trim())) bad.add('timezone')
+  const drafts: TriggerDraft[] = [d, ...d.moreTriggers]
+  const parsedTriggers = drafts.map((td, i) => triggerProblems(td, i, bad))
+  // AUTO-3: the same trigger twice is refused (the second is named)
+  const triggerList = parsedTriggers.every((x): x is AutomationTrigger => x !== null) ? AutomationTriggers.safeParse(parsedTriggers) : null
+  if (triggerList && !triggerList.success) {
+    for (const issue of triggerList.error.issues) bad.add(triggerFieldKey(typeof issue.path[0] === 'number' ? issue.path[0] : 0, 'triggerType'))
+  }
   if (d.actionType === 'webhook') for (const h of d.headers) if (h.secret && h.name.trim() && !SecretRef.safeParse({ secretRef: h.value.trim() }).success) bad.add('headers')
   const action = AutomationAction.safeParse(actionInput(d))
   if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? (d.actionType === 'agent_prompt' ? 'agentInstructions' : 'jobKind'))
-  // TST-6: a test case, run or bug names no spec or document, so the job names its own (platform-api's `checkJobOnTestsTrigger`)
-  if (d.actionType === 'agent_job' && isTestsTrigger(d.triggerType)) {
+  // TST-6: a test case, run or bug names no spec or document, so the job names its own (platform-api's `checkJobOnTestsTrigger`);
+  // AUTO-3: one Tests trigger among several is enough
+  if (d.actionType === 'agent_job' && draftHasTestsTrigger(d)) {
     if (!d.jobSpecId) bad.add('jobSpecId')
     if (d.jobKind === 'refine' && !d.target) bad.add('target')
   }
@@ -918,8 +1046,13 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
     allowedSourceSlugs: lines(d.allowedSourceSlugs),
   })
   if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
-  if (bad.size > 0 || !name.success || !trigger.success || !action.success || !restrictions.success) return { ok: false, fields: DRAFT_FIELDS.filter((f) => bad.has(f)) }
-  return { ok: true, body: { name: name.data, trigger: trigger.data, action: action.data, restrictions: restrictions.data } }
+  if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
+    const fields = orderedFields(bad, drafts.length)
+    return { ok: false, fields: fields.length > 0 ? fields : ['triggerType'] }
+  }
+  const triggers = triggerList.data
+  const base = { name: name.data, action: action.data, restrictions: restrictions.data }
+  return { ok: true, body: triggers.length === 1 ? { ...base, trigger: triggers[0]! } : { ...base, triggers } }
 }
 
 /** The permission modes the editor offers, in order. */
@@ -928,7 +1061,7 @@ export const PERMISSION_MODES = AUTOMATION_PERMISSION_MODES
 // ── a failed call ───────────────────────────────────────────────────────────
 
 /** The words of a failed automation call, with the field it belongs under when the server named one. */
-export function automationProblem(error: unknown): SpecsProblem & { draftField?: DraftField } {
+export function automationProblem(error: unknown): SpecsProblem & { draftField?: FieldKey } {
   const code = codeOf(error)
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
   if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
@@ -1044,14 +1177,15 @@ export const entryNeedsRepository = (entry: Pick<RecommendedAutomation, 'trigger
  */
 export function repositoriesToAdd(
   entry: Pick<RecommendedAutomation, 'trigger' | 'added'>,
-  automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>,
+  automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'> & { triggers?: Automation['triggers'] }>,
   repositories: ReadonlyArray<{ id: string; fullName: string }>,
 ): Array<{ id: string; fullName: string }> {
   if (!entryNeedsRepository(entry)) return []
+  // AUTO-3: an automation made from the entry may have more push triggers since; each repository counts
   const used = new Set(
     entry.added.flatMap((a) => {
       const made = automations.find((x) => x.id === a.automationId)
-      return made && made.trigger.type === 'code_push' ? [made.trigger.repositoryId] : []
+      return made ? triggersOf(made).flatMap((t) => (t.type === 'code_push' ? [t.repositoryId] : [])) : []
     }),
   )
   return repositories.filter((r) => !used.has(r.id))
@@ -1119,5 +1253,56 @@ export function updateRecommendedProblem(error: unknown): SpecsProblem & { reloa
   // an Allow of the new version that the person it runs as may not use: nothing changed
   if (found.key === 'specs.automations.errors.toolNotAllowed') return { key: 'specs.automations.recommended.errors.toolNotAllowed', values: found.values }
   const { draftField: _ignored, ...rest } = found
+  return rest
+}
+
+// ── AUTO-3: Test with a real record ─────────────────────────────────────────
+
+/** A record type in words, as "a document" reads in a sentence. */
+export const TEST_RECORD_TYPE_KEYS: Readonly<Record<AutomationTestRecordType, string>> = {
+  document: 'specs.automations.test.recordType.document',
+  work_item: 'specs.automations.test.recordType.workItem',
+  feedback: 'specs.automations.test.recordType.feedback',
+  knowledge_file: 'specs.automations.test.recordType.knowledgeFile',
+  push: 'specs.automations.test.recordType.push',
+  test_case: 'specs.automations.test.recordType.testCase',
+  test_run: 'specs.automations.test.recordType.testRun',
+  test_bug: 'specs.automations.test.recordType.testBug',
+}
+
+/** When nothing can be picked: no record of that type fits the trigger (a push: none has reached an automation yet). */
+export const TEST_RECORDS_EMPTY_KEYS: Readonly<Record<AutomationTestRecordType, string>> = {
+  document: 'specs.automations.test.empty.document',
+  work_item: 'specs.automations.test.empty.workItem',
+  feedback: 'specs.automations.test.empty.feedback',
+  knowledge_file: 'specs.automations.test.empty.knowledgeFile',
+  push: 'specs.automations.test.empty.push',
+  test_case: 'specs.automations.test.empty.testCase',
+  test_run: 'specs.automations.test.empty.testRun',
+  test_bug: 'specs.automations.test.empty.testBug',
+}
+
+/** The second line of a record: its kind or status in words, and its spec, theme or repository. */
+export function testRecordDetail(record: Pick<AutomationTestRecord, 'kind' | 'context'>, type: AutomationTestRecordType, t: (key: string) => string): string {
+  let kind: string | null = null
+  if (record.kind && type === 'document') kind = Object.hasOwn(DOCUMENT_KIND_KEYS, record.kind) ? t(DOCUMENT_KIND_KEYS[record.kind as keyof typeof DOCUMENT_KIND_KEYS]) : record.kind
+  if (record.kind && type === 'work_item') kind = isWorkItemStatus(record.kind) ? t(WORK_ITEM_STATUS_KEYS[record.kind]) : record.kind
+  // TST-6: a test case's or bug's status (a test run offered is always completed: its environment is enough)
+  if (record.kind && type === 'test_case') kind = Object.hasOwn(TEST_CASE_STATUS_KEYS, record.kind) ? t(TEST_CASE_STATUS_KEYS[record.kind as keyof typeof TEST_CASE_STATUS_KEYS]) : record.kind
+  if (record.kind && type === 'test_bug') kind = Object.hasOwn(BUG_STATUS_KEYS, record.kind) ? t(BUG_STATUS_KEYS[record.kind as keyof typeof BUG_STATUS_KEYS]) : record.kind
+  return [kind, record.context].filter((x): x is string => Boolean(x)).join(' · ')
+}
+
+/** The sentence of a failed Test (or of reading its records): the record is gone, it does not fit, a limit, a switch. */
+export function testProblem(error: unknown): SpecsProblem & { recordGone?: true } {
+  const code = codeOf(error)
+  if (code === 'not_found') return { key: 'specs.automations.test.errors.recordGone', recordGone: true }
+  if (code === 'validation_failed') {
+    const details = (error as { details?: unknown } | null)?.details
+    const onRecord = Array.isArray(details) && details.some((d: { path?: unknown } | null) => d?.path === 'body.recordId')
+    if (onRecord) return { key: 'specs.automations.test.errors.recordNotFit', recordGone: true }
+    return { key: 'specs.automations.test.errors.trigger' }
+  }
+  const { draftField: _ignored, ...rest } = automationProblem(error)
   return rest
 }

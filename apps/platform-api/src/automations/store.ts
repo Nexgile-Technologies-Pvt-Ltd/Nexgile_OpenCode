@@ -4,6 +4,9 @@
  *
  * Triggers, actions and restrictions are stored as checked by the service (the shapes of
  * `packages/platform-client/src/automations.ts`); a run's `trigger_summary` holds ids and short codes only.
+ *
+ * AUTO-3 (migration 0133): `triggers` holds every trigger and `trigger` the first, written together. A row an older
+ * release wrote or changed reads as `[trigger]` (`AUTOMATION_TRIGGERS_SQL`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type {
@@ -34,7 +37,10 @@ export interface AutomationRow {
   runAsUserId: string | null
   runAsAcceptedAt: Date
   pendingRunAsUserId: string | null
+  /** The first of `triggers` (what releases before AUTO-3 read). */
   trigger: AutomationTrigger
+  /** AUTO-3: every trigger, in the person's order (one to five). */
+  triggers: AutomationTrigger[]
   action: AutomationAction
   restrictions: AutomationRestrictions
   acceptedRestrictions: AutomationRestrictions
@@ -50,20 +56,44 @@ export interface AutomationRow {
   recommendedVersion: number | null
 }
 
+/**
+ * AUTO-3: an automation's triggers as SQL: `triggers`, unless it is null or its first is not `trigger` (a release from
+ * before AUTO-3 wrote or changed the row): then `[trigger]`.
+ */
+export const AUTOMATION_TRIGGERS_SQL = (tx: OrgTx) =>
+  tx.fragment`(case when triggers is null or triggers -> 0 is distinct from trigger then jsonb_build_array(trigger) else triggers end)`
+
 export const AUTOMATION_COLUMNS = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", project_id as "projectId", name, enabled, run_as_user_id as "runAsUserId",
-    run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, action, restrictions,
+    run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, ${AUTOMATION_TRIGGERS_SQL(tx)} as triggers, action, restrictions,
     accepted_restrictions as "acceptedRestrictions", paused_reason as "pausedReason", failure_streak as "failureStreak",
     next_run_at as "nextRunAt", created_by as "createdBy", updated_by as "updatedBy", created_at as "createdAt",
     updated_at as "updatedAt", recommended_id as "recommendedId", recommended_version as "recommendedVersion"`
 
-export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgId' | 'failureStreak'>): Promise<AutomationRow> {
+/**
+ * AUTO-3: the trigger that fired a run (its summary's `triggerIndex`), or the first when the summary names none (a run
+ * from before AUTO-3, Run now) or the automation's triggers changed since.
+ */
+export function firedTrigger(automation: Pick<AutomationRow, 'trigger' | 'triggers'>, run: Pick<RunRow, 'triggerSummary'>): AutomationTrigger {
+  const index = run.triggerSummary.triggerIndex
+  const at = typeof index === 'number' ? automation.triggers[index] : undefined
+  return at && at.type === run.triggerSummary.type ? at : automation.trigger
+}
+
+/** The first trigger, which `trigger` holds (the service never stores an automation without one). */
+function firstTrigger(triggers: readonly AutomationTrigger[]): AutomationTrigger {
+  const first = triggers[0]
+  if (!first) throw new Error('automations: an automation needs a trigger')
+  return first
+}
+
+export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgId' | 'failureStreak' | 'trigger'>): Promise<AutomationRow> {
   const rows = await tx.named('automations.insert')<AutomationRow>`
     insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, pending_run_as_user_id,
-      trigger, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at,
+      trigger, triggers, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at,
       recommended_id, recommended_version)
     values (${row.id}, ${tx.orgId}, ${row.projectId}, ${row.name}, ${row.enabled}, ${row.runAsUserId}, ${row.runAsAcceptedAt},
-      ${row.pendingRunAsUserId}, ${row.trigger as never}::jsonb, ${row.action as never}::jsonb, ${row.restrictions as never}::jsonb,
+      ${row.pendingRunAsUserId}, ${firstTrigger(row.triggers) as never}::jsonb, ${row.triggers as never}::jsonb, ${row.action as never}::jsonb, ${row.restrictions as never}::jsonb,
       ${row.acceptedRestrictions as never}::jsonb, ${row.pausedReason}, ${row.nextRunAt}, ${row.createdBy}, ${row.updatedBy},
       ${row.createdAt}, ${row.updatedAt}, ${row.recommendedId}, ${row.recommendedVersion})
     returning ${AUTOMATION_COLUMNS(tx)}`
@@ -119,7 +149,7 @@ export type AutomationChange = Partial<
     | 'runAsUserId'
     | 'runAsAcceptedAt'
     | 'pendingRunAsUserId'
-    | 'trigger'
+    | 'triggers'
     | 'action'
     | 'restrictions'
     | 'acceptedRestrictions'
@@ -138,7 +168,8 @@ export async function saveAutomation(tx: OrgTx, before: AutomationRow, change: A
   const rows = await tx.named('automations.update')<AutomationRow>`
     update automations set
       name = ${r.name}, enabled = ${r.enabled}, run_as_user_id = ${r.runAsUserId}, run_as_accepted_at = ${r.runAsAcceptedAt},
-      pending_run_as_user_id = ${r.pendingRunAsUserId}, trigger = ${r.trigger as never}::jsonb, action = ${r.action as never}::jsonb,
+      pending_run_as_user_id = ${r.pendingRunAsUserId}, trigger = ${firstTrigger(r.triggers) as never}::jsonb,
+      triggers = ${r.triggers as never}::jsonb, action = ${r.action as never}::jsonb,
       restrictions = ${r.restrictions as never}::jsonb, accepted_restrictions = ${r.acceptedRestrictions as never}::jsonb,
       paused_reason = ${r.pausedReason}, failure_streak = ${r.failureStreak}, next_run_at = ${r.nextRunAt},
       updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}, recommended_version = ${r.recommendedVersion}
@@ -173,6 +204,8 @@ export interface RunRow {
   costUsd: number | null
   errorCode: string | null
   requestedBy: string | null
+  /** AUTO-3: a person's Test on a real record. */
+  test: boolean
   createdAt: Date
   startedAt: Date | null
   finishedAt: Date | null
@@ -182,7 +215,7 @@ const RUN_COLUMNS = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", automation_id as "automationId", trigger_summary as "triggerSummary", chain_depth as "chainDepth",
     effective_permissions as "effectivePermissions", status, skipped_reason as "skippedReason", agent_job_id as "agentJobId",
     thread_ref as "threadRef", webhook_status as "webhookStatus", cost_usd::float8 as "costUsd", error_code as "errorCode",
-    requested_by as "requestedBy", created_at as "createdAt", started_at as "startedAt", finished_at as "finishedAt"`
+    requested_by as "requestedBy", test, created_at as "createdAt", started_at as "startedAt", finished_at as "finishedAt"`
 
 export interface NewRun {
   id: string
@@ -193,6 +226,8 @@ export interface NewRun {
   status: 'queued' | 'skipped'
   skippedReason: AutomationSkipReason | null
   requestedBy: string | null
+  /** AUTO-3: a Test run (false when left out). */
+  test?: boolean
   createdAt: Date
 }
 
@@ -200,9 +235,9 @@ export async function insertRun(tx: OrgTx, run: NewRun): Promise<RunRow> {
   const finishedAt = run.status === 'skipped' ? run.createdAt : null
   const rows = await tx.named('automations.run_insert')<RunRow>`
     insert into automation_runs (id, org_id, automation_id, trigger_summary, chain_depth, effective_permissions, status, skipped_reason,
-      requested_by, created_at, finished_at)
+      requested_by, test, created_at, finished_at)
     values (${run.id}, ${tx.orgId}, ${run.automationId}, ${run.triggerSummary as never}::jsonb, ${run.chainDepth},
-      ${run.effectivePermissions as never}::jsonb, ${run.status}, ${run.skippedReason}, ${run.requestedBy}, ${run.createdAt}, ${finishedAt})
+      ${run.effectivePermissions as never}::jsonb, ${run.status}, ${run.skippedReason}, ${run.requestedBy}, ${run.test ?? false}, ${run.createdAt}, ${finishedAt})
     returning ${RUN_COLUMNS(tx)}`
   const out = rows[0]
   if (!out) throw new Error('automations: the run insert returned no row')
@@ -266,11 +301,11 @@ export async function lastRuns(tx: OrgTx, automationIds: readonly string[]): Pro
   return new Map(rows.map((r) => [r.automationId, r]))
 }
 
-/** Runs of an automation since `since` that were not skipped (its `maxRunsPerDay`). */
+/** Runs of an automation since `since` that were not skipped and are not Tests (its `maxRunsPerDay`). */
 export async function countAutomationRunsSince(tx: OrgTx, automationId: string, since: Date): Promise<number> {
   const rows = await tx.named('automations.count_runs')<{ n: number }>`
     select count(*)::int as n from automation_runs
-    where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since} and status <> 'skipped'`
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since} and status <> 'skipped' and not test`
   return rows[0]?.n ?? 0
 }
 

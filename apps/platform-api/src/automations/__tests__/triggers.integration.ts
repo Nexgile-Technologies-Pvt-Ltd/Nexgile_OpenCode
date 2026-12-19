@@ -582,3 +582,381 @@ describe('code pushes', () => {
     expect(await runsOf(auto.id)).toEqual([])
   })
 })
+
+// ---- AUTO-3: several triggers ----
+
+/** An automation with several triggers (AUTO-3), saved by the editor. */
+async function several(projectId: string, triggers: Array<Record<string, unknown>>, over: Record<string, unknown> = {}): Promise<Record<string, any>> {
+  const a = await call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/automations`, { name: 'Several', triggers, action: JOB, ...over })
+  if (a.status !== 201) throw new Error(`create answered ${a.status} ${a.text}`)
+  return a.body.automation
+}
+
+const runTimes = async (automationId: string) =>
+  ((await w.t.admin`select created_at as at from automation_runs where automation_id = ${automationId} order by created_at, id`) as Array<{ at: Date }>).map((r) => r.at.getTime())
+
+async function edit(projectId: string, documentId: string, at: number): Promise<void> {
+  const id = await activity(projectId, 'specs.document.changed', 'spec_document', documentId, { project_id: projectId, revision: 2, size_bytes: 10, previous_size_bytes: 9 })
+  await w.t.admin`update spec_activity set at = ${new Date(at)} where id = ${id}::bigint`
+}
+
+async function newSpec(projectId: string, name: string): Promise<{ id: string; doc: (kind: string) => string }> {
+  const spec = await call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name, type: 'feature' })
+  expect(spec.status).toBe(201)
+  const documents = spec.body.documents as Array<{ id: string; kind: string }>
+  return { id: spec.body.id as string, doc: (kind) => documents.find((d) => d.kind === kind)!.id }
+}
+
+async function workItem(projectId: string, body: Record<string, unknown>): Promise<string> {
+  const made = await call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/work-items`, body)
+  expect(made.status).toBe(201)
+  return made.body.id as string
+}
+
+describe('several triggers (AUTO-3)', () => {
+  test('"document created" and "document edited": a new spec runs on the first, a later edit of its design on the second, each run naming its trigger', async () => {
+    const p = await project()
+    const triggers = [
+      { type: 'document_created', kinds: ['design'] },
+      { type: 'document_edited', kinds: ['design'], quietMinutes: 5 },
+    ]
+    const auto = await several(p.id, triggers)
+    expect([auto.trigger, auto.triggers]).toEqual([triggers[0], triggers])
+    const spec = await newSpec(p.id, 'Review')
+    await deliver()
+    expect((await runsOf(auto.id)).map((r) => r.summary)).toEqual([
+      { type: 'document_created', triggerIndex: 0, activityId: expect.any(String), verb: 'specs.spec.created', objectType: 'spec', objectId: spec.id },
+    ])
+    // the design edited a minute after the creation's run: the quiet period ends, one run of the second trigger
+    const [created] = await runTimes(auto.id)
+    const at = created! + 60_000
+    await edit(p.id, spec.doc('design'), at)
+    // the requirements are not a kind of either trigger
+    await edit(p.id, spec.doc('requirements'), at)
+    expect((await runJobs(ACTIVITY_JOB)).filter(Boolean)).toEqual([])
+    const [job] = await jobsOf(DEBOUNCE_JOB, auto.id)
+    expect(job!.runAt.getTime() - at).toBeGreaterThanOrEqual(5 * 60_000)
+    expect(await runDue(DEBOUNCE_JOB, auto.id, job!.runAt.getTime())).toBe(1)
+    expect((await runsOf(auto.id)).map((r) => [r.status, r.summary.type, r.summary.triggerIndex, r.summary.documentId ?? r.summary.objectId])).toEqual([
+      ['queued', 'document_created', 0, spec.id],
+      ['queued', 'document_edited', 1, spec.doc('design')],
+    ])
+    // the audit names every trigger's type
+    const [audit] = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'automations.created' and target_id = ${auto.id}`) as Array<{ details: Record<string, unknown> }>
+    expect(audit!.details).toMatchObject({ trigger: 'document_created', triggers: ['document_created', 'document_edited'] })
+  })
+
+  test('one event two triggers match runs once, naming the first; the quiet period is the shortest of the edit triggers that match', async () => {
+    const p = await project()
+    const spec = await newSpec(p.id, 'Dedupe')
+    const items = await several(p.id, [{ type: 'work_item_created', labels: ['urgent'] }, { type: 'work_item_created' }])
+    const edits = await several(p.id, [
+      { type: 'document_edited', kinds: ['design'], quietMinutes: 30 },
+      { type: 'document_edited', quietMinutes: 5 },
+    ])
+    await deliver()
+    const urgent = await workItem(p.id, { title: 'Wire the button', labels: ['Urgent'] })
+    const plain = await workItem(p.id, { title: 'Polish the copy' })
+    await deliver()
+    expect((await runsOf(items.id)).map((r) => [r.summary.objectId, r.summary.triggerIndex])).toEqual([
+      [urgent, 0],
+      [plain, 1],
+    ])
+    // the subscriber's handler again (a crash after it enqueued): still one run per item
+    const rows = (await w.t.admin`select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", source, source_ref as "sourceRef", chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at from spec_activity where project_id = ${p.id} and verb = 'specs.work_item.created'`) as Array<Record<string, any>>
+    for (const row of rows) await onAutomationActivity(w.t.db, { ...row, orgId: A } as never)
+    await runJobs(EVENT_JOB)
+    expect(await runsOf(items.id)).toHaveLength(2)
+
+    // a design edit matches both edit triggers: one quiet period of 5 minutes, one run naming the first
+    const at = Math.ceil(w.clock.now / 60_000) * 60_000 + 60_000
+    await edit(p.id, spec.doc('design'), at)
+    expect((await runJobs(ACTIVITY_JOB)).filter(Boolean)).toEqual([])
+    const jobs = await jobsOf(DEBOUNCE_JOB, edits.id)
+    expect(jobs.map((j) => j.runAt.getTime())).toEqual([at + 5 * 60_000])
+    expect(await runDue(DEBOUNCE_JOB, edits.id, at + 30 * 60_000)).toBe(1)
+    expect((await runsOf(edits.id)).map((r) => [r.summary.type, r.summary.triggerIndex, r.summary.documentId])).toEqual([['document_edited', 0, spec.doc('design')]])
+    // the requirements match the second only
+    await edit(p.id, spec.doc('requirements'), at)
+    await runJobs(ACTIVITY_JOB)
+    await runDue(DEBOUNCE_JOB, edits.id, at + 30 * 60_000)
+    expect((await runsOf(edits.id)).map((r) => [r.summary.triggerIndex, r.summary.documentId])).toEqual([
+      [0, spec.doc('design')],
+      [1, spec.doc('requirements')],
+    ])
+  })
+
+  test("a creation's run that began after an edit covers it: one run, not two; not when no creation trigger takes the edited document's kind", async () => {
+    const p = await project()
+    const covered = await several(p.id, [{ type: 'document_created' }, { type: 'document_edited', quietMinutes: 5 }])
+    const tasksOnly = await several(p.id, [{ type: 'document_created', kinds: ['tasks'] }, { type: 'document_edited', quietMinutes: 5 }])
+    const spec = await newSpec(p.id, 'Busy queue')
+    // the person's first save came before the creation's run began (a busy queue)
+    const at = w.clock.now - 30_000
+    await edit(p.id, spec.doc('design'), at)
+    await deliver()
+    expect((await runsOf(covered.id)).map((r) => r.summary.type)).toEqual(['document_created'])
+    expect((await runsOf(tasksOnly.id)).map((r) => r.summary.type)).toEqual(['document_created'])
+    for (const a of [covered, tasksOnly]) await runDue(DEBOUNCE_JOB, a.id, at + 6 * 60_000)
+    expect((await runsOf(covered.id)).map((r) => r.summary.type)).toEqual(['document_created'])
+    expect((await runsOf(tasksOnly.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
+      ['document_created', 0],
+      ['document_edited', 1],
+    ])
+    // an edit two hours later runs as an edit
+    const later = w.clock.now + 2 * 3_600_000
+    await edit(p.id, spec.doc('design'), later)
+    await runJobs(ACTIVITY_JOB)
+    await runDue(DEBOUNCE_JOB, covered.id, later + 6 * 60_000)
+    expect((await runsOf(covered.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
+      ['document_created', 0],
+      ['document_edited', 1],
+    ])
+  })
+
+  test('pushes: each repository and branch rule is matched; one push two triggers match runs once; the run names the trigger and the repository', async () => {
+    const p = await project()
+    const r1 = await repository(p.id)
+    const r2 = await repository(p.id)
+    const auto = await several(p.id, [
+      { type: 'code_push', repositoryId: r1.id },
+      { type: 'code_push', repositoryId: r2.id, branches: ['release/*'] },
+      { type: 'code_push', repositoryId: r1.id, branches: ['main', 'dev'] },
+    ])
+    const [d1, d2, d3, d4] = Array.from({ length: 4 }, () => Bun.randomUUIDv7())
+    await push(r1, d1!, 'refs/heads/main', SHA(21))
+    await push(r1, d2!, 'refs/heads/dev', SHA(22))
+    await push(r2, d3!, 'refs/heads/main', SHA(23))
+    await push(r2, d4!, 'refs/heads/release/2', SHA(24))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    expect((await runsOf(auto.id)).map((r) => r.summary)).toEqual([
+      { type: 'code_push', triggerIndex: 0, deliveryId: d1, repositoryId: r1.id, commit: SHA(21), before: SHA(0) },
+      { type: 'code_push', triggerIndex: 2, deliveryId: d2, repositoryId: r1.id, commit: SHA(22), before: SHA(0) },
+      { type: 'code_push', triggerIndex: 1, deliveryId: d4, repositoryId: r2.id, commit: SHA(24), before: SHA(0) },
+    ])
+  })
+
+  test('a schedule and a once time: the next run is the sooner; each time runs once, naming its trigger; two due at the same minute run once', async () => {
+    const p = await project()
+    const hour = Math.ceil(w.clock.now / 3_600_000) * 3_600_000 + 3_600_000
+    const yearly = { type: 'schedule', cron: '0 0 1 1 *', timezone: 'UTC' }
+    const auto = await several(p.id, [yearly, { type: 'once', runAt: new Date(hour).toISOString() }])
+    expect(auto.nextRunAt).toBe(new Date(hour).toISOString())
+    await runAt(SCHEDULE_JOB, auto.id, hour + 1000)
+    const jan = nextRunTime(yearly as never, new Date(hour))!
+    expect((await runsOf(auto.id)).map((r) => r.summary)).toEqual([{ type: 'once', triggerIndex: 1, dueAt: new Date(hour).toISOString() }])
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation.nextRunAt).toBe(jan.toISOString())
+    expect((await jobsOf(SCHEDULE_JOB, auto.id)).map((j) => j.payload.dueAt)).toEqual([jan.toISOString()])
+    await runAt(SCHEDULE_JOB, auto.id, jan.getTime() + 1000)
+    expect((await runsOf(auto.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
+      ['once', 1],
+      ['schedule', 0],
+    ])
+
+    // an hourly schedule and a once time at the next hour: one run
+    const next = Math.floor(w.clock.now / 3_600_000) * 3_600_000 + 3_600_000
+    const both = await several(p.id, [
+      { type: 'schedule', cron: '0 * * * *', timezone: 'UTC' },
+      { type: 'once', runAt: new Date(next).toISOString() },
+    ])
+    expect(both.nextRunAt).toBe(new Date(next).toISOString())
+    await runAt(SCHEDULE_JOB, both.id, next + 1000)
+    expect((await runsOf(both.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([['schedule', 0]])
+    expect((await jobsOf(SCHEDULE_JOB, both.id)).map((j) => j.payload.dueAt)).toEqual([new Date(next + 3_600_000).toISOString()])
+  })
+
+  test('the save: trigger or triggers, one to five, no two the same, each checked at its own path; an edit replaces them; an older row reads its single trigger', async () => {
+    const p = await project()
+    const create = (body: Record<string, unknown>) => call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Checked', action: JOB, ...body })
+    const problem = async (body: Record<string, unknown>) => {
+      const res = await create(body)
+      return [res.status, ((res.body.error?.details ?? []) as Array<{ path: string }>).map((d) => d.path)]
+    }
+    const one = { type: 'work_item_created' }
+    expect(await problem({ trigger: one, triggers: [one] })).toEqual([400, ['body.triggers']])
+    expect(await problem({})).toEqual([400, ['body.triggers']])
+    expect((await problem({ triggers: [] }))[0]).toBe(400)
+    const six = [one, { type: 'knowledge_file_added' }, { type: 'feedback_created' }, { type: 'document_created' }, { type: 'document_edited' }, { type: 'work_item_status' }]
+    expect(await problem({ triggers: six })).toEqual([400, ['body.triggers']])
+    // the same trigger twice (a default left out is the same as written)
+    expect(await problem({ triggers: [one, { type: 'knowledge_file_added' }, { type: 'work_item_created' }] })).toEqual([400, ['body.triggers.2']])
+    expect(await problem({ triggers: [{ type: 'document_edited' }, { type: 'document_edited', quietMinutes: 10 }] })).toEqual([400, ['body.triggers.1']])
+    // each trigger is checked where it is
+    const repo = await problem({ triggers: [one, { type: 'code_push', repositoryId: Bun.randomUUIDv7() }] })
+    expect(repo).toEqual([400, ['body.triggers.1.repositoryId']])
+    expect(await problem({ triggers: [one, { type: 'once', runAt: new Date(w.clock.now - 60_000).toISOString() }] })).toEqual([400, ['body.triggers.1.runAt']])
+    // five are kept, in order; a viewer reads them
+    const five = six.slice(0, 5)
+    const made = await create({ triggers: five })
+    expect([made.status, made.body.automation.triggers.map((t: { type: string }) => t.type)]).toEqual([201, five.map((t) => t.type)])
+    const id = made.body.automation.id as string
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${id}`)).body.automation.triggers).toHaveLength(5)
+
+    // an edit: triggers replace them all (the first is `trigger`); trigger alone leaves one; both at once is refused
+    const edited = await call(P.editor, 'PATCH', `${org()}/automations/${id}`, { triggers: [{ type: 'feedback_created' }, one] })
+    expect([edited.status, edited.body.automation.trigger, edited.body.automation.triggers]).toEqual([200, { type: 'feedback_created' }, [{ type: 'feedback_created' }, one]])
+    const [updated] = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'automations.updated' and target_id = ${id} order by occurred_at desc, id desc limit 1`) as Array<{ details: Record<string, any> }>
+    expect(updated!.details.fields).toEqual(['trigger'])
+    expect((await call(P.editor, 'PATCH', `${org()}/automations/${id}`, { trigger: one, triggers: [one] })).status).toBe(400)
+    expect((await call(P.editor, 'PATCH', `${org()}/automations/${id}`, { triggers: [one, one] })).status).toBe(400)
+    const single = await call(P.editor, 'PATCH', `${org()}/automations/${id}`, { trigger: { type: 'knowledge_file_added' } })
+    expect(single.body.automation.triggers).toEqual([{ type: 'knowledge_file_added' }])
+
+    // a row saved before AUTO-3 (no triggers), or one whose first trigger an older server changed alone: its trigger
+    await w.t.admin`update automations set triggers = null where id = ${id}`
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${id}`)).body.automation.triggers).toEqual([{ type: 'knowledge_file_added' }])
+    await w.t.admin`update automations set triggers = ${JSON.stringify([{ type: 'feedback_created' }, one])}::text::jsonb where id = ${id}`
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${id}`)).body.automation.triggers).toEqual([{ type: 'knowledge_file_added' }])
+    // and it matches by that trigger only
+    await activity(p.id, 'specs.work_item.created', 'work_item', Bun.randomUUIDv7(), { item: `${p.key}-1`, fields: ['title'] })
+    await activity(p.id, 'specs.knowledge.file_added', 'knowledge_file', Bun.randomUUIDv7(), { project_id: p.id, version: 1, kind: 'note', size_bytes: 1, content_type: 'text/markdown' })
+    await deliver()
+    expect((await runsOf(id)).map((r) => r.summary.type)).toEqual(['knowledge_file_added'])
+  })
+})
+
+// ---- AUTO-3: Test ----
+
+const records = (automationId: string, triggerIndex: number | string, q?: string, who: Person = P.editor) =>
+  call(who, 'GET', `${org()}/automations/${automationId}/test-records?triggerIndex=${triggerIndex}${q === undefined ? '' : `&q=${encodeURIComponent(q)}`}`)
+const testRun = (automationId: string, body: Record<string, unknown>, who: Person = P.editor, headers: Record<string, string> = {}) =>
+  w.call(who, 'POST', `${org()}/automations/${automationId}/test`, body, headers)
+const summaryOf = async (runId: string) => ((await w.t.admin`select trigger_summary as s from automation_runs where id = ${runId}`) as Array<{ s: Record<string, unknown> }>)[0]!.s
+const pathsOf = (res: { body: any }) => ((res.body.error?.details ?? []) as Array<{ path: string }>).map((d) => d.path)
+
+describe('Test on a real record (AUTO-3)', () => {
+  test("work items: the records a trigger fires for, newest first, found by words (wildcards are words); a record the filters leave out, another project's, a malformed id or none answers as it should; a schedule takes none; the kill switch refuses a Test", async () => {
+    const p = await project()
+    const spec = await newSpec(p.id, 'Records')
+    const urgent = await workItem(p.id, { title: 'Wire the button', specId: spec.id, labels: ['urgent'] })
+    const plain = await workItem(p.id, { title: 'Polish 100% of the copy' })
+    const auto = await several(p.id, [
+      { type: 'work_item_created', labels: ['Urgent'] },
+      { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' },
+      { type: 'work_item_status', to: ['done'] },
+    ])
+    const first = await records(auto.id, 0)
+    expect([first.status, first.body.type, first.body.items.map((r: { id: string }) => r.id)]).toEqual([200, 'work_item', [urgent]])
+    expect(first.body.items[0]).toMatchObject({ label: expect.stringMatching(new RegExp(`^${p.key}-\\d+ Wire the button$`)), kind: expect.any(String), context: 'Records' })
+    expect((await records(auto.id, 2)).body.items.map((r: { id: string }) => r.id)).toEqual([plain, urgent])
+    expect((await records(auto.id, 2, '100%')).body.items.map((r: { id: string }) => r.id)).toEqual([plain])
+    expect((await records(auto.id, 2, '%')).body.items.map((r: { id: string }) => r.id)).toEqual([plain])
+    expect((await records(auto.id, 2, '_')).body.items).toEqual([])
+    expect((await records(auto.id, 2, 'WIRE')).body.items.map((r: { id: string }) => r.id)).toEqual([urgent])
+    expect((await records(auto.id, 2, '   ')).body.items).toHaveLength(2)
+    expect((await records(auto.id, 1)).body).toEqual({ type: null, items: [] })
+    for (const bad of [3, 5, -1, 'x']) expect([(await records(auto.id, bad)).status, pathsOf(await records(auto.id, bad))]).toEqual([400, ['query.triggerIndex']])
+    expect((await records(auto.id, 0, 'x'.repeat(201))).status).toBe(400)
+    expect((await records(auto.id, 0, undefined, P.viewer)).status).toBe(403)
+    expect((await records(auto.id, 0, undefined, c.members.B.owner)).status).toBe(404)
+
+    // the picks that are refused, and start nothing
+    const other = await project()
+    const elsewhere = await workItem(other.id, { title: 'Not here', labels: ['urgent'] })
+    const refusals: Array<[Record<string, unknown>, number, string[]]> = [
+      [{ triggerIndex: 0, recordId: plain }, 400, ['body.recordId']],
+      [{ triggerIndex: 0, recordId: elsewhere }, 404, []],
+      [{ triggerIndex: 0, recordId: Bun.randomUUIDv7() }, 404, []],
+      [{ triggerIndex: 0, recordId: 'not-a-uuid' }, 404, []],
+      [{ triggerIndex: 0, recordId: null }, 400, ['body.recordId']],
+      [{ triggerIndex: 0 }, 400, ['body.recordId']],
+      [{ triggerIndex: 1, recordId: urgent }, 400, ['body.recordId']],
+      [{ triggerIndex: 3, recordId: null }, 400, ['body.triggerIndex']],
+      [{ triggerIndex: 9, recordId: null }, 400, ['body.triggerIndex']],
+    ]
+    for (const [body, status, paths] of refusals) {
+      const res = await testRun(auto.id, body)
+      expect([body, res.status, status === 400 ? pathsOf(res) : []]).toEqual([body, status, paths])
+    }
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: urgent }, P.viewer)).status).toBe(403)
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: urgent }, c.members.B.owner)).status).toBe(404)
+    expect(await runsOf(auto.id)).toEqual([])
+
+    // the picks that run, each once, marked test, as the trigger's own run would say it
+    const key = Bun.randomUUIDv7()
+    const a1 = await testRun(auto.id, { triggerIndex: 0, recordId: urgent.toUpperCase() }, P.editor, { 'Idempotency-Key': key })
+    const a2 = await testRun(auto.id, { triggerIndex: 0, recordId: urgent.toUpperCase() }, P.editor, { 'Idempotency-Key': key })
+    expect([a1.status, a2.status, a2.body.run.id]).toEqual([202, 202, a1.body.run.id])
+    expect(await summaryOf(a1.body.run.id)).toEqual({ type: 'work_item_created', triggerIndex: 0, test: true, objectType: 'work_item', objectId: urgent })
+    const scheduled = await testRun(auto.id, { triggerIndex: 1, recordId: null })
+    expect(await summaryOf(scheduled.body.run.id)).toEqual({ type: 'schedule', triggerIndex: 1, test: true })
+    const status = await testRun(auto.id, { triggerIndex: 2, recordId: plain })
+    expect(await summaryOf(status.body.run.id)).toMatchObject({ type: 'work_item_status', triggerIndex: 2, test: true, objectType: 'work_item', objectId: plain, statusTo: expect.any(String) })
+    expect((await runsOf(auto.id)).map((r) => r.status)).toEqual(['queued', 'queued', 'queued'])
+    const listed = await call(P.viewer, 'GET', `${org()}/automations/${auto.id}/runs`)
+    expect(listed.body.items.map((r: { test: boolean }) => r.test)).toEqual([true, true, true])
+    // the run page of a Test says who started it
+    const page = await call(P.viewer, 'GET', `${org()}/automation-runs/${a1.body.run.id}`)
+    expect([page.body.run.test, page.body.run.requestedBy?.userId]).toEqual([true, P.editor.userId])
+
+    // the kill switch off: Test answers 403 as Run now does, starting nothing; the records still read
+    await setFlag('specs.automations', false)
+    try {
+      const killed = await testRun(auto.id, { triggerIndex: 0, recordId: urgent })
+      expect([killed.status, killed.body.error?.code]).toEqual([403, 'feature_disabled'])
+      expect((await records(auto.id, 0)).status).toBe(200)
+    } finally {
+      await setFlag('specs.automations', true)
+    }
+    expect(await runsOf(auto.id)).toHaveLength(3)
+  })
+
+  test('feedback of the theme, knowledge files that are not deleted, documents of the kinds in specs that are not deleted, and pushes that reached an automation', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const theme = Bun.randomUUIDv7()
+    await w.t.admin`insert into feedback_themes (id, org_id, project_id, number, title, status) values (${theme}, ${A}, ${p.id}, 1, 'Billing', 'open')`
+    const feedback = async (n: number, title: string, themeId: string | null) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, theme_id)
+        values (${id}, ${A}, ${p.id}, ${n}, ${title}, 'Please', 'member', ${JSON.stringify({ kind: 'member', userId: P.editor.userId })}::text::jsonb, ${themeId})`
+      return id
+    }
+    const billed = await feedback(1, 'Invoices are late', theme)
+    await feedback(2, 'Dark mode 🌙', null)
+    const file = async (name: string, status: string) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${id}, ${A}, ${p.id}, ${name}, 'note', ${status}, ${P.editor.userId})`
+      return id
+    }
+    const kept = await file('Glossary', 'ready')
+    await file('Old notes', 'deleted')
+    const spec = await newSpec(p.id, 'Docs')
+    const auto = await several(p.id, [
+      { type: 'feedback_created', themeId: theme },
+      { type: 'knowledge_file_added' },
+      { type: 'code_push', repositoryId: repo.id },
+      { type: 'document_edited', kinds: ['design'] },
+    ])
+    const ids = async (i: number, q?: string) => (await records(auto.id, i, q)).body.items.map((r: { id: string }) => r.id)
+    expect((await records(auto.id, 0)).body).toEqual({ type: 'feedback', items: [{ id: billed, label: '#1 Invoices are late', kind: null, context: 'Billing', at: expect.any(String) }] })
+    expect(await ids(1)).toEqual([kept])
+    expect(await ids(3)).toEqual([spec.doc('design')])
+
+    // no push yet: none to pick; a push that reached the automation is one, once, with its repository
+    expect((await records(auto.id, 2)).body).toEqual({ type: 'push', items: [] })
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(31))
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(31))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    expect((await records(auto.id, 2)).body.items).toEqual([{ id: SHA(31), label: SHA(31).slice(0, 7), kind: null, context: repo.fullName, at: expect.any(String) }])
+    const pushed = await testRun(auto.id, { triggerIndex: 2, recordId: SHA(31) })
+    expect(await summaryOf(pushed.body.run.id)).toEqual({ type: 'code_push', triggerIndex: 2, test: true, repositoryId: repo.id, commit: SHA(31), before: SHA(0) })
+    expect((await records(auto.id, 2)).body.items).toHaveLength(1)
+    for (const recordId of [SHA(32), 'main']) expect((await testRun(auto.id, { triggerIndex: 2, recordId })).status).toBe(404)
+
+    expect(await summaryOf((await testRun(auto.id, { triggerIndex: 0, recordId: billed })).body.run.id)).toMatchObject({ objectType: 'feedback_item', objectId: billed })
+    expect(await summaryOf((await testRun(auto.id, { triggerIndex: 1, recordId: kept })).body.run.id)).toMatchObject({ objectType: 'knowledge_file', objectId: kept })
+    expect(await summaryOf((await testRun(auto.id, { triggerIndex: 3, recordId: spec.doc('design') })).body.run.id)).toEqual({
+      type: 'document_edited',
+      triggerIndex: 3,
+      test: true,
+      objectType: 'spec_document',
+      objectId: spec.doc('design'),
+      documentId: spec.doc('design'),
+    })
+    // the spec deleted meanwhile: its documents are gone from the list, and a Test on one answers 404
+    await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
+    expect(await ids(3)).toEqual([])
+    expect((await testRun(auto.id, { triggerIndex: 3, recordId: spec.doc('design') })).status).toBe(404)
+  })
+})

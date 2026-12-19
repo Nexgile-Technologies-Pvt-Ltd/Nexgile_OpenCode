@@ -635,6 +635,7 @@ describe('privacy', () => {
     expect(mine.map((a) => a.id)).toEqual([hook.id])
     expect(mine[0]).toMatchObject({ name: 'Exported', projectId: p.id, runAsUserId: P.admin.userId, pausedReason: null, recommendedId: null, recommendedVersion: null })
     expect(mine[0]!.action.headers.Authorization).toEqual({ secretRef: 'HOOK_SECRET_NAME' })
+    expect(mine[0]!.triggers).toEqual([mine[0]!.trigger])
     expect(Object.keys(mine[0]!).sort()).toEqual(
       [
         'acceptedRestrictions',
@@ -657,6 +658,8 @@ describe('privacy', () => {
         'runAsAcceptedAt',
         'runAsUserId',
         'trigger',
+        // AUTO-3: every trigger (this one has one)
+        'triggers',
         'updatedAt',
         'updatedBy',
       ].sort(),

@@ -229,6 +229,7 @@ test.describe('automations with runner containers', () => {
     const DENIED_LINE = 'These tools are not allowed in this automation'
     const DENIED_ANSWER = 'comment_on_document is not allowed in this automation, so I made no comment. One suggestion waits for a person.'
     const ids = { design: '' }
+    const keys = { project: '' }
     let commentTool: string | undefined
     let suggestTool: string | undefined
     let turns = 0
@@ -244,17 +245,27 @@ test.describe('automations with runner containers', () => {
       const denied = all.includes(DENIED_LINE)
       // the run goes on once the waiting call was decided
       if (last.includes('were decided')) return { content: denied ? 'The suggestion was rejected. The review is done.' : 'The suggestion was made. The review is done.' }
-      if (lastMessageRole(body) === 'tool') return { content: denied ? DENIED_ANSWER : 'I commented on the design and asked to suggest one change; it waits for a person.' }
       if (denied) {
         // the tools' names are this chat's own (the first run's were another chat's)
         const suggestHere = offeredToolName(body, /suggest_spec_change$/)
-        if (lastMessageRole(body) !== 'user' || !suggestHere) return undefined
-        offeredWhenDenied = offeredToolName(body, /comment_on_document$/) ?? 'not offered'
-        deniedTurns++
-        return {
-          toolCalls: [{ name: suggestHere, arguments: { document: ids.design, kind: 'replace', quote: { exact: 'Locked accounts unlock after an hour.' }, text: 'Locked accounts unlock after 30 minutes.', note: 'An hour is long for a locked account.', requestId: 'auto1-suggest-2' } }],
+        const readSkill = offeredToolName(body, /read_skill$/)
+        if (!suggestHere || !readSkill) return undefined
+        // SSK-2.2: Run now has no document in the chat's context, so the answer reads the design writing rules itself
+        // before its suggestion is kept for a person
+        const results = (Array.isArray(body?.messages) ? body.messages : []).filter((m: { role?: string }) => m?.role === 'tool').length
+        if (lastMessageRole(body) === 'user') {
+          offeredWhenDenied = offeredToolName(body, /comment_on_document$/) ?? 'not offered'
+          deniedTurns++
+          return { toolCalls: [{ name: readSkill, arguments: { project: keys.project, skill: 'design-writing-rules' } }] }
+        }
+        if (lastMessageRole(body) === 'tool' && results === 1) {
+          return {
+            toolCalls: [{ name: suggestHere, arguments: { document: ids.design, kind: 'replace', quote: { exact: 'Locked accounts unlock after an hour.' }, text: 'Locked accounts unlock after 30 minutes.', note: 'An hour is long for a locked account.', requestId: 'auto1-suggest-2' } }],
+          }
         }
       }
+      if (lastMessageRole(body) === 'tool') return { content: denied ? DENIED_ANSWER : 'I commented on the design and asked to suggest one change; it waits for a person.' }
+      if (denied) return undefined
       commentTool ??= offeredToolName(body, /comment_on_document$/)
       suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
       if (lastMessageRole(body) !== 'user' || !commentTool || !suggestTool || !ids.design) return undefined
@@ -271,6 +282,7 @@ test.describe('automations with runner containers', () => {
     await shareConnection(team, model)
     const target = await editorSpec(team, {}, 'AP')
     const project = target.project
+    keys.project = project.key
     ids.design = target.documents.design!
     await seedDocument(team, ids.design, DESIGN)
     const page = team.owner.page
@@ -733,4 +745,124 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
   } finally {
     for (const file of files) rmSync(file, { force: true })
   }
+})
+
+// ── AUTO-3: several triggers and Test on a picked record ────────────────────
+
+test('AUTO-3: "document created" and "document edited" set in the editor (a third added by keyboard, refused as the same, removed: the focus follows); Test on a picked design runs once on a double click, marked Test, not counted in the runs per day; its run page names the trigger; a Viewer has no Test; 320 px; axe', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: 'viewer@acme.test', orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Tested reviews', key: 'TR', visibility: 'organisation' })
+  const spec = await createSpec(team, project.id, { name: 'Sign-in', type: 'feature' })
+  const designId = spec.documents.find((d) => d.kind === 'design')!.id
+  const client = clientOf(team)
+  const design = en('specs.automations.documentKind.design')
+
+  const page = team.owner.page
+  await page.goto(automationsPath(team.orgSlug, project.key))
+  await page.locator('[data-automation-new]').click()
+  await field(page, 'name').fill('Review the design when it is made or changed')
+  await field(page, 'triggerType').selectOption('document_created')
+  await field(page, 'kinds').getByLabel(design, { exact: true }).check()
+  // Add a trigger: the new trigger's type has the focus, and the form says any of them fires it
+  await page.locator('[data-automation-add-trigger]').click()
+  await expect(field(page, 'triggers.1.triggerType')).toBeFocused()
+  await expect(page.locator('[data-automation-trigger="1"] legend')).toHaveText(en('specs.automations.editor.triggerN', { n: 2 }))
+  await expect(page.locator('[data-automation-triggers-hint]')).toHaveText(en('specs.automations.editor.triggersAny'))
+  await field(page, 'triggers.1.triggerType').selectOption('document_edited')
+  await field(page, 'triggers.1.kinds').getByLabel(design, { exact: true }).check()
+  await field(page, 'triggers.1.quietMinutes').fill('5')
+  // a third by keyboard, the same as the first: Save names it and puts the focus on it
+  await page.locator('[data-automation-add-trigger]').focus()
+  await page.keyboard.press('Enter')
+  await expect(field(page, 'triggers.2.triggerType')).toBeFocused()
+  await field(page, 'triggers.2.triggerType').selectOption('document_created')
+  await field(page, 'triggers.2.kinds').getByLabel(design, { exact: true }).check()
+  await field(page, 'jobKind').selectOption('refine')
+  await field(page, 'jobSpecId').selectOption(spec.id)
+  await field(page, 'target').selectOption('design')
+  await page.locator('[data-automation-save]').click()
+  await expect(page.getByText(en('specs.automations.editor.triggerSame', { n: 3 }))).toBeVisible()
+  await expect(field(page, 'triggers.2.triggerType')).toBeFocused()
+  await expect(page).toHaveURL(/\/automations\/new$/)
+  await expectNoSeriousViolations(page)
+  // removed: the focus goes back to Add a trigger
+  await page.getByRole('button', { name: en('specs.automations.editor.removeTriggerN', { n: 3 }) }).click()
+  await expect(page.locator('[data-automation-trigger]')).toHaveCount(1)
+  await expect(page.locator('[data-automation-add-trigger]')).toBeFocused()
+  await page.locator('[data-automation-save]').click()
+  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/)
+  const automationId = page.url().split('/').at(-1)!
+  await expect(page.locator('[data-automation-summary]')).toHaveAttribute('data-automation-triggers', '2')
+  const saved = (await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId } })).automation
+  expect(saved.triggers).toEqual([
+    { type: 'document_created', kinds: ['design'] },
+    { type: 'document_edited', kinds: ['design'], quietMinutes: 5 },
+  ])
+  // one run a day at most: a Test does not count towards it
+  await client.call('specs.automations.update', { params: { orgId: team.orgId, automationId }, body: { restrictions: { ...saved.restrictions, maxRunsPerDay: 1 } } })
+  await page.reload()
+
+  // Test: the second trigger, the design (the requirements are not a kind it fires for); words narrow the list
+  const tester = page.locator('[data-automation-test]')
+  await expect(tester.getByRole('heading', { name: en('specs.automations.test.title') })).toBeVisible()
+  const which = tester.locator('[data-automation-test-trigger]')
+  await expect(which.locator('option')).toHaveCount(2)
+  await which.selectOption('1')
+  await expect(tester.locator('[data-automation-test-record]')).toHaveCount(1)
+  await expect(tester.locator(`[data-automation-test-record="${designId}"]`)).toBeVisible()
+  const search = tester.locator('[data-automation-test-search]')
+  await search.fill('nothing like it 🙂')
+  await expect(tester.locator('[data-automation-test-empty]')).toHaveText(en('specs.automations.test.noMatch', { words: 'nothing like it 🙂' }))
+  // another trigger may take another kind of record: choosing it clears the words
+  await which.selectOption('0')
+  await expect(search).toHaveValue('')
+  await which.selectOption('1')
+  await expect(tester.locator('[data-automation-test-record]')).toHaveCount(1)
+  const runTest = tester.locator('[data-automation-test-run]')
+  await expect(runTest).toBeDisabled()
+  // picked by keyboard
+  await tester.locator(`[data-automation-test-record="${designId}"] input`).focus()
+  await page.keyboard.press('Space')
+  await expect(tester.locator(`[data-automation-test-record="${designId}"] input`)).toBeChecked()
+  await expectNoSeriousViolations(page)
+  await runTest.dblclick()
+  const started = tester.locator('[data-automation-test-started]')
+  await expect(started).toBeFocused()
+  await expect(started).toContainText(en('specs.automations.test.started'))
+  const runs = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
+  const [testRun] = await runs()
+  expect((await runs()).map((r) => [r.test, r.skippedReason])).toEqual([[true, null]])
+  expect(testRun!.triggerSummary).toMatchObject({ type: 'document_edited', triggerIndex: 1, test: true, documentId: designId })
+  await expect(page.locator(`[data-automation-run] [data-run-test]`)).toHaveCount(1)
+  // Run now still runs (the Test was not counted); a second Run now meets the limit
+  expect((await client.call('specs.automations.runNow', { params: { orgId: team.orgId, automationId } })).run.skippedReason).toBeNull()
+  expect((await client.call('specs.automations.runNow', { params: { orgId: team.orgId, automationId } })).run.skippedReason).toBe('daily_limit')
+
+  // the test run's page: marked Test, which trigger, on what
+  await started.locator('[data-automation-test-run-link]').click()
+  await expect(page).toHaveURL(new RegExp(`/runs/${testRun!.id}$`))
+  await expect(page.locator('[data-run-test]').first()).toHaveText(en('specs.automations.run.testBadge'))
+  await expect(page.locator('[data-run-fired-trigger="2"]')).toContainText(en('specs.automations.run.firedTrigger', { n: 2, trigger: '' }).trim())
+  await expect(page.getByText(en('specs.automations.run.testNote'))).toBeVisible()
+  await expectNoSeriousViolations(page)
+
+  // at 320 px the Test section stays inside the page
+  await page.goBack()
+  await expect(tester).toBeVisible()
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await tester.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  if (size) await page.setViewportSize(size)
+
+  // a Viewer: no Test, and the API refuses one
+  const viewer = team.people['viewer@acme.test']!
+  await viewer.page.goto(page.url())
+  await expect(viewer.page.locator('[data-automation-summary]')).toHaveAttribute('data-automation-triggers', '2')
+  await expect(viewer.page.locator('[data-automation-test]')).toHaveCount(0)
+  await expect(viewer.page.locator('[data-automation-run] [data-run-test]')).toHaveCount(1)
+  await expectNoSeriousViolations(viewer.page)
+  await expect(clientOf(team, viewer).call('specs.automations.test', { params: { orgId: team.orgId, automationId }, body: { triggerIndex: 1, recordId: designId } })).rejects.toMatchObject({ status: 403 })
+  console.log(`[auto-3] e2e: two triggers saved, a third refused as the same and removed; one Test run from a double click (trigger 2, the design), not counted in the runs per day`)
 })

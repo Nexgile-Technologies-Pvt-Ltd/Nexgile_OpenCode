@@ -11,6 +11,8 @@
  * POST   /api/v1/orgs/:orgId/automations/:automationId/enable              specs.automations.enable     automations.manage
  * POST   /api/v1/orgs/:orgId/automations/:automationId/disable             specs.automations.disable    automations.manage
  * POST   /api/v1/orgs/:orgId/automations/:automationId/run-now             specs.automations.runNow     automations.manage
+ * GET    /api/v1/orgs/:orgId/automations/:automationId/test-records        specs.automations.testRecords  automations.manage
+ * POST   /api/v1/orgs/:orgId/automations/:automationId/test                specs.automations.test       automations.manage
  * POST   /api/v1/orgs/:orgId/automations/:automationId/run-as/accept       specs.automations.acceptRunAs  the pending run-as member
  * GET    /api/v1/orgs/:orgId/automations/:automationId/runs                specs.automations.runs       automations.read
  * GET    /api/v1/orgs/:orgId/automation-runs/:runId                        specs.automations.run        automations.read
@@ -47,6 +49,14 @@
  * instructions, skill and tools with the entry's (`{ version }`: the version the person confirmed; another answers 409
  * `conflict`, `details.reason` `version_changed`; nothing newer, `up_to_date`); the trigger, the restrictions and the
  * run-as person stay.
+ *
+ * AUTO-3: an automation has one to five triggers (`triggers`, any mix of the types; `trigger` is the first, for older
+ * clients). A create or an edit sends `triggers`, or `trigger` for one (never both). One event that matches several of
+ * them starts one run, whose `triggerSummary.triggerIndex` says which fired (the first that matched). **Test** runs the
+ * automation once on a real record of one trigger's type (`testRecords` lists them: documents, work items, feedback
+ * items, knowledge files, or pushes the project received), as its run-as person, also while it is off: the run is
+ * marked `test`, does not count towards `maxRunsPerDay`, and what it writes says "Test run". A record that is not one
+ * of the project's (or a push the project never received) answers 404; a schedule or once trigger tests without one.
  */
 import { z } from 'zod'
 import {
@@ -60,6 +70,7 @@ import {
   AutomationName,
   AutomationRestrictions,
   AutomationTrigger,
+  AutomationTriggers,
   BranchGlob,
   PendingCallNote,
 } from '../automations.ts'
@@ -97,7 +108,10 @@ export const Automation = z.strictObject({
   enabled: z.boolean(),
   state: z.enum(AUTOMATION_STATES),
   pausedReason: z.enum(AUTOMATION_PAUSED_REASONS).nullable(),
+  /** The first of `triggers` (for clients from before AUTO-3). */
   trigger: AutomationTrigger,
+  /** AUTO-3: every trigger, in the order the person set them (one to `AUTOMATION_LIMITS.triggers`). */
+  triggers: z.array(AutomationTrigger).min(1).max(AUTOMATION_LIMITS.triggers),
   action: AutomationAction,
   /** What the automation's editors asked for. */
   restrictions: AutomationRestrictions,
@@ -174,21 +188,27 @@ export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional() }
 /** AUTO-2: update an automation to its entry's version, which the person saw and confirmed. */
 export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().positive() })
 
-export const CreateAutomationBody = z.strictObject({
-  name: AutomationName,
-  enabled: z.boolean().default(true),
-  trigger: AutomationTrigger,
-  action: AutomationAction,
-  restrictions: AutomationRestrictions.default(AutomationRestrictions.parse({})),
-  /** Another member to run as (they press Take over); left out, the creator. */
-  runAsUserId: Id.optional(),
-})
+export const CreateAutomationBody = z
+  .strictObject({
+    name: AutomationName,
+    enabled: z.boolean().default(true),
+    /** One trigger; or `triggers` (AUTO-3). Exactly one of the two. */
+    trigger: AutomationTrigger.optional(),
+    triggers: AutomationTriggers.optional(),
+    action: AutomationAction,
+    restrictions: AutomationRestrictions.default(AutomationRestrictions.parse({})),
+    /** Another member to run as (they press Take over); left out, the creator. */
+    runAsUserId: Id.optional(),
+  })
+  .refine((b) => (b.trigger === undefined) !== (b.triggers === undefined), { message: 'needs either trigger or triggers', path: ['triggers'] })
 export type CreateAutomationBody = z.input<typeof CreateAutomationBody>
 
 export const UpdateAutomationBody = z
   .strictObject({
     name: AutomationName.optional(),
+    /** One trigger in place of all; or `triggers` (AUTO-3), never both. */
     trigger: AutomationTrigger.optional(),
+    triggers: AutomationTriggers.optional(),
     action: AutomationAction.optional(),
     restrictions: AutomationRestrictions.optional(),
     runAsUserId: Id.optional(),
@@ -196,7 +216,83 @@ export const UpdateAutomationBody = z
     expectedUpdatedAt: Timestamp.optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'expectedUpdatedAt'), { message: 'changes nothing' })
+  .refine((b) => b.trigger === undefined || b.triggers === undefined, { message: 'sends trigger or triggers, not both', path: ['triggers'] })
 export type UpdateAutomationBody = z.input<typeof UpdateAutomationBody>
+
+/**
+ * AUTO-3: the records a Test may run on, by trigger type: a document for the document triggers, a work item for the
+ * work item triggers, a feedback item, a knowledge file, a push the project received, and (TST-6's Tests triggers) a
+ * test case, a completed test run or a bug; none for a schedule or once.
+ */
+export const AUTOMATION_TEST_RECORD_TYPES = ['document', 'work_item', 'feedback', 'knowledge_file', 'push', 'test_case', 'test_run', 'test_bug'] as const
+export type AutomationTestRecordType = (typeof AUTOMATION_TEST_RECORD_TYPES)[number]
+
+/** The record type a trigger's Test runs on (null: none, a schedule or once trigger). Pure. */
+export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger>, 'type'>): AutomationTestRecordType | null {
+  switch (trigger.type) {
+    case 'document_created':
+    case 'document_edited':
+      return 'document'
+    case 'work_item_created':
+    case 'work_item_status':
+      return 'work_item'
+    case 'feedback_created':
+      return 'feedback'
+    case 'knowledge_file_added':
+      return 'knowledge_file'
+    case 'code_push':
+      return 'push'
+    case 'test_case_created':
+    case 'test_case_edited':
+      return 'test_case'
+    case 'test_run_completed':
+      return 'test_run'
+    case 'bug_reported':
+      return 'test_bug'
+    default:
+      return null
+  }
+}
+
+/** AUTO-3: at most this many records are offered to a Test, the newest first. */
+export const AUTOMATION_TEST_RECORDS_MAX = 50
+
+/** A record a Test may run on: its id (a commit for a push), its title or name, and what tells it apart. */
+export const AutomationTestRecord = z.strictObject({
+  id: z.string().max(100),
+  /**
+   * A document's title, a work item's key and title, a feedback item's number and title, a file's name, a push's short
+   * commit, a test case's or bug's key and title, a test run's name.
+   */
+  label: z.string().max(400),
+  /** A document's kind, a work item's, test case's or bug's status (codes the app translates); null for the others. */
+  kind: z.string().max(64).nullable(),
+  /** The spec of a document or work item, a feedback item's theme, a push's repository, a test run's environment; null when there is none. */
+  context: z.string().max(300).nullable(),
+  /** When it was last changed, pushed, or (a test run) ended. */
+  at: Timestamp.nullable(),
+})
+export type AutomationTestRecord = z.infer<typeof AutomationTestRecord>
+
+export const AutomationTestRecordsQuery = z.strictObject({
+  triggerIndex: z.coerce.number().int().min(0).max(AUTOMATION_LIMITS.triggers - 1).default(0),
+  /** Words of the label to look for (case ignored). */
+  q: z.string().max(200).optional(),
+})
+
+export const AutomationTestRecords = z.strictObject({
+  /** The type the trigger's Test runs on (null: it needs no record). */
+  type: z.enum(AUTOMATION_TEST_RECORD_TYPES).nullable(),
+  items: z.array(AutomationTestRecord).max(AUTOMATION_TEST_RECORDS_MAX),
+})
+export type AutomationTestRecords = z.infer<typeof AutomationTestRecords>
+
+/** AUTO-3: a Test of one trigger on one record (`recordId` null only for a trigger that takes none). */
+export const TestAutomationBody = z.strictObject({
+  triggerIndex: z.number().int().min(0).max(AUTOMATION_LIMITS.triggers - 1).default(0),
+  recordId: z.string().max(100).nullable().default(null),
+})
+export type TestAutomationBody = z.input<typeof TestAutomationBody>
 
 /** What a run was allowed: the run-as person's rights then, narrowed by the restrictions. */
 export const AutomationEffectivePermissions = z.strictObject({
@@ -237,6 +333,8 @@ export const AutomationRun = z.strictObject({
   costUsd: z.number().nullable(),
   errorCode: z.string().max(64).nullable(),
   requestedBy: AutomationPerson.nullable(),
+  /** AUTO-3: a person's Test on a real record (not counted in runs per day; what it writes says "Test run"). */
+  test: z.boolean(),
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
@@ -355,6 +453,28 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/automations/:automationId/run-now',
     params: AutomationParams,
+    response: z.strictObject({ run: AutomationRun }),
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.automations.testRecords': defineRoute({
+    id: 'specs.automations.testRecords',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/automations/:automationId/test-records',
+    params: AutomationParams,
+    query: AutomationTestRecordsQuery,
+    response: AutomationTestRecords,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.test': defineRoute({
+    id: 'specs.automations.test',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/automations/:automationId/test',
+    params: AutomationParams,
+    body: TestAutomationBody,
     response: z.strictObject({ run: AutomationRun }),
     status: 202,
     auth: 'session',

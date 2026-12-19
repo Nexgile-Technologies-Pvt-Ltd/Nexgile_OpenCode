@@ -34,7 +34,11 @@ export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t:
   const ref = record.sourceRef
   let name: string | null = null
   if (record.source === 'agent') name = ref.model ?? null
-  else if (record.source === 'automation') name = driftCheckName(record, t) ?? ref.automationName ?? null
+  else if (record.source === 'automation') {
+    name = driftCheckName(record, t) ?? ref.automationName ?? null
+    // AUTO-3: a Test run's suggestion says so beside the automation's name
+    if (ref.testRun === true) name = name ? t('specs.suggestions.source.testRunNamed', { name }) : t('specs.suggestions.source.testRun')
+  }
   else if (record.source === 'mcp') name = ref.clientName ? [ref.clientName, ref.clientVersion].filter(Boolean).join(' ') : null
   else if (record.source === 'api') name = ref.tokenName ?? null
   return { source: record.source, label: t(SOURCE_BADGE_KEYS[record.source]), name }

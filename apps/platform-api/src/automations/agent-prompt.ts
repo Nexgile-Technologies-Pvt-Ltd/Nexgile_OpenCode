@@ -183,6 +183,8 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     '',
     fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.',
   ]
+  // AUTO-3: a person's Test on a real record; what the run writes is marked "Test run" for the people who read it
+  if (m.triggerSummary.test === true) lines.push('', 'This is a Test run: a person started it on this record to try the automation. Work as you would for a real run.')
   if (denied.length > 0) lines.push('', `These tools are not allowed in this automation; never call them, and say so in your answer when the instructions need one: ${denied.join(', ')}.`)
   if (confirm.length > 0) {
     lines.push(

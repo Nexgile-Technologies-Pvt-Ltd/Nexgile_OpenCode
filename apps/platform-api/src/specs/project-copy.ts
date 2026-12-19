@@ -433,7 +433,7 @@ async function copyAutomations(c: Copying): Promise<void> {
   const { rows } = await c.env.db.withOrg(c.orgId, (tx) => listProjectAutomations(tx, c.env.automations, c.sourceId), { userId: c.actor.userId, name: 'specs.project_copy.automations' })
   const count: Count = { copied: 0, skipped: 0 }
   for (const row of rows) {
-    const body = CreateAutomationBody.safeParse({ name: row.name, enabled: false, trigger: row.trigger, action: row.action, restrictions: row.restrictions })
+    const body = CreateAutomationBody.safeParse({ name: row.name, enabled: false, triggers: row.triggers, action: row.action, restrictions: row.restrictions })
     if (!body.success) {
       count.skipped++
       continue

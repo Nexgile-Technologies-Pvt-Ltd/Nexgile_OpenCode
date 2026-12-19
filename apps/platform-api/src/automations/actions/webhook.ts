@@ -10,7 +10,8 @@
  *   `application/json` when it parses as JSON, else as text, unless the action sets `Content-Type` itself.
  * - Headers: the action's, a `{ secretRef }` one with the value of that PLT-09 organisation secret (read when the run
  *   sends, never stored); `X-Nexgile-Automation` and `X-Nexgile-Run` carry the ids, so a receiver can tell a retry of a
- *   run from a new run. Secret headers are dropped on a redirect to another origin, as `Authorization` is.
+ *   run from a new run; a Test run (AUTO-3) also sends `X-Nexgile-Test-Run: true`. Secret headers are dropped on a
+ *   redirect to another origin, as `Authorization` is.
  * - Only the status code is kept: the answer's body is not read.
  * - Retries as on the desktop (`packages/shared/src/automations/retry-scheduler.ts`): after a 5xx, a timeout or no
  *   connection, 2 immediate retries (after 1 and 2 seconds); then deferred retries 5, 30 and 60 minutes after each
@@ -108,6 +109,7 @@ export function webhookRequest(
   headers['User-Agent'] = WEBHOOK_USER_AGENT
   headers['X-Nexgile-Automation'] = ids.automationId
   headers['X-Nexgile-Run'] = ids.runId
+  if (summary.test === true) headers['X-Nexgile-Test-Run'] = 'true'
   return { method: action.method, headers, body, sensitive }
 }
 

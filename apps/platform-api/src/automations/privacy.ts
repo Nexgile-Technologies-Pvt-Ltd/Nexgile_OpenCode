@@ -15,6 +15,7 @@
 import type { Db } from '@nexgile/db'
 import { registerDeletionStep } from '../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../privacy/export-job.ts'
+import { AUTOMATION_TRIGGERS_SQL } from './store.ts'
 
 export const AUTOMATIONS_DELETION_STEP = 'automations.run_as'
 export const AUTOMATIONS_EXPORT_PART = 'automations'
@@ -84,6 +85,7 @@ interface AutomationExportRow {
   name: string
   enabled: boolean
   trigger: Record<string, unknown>
+  triggers: Array<Record<string, unknown>>
   action: Record<string, unknown>
   restrictions: Record<string, unknown>
   accepted_restrictions: Record<string, unknown>
@@ -119,7 +121,7 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
     const rows = await ctx.db.withOrg(
       orgId,
       (tx) => tx.named('automations.export')<AutomationExportRow>`
-        select id, org_id, project_id, name, enabled, trigger, action, restrictions, accepted_restrictions, run_as_user_id,
+        select id, org_id, project_id, name, enabled, trigger, ${AUTOMATION_TRIGGERS_SQL(tx)} as triggers, action, restrictions, accepted_restrictions, run_as_user_id,
           run_as_accepted_at, pending_run_as_user_id, paused_reason, failure_streak, next_run_at, created_by, updated_by,
           created_at, updated_at, recommended_id, recommended_version
         from automations where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
@@ -134,6 +136,7 @@ export async function automationsOrgPart(ctx: ExportPartContext): Promise<void> 
         name: r.name,
         enabled: r.enabled,
         trigger: r.trigger,
+        triggers: r.triggers,
         action: r.action,
         restrictions: r.restrictions,
         acceptedRestrictions: r.accepted_restrictions,

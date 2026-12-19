@@ -76,7 +76,7 @@ export async function addRecommended(
   if ((await countForCreate(tx, projectId)) === null) throw new ApiError('not_found')
   if (repositoryId && !(await repositoryOfProject(tx, projectId, repositoryId))) throw invalid('body.repositoryId', 'is not a repository connected to this project')
   const added = (await listRecommendedAutomations(tx, projectId, entry.id)).find(
-    (r) => repositoryId === null || (r.trigger.type === 'code_push' && r.trigger.repositoryId === repositoryId),
+    (r) => repositoryId === null || r.triggers.some((t) => t.type === 'code_push' && t.repositoryId === repositoryId),
   )
   if (added) {
     throw conflict('already_added', repositoryId ? 'This project has this recommended automation for that repository already.' : 'This project has this recommended automation already.', {

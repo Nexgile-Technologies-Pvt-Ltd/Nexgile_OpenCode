@@ -2396,6 +2396,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.enable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
   'specs.automations.disable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
   'specs.automations.runNow': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  // AUTO-3: A's automation's Test records and a Test; B's owner gets 404 and no run is made
+  'specs.automations.testRecords': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { triggerIndex: '0' } })),
+  'specs.automations.test': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { triggerIndex: 0, recordId: null } })),
   'specs.automations.acceptRunAs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
   'specs.automations.runs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   'specs.automations.run': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId } })),

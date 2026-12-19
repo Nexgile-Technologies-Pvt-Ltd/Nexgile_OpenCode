@@ -12,7 +12,10 @@
  *     else wrote since they last opened the thread (SPC-05's unread mark) or last wrote in it (a reply through the API
  *     or the agent opens nothing, and a deleted reply of theirs was still written after what they read);
  *   - `statusProposals` (people with `workItem.write`): open proposals of **Check against code** (SAG-08);
- *   - `blockedItems`: the person's work items with the status Blocked (SPC-10).
+ *   - `blockedItems`: the person's work items with the status Blocked (SPC-10);
+ *   - `automationCalls` (AUTO-3): calls of the project's automations that wait for a person (a Confirm tool, AUTO-1.2)
+ *     and have not expired, for the people who may decide them (`mayDecide`): the run's run-as person, and the
+ *     project's Admins and Owners. A call leaves the list once it is approved, rejected, expired or closed with its run.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -47,6 +50,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf, roleMayApprove } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
@@ -211,6 +215,28 @@ export async function blockedItemsFor(tx: OrgTx, projectId: string, userId: stri
     limit ${ITEMS}`
   const list = listOf(rows)
   return { count: list.count, items: list.items.map((r) => ({ ...r, updatedAt: iso(r.updatedAt) })) }
+}
+
+type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
+
+/**
+ * AUTO-3: the calls of the project's automations that wait for a decision this person may make (an Admin or Owner of
+ * the project: every one; anyone else: those of runs that run as them), the newest first.
+ */
+export async function automationCallsFor(tx: OrgTx, projectId: string, userId: string, role: SpecsRole, now: Date): Promise<ProjectHome['needsAttention']['automationCalls']> {
+  const everyRun = roleMayUseRiskySettings(role)
+  const rows = await tx.named('specs.home.automation_calls')<AutomationCallRow>`
+    select c.id as "callId", c.run_id as "runId", a.id as "automationId", left(a.name, 200) as "automationName", left(c.tool, 64) as tool,
+      r.test, c.created_at as "createdAt", c.expires_at as "expiresAt", count(*) over ()::int as total
+    from automation_pending_calls c
+    join automation_runs r on r.org_id = c.org_id and r.id = c.run_id
+    join automations a on a.org_id = r.org_id and a.id = r.automation_id
+    where c.org_id = ${tx.orgId} and a.project_id = ${projectId} and c.status = 'pending' and c.expires_at > ${now}
+      and (${everyRun}::boolean or r.effective_permissions->>'runAsUserId' = ${userId})
+    order by c.created_at desc, c.id desc
+    limit ${ITEMS}`
+  const list = listOf(rows)
+  return { count: list.count, items: list.items.map((r) => ({ ...r, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })) }
 }
 
 // ---- prompts ----
@@ -400,6 +426,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             comments: await commentsFor(tx, project.id, actor.userId),
             statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
             blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
+            automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

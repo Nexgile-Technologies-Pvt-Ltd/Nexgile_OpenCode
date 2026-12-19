@@ -3,8 +3,9 @@
  * (which checks every create and edit with them) and the web app's editor. The routes are in
  * schemas/specs-automations.ts.
  *
- * An automation belongs to one spec project. It has one trigger, one action, a run-as person (a member who agreed to
- * it, whose rights are checked at every run) and restrictions that only narrow what that person may do. What an
+ * An automation belongs to one spec project. It has one to five triggers (AUTO-3: any mix of the types; an event that
+ * matches several starts one run), one action, a run-as person (a member who agreed to it, whose rights are checked at
+ * every run) and restrictions that only narrow what that person may do. What an
  * automation may never do, whatever its settings: merge a pull request, approve a phase, accept its own suggestions,
  * or act beyond its run-as person's rights.
  *
@@ -155,6 +156,8 @@ export const AUTOMATION_LIMITS = {
   defaultQuietMinutes: 10,
   /** Automations in one project (`AUTOMATION_PROJECT_MAX`; 422 `limit_reached` past it). */
   perProject: 100,
+  /** AUTO-3: the triggers one automation may have (any mix of the types). */
+  triggers: 5,
   /** The deepest chain of automation-made work that still starts a run (the desktop's MAX_AUTOMATION_CHAIN_DEPTH). */
   maxChainDepth: 3,
   /** Refusals in a row that pause an automation (`failing`). */
@@ -242,9 +245,34 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
 export type AutomationTrigger = z.output<typeof AutomationTrigger>
 export type AutomationTriggerInput = z.input<typeof AutomationTrigger>
 
+/** The JSON of a trigger with its keys sorted, to tell two triggers apart whatever their keys' order. */
+function triggerKey(t: AutomationTrigger): string {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v
+  return JSON.stringify(sorted(t))
+}
+
+/**
+ * AUTO-3: an automation's triggers, one to `AUTOMATION_LIMITS.triggers`, in the order the person set them; the same
+ * trigger twice is refused. An event that matches several of them starts one run, which records the first
+ * (`triggerSummary.triggerIndex`).
+ */
+export const AutomationTriggers = z
+  .array(AutomationTrigger)
+  .min(1)
+  .max(AUTOMATION_LIMITS.triggers)
+  .superRefine((triggers, ctx) => {
+    const seen = new Set<string>()
+    triggers.forEach((t, i) => {
+      const key = triggerKey(t)
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [i], message: 'is the same as another trigger of this automation' })
+      seen.add(key)
+    })
+  })
+
 /** An HTTP header name (RFC 9110 token, short); the ones the platform sets itself are refused. */
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
-export const RESERVED_WEBHOOK_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'user-agent', 'x-nexgile-automation', 'x-nexgile-run'] as const
+export const RESERVED_WEBHOOK_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'user-agent', 'x-nexgile-automation', 'x-nexgile-run', 'x-nexgile-test-run'] as const
 
 /** A secret header names an organisation secret of PLT-09 (its name); the value is read when the run sends it. */
 export const SecretRef = z.strictObject({ secretRef: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/, 'is not a secret name') })

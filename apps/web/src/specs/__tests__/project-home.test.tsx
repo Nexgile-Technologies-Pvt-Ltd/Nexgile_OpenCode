@@ -10,6 +10,7 @@ import {
   approvalHref,
   askFromHome,
   attentionTotal,
+  automationCallHref,
   blockedHref,
   commentsHref,
   fillFromHome,
@@ -53,7 +54,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, ...overrides }, prompts, checklist: [] }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, ...overrides }, prompts, checklist: [] }
 }
 
 describe('this browser\'s list of what the person opened', () => {
@@ -305,6 +306,26 @@ describe('the blocks as they render', () => {
     expect(text).toContain(en('specs.project.attention.blockedNoReason'))
     expect(text).toContain(en('specs.project.attention.blockedBecause', { reason: 'Waiting on legal' }))
     expect(html.match(/data-attention-entry="blocked"/g)).toHaveLength(10)
+  })
+
+  test("AUTO-3: an automation's call waiting for approval: its name, the tool in words, Test run for a test's; the link opens the run; counted in the total", () => {
+    const at = new Date(NOW - 5 * 60_000).toISOString()
+    const call = (n: number, test: boolean, name: string) => ({ callId: ID(n), runId: ID(n + 1), automationId: ID(n + 2), automationName: name, tool: 'suggest_spec_change', test, createdAt: at, expiresAt: new Date(NOW + 6 * 864e5).toISOString() })
+    const snapshot = { status: 'ready' as const, error: null, home: home({ automationCalls: { count: 3, items: [call(10, true, 'Review designs'), call(20, false, '<b>Nightly</b>')] } }) }
+    expect(attentionTotal(snapshot.home)).toBe(3)
+    expect(automationCallHref(ID(11), PLACE)).toBe(`/o/acme/specs/NEX/automations/runs/${ID(11)}`)
+    const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['automationCalls'])
+    expect(html.match(/data-attention-entry="automationCall"/g)).toHaveLength(2)
+    expect(html).toContain(`href="/o/acme/specs/NEX/automations/runs/${ID(11)}"`)
+    expect(html).not.toContain('<b>Nightly')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.project.attention.automationCalls'))
+    expect(text).toContain('Review designs')
+    expect(text).toContain('<b>Nightly</b>')
+    expect(text).toMatch(/Test run · waits to: .+ · 5 minutes ago/)
+    expect(text).toMatch(/(^|[^n] )Waits to: .+ · 5 minutes ago/)
+    expect(text).toContain(en('specs.project.attention.more', { shown: 2, total: 3 }))
   })
 
   test('names that are HTML show as text', () => {

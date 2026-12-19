@@ -317,7 +317,7 @@ export async function writeGuessComments(env: AgentJobsEnv, job: AgentJobRow, re
   if (!env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy })) return 0
   const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
   const actor: CommentActor = job.automationId
-    ? { userId: job.requestedBy, source: 'automation', sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model } }
+    ? { userId: job.requestedBy, source: 'automation', sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model } }
     : { userId: job.requestedBy, source: 'agent', sourceDetails: { agentRunId: job.id, ...model } }
   let made = 0
   for (const guess of guesses.slice(0, AGENT_JOB_LIMITS.guessesMax)) {
@@ -337,14 +337,18 @@ export async function writeGuessComments(env: AgentJobsEnv, job: AgentJobRow, re
 }
 
 /** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
-async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string): Promise<{ automationName?: string }> {
+/** The automation's name, and AUTO-3's `testRun` when the job is a Test run's (shown "Test run"). */
+async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string, jobId: string): Promise<{ automationName?: string; testRun?: true }> {
   const rows = await env.db.withOrg(
     orgId,
-    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string }>`select name from automations where org_id = ${tx.orgId} and id = ${automationId}`,
+    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string; test: boolean }>`
+      select a.name, exists (select 1 from automation_runs r where r.org_id = a.org_id and r.automation_id = a.id and r.agent_job_id = ${jobId} and r.test) as test
+      from automations a where a.org_id = ${tx.orgId} and a.id = ${automationId}`,
     { name: 'specs.agent_jobs.automation_name' },
   )
-  const name = rows[0]?.name
-  return name ? { automationName: name.slice(0, 200) } : {}
+  const row = rows[0]
+  if (!row) return {}
+  return { automationName: row.name.slice(0, 200), ...(row.test ? { testRun: true as const } : {}) }
 }
 
 /**
@@ -386,7 +390,7 @@ export async function writeBlockSuggestions(
           userId: job.requestedBy,
           source: 'automation',
           sourceRef: `automation:${job.automationId}`,
-          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model },
+          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const own = new Set<string>()

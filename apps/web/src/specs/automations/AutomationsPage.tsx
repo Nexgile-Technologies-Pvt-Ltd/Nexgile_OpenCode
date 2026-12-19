@@ -19,7 +19,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, addRecommendedProblem, triggerWords } from './model'
+import { actionWords, addRecommendedProblem, triggersOf, triggersText } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState } from './RecommendedParts'
 
@@ -36,7 +36,8 @@ export interface AutomationsListViewProps {
 
 function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automation; orgSlug: string; projectKey: string; repositories?: ReadonlyMap<string, string>; now: number; locale: string }) {
   const { t } = useTranslation()
-  const trigger = triggerWords(a.trigger, locale, (k) => t(k), (id) => repositories?.get(id) ?? null)
+  // AUTO-3: every trigger, as alternatives
+  const trigger = triggersText(triggersOf(a), locale, (k, v) => t(k, v), (id) => repositories?.get(id) ?? null)
   const action = actionWords(a.action, (k) => t(k))
   const runAs = a.runAs ? (a.runAs.name ?? t('specs.automations.person.deleted')) : t('specs.automations.runAs.nobody')
   return (
@@ -49,7 +50,7 @@ function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automat
         {a.recommended?.updateAvailable && <UpdateBadge />}
       </div>
       <p className="text-label-sm" data-automation-trigger="">
-        {t(trigger.key, trigger.values)} · {t(action.key, action.values)}
+        {trigger} · {t(action.key, action.values)}
       </p>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">
         <span data-automation-run-as="">{t('specs.automations.list.runAs', { person: runAs })}</span>

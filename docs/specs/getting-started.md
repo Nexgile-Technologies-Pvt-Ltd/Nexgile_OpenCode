@@ -151,6 +151,7 @@ A project opens on its home (ACC-3). Above the project's specs and its recent ac
   | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
   | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
+  | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
 
 - **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A

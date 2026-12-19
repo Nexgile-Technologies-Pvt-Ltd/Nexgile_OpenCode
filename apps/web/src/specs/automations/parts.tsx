@@ -56,6 +56,16 @@ export function RunStatusBadge({ status }: { status: AutomationRun['status'] }) 
   )
 }
 
+/** AUTO-3: a run a person started with Test on a real record. */
+export function TestRunBadge() {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-accent/50 bg-accent/10 px-2 py-0.5 text-label-xs text-foreground" data-run-test="">
+      {t('specs.automations.run.testBadge')}
+    </span>
+  )
+}
+
 /** Why a run ended as it did, or nothing. */
 export function RunReason({ run }: { run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef'] } }) {
   const { t } = useTranslation()

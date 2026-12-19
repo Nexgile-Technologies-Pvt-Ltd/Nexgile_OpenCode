@@ -100,6 +100,8 @@ export const SuggestionSourceRef = z.strictObject({
   automationId: z.string().max(100).optional(),
   automationName: z.string().max(200).optional(),
   runId: z.string().max(100).optional(),
+  /** AUTO-3: made by an automation's Test run (shown "Test run"). */
+  testRun: z.boolean().optional(),
   clientName: z.string().max(200).optional(),
   clientVersion: z.string().max(50).optional(),
   tokenId: z.string().max(100).optional(),

@@ -501,3 +501,169 @@ describe('the action of a Tests trigger', () => {
     expect((await call(P.admin, 'PATCH', `${org()}/automations/${id}`, { name: 'Renamed' })).status).toBe(200)
   })
 })
+
+// ---- AUTO-3 with the Tests triggers: several triggers, and Test on a test case, a test run or a bug ----
+
+/** An automation of the project with several triggers (AUTO-3), made by its admin, a webhook to the receiver. */
+async function several(p: Project, triggers: Array<Record<string, unknown>>, action: Record<string, unknown> = hook('/tests', '{"trigger":"{{event.trigger}}"}')): Promise<Record<string, any>> {
+  const a = await call(P.admin, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Several Tests triggers', triggers, action, restrictions: { webhookAllowedHosts: ['hooks.example.com'] } })
+  if (a.status !== 201) throw new Error(`create answered ${a.status} ${a.text}`)
+  return a.body.automation
+}
+
+const records = (automationId: string, triggerIndex: number, q?: string, who: Person = P.editor) =>
+  call(who, 'GET', `${org()}/automations/${automationId}/test-records?triggerIndex=${triggerIndex}${q === undefined ? '' : `&q=${encodeURIComponent(q)}`}`)
+const testRun = (automationId: string, body: Record<string, unknown>, who: Person = P.editor) => call(who, 'POST', `${org()}/automations/${automationId}/test`, body)
+const idsOf = (res: { body: any }) => (res.body.items as Array<{ id: string }>).map((r) => r.id)
+const errorPaths = (res: { body: any }) => ((res.body.error?.details ?? []) as Array<{ path: string }>).map((d) => d.path)
+
+describe('several triggers with the Tests triggers (AUTO-3)', () => {
+  test("a case's creation and its later edits run once each, naming the trigger that fired; an edit its creation run already saw starts no second run", async () => {
+    const p = await project()
+    const auto = await several(p, [{ type: 'test_case_created' }, { type: 'test_case_edited', quietMinutes: 5 }, { type: 'bug_reported' }])
+    await deliver()
+
+    // created, then edited 10 minutes later: two runs, Trigger 1 then Trigger 2
+    const tc = await aCase(p, 'Coupon applies once')
+    await deliver()
+    const created = await runsOf(auto.id)
+    expect(created.map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([['test_case_created', 0]])
+    expect(created[0]!.summary).toMatchObject({ caseId: tc.id, case: tc.key, caseNumber: tc.number })
+    const editedAt = Math.ceil(w.clock.now / 60_000) * 60_000 + 10 * 60_000
+    await editCase(tc.id, 'Coupon applies only once', editedAt)
+    expect((await runJobs(ACTIVITY_JOB)).filter(Boolean)).toEqual([])
+    expect(await runDebounceDue(auto.id, editedAt + 6 * 60_000)).toBe(1)
+    const both = await runsOf(auto.id)
+    expect(both.map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
+      ['test_case_created', 0],
+      ['test_case_edited', 1],
+    ])
+    expect(both[1]!.summary).toMatchObject({ caseId: tc.id, case: tc.key, lastEditAt: new Date(editedAt).toISOString() })
+
+    // a case created and edited before its creation run began: the creation run saw the edit, so one run, not two
+    const quick = await aCase(p, 'Saved twice at once')
+    await editCase(quick.id, 'Saved twice at once, fixed', w.clock.now - 1_000)
+    await deliver()
+    const quickRuns = (await runsOf(auto.id)).filter((r) => r.summary.caseId === quick.id)
+    expect(quickRuns.map((r) => r.summary.type)).toEqual(['test_case_created'])
+    await runDebounceDue(auto.id, w.clock.now + 6 * 60_000 + 60_000)
+    expect((await runsOf(auto.id)).filter((r) => r.summary.caseId === quick.id)).toHaveLength(1)
+    // ...and an automation without the creation trigger still runs for that edit
+    const onEdits = await automation(p, { type: 'test_case_edited', quietMinutes: 5 })
+    await deliver()
+    await editCase(quick.id, 'Saved a third time', w.clock.now)
+    await runJobs(ACTIVITY_JOB)
+    await runDebounceDue(onEdits.id, w.clock.now + 6 * 60_000 + 60_000)
+    expect((await runsOf(onEdits.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([['test_case_edited', undefined]])
+  })
+
+  test('two case-edited triggers wait for the shorter quiet period; an agent job needs its spec when any of the triggers is a Tests trigger', async () => {
+    const p = await project()
+    const auto = await several(p, [
+      { type: 'test_case_edited', quietMinutes: 30 },
+      { type: 'test_case_edited', quietMinutes: 5 },
+    ])
+    const tc = await aCase(p)
+    await deliver()
+    const at = Math.ceil(w.clock.now / 60_000) * 60_000 + 60_000
+    await editCase(tc.id, 'Edited once', at)
+    await runJobs(ACTIVITY_JOB)
+    const [job] = await jobsOf(DEBOUNCE_JOB, 'automationId', auto.id)
+    expect(job!.runAt.getTime()).toBe(at + 5 * 60_000)
+    expect(await runDebounceDue(auto.id, at + 5 * 60_000)).toBe(1)
+    // one run, naming the first trigger that matched
+    expect((await runsOf(auto.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([['test_case_edited', 0]])
+
+    // TST-6's check over every trigger: a document trigger and a bug trigger, a job without its spec
+    const job2 = { type: 'agent_job', kind: 'analyze_requirements' }
+    const mixed = await call(P.admin, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Mixed', triggers: [{ type: 'document_edited', quietMinutes: 10 }, { type: 'bug_reported' }], action: job2 })
+    expect([mixed.status, errorPaths(mixed)]).toEqual([400, ['body.action.specId']])
+    const docsOnly = await call(P.admin, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Docs', triggers: [{ type: 'document_edited', quietMinutes: 10 }, { type: 'document_created' }], action: job2 })
+    expect(docsOnly.status).toBe(201)
+    // adding a Tests trigger to it later is refused, and nothing changes
+    const added = await call(P.admin, 'PATCH', `${org()}/automations/${docsOnly.body.automation.id}`, { triggers: [...docsOnly.body.automation.triggers, { type: 'test_run_completed' }] })
+    expect([added.status, errorPaths(added)]).toEqual([400, ['body.action.specId']])
+    expect((await call(P.admin, 'GET', `${org()}/automations/${docsOnly.body.automation.id}`)).body.automation.triggers).toHaveLength(2)
+  })
+})
+
+describe('Test on a test case, a test run or a bug (AUTO-3 with TST-6)', () => {
+  test('each Tests trigger offers its records (live cases, ended runs, live bugs) and a Test runs once on the one picked, with the ids, keys and counts its own run would carry', async () => {
+    const p = await project()
+    const other = await project()
+    const auto = await several(
+      p,
+      [{ type: 'test_case_created' }, { type: 'test_run_completed' }, { type: 'bug_reported' }],
+      hook('/test', '{"case":"{{event.case}}","testRun":"{{event.testRunId}}","fail":"{{event.fail}}","bug":"{{event.bug}}","trigger":"{{event.trigger}}"}'),
+    )
+    const tc = await aCase(p, 'Pay with 100% coupon')
+    const gone = await aCase(p, 'Deleted case')
+    const tc2 = await aCase(p, 'Refund — 返金 🙂')
+    expect((await call(P.admin, 'DELETE', `${org()}/test-cases/${gone.id}`)).status).toBe(200)
+    const elsewhere = await aCase(other, 'Not this project')
+    const ended = await aRun(p, [tc.id, tc2.id])
+    await record(ended.executions[0], 'pass')
+    const failed = await record(ended.executions[1], 'fail', { comment: 'No refund line', fileBug: { description: 'The refund is not shown' } })
+    expect((await call(P.editor, 'POST', `${org()}/test-runs/${ended.run.id}/end`, {})).status).toBe(200)
+    const going = await aRun(p, [tc.id])
+    await deliver()
+    const before = (await runsOf(auto.id)).length
+
+    // the records
+    const cases = await records(auto.id, 0)
+    expect([cases.status, cases.body.type]).toEqual([200, 'test_case'])
+    expect(idsOf(cases)).toEqual([tc2.id, tc.id])
+    expect(cases.body.items[1]).toMatchObject({ label: `${tc.key} Pay with 100% coupon`, kind: 'active', context: null })
+    expect(idsOf(await records(auto.id, 0, tc2.key))).toEqual([tc2.id])
+    expect(idsOf(await records(auto.id, 0, '100%'))).toEqual([tc.id])
+    expect(idsOf(await records(auto.id, 0, '返金'))).toEqual([tc2.id])
+    expect(idsOf(await records(auto.id, 0, '🙂'))).toEqual([tc2.id])
+    const runsList = await records(auto.id, 1)
+    expect([runsList.body.type, idsOf(runsList)]).toEqual(['test_run', [ended.run.id]])
+    expect(runsList.body.items[0]).toMatchObject({ label: 'Release 2.4', kind: 'completed' })
+    const bugs = await records(auto.id, 2)
+    expect([bugs.body.type, idsOf(bugs)]).toEqual(['test_bug', [failed.filedBug.id]])
+    expect(bugs.body.items[0].label).toMatch(/^BUG-1( |$)/)
+    expect((await records(auto.id, 2, undefined, P.viewer)).status).toBe(403)
+
+    // the picks that are refused, starting nothing
+    const notEnded = await testRun(auto.id, { triggerIndex: 1, recordId: going.run.id })
+    expect([notEnded.status, errorPaths(notEnded)]).toEqual([400, ['body.recordId']])
+    expect(notEnded.body.error.details[0].message).toContain('it has not ended')
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: gone.id })).status).toBe(404)
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: elsewhere.id })).status).toBe(404)
+    expect((await testRun(auto.id, { triggerIndex: 2, recordId: tc.id })).status).toBe(404)
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: null })).status).toBe(400)
+    expect((await testRun(auto.id, { triggerIndex: 0, recordId: tc.id }, P.viewer)).status).toBe(403)
+    expect(await runsOf(auto.id)).toHaveLength(before)
+
+    // the picks that run, marked test, as the trigger's own run would say it
+    const onCase = await testRun(auto.id, { triggerIndex: 0, recordId: tc.id })
+    expect(onCase.status).toBe(202)
+    const onRun = await testRun(auto.id, { triggerIndex: 1, recordId: ended.run.id })
+    const onBug = await testRun(auto.id, { triggerIndex: 2, recordId: failed.filedBug.id })
+    const byId = new Map((await runsOf(auto.id)).map((r) => [r.id, r.summary]))
+    expect(byId.get(onCase.body.run.id)).toEqual({ type: 'test_case_created', triggerIndex: 0, test: true, objectType: 'test_case', objectId: tc.id, caseId: tc.id, case: tc.key, caseNumber: tc.number })
+    expect(byId.get(onRun.body.run.id)).toEqual({ type: 'test_run_completed', triggerIndex: 1, test: true, objectType: 'test_run', objectId: ended.run.id, testRunId: ended.run.id, untested: 0, pass: 1, fail: 1, blocked: 0, skipped: 0, invalid: 0 })
+    expect(byId.get(onBug.body.run.id)).toEqual({
+      type: 'bug_reported',
+      triggerIndex: 2,
+      test: true,
+      objectType: 'test_bug',
+      objectId: failed.filedBug.id,
+      bugId: failed.filedBug.id,
+      bug: 'BUG-1',
+      bugNumber: 1,
+      testRunId: ended.run.id,
+      executionId: ended.executions[1].id,
+      caseId: tc2.id,
+    })
+
+    // the webhook of a Test gets the same names, and the test header
+    const sentBefore = received.length
+    await act(onRun.body.run.id)
+    const sent = received.slice(sentBefore)
+    expect(JSON.parse(sent[0]!.body)).toEqual({ case: '', testRun: ended.run.id, fail: '1', bug: '', trigger: 'test_run_completed' })
+    expect(sent[0]!.headers['X-Nexgile-Test-Run']).toBe('true')
+  })
+})

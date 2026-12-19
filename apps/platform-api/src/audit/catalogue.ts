@@ -34,6 +34,7 @@ import {
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
   AUTOMATION_FINAL_RUN_STATUSES,
+  AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
@@ -2708,6 +2709,7 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({
       project_id: Uuid,
       trigger: z.enum(AUTOMATION_TRIGGER_TYPES),
+      triggers: z.array(z.enum(AUTOMATION_TRIGGER_TYPES)).min(2).max(AUTOMATION_LIMITS.triggers).optional(),
       action: z.enum(AUTOMATION_ACTION_TYPES),
       run_as_user_id: Uuid,
       enabled: z.boolean(),
@@ -2715,10 +2717,11 @@ export const AUDIT_ACTIONS = {
       recommended_version: z.number().int().positive().optional(),
     }),
     description:
-      'A person created an automation in a spec project: its trigger and action types and the person it runs as; added from the Recommended catalogue (AUTO-2), the entry and its version.',
+      'A person created an automation in a spec project: its trigger and action types and the person it runs as; with several triggers (AUTO-3), the type of each in order (`trigger` is the first); added from the Recommended catalogue (AUTO-2), the entry and its version.',
     sample: {
       project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
       trigger: 'document_edited',
+      triggers: ['document_edited', 'document_created'],
       action: 'agent_prompt',
       run_as_user_id: '01a2273d-97a2-7000-9e62-918f72541c91',
       enabled: false,
@@ -2760,9 +2763,26 @@ export const AUDIT_ACTIONS = {
   },
   'automations.run_requested': {
     targetType: 'automation_run',
-    details: z.strictObject({ project_id: Uuid, automation_id: Uuid, status: z.enum(AUTOMATION_RUN_STATUSES), skipped_reason: z.enum(AUTOMATION_SKIP_REASONS).nullable() }),
-    description: 'A person pressed Run now on an automation: the run it made, queued or skipped with its reason.',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', automation_id: '01a2273d-97a2-7000-9e62-918f72541c92', status: 'queued', skipped_reason: null },
+    details: z.strictObject({
+      project_id: Uuid,
+      automation_id: Uuid,
+      status: z.enum(AUTOMATION_RUN_STATUSES),
+      skipped_reason: z.enum(AUTOMATION_SKIP_REASONS).nullable(),
+      test: z.literal(true).optional(),
+      trigger: z.enum(AUTOMATION_TRIGGER_TYPES).optional(),
+      trigger_index: z.number().int().min(0).max(AUTOMATION_LIMITS.triggers - 1).optional(),
+    }),
+    description:
+      'A person pressed Run now on an automation: the run it made, queued or skipped with its reason. A Test (AUTO-3) adds `test`, and the type and position of the trigger it ran as (the record it ran on is not named).',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      automation_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      status: 'queued',
+      skipped_reason: null,
+      test: true,
+      trigger: 'document_edited',
+      trigger_index: 0,
+    },
   },
   'automations.run_as_requested': {
     targetType: 'automation',

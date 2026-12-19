@@ -25,8 +25,8 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
-import { PauseBanner, RunReason, RunStatusBadge } from './parts'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedTestsLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runTime, triggersOf, triggerWords, usdWords } from './model'
+import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
 export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<AgentJob, 'target'>, specSlug: string | null): string | null {
@@ -69,6 +69,10 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
   const deleted = t('specs.automations.person.deleted')
   const fired = firedWords(run, locale, (k) => t(k), deleted)
   const testsLink = firedTestsLink(run, orgSlug, projectKey)
+  // AUTO-3: which of several triggers started it, in words
+  const triggers = triggersOf(automation)
+  const firedNumber = firedTriggerNumber(run, triggers)
+  const firedTrigger = firedNumber ? triggerWords(triggers[firedNumber - 1]!, locale, (k) => t(k)) : null
   const action = actionWords(automation.action, (k) => t(k))
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
@@ -81,6 +85,7 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
       <PauseBanner pause={orgPause} orgSlug={orgSlug} />
       <div className="flex flex-wrap items-center gap-2">
         <RunStatusBadge status={run.status} />
+        {run.test && <TestRunBadge />}
         <RunReason run={run} />
       </div>
       <dl className="divide-y divide-border rounded-md border border-border px-3" aria-label={t('specs.automations.run.label')}>
@@ -94,6 +99,12 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
               </ShellLink>
             </>
           )}
+          {firedNumber && firedTrigger && (
+            <span className="block text-foreground/70" data-run-fired-trigger={firedNumber}>
+              {t('specs.automations.run.firedTrigger', { n: firedNumber, trigger: t(firedTrigger.key, firedTrigger.values) })}
+            </span>
+          )}
+          {run.test && <span className="block text-foreground/70">{t('specs.automations.run.testNote')}</span>}
           {run.chainDepth > 0 && <span className="block text-foreground/70">{t('specs.automations.run.chain', { depth: run.chainDepth })}</span>}
         </Line>
         <Line label={t('specs.automations.run.action')} field="action">

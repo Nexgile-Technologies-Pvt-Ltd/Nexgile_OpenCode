@@ -2706,6 +2706,8 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `DELETE /automations/:automationId` | `specs.automations.delete` | `automations.manage` |
 | `POST /automations/:automationId/enable`, `/disable` | `specs.automations.enable`, `.disable` | `automations.manage` |
 | `POST /automations/:automationId/run-now` | `specs.automations.runNow` (202, `Idempotency-Key`) | `automations.manage` |
+| `GET /automations/:automationId/test-records?triggerIndex&q` | `specs.automations.testRecords` | `automations.manage` |
+| `POST /automations/:automationId/test` `{ triggerIndex, recordId }` | `specs.automations.test` (202, `Idempotency-Key`) | `automations.manage` |
 | `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
 | `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
 | `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
@@ -2718,9 +2720,9 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
-person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now 30 an hour; Pause all and
-Resume 10 a minute; reads 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
-`feature_disabled` on create, Add, turn on and Run now.
+person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now and Test 30 an hour; Pause all and
+Resume 10 a minute; reads (the Test records too) 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
+`feature_disabled` on create, Add, turn on, Run now and Test.
 
 **Recommended automations** (AUTO-2.1, `recommended.ts`, `recommended-catalogue.ts`, migration `0114`): the catalogue
 of ready `agent_prompt` automations ships in code (`packages/spec-model/src/automations/recommended.ts`; each entry an
@@ -2741,6 +2743,35 @@ the run-as person may not use is 422), keeping the name, trigger, restrictions, 
 test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
 refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
 never read the folder.
+
+**Several triggers and Test** (AUTO-3, `test-runs.ts`, migration `0133`): `automations.triggers` (jsonb, one to five
+triggers, no two the same: `AutomationTriggers`) holds every trigger and `trigger` the first, written together; a row
+whose `triggers` is null or whose first entry is not `trigger` (written before AUTO-3, or by an older server during a
+deploy) reads `[trigger]` (`AUTOMATION_TRIGGERS_SQL`). Create takes `trigger` or `triggers` (exactly one), an edit
+either (not both); each trigger is checked at its own path (`body.triggers.<i>.repositoryId`, a duplicate at
+`body.triggers.<i>`). The audit row of a create lists every trigger's type when there are several. Matching tries
+each trigger of the event's type; one event starts one run (the job keys are unchanged), whose summary names the first
+trigger that matched (`triggerIndex`, only with several). An edit waits the shortest quiet period among the edit
+triggers it matches; a quiet period ends without a run when the automation's `document_created` run of that document
+(or of its spec), or its `test_case_created` run of that case, began after the last edit. A push matches each push trigger of its repository (its job carries
+`triggerIndex` and `repositoryId`); `linkedFilesOnly` skips it only when every matched trigger has it. Times:
+`next_run_at` is the soonest trigger's next time, and its job runs the first trigger due then (once).
+Test: `testRecords` lists the project's records the trigger at `triggerIndex` fires for, newest first, at most 50, `q`
+an ILIKE of the label with its wildcards escaped (documents of its kinds in live specs; work items of its spec and
+labels; feedback of its theme; knowledge files not deleted; pushes of its repository from the summaries of earlier
+non-test `code_push` runs of the organisation, each commit once; TST-6's live test cases, completed test runs with
+their result counts, and live bugs). `test` checks the record against the trigger's
+filters (another project's, a deleted one, a malformed id or none: 404; one the filters leave out or a test run not
+ended, a record for a schedule or once,
+or none for the others: 400 `body.recordId`; no such trigger: 400 `body.triggerIndex`), then `startRun` as Run now
+with the record in the summary as the trigger would put it plus `test: true` and `requestedBy`; `automation_runs.test`
+marks it. A test run neither counts towards nor is stopped by `maxRunsPerDay` (`countAutomationRunsSince` leaves tests
+out); every other skip applies. What it writes is marked: `sourceRef.testRun` on suggestions and comments (MCP
+`changeActorOf`, an agent job through `automationNameOf`), `X-Nexgile-Test-Run: true` on a webhook (a reserved
+header), a line in the agent's first message. Audit: `automations.run_requested` with `test`, `trigger` and
+`trigger_index`. The project home's **Needs attention** lists pending calls (`needsAttention.automationCalls`,
+`automationCallsFor` in `src/specs/project-home.ts`) of the project's automations: every one for project Admins and
+Owners, the runs they run as for anyone else.
 
 - **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
   notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
@@ -2854,7 +2885,7 @@ never read the folder.
 - **Pause all** stops every automation of the organisation and cancels its queued and running runs (`org_paused`),
   and stops their agent jobs and cloud runs within a minute; Resume undoes it. Deleting an automation does the same
   for its runs.
-- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
+- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on, Run now and Test with 403
   `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`
   (default 100 automations per project; the next is 422 `limit_reached`).
 - **Retention.** Runs are kept 90 days: the daily `automations.retention` job deletes older ones, never one still

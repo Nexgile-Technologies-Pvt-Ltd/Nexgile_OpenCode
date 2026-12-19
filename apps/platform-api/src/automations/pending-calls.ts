@@ -348,7 +348,7 @@ export async function approveCall(env: DecideEnv, orgId: string, callerId: strin
       callId: c.call.id,
       tool: c.call.tool,
       arguments: c.call.arguments,
-      automation: { automationId: c.automation.id, name: c.automation.name, runId: c.run.id, runStatus: c.run.status, chainDepth: c.run.chainDepth, tools: c.permissions.agentTools ?? {}, approved: true },
+      automation: { automationId: c.automation.id, name: c.automation.name, runId: c.run.id, runStatus: c.run.status, chainDepth: c.run.chainDepth, tools: c.permissions.agentTools ?? {}, approved: true, ...(c.run.test ? { test: true } : {}) },
     })
   } catch (err) {
     env.log.error('Approved automation call failed', { event: 'automations.pending_call_failed', run_id: runId, call_id: callId, tool: c.call.tool, err })

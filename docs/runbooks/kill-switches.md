@@ -215,7 +215,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.
-  For `specs.automations`: create, turn on and Run now answer 403 `feature_disabled`; every new run is skipped
+  For `specs.automations`: create, turn on, Run now and Test answer 403 `feature_disabled`; every new run is skipped
   `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
   within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
   environment does the same without the database. **Keeps working**: reading automations and their runs, editing,

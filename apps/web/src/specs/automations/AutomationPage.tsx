@@ -11,6 +11,10 @@
  *
  * While the organisation's automations are paused, the banner says so on this page too.
  *
+ * AUTO-3: the editor holds one to five triggers (**Add a trigger**, **Remove**), the summary names them all, and
+ * **Test** (`TestParts`) runs the automation once on a record the person picks; Test runs carry a Test badge in the
+ * history.
+ *
  * AUTO-2.2: an automation added from a Recommended entry says which, and **Update available** once the entry's version
  * rose: **Review the update** shows what the new version changes; **Update to version N** replaces the action's
  * instructions, skill and tools (the server keeps the rest), and the form starts again from the result.
@@ -31,9 +35,29 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationForm, type FormPerson } from './AutomationForm'
-import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isSkillName, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, updateRecommendedProblem, type AutomationDraft, type DraftField } from './model'
-import { PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
+import {
+  automationProblem,
+  AUTOMATIONS_POLL_MS,
+  bodyOf,
+  browserTimezone,
+  draftOf,
+  isSkillName,
+  isTurnedOn,
+  mayTakeOver,
+  newTriggerDraft,
+  rightsOf,
+  RUN_STATUS_KEYS,
+  runIsGoing,
+  RUNS_PAGE_SIZE,
+  triggersOf,
+  triggersText,
+  updateRecommendedProblem,
+  type AutomationDraft,
+  type FieldKey,
+} from './model'
+import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
 import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
+import { AutomationTest } from './TestParts'
 
 // ── the header: state, run-as, Take over and the controls ───────────────────
 
@@ -149,10 +173,15 @@ export function RunHistory(p: RunHistoryProps) {
           {p.runs.map((run) => (
             <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-label-sm" data-automation-run={run.id}>
               <RunStatusBadge status={run.status} />
+              {run.test && <TestRunBadge />}
               <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, run.id)} className="underline underline-offset-2" data-automation-run-link="">
                 {t('specs.automations.runs.when', { when: relativeTime(run.createdAt, p.now, locale) ?? run.createdAt })}
               </ShellLink>
-              <span className="text-foreground/70">{run.requestedBy ? t('specs.automations.runs.byPerson', { person: run.requestedBy.name ?? t('specs.automations.person.deleted') }) : t('specs.automations.runs.byTrigger')}</span>
+              <span className="text-foreground/70">
+                {run.requestedBy
+                  ? t(run.test ? 'specs.automations.runs.testByPerson' : 'specs.automations.runs.byPerson', { person: run.requestedBy.name ?? t('specs.automations.person.deleted') })
+                  : t('specs.automations.runs.byTrigger')}
+              </span>
               <RunReason run={run} />
             </li>
           ))}
@@ -210,7 +239,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const rights = rightsOf(project.myRole)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [draft, setDraft] = useState<AutomationDraft | null>(null)
-  const [fields, setFields] = useState<DraftField[]>([])
+  const [fields, setFields] = useState<FieldKey[]>([])
+  // AUTO-3: where the focus goes once the form shows an added trigger, or lost a removed one
+  const focusAfterEdit = useRef<string | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [toolProblem, setToolProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -346,6 +377,27 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
 
   const replace = (a: Automation, orgPause: AutomationsPause) => setLoaded({ status: 'ready', automation: a, orgPause })
 
+  useEffect(() => {
+    const selector = focusAfterEdit.current
+    if (!selector) return
+    focusAfterEdit.current = null
+    document.querySelector<HTMLElement>(selector)?.focus()
+  }, [draft])
+
+  const addTrigger = () => {
+    if (!draft) return
+    const n = draft.moreTriggers.length + 1
+    focusAfterEdit.current = `[data-automation-field="triggers.${n}.triggerType"]`
+    setDraft({ ...draft, moreTriggers: [...draft.moreTriggers, newTriggerDraft(draft, browserTimezone())] })
+  }
+  const removeTrigger = (index: number) => {
+    if (!draft) return
+    // the triggers after it move up: their problems are named again at the next save
+    focusAfterEdit.current = '[data-automation-add-trigger]'
+    setFields((f) => f.filter((k) => !k.startsWith('triggers.')))
+    setDraft({ ...draft, moreTriggers: draft.moreTriggers.filter((_, i) => i !== index) })
+  }
+
   const save = () =>
     void act(async () => {
       if (!draft) return
@@ -393,11 +445,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
             {automation && (
               <>
-                <p className="text-label-sm" data-automation-summary="">
-                  {(() => {
-                    const w = triggerWords(automation.trigger, locale, (k) => t(k), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)
-                    return t(w.key, w.values)
-                  })()}
+                <p className="text-label-sm" data-automation-summary="" data-automation-triggers={triggersOf(automation).length}>
+                  {triggersText(triggersOf(automation), locale, (k, v) => t(k, v), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)}
                 </p>
                 <AutomationControls
                   automation={automation}
@@ -435,6 +484,20 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                     })
                   }
                 />
+                {rights.canManage && (
+                  <AutomationTest
+                    orgId={org.orgId}
+                    orgSlug={org.slug}
+                    projectKey={project.key}
+                    automation={automation}
+                    client={client}
+                    now={now}
+                    repositoryName={(id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null}
+                    onStarted={() => {
+                      void loadRuns(null).catch(() => undefined)
+                    }}
+                  />
+                )}
                 <RecommendedUpdate
                   automation={automation}
                   entry={entry}
@@ -477,6 +540,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 busy={busy}
                 isNew={automation === null}
                 onSubmit={save}
+                onAddTrigger={addTrigger}
+                onRemoveTrigger={removeTrigger}
                 onCancel={() => {
                   if (!automation) return navigateShell(automationsPath(org.slug, project.key))
                   setDraft(draftOf(automation, me, browserTimezone()))

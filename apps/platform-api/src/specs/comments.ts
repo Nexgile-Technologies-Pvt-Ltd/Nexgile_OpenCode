@@ -368,8 +368,11 @@ async function checkRate(env: CommentsEnv, actor: CommentActor): Promise<void> {
 /** The badge details of a source, as stored (empty for a person). */
 function sourceRefOf(actor: CommentActor): SuggestionSourceRef | null {
   if (actor.source === 'person') return null
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+  const out: Record<string, string | true> = {}
+  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) {
+    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+    else if (v === true) out[k] = true // AUTO-3's `testRun`
+  }
   return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 

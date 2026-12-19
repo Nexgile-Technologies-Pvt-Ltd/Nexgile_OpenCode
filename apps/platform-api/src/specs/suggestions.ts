@@ -257,8 +257,11 @@ export function sourceKeyOf(actor: SuggestionActor): string {
 function sourceRefOf(actor: SuggestionActor): SuggestionSourceRef | null {
   if (actor.source === 'person') return null
   const d = actor.sourceDetails ?? {}
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(d)) if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+  const out: Record<string, string | true> = {}
+  for (const [k, v] of Object.entries(d)) {
+    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+    else if (v === true) out[k] = true // AUTO-3's `testRun`
+  }
   return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 
