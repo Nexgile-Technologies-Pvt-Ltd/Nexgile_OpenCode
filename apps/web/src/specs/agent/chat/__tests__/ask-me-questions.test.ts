@@ -1,8 +1,9 @@
 /**
  * GRN-3.2: **Ask me questions** in a document's toolbar: which documents and people it shows for, the skill and request
  * of each kind, and what pressing it does to the drawer's chat store (a new chat, the request before what was typed,
- * the document's Quick Q&A skill chosen, never Draft test cases; nothing sent). Both skills are also the drawer's
- * suggested skills on their documents.
+ * the document's Quick Q&A skill chosen, never Draft test cases; nothing sent). Quick requirements Q&A is also one of
+ * the drawer's suggested skills on its documents; on a design, which has more design skills than the four suggested,
+ * the button is the way in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { SkillSummary } from '@nexgile/platform-client'
@@ -13,7 +14,7 @@ import { en } from '../../../__tests__/fixtures'
 import { DRAFT_TEST_CASES_SOURCE, openChatWithSkill } from '../../../tests/draft-with-agent'
 import { askMeQuestionsShown, qaFlagsOn, qaKindOf, QA_FLAGS, QA_SKILLS, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE } from '../ask-me-questions'
 import { agentDrawerSnapshot, resetAgentDrawer } from '../drawer-state'
-import { chatSkillOf, documentSkillCategories, suggestedSkills } from '../skill-menu'
+import { chatSkillOf, documentSkillCategories, SUGGESTED_SKILLS, suggestedSkills } from '../skill-menu'
 import { chatStoreFor, resetChatStores, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -88,12 +89,19 @@ describe('the skills and the requests', () => {
     for (const k of ['requirements', 'design'] as const) expect(en(QA_SKILLS[k].requestKey)).not.toContain('\n')
   })
 
-  test("the drawer's suggested skills on these documents hold the document's Q&A skill (AGT-3.2, by category)", () => {
+  test("the drawer's four suggested skills (AGT-3.2, by category, then by title) hold Quick requirements Q&A on its documents; on a design the other design skills come first, so there the button is the way in", () => {
     const skills = BUILTIN_SKILLS.map((s, i) => chatSkillOf({ id: ID(i + 1), name: s.name, title: s.title, description: s.description, category: s.category, source: s.source } as SkillSummary))
-    for (const kind of ['requirements', 'bugfix', 'feature', 'design', 'system_design'] as const) {
-      const source = QA_SKILLS[qaKindOf(kind)!].source
-      expect(suggestedSkills(skills, documentSkillCategories(kind)).map((s) => s.source)).toContain(source)
-    }
+    const suggests = (kind: SpecDocumentKind) => suggestedSkills(skills, documentSkillCategories(kind)).some((s) => s.source === QA_SKILLS[qaKindOf(kind)!].source)
+    expect((['requirements', 'bugfix', 'feature', 'design', 'system_design'] as const).map((kind) => [kind, suggests(kind)])).toEqual([
+      ['requirements', true],
+      ['bugfix', true],
+      ['feature', true],
+      ['design', false],
+      ['system_design', false],
+    ])
+    // Quick design Q&A is in the "/" menu of a design all the same, under its category, and the button chooses it
+    expect(skills.filter((s) => s.category === 'design').map((s) => s.source)).toContain(QA_SKILLS.design.source)
+    expect(skills.filter((s) => s.category === 'design').length).toBeGreaterThan(SUGGESTED_SKILLS)
   })
 })
 

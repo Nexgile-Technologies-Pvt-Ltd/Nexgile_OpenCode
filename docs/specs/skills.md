@@ -332,7 +332,9 @@ again, the request is not repeated and the person's own words stay after it; pre
 - **No copy:** a project whose copy was deleted gets the request without a skill (the agent may still find the skill
   by its description); **Add built-in skill** on the Skills tab brings the copy back. A renamed copy is still found,
   by its source.
-- Both skills are also among the drawer's **suggested skills** on their documents (AGT-3.2's chips, by category).
+- Quick requirements Q&A is also among the drawer's **suggested skills** on its documents (AGT-3.2's chips, by
+  category). On a design the four chips are taken by the design skills that come first by title, so there the button
+  (or "/") is the way to Quick design Q&A.
 
 ### Review requirements
 

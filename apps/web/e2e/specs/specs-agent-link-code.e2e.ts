@@ -43,6 +43,18 @@ const SUMMARY = 'Suggested in Billing, under Where it lives: `src/billing`, with
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
+/**
+ * The chips above the box are the first four skills of the page's category by title (AGT-3), so Link design to code is
+ * among them only while a design has at most three other design skills (SYNC-3's Check design references and SYNC-4's
+ * Fix design from drift made it fifth): no other chip is pressed, and its own is whenever it shows.
+ */
+async function chipPressedIfShown(page: Page, name: string): Promise<void> {
+  const chips = drawer(page).locator('[data-chat-skill-suggestion]')
+  await expect(chips.first()).toBeVisible()
+  await expect(chips.and(page.locator(`[aria-pressed="true"]:not([data-chat-skill-suggestion="${name}"])`))).toHaveCount(0)
+  const own = drawer(page).locator(`[data-chat-skill-suggestion="${name}"]`)
+  if ((await own.count()) > 0) await expect(own).toHaveAttribute('aria-pressed', 'true')
+}
 const action = (page: Page) => page.locator('[data-document-action="agent.link-code"]')
 const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
@@ -113,7 +125,7 @@ test('BRN-3.3: Link to code with agent on the Billing design: the drawer with th
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(box(editor)).toBeFocused()
   await expect(drawer(editor).locator('[data-chat-skill="link-design-to-code"]')).toBeVisible()
-  await expect(drawer(editor).locator('[data-chat-skill-suggestion="link-design-to-code"]')).toHaveAttribute('aria-pressed', 'true')
+  await chipPressedIfShown(editor, 'link-design-to-code')
   await expect(drawer(editor).locator('[data-agent-chip]')).toBeVisible()
   await expect(drawer(editor).locator('[data-chat-message]')).toHaveCount(0)
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
