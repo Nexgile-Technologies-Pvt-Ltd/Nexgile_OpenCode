@@ -34,6 +34,11 @@ const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const NAME = 'review-checklist'
 const enc = new TextEncoder()
+/**
+ * A coding agent skill's name, unique to the run: a fixed one may be the name of a built-in skill every project has
+ * (Release notes shipped with KB-4), which a test cannot then create in a project.
+ */
+const CODING = `pr-digest-${Date.now().toString(36)}`
 /** A made-up AWS key, built at run time so the repository's own secret scan does not stop at it. */
 const AWS_KEY = ['AKIA', 'Q4WE7RTY', 'ZXCV2BNM'].join('')
 
@@ -111,21 +116,21 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   const coding = await owner.call(
     'skills.library.publish',
     { params: { orgId: team.orgId }, query: { source: 'workspace' } },
-    { rawBody: { contentType: LIBRARY_BUNDLE_CONTENT_TYPE, bytes: packLibraryBundle('release-notes', [{ path: 'SKILL.md', bytes: enc.encode('---\nname: release-notes\ndescription: Writes release notes\n---\n# Release notes\n\nList the merged pull requests.\n') }]) } },
+    { rawBody: { contentType: LIBRARY_BUNDLE_CONTENT_TYPE, bytes: packLibraryBundle(CODING, [{ path: 'SKILL.md', bytes: enc.encode(`---\nname: ${CODING}\ndescription: Sums up a pull request\n---\n# Pull request digest\n\nList what the pull request changes.\n`) }]) } },
   )
   // the Owner is the organisation's only Admin or Owner, so they may approve their own version
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: coding.skill.id, version: 1 } })
 
   // the Owner: the Specs agent filter lists it, Coding agents does not; its page has no installs; Approve
   await page.goto(libraryPage(team))
-  await expect(page.locator('[data-library-skill="release-notes"]')).toBeVisible()
+  await expect(page.locator(`[data-library-skill="${CODING}"]`)).toBeVisible()
   await expect(page.locator(`[data-library-skill="${NAME}"]`)).toHaveCount(0)
   await page.locator('[data-library-target]').selectOption('specs_agent')
   await expect(page).toHaveURL(/[?&]for=specs/)
   await expect(page.locator('[data-library-target-note]')).toHaveText(en('specs.skillsLibrary.target.specsAgentNote'))
   const libRow = page.locator(`[data-library-skill="${NAME}"]`)
   await expect(libRow).toBeVisible()
-  await expect(page.locator('[data-library-skill="release-notes"]')).toHaveCount(0)
+  await expect(page.locator(`[data-library-skill="${CODING}"]`)).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await libRow.locator('[data-library-skill-link]').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(NAME)
@@ -154,7 +159,7 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   const addDialog = editor.page.locator('[data-settings-dialog="add-library-skill"]')
   const offer = addDialog.locator(`[data-library-offer="${NAME}"]`)
   await expect(offer).toContainText(en('specs.skills.page.addLibraryVersion', { version: 1 }))
-  await expect(addDialog.locator('[data-library-offer="release-notes"]')).toHaveCount(0)
+  await expect(addDialog.locator(`[data-library-offer="${CODING}"]`)).toHaveCount(0)
   await expectNoSeriousViolations(editor.page)
   await offer.locator('[data-library-offer-add]').focus()
   await editor.page.keyboard.press('Enter')
@@ -280,9 +285,9 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   await owner.call(
     'skills.library.publish',
     { params: { orgId: team.orgId }, query: { source: 'workspace' } },
-    { rawBody: { contentType: LIBRARY_BUNDLE_CONTENT_TYPE, bytes: packLibraryBundle('release-notes', [{ path: 'SKILL.md', bytes: enc.encode('---\nname: release-notes\ndescription: Writes release notes\n---\n# Release notes\n\nList the merged pull requests.\n') }]) } },
+    { rawBody: { contentType: LIBRARY_BUNDLE_CONTENT_TYPE, bytes: packLibraryBundle(CODING, [{ path: 'SKILL.md', bytes: enc.encode(`---\nname: ${CODING}\ndescription: Sums up a pull request\n---\n# Pull request digest\n\nList what the pull request changes.\n`) }]) } },
   )
-  await create(a!.id, 'release-notes', 'Release notes', skillText('release-notes', V1))
+  await create(a!.id, CODING, 'Pull request digest', skillText(CODING, V1))
   const withKey = 'cloud-keys'
   await create(a!.id, withKey, 'Cloud keys', skillText(withKey, [...V1, `Use the key ${AWS_KEY} for the reads.`]))
   const intl = 'intl-review'
@@ -290,9 +295,9 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   const intlDoc = await create(a!.id, intl, 'Revue des exigences 🚀', intlText)
   await editor.page.goto(skillsPage(team, 'ONE'))
   const publishDialog = editor.page.locator('[data-settings-dialog="publish-skill"]')
-  await editor.page.locator('[data-skill="release-notes"] [data-publish-skill]').click()
+  await editor.page.locator(`[data-skill="${CODING}"] [data-publish-skill]`).click()
   await publishDialog.locator('[data-publish-skill-confirm]').click()
-  await expect(publishDialog).toContainText(en('specs.skills.errors.publishNameTakenCoding', { name: 'release-notes' }))
+  await expect(publishDialog).toContainText(en('specs.skills.errors.publishNameTakenCoding', { name: CODING }))
   await expect(publishDialog.locator('[data-publish-skill-done]')).toHaveCount(0)
   await editor.page.keyboard.press('Escape')
   // a key in the text: refused, and the key is not in the answer
