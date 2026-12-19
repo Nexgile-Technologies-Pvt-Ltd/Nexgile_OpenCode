@@ -8,8 +8,10 @@
  * this checks what the skill depends on, not what a model makes of it (CAG-2's recorded run with a real agent does
  * that): the skill reaches the prompt as a library skill with its description and location, reading that location
  * gives SKILL.md's text, the Specs tools the skill names are offered under those names with the arguments it gives
- * (checked by the real input schemas), the state files of `.nexgile/work/<KEY>/` are committed and pushed from the
- * runner, `gh` opens the pull request, and `link_pull_request` takes its address. A claim on an item someone else holds
+ * (checked by the real input schemas; loaded with `tool_search` first once they are deferred, as MCP-09's Load tools
+ * when needed, auto, defers Specs' 58 tools past a tenth of the context window), the state files of
+ * `.nexgile/work/<KEY>/` are committed and pushed from the runner, `gh` opens the pull request, and
+ * `link_pull_request` takes its address. A claim on an item someone else holds
  * reaches the model as `assigned_to_other: …`, the code the skill's error table keys on, and nothing changes.
  *
  * CAG-3: before the spec documents, the skill looks for the team's Agent operating guide (`search_knowledge` with
@@ -88,6 +90,9 @@ function turnCalls(body: any): Array<{ name: string; args: any; result: string }
   return msgs.flatMap(m => (m.tool_calls ?? []).map(c => ({ name: c.function.name, args: JSON.parse(c.function.arguments || '{}'), result: results.get(c.id) ?? '' })))
 }
 
+/** What the model searches for to load a deferred Specs tool (MCP-09): its name's words. */
+const searchFor = (name: string) => name.replaceAll('_', ' ')
+
 /** The engine's answer to a source's first tool call before its guide was read (the guide's path). */
 const GUIDE_FIRST = /You must read the source guide before using this tool\. Read (\S+) first/
 
@@ -147,10 +152,23 @@ function scripted(slugOf: () => string) {
     const specs = (name: string) => offeredToolName(body, new RegExp(`${slugOf()}.*__${name}$`))
     const read = offeredToolName(body, /^read$/i) ?? 'read'
     const calls = turnCalls(body)
+    /** The queries of the `tool_search` calls of the model's last step. */
+    const searchedLastStep = (): string[] => {
+      const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+      const last = [...messages].reverse().find(m => m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0)
+      return (last?.tool_calls ?? []).filter((c: any) => c?.function?.name === 'tool_search').map((c: any) => String(JSON.parse(c.function.arguments || '{}').query ?? ''))
+    }
     const say = (content: string): FakeTurn => ({ content })
     const call = (name: string, args: Record<string, unknown>): FakeToolCall | FakeTurn => {
       const offered = specs(name)
-      return offered ? { name: offered, arguments: args } : say(`NO TOOL ${name}`)
+      if (offered) return { name: offered, arguments: args }
+      // MCP-09's Load tools when needed: once the Specs tools' definitions pass a tenth of the context window (auto),
+      // they are deferred, so the model loads the one it needs with `tool_search` first, as its description says, then
+      // calls it; a tool still not offered after its search is missing
+      if (offeredToolName(body, /^tool_search$/) && !searchedLastStep().includes(searchFor(name))) {
+        return { name: 'tool_search', arguments: { _displayName: 'Find Specs tool', _intent: `Load the Specs tool ${name}.`, query: searchFor(name), limit: 5 } }
+      }
+      return say(`NO TOOL ${name}`)
     }
     const next = (...made: Array<FakeToolCall | FakeTurn>): FakeTurn => {
       const missing = made.find((m): m is FakeTurn => !('name' in m))

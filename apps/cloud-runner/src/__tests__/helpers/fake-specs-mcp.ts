@@ -226,7 +226,7 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
         const hits = files
           .filter(f => terms.every(t => `${f.name}\n${f.markdown}`.toLowerCase().includes(t)))
           .slice(0, input.limit ?? 8)
-          .map((f, i) => ({ organisation: ORGANISATION, fileId: f.id, name: f.name, version: 1, projectId: f.projectId, headingPath: [], snippet: f.markdown.slice(0, 300), score: 1 / (i + 1) }))
+          .map((f, i) => ({ organisation: ORGANISATION, fileId: f.id, name: f.name, version: 1, projectId: f.projectId, folderPath: [], headingPath: [], snippet: f.markdown.slice(0, 300), score: 1 / (i + 1) }))
         return { hits }
       }
       case 'read_knowledge_file': {
@@ -244,7 +244,7 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
         const from = input.cursor ? Number(input.cursor) : 0
         const page = text.slice(from, from + KNOWLEDGE_PAGE)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: file.id, name: file.name, version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: file.id, name: file.name, folderPath: [], documentId: null, version: 1, status: 'ready', text: page, total: text.length, next }
       }
       case 'add_comment': {
         sameItem(input.item)
@@ -276,6 +276,8 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
       if (err instanceof ToolFailure) return fail(err.code, err.message)
       throw err
     }
+    // The fake's answer must be what the real Specs MCP would answer: a field the real schema gains (KB-2's folderPath,
+    // KB-4's documentId) fails here loudly instead of passing a shape the runner would never see.
     const checked = def.output.parse(result)
     if (requestId && !first) done.set(requestId, { tool: name, result: checked })
     calls.push({ tool: name, arguments: args, result: 'ok' })
@@ -306,7 +308,16 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
     }
     if (msg.method === 'tools/list') return json(res, 200, { jsonrpc: '2.0', id: msg.id, result: { tools: specsToolList() } })
     if (msg.method === 'tools/call') {
-      const result = callTool(String(msg.params?.name ?? ''), msg.params?.arguments)
+      let result: ReturnType<typeof callTool>
+      try {
+        result = callTool(String(msg.params?.name ?? ''), msg.params?.arguments)
+      } catch (err) {
+        // Answer at once, so a fake that no longer matches the real output schema fails the test with this message
+        // instead of leaving the runner's call to time out.
+        const message = `The fake Specs MCP could not answer ${msg.params?.name}: ${err instanceof Error ? err.message : String(err)}`
+        console.error(message)
+        return json(res, 200, { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message } })
+      }
       if (!result) return json(res, 200, { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: `Unknown tool ${msg.params?.name}` } })
       return json(res, 200, { jsonrpc: '2.0', id: msg.id, result })
     }
