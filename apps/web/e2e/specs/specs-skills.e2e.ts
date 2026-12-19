@@ -19,6 +19,12 @@
  * - SSK-2's writing rules: a new project lists its three writing-rules skills with their badge; an Editor renames one
  *   and edits its text, but no row of them has Delete and the API refuses one (409 `skill_protected`); a Viewer sees
  *   the badge without the Editor's sentence; the list at 320 px. The other tests count the team's own skills only.
+ * - SSK-3.1's built-in skills, as shipped: each copy holds version 1 and nothing newer is offered; **Add built-in
+ *   skill**, opened by keyboard, says the project has every one and gives focus back on Escape; the API refuses a copy
+ *   the project has (409 `skill_present`), a source it does not ship (404), and Update and Keep mine with nothing
+ *   newer (409 `skill_up_to_date`); a Viewer has no Add built-in skill and gets 403. The notice, Update and Keep mine
+ *   with a newer version run in `src/specs/__tests__/builtin-skills.integration.ts` (a test catalogue) and the
+ *   Skills tab's unit tests.
  */
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
@@ -34,9 +40,9 @@ const VIEWER = 'viewer@acme.test'
 
 const skillsPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/skills`
 
-/** The team's own skills, without the three writing rules every project has (SSK-2). */
+/** The team's own skills, without the copies of built-in skills every project has (SSK-2's writing rules, SSK-3). */
 async function skills(team: SpecsTeam, projectId: string) {
-  return (await allSkills(team, projectId)).filter((s) => !s.protected)
+  return (await allSkills(team, projectId)).filter((s) => s.source === null)
 }
 
 async function allSkills(team: SpecsTeam, projectId: string) {
@@ -394,4 +400,54 @@ test('the writing rules: every new project has them; an Editor renames one and e
   for (const marker of ['[data-rename-skill]', '[data-delete-skill]']) await expect(viewer.locator(marker)).toHaveCount(0)
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(viewer)
+})
+
+test('SSK-3.1 built-in skills as shipped: copies at version 1, nothing newer; Add built-in skill says every one is here; the API refuses the rest', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Built-in', key: 'BI' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const copies = await allSkills(team, project.id)
+  expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual([
+    ['writing-rules/requirements', 1, null],
+    ['writing-rules/design', 1, null],
+    ['writing-rules/work-items', 1, null],
+  ])
+  const params = { orgId: team.orgId, projectId: project.id }
+  const owner = clientOf(team)
+  expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
+  await expect(owner.call('specs.skills.addBuiltin', { params, body: { source: 'writing-rules/design' } })).rejects.toMatchObject({ status: 409, code: 'skill_present' })
+  await expect(owner.call('specs.skills.addBuiltin', { params, body: { source: 'builtin/no-such-skill' } })).rejects.toMatchObject({ status: 404 })
+  const design = copies.find((s) => s.source === 'writing-rules/design')!
+  const onDesign = { ...params, documentId: design.id }
+  await expect(owner.call('specs.skills.updateBuiltin', { params: onDesign, body: { revision: design.revision } })).rejects.toMatchObject({ status: 409, code: 'skill_up_to_date' })
+  await expect(owner.call('specs.skills.keepBuiltin', { params: onDesign, body: { version: 2 } })).rejects.toMatchObject({ status: 409, code: 'skill_up_to_date' })
+
+  // an Editor opens Add built-in skill by keyboard: every built-in skill is here; Escape closes it, focus comes back
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(skillsPage(team, 'BI'))
+  await expect(editor.locator('[data-skill="design-writing-rules"]')).toBeVisible()
+  await expect(editor.locator('[data-skill-newer]')).toHaveCount(0)
+  const open = editor.locator('[data-add-builtin-open]')
+  await expect(open).toHaveText(en('specs.skills.page.addBuiltin'))
+  await open.focus()
+  await editor.keyboard.press('Enter')
+  const dialog = editor.locator('[data-settings-dialog="add-builtin-skill"]')
+  await expect(dialog.locator('[data-builtin-none]')).toHaveText(en('specs.skills.page.addBuiltinNone'))
+  await expectNoSeriousViolations(editor)
+  await editor.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toBeFocused()
+
+  // a Viewer: no Add built-in skill, and the API refuses each write
+  const viewer = team.people[VIEWER]!
+  await viewer.page.goto(skillsPage(team, 'BI'))
+  await expect(viewer.page.locator('[data-skill="design-writing-rules"]')).toBeVisible()
+  await expect(viewer.page.locator('[data-add-builtin-open]')).toHaveCount(0)
+  const asViewer = clientOf(team, viewer)
+  expect((await asViewer.call('specs.skills.builtinList', { params })).items).toEqual([])
+  await expect(asViewer.call('specs.skills.addBuiltin', { params, body: { source: 'writing-rules/design' } })).rejects.toMatchObject({ status: 403 })
+  await expect(asViewer.call('specs.skills.updateBuiltin', { params: onDesign, body: { revision: design.revision } })).rejects.toMatchObject({ status: 403 })
+  await expect(asViewer.call('specs.skills.keepBuiltin', { params: onDesign, body: { version: 2 } })).rejects.toMatchObject({ status: 403 })
 })

@@ -188,8 +188,12 @@ describe('the specs module sources', () => {
         'specs.projectDocs.starterSet specs.spec.create spec_project',
         'specs.projectDocs.update specs.document.edit spec_document',
         // SSK-1: an Editor deletes a skill (other project documents: an Admin)
+        'specs.skills.addBuiltin specs.spec.create spec_project',
+        'specs.skills.builtinList specs.document.read spec_project',
         'specs.skills.delete specs.document.edit spec_document',
+        'specs.skills.keepBuiltin specs.document.edit spec_document',
         'specs.skills.list specs.document.read spec_project',
+        'specs.skills.updateBuiltin specs.document.edit spec_document',
         'specs.repoStatus.get specs.document.read spec',
         'specs.repositories.connect specs.repositories.manage spec_project',
         'specs.repositories.disconnect specs.repositories.manage spec_project',

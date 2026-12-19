@@ -61,10 +61,10 @@ import { refuseProtectedSkill } from './writing-rules.ts'
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
-export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null }
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null }
 
 const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
-  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource"`
+  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -153,7 +153,7 @@ export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: Proje
  * A live product, steering or system design document; 404 when it does not exist, 409 for a spec's document. With
  * `lock`, the project's row is locked first (as every create of the project locks it), then the document's.
  */
-async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<ProjectDocRow> {
+export async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<ProjectDocRow> {
   const read = () => tx.named('specs.project_docs.get')<ProjectDocRow>`
     select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
   let [doc] = await read()

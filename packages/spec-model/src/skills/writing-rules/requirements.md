@@ -2,6 +2,7 @@
 name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
+version: 1
 ---
 
 # Requirements writing rules

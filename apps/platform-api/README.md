@@ -470,6 +470,10 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/documents` `{ kind: 'skill', name, title, description?, category?, markdown? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
 | `DELETE /spec-projects/:projectId/skills/:documentId` | `specs.skills.delete` (204) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skills/builtin` | `specs.skills.builtinList` | `specs.document.read` |
+| `POST /spec-projects/:projectId/skills/builtin` `{ source }` | `specs.skills.addBuiltin` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `POST /spec-projects/:projectId/skills/:documentId/builtin/update` `{ revision }` | `specs.skills.updateBuiltin` | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skills/:documentId/builtin/keep` `{ version }` | `specs.skills.keepBuiltin` | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -501,6 +505,24 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   author; a project's creation stays one activity row (`specs.project.created`), and the backfill records one
   `specs.project.writing_rules_added` by the system (`count`). No `specs.project_document.created` is recorded for
   them, so no automation's "document created" trigger runs.
+- **Built-in skills** (SSK-3.1, `src/specs/builtin-skills.ts`). The catalogue (`@nexgile/spec-model/skills/builtin`,
+  generated from `packages/spec-model/src/skills/builtin/*.md` and the writing rules) gives each skill a `source`
+  (`builtin/<name>` or `writing-rules/<kind>`) and a `version`. `createProject` copies every one in its transaction
+  (all or none without room; `-2` to `-9` after a taken name). A copy records `skill_source_version` (migration
+  0111), the version its text came from, and `skill_kept_version`, the one its team chose to keep. The list answers
+  `sourceVersion` and `newerVersion`: the shipped version when it is higher than both, worked out on each read from
+  the catalogue the release ships (no job, no stored flag: a deviation from the plan's step 3).
+  - `builtinList` answers the built-in skills the project has no live copy of; `addBuiltin` copies one (404 for a
+    source the catalogue does not have, 409 `skill_present` when a live copy exists, 409 `name_taken` when the name
+    and `-2` to `-9` are taken, 422 `limit_reached`) and records `specs.project_document.created` like any new skill.
+  - `updateBuiltin` (409 `skill_up_to_date` unless a higher version is shipped) inserts the shipped text, with the
+    copy's name line, as an `import` version named "Built-in version N" by the person, then restores the document to
+    it with SPC-06's restore (its rate limit, "Before restore" version, open editors and 409 `stale_revision`, after
+    which the inserted version is removed); the copy then holds N and no kept version. Audit
+    `specs.skill.builtin_updated`.
+  - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
+    is above the shipped one). Audit `specs.skill.builtin_kept`.
+  - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
 - **Limits.** 200 skills a project (422 `limit_reached`, `skills_per_project`), within SPC-01's documents a project;
   256 KB of Markdown each (`document_bytes`; co-editing refuses growth past it).
 - **Checks** (`runSpecChecks` with kind `skill`): `SKILL_DESCRIPTION_MISSING`, `SKILL_DESCRIPTION_TOO_LONG`,
@@ -514,9 +536,11 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   uploaded, field names; never a name, title or text).
 
 Tests: `packages/spec-model/src/__tests__/skills.test.ts`, `packages/spec-model/src/__tests__/writing-rules.test.ts`,
-`src/specs/__tests__/skills.test.ts`, `src/specs/__tests__/project-skills.integration.ts` (create, upload, names,
-rights per role, limits, versions, search, another organisation), `src/specs/__tests__/writing-rules.integration.ts`
-(the seed on creation and its backfill, `skill_protected`), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
+`packages/spec-model/src/__tests__/builtin-skills.test.ts`, `src/specs/__tests__/skills.test.ts`,
+`src/specs/__tests__/project-skills.integration.ts` (create, upload, names, rights per role, limits, versions, search,
+another organisation), `src/specs/__tests__/writing-rules.integration.ts` (the seed on creation and its backfill,
+`skill_protected`), `src/specs/__tests__/builtin-skills.integration.ts` (copies, add and add back, newer version,
+Update, Keep mine, rights, limits, a stale revision), `src/specs/repo-sync/__tests__/` (`layout.test.ts`, `import.test.ts`, the round trip of
 `apply.integration.ts`), and the web app's `apps/web/src/specs/skills/__tests__/` and `e2e/specs/specs-skills.e2e.ts`.
 
 ## System design documents

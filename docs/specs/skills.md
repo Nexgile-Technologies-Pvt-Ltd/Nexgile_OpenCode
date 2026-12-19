@@ -16,8 +16,8 @@ agents; a project skill belongs to one project and is written in the browser.
 A project's **Skills** tab (`/o/<org>/specs/<KEY>/skills`) lists its skills by category, in the order of the table
 below, then by title. Each row shows the title, the file it becomes, the description (or "No description") and what
 to fix in its front matter. Everyone in the project sees the list; people who may create specs (Editors and above) see
-**New skill**, **Upload skills**, and **Rename** and **Delete** on each row. A project holds at most 200 skills: at
-200 the page says so and the two buttons are off until a skill is deleted. The list follows changes made by others
+**New skill**, **Upload skills**, **Add built-in skill**, and **Rename** and **Delete** on each row. A project holds
+at most 200 skills: at 200 the page says so and the three buttons are off until a skill is deleted. The list follows changes made by others
 (another tab, another person) without a reload.
 
 A skill's page (`/o/<org>/specs/<KEY>/skills/<name>`) is the editor every project document has: editing together,
@@ -45,12 +45,69 @@ writes, consistent with EARS and the project's templates:
   says "Nexgile added the project's writing rules". A project with a skill of the same name already gets the
   copy as `<name>-2` (up to `-9`), and a project with no room left under the 200 skills or the documents limit gets
   them once there is room.
-- Their text is in `packages/spec-model/src/skills/writing-rules/`. A change there reaches new projects only: a
-  project's copy is its own and is never overwritten.
+- Their text is in `packages/spec-model/src/skills/writing-rules/`. They are [built-in skills](#built-in-skills): a
+  change there reaches new projects, and an existing project's copy is never overwritten; when the file's `version`
+  is raised, each copy offers **Update** and **Keep mine**.
 - The repository export and the project's archive write them like every skill (`.nexgile/skills/<name>/SKILL.md`), so
   the desktop app and coding agents read the same rules.
 - Making the agent read the current rules before it writes that kind of document, and adding them to its prompts, is
   **Skill rules** (SSK-2.2, issue #664), which is not built yet; the agent's `read_skill` comes with AGT-3 (#646).
+
+## Built-in skills
+
+Nexgile ships skills that every project gets its own copy of (SSK-3, issue #665): the three writing rules above, and
+one skill for each guided workflow as the stories that write them land. Each is a Markdown file in
+`packages/spec-model/src/skills/builtin/` (the writing rules in `writing-rules/`) whose front matter holds `name`,
+`description`, `category` and `version`, a whole number raised each time the text changes.
+
+- **A new project** starts with a copy of each. The copy is the project's own skill: Editors and above edit, rename
+  and (except the writing rules) delete it like any skill. Its row carries a **Built-in** badge (the writing rules'
+  says **Writing rules**).
+- **Add built-in skill** on the Skills tab lists the built-in skills the project has no copy of, for a project made
+  before a skill shipped or one whose copy was deleted, and adds one with **Add**. A copy added back while the deleted
+  one's name is still reserved (30 days) is named `<name>-2`. When the project has a copy of each, it says "This
+  project has every built-in skill."
+- **A newer version.** When Nexgile ships a higher version of a skill, its copy says "A newer version is available
+  (version N)." from the first visit after the release; everyone in the project sees the notice, and Editors and above
+  choose:
+  - **Update** asks first, then makes the skill's text Nexgile's version N with the skill's own name. The text it had
+    stays in its History tab as "Before restore" (Nexgile's text is the version "Built-in version N"), so a team's
+    changes can be restored or copied back. If someone changed the skill since the list was read, nothing is replaced
+    and the dialog says so; pressing **Update** again replaces the newest text.
+  - **Keep mine** hides the notice and keeps the text as it is, until Nexgile ships a version higher than N.
+- The project's activity says "updated a skill to its newer built-in version" and "kept their version of a built-in
+  skill".
+
+The built-in skills and the stories that write them (SSK-3 ships the framework; the table grows as they land):
+
+| Built-in skill | Story that writes it | Shipped |
+|---|---|---|
+| Writing rules (three) | SSK-2 (#662) | Yes, version 1 |
+| Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Not yet |
+| Get started | GRN-1 (#670) | Not yet |
+| Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |
+| Review requirements, Review design | GRN-4 (#680) | Not yet |
+| Organise features | GRN-5 (#684) | Not yet |
+| Are the requirements done? | GRN-8 (#691) | Not yet |
+| Reverse engineering | BRN-1 (#704), BRN-2 (#708) | Not yet |
+| Link design to code | BRN-3 (#711) | Not yet |
+| What is left to build | BRN-5 (#716) | Not yet |
+| Import from Jira or old documents | BRN-6 (#717) | Not yet |
+| Compare old specs with current ones | BRN-7 (#718) | Not yet |
+| Requirements and design in step | SYNC-2 (#740) | Not yet |
+| Check design references | SYNC-3 (#743) | Not yet |
+| Fix design from drift | SYNC-4 (#744) | Not yet |
+| Extract work items | WI-1 (#747) | Not yet |
+| Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
+| Draft test cases, Run tests | TST-2 (#758), TST-4 (#765) | Not yet |
+| Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
+| Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
+| Design system | UX-3 (#776) | Not yet |
+
+To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
+`bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
+raise its `version` by one, then run the same script (`bun scripts/writing-rules.ts` for a writing rule): projects
+are offered the new text, never given it unasked.
 
 ## Categories
 
@@ -165,6 +222,7 @@ The **Checks** tab lists what would not work in the front matter: `SKILL_DESCRIP
 - Editors, Admins and Owners create, upload, rename and delete skills. Commenters can comment and suggest; Viewers
   read. The server refuses the rest (403) whatever the page shows ([roles](roles.md)).
 - The three [writing rules](#writing-rules) can be renamed but not deleted.
+- A copy of another [built-in skill](#built-in-skills) is deleted like any skill; **Add built-in skill** adds it back.
 
 ## In a repository
 

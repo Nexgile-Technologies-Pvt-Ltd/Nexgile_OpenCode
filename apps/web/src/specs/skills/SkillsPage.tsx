@@ -8,6 +8,11 @@
  * SSK-2: the project's three writing-rules skills (`protected`) carry a "Writing rules" badge and have no Delete: an
  * Editor reads instead that they can be edited and renamed but not deleted (the server refuses with `skill_protected`).
  *
+ * SSK-3.1: a copy of another built-in skill carries a "Built-in" badge. A copy for which Nexgile ships a newer version
+ * says so ("A newer version is available"); people allowed `document.edit` get Update (after a question) and Keep mine
+ * (at once; the notice comes back for the next version). **Add built-in skill** (people allowed `spec.create`) lists
+ * the built-in skills the project has no copy of, including one the team deleted.
+ *
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
@@ -22,6 +27,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { codeOf } from '../../shell/errors'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -29,9 +35,9 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { skillPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { specsProblem } from '../specs-errors'
-import { DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UploadSkillsDialog } from './SkillDialogs'
-import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS } from './skills-model'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { AddBuiltinSkillDialog, DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
+import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, skillProblem } from './skills-model'
 
 /** How often an open Skills tab reads its list again when no event came. */
 export const SKILLS_REFRESH_MS = 60_000
@@ -50,10 +56,18 @@ export interface SkillListsProps {
   onRename(skill: SkillSummary): void
   onDelete(skill: SkillSummary): void
   onRetry(): void
+  /** SSK-3.1 (optional for the SSK-1 tests that render the list alone). */
+  onAddBuiltin?(): void
+  onUpdate?(skill: SkillSummary): void
+  onKeep?(skill: SkillSummary): void
+  /** The skill whose Keep mine is on its way (its buttons wait). */
+  keeping?: string | null
+  /** What a Keep mine that failed said, by skill id. */
+  keepProblem?: { skillId: string; problem: SpecsProblem } | null
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry }: SkillListsProps) {
+export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, keeping = null, keepProblem = null }: SkillListsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.skills.page.loading')} />
@@ -64,6 +78,9 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
     <div className="flex flex-wrap gap-2">
       <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">{t('specs.skills.page.newSkill')}</PrimaryButton>
       <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">{t('specs.skills.page.upload')}</SecondaryButton>
+      {onAddBuiltin && (
+        <SecondaryButton onClick={onAddBuiltin} disabled={full} aria-disabled={full} data-add-builtin-open="">{t('specs.skills.page.addBuiltin')}</SecondaryButton>
+      )}
     </div>
   )
   if (items.length === 0) {
@@ -105,6 +122,11 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                           {t('specs.skills.page.writingRules')}
                         </span>
                       )}
+                      {!skill.protected && skill.source !== null && (
+                        <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm text-foreground/80" title={t('specs.skills.page.builtinHint')} data-skill-builtin="">
+                          {t('specs.skills.page.builtin')}
+                        </span>
+                      )}
                     </div>
                     <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(skill.name)}</span>
                     {skill.description ? (
@@ -125,6 +147,22 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     {skill.protected && mayEdit && (
                       <p className="text-label-sm text-foreground/70" data-skill-protected-hint="">{t('specs.skills.page.protectedHint')}</p>
                     )}
+                    {skill.newerVersion !== null && (
+                      <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-foreground/[0.03] p-2 sm:flex-row sm:items-center sm:justify-between" data-skill-newer={skill.newerVersion}>
+                        <p className="text-label-sm" role="note">{t('specs.skills.page.newerVersion', { version: skill.newerVersion })}</p>
+                        {mayEdit && onUpdate && onKeep && (
+                          <div className="flex shrink-0 flex-wrap gap-2">
+                            <SecondaryButton onClick={() => onUpdate(skill)} disabled={keeping === skill.id} aria-label={t('specs.skills.page.updateOf', { title: skill.title })} data-skill-update="">
+                              {t('specs.skills.page.update')}
+                            </SecondaryButton>
+                            <SecondaryButton onClick={() => onKeep(skill)} disabled={keeping === skill.id} aria-disabled={keeping === skill.id} aria-label={t('specs.skills.page.keepMineOf', { title: skill.title })} data-skill-keep="">
+                              {t('specs.skills.page.keepMine')}
+                            </SecondaryButton>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {keepProblem?.skillId === skill.id && <SpecsProblemNotice problem={keepProblem.problem} />}
                   </div>
                   {mayEdit && (
                     <div className="flex shrink-0 gap-2">
@@ -149,12 +187,15 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
   )
 }
 
-type Dialog = { kind: 'new' } | { kind: 'upload' } | { kind: 'rename'; skill: SkillSummary } | { kind: 'delete'; skill: SkillSummary } | null
+type Dialog = { kind: 'new' } | { kind: 'upload' } | { kind: 'rename'; skill: SkillSummary } | { kind: 'delete'; skill: SkillSummary } | { kind: 'addBuiltin' } | { kind: 'update'; skill: SkillSummary } | null
 
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useState<SkillListState>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [keeping, setKeeping] = useState<string | null>(null)
+  const [keepProblem, setKeepProblem] = useState<{ skillId: string; problem: SpecsProblem } | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
   const round = useRef(0)
   const mounted = useRef(true)
 
@@ -183,6 +224,25 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   useProjectEvents(org.orgId, project.id, () => void load(true))
   usePeriodicRefresh(() => void load(true), SKILLS_REFRESH_MS)
 
+  // Keep mine: at once, one request a skill at a time; the list is read again either way
+  const keep = async (skill: SkillSummary) => {
+    if (keeping !== null || skill.newerVersion === null) return
+    setKeeping(skill.id)
+    setKeepProblem(null)
+    setSaid(null)
+    try {
+      await client.call('specs.skills.keepBuiltin', { params: { orgId: org.orgId, projectId: project.id, documentId: skill.id }, body: { version: skill.newerVersion } })
+      if (mounted.current) setSaid(t('specs.skills.page.kept'))
+    } catch (error) {
+      const problem = skillProblem(error)
+      // kept or updated meanwhile (another tab, another person): the list read again says how it is
+      if (mounted.current && !problem.gone && codeOf(error) !== 'skill_up_to_date') setKeepProblem({ skillId: skill.id, problem })
+    } finally {
+      if (mounted.current) setKeeping(null)
+      void load(true)
+    }
+  }
+
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
@@ -199,7 +259,15 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         onRename={(skill) => setDialog({ kind: 'rename', skill })}
         onDelete={(skill) => setDialog({ kind: 'delete', skill })}
         onRetry={() => void load(false)}
+        onAddBuiltin={() => setDialog({ kind: 'addBuiltin' })}
+        onUpdate={(skill) => setDialog({ kind: 'update', skill })}
+        onKeep={(skill) => void keep(skill)}
+        keeping={keeping}
+        keepProblem={keepProblem}
       />
+      {said !== null && (
+        <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>
+      )}
       {dialog?.kind === 'new' && (
         <NewSkillDialog
           {...base}
@@ -216,6 +284,19 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           skill={dialog.skill}
           onRenamed={() => {
             setDialog(null)
+            void load(true)
+          }}
+        />
+      )}
+      {dialog?.kind === 'addBuiltin' && <AddBuiltinSkillDialog {...base} onAdded={() => void load(true)} />}
+      {dialog?.kind === 'update' && (
+        <UpdateBuiltinSkillDialog
+          {...base}
+          skill={(state.status === 'ready' ? state.items.find((item) => item.id === dialog.skill.id) : undefined) ?? dialog.skill}
+          onStale={() => void load(true)}
+          onUpdated={(skill) => {
+            setDialog(null)
+            if (skill) setSaid(t('specs.skills.page.updatedTo', { version: skill.sourceVersion ?? 0 }))
             void load(true)
           }}
         />

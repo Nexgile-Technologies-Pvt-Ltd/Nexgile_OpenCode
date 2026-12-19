@@ -2,6 +2,7 @@
 name: design-writing-rules
 description: "How this project writes designs: the sections of design.md at each level, how a design traces to the requirements, and what it leaves to the tasks. Read it before writing or changing a design document or a system design document."
 category: design
+version: 1
 ---
 
 # Design writing rules

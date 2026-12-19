@@ -33,6 +33,8 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     exportPath: null,
     repositoryId: null,
     skillSource: null,
+    skillSourceVersion: null,
+    skillKeptVersion: null,
     createdAt: at,
     updatedAt: at,
     ...over,

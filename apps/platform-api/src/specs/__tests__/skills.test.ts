@@ -6,9 +6,11 @@ import { describe, expect, test } from 'bun:test'
 import type { SpecDocumentRow } from '@nexgile/db'
 import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_ISSUES, SKILL_MAX_BYTES, SkillSummary } from '@nexgile/platform-client'
 import * as model from '@nexgile/spec-model/skills'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { ApiError } from '../../http/errors.ts'
 import { skillMarkdownOf, type ProjectDocRow } from '../project-docs.ts'
+import { useCatalogueForTests } from '../builtin-skills.ts'
 import { skillSummary } from '../skills.ts'
 
 describe('one list everywhere', () => {
@@ -43,6 +45,8 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     exportPath: null,
     repositoryId: null,
     skillSource: null,
+    skillSourceVersion: null,
+    skillKeptVersion: null,
     ...over,
   } as SpecDocumentRow as ProjectDocRow
 }
@@ -62,6 +66,8 @@ describe('the summary of a skill', () => {
       issues: [],
       source: null,
       protected: false,
+      sourceVersion: null,
+      newerVersion: null,
       revision: 3,
       sizeBytes: Buffer.byteLength(md),
       createdAt: at.toISOString(),
@@ -87,6 +93,33 @@ describe('the summary of a skill', () => {
     expect(skillSummary(row(WRITING_RULES[0]!.markdown))).toMatchObject({ source: null, protected: false })
     // a source that is not one of the three protects nothing
     expect(skillSummary(row('# x\n', { skillSource: 'builtin/plan' }))).toMatchObject({ source: 'builtin/plan', protected: false })
+  })
+
+  test('SSK-3.1: a copy says its version and the newer one the catalogue ships, unless the team kept it', () => {
+    const plan = { source: 'builtin/plan', name: 'plan', title: 'Plan', description: 'Use when planning.', category: 'work_items' as const, version: 3, protected: false, markdown: '# Plan\n' }
+    useCatalogueForTests([...BUILTIN_SKILLS, plan])
+    try {
+      const of = (over: Partial<ProjectDocRow>) => {
+        const s = skillSummary(row('# Plan\n', { skillSource: 'builtin/plan', ...over }))
+        expect(SkillSummary.parse(s)).toEqual(s)
+        return [s.sourceVersion, s.newerVersion]
+      }
+      expect(of({ skillSourceVersion: 3 })).toEqual([3, null])
+      expect(of({ skillSourceVersion: 2 })).toEqual([2, 3])
+      // a copy made before versions holds version 1
+      expect(of({ skillSourceVersion: null })).toEqual([1, 3])
+      // Keep mine
+      expect(of({ skillSourceVersion: 2, skillKeptVersion: 3 })).toEqual([2, null])
+      expect(of({ skillSourceVersion: 1, skillKeptVersion: 2 })).toEqual([1, 3])
+      // a source this release does not ship (any more): no notice
+      expect(of({ skillSource: 'builtin/gone', skillSourceVersion: 1 })).toEqual([1, null])
+      // the team's own skill
+      expect(skillSummary(row('# Plan\n'))).toMatchObject({ sourceVersion: null, newerVersion: null })
+      // the shipped writing rules: version 1, nothing newer
+      for (const rules of WRITING_RULES) expect(skillSummary(row(rules.markdown, { skillSource: rules.source, skillSourceVersion: 1 }))).toMatchObject({ sourceVersion: 1, newerVersion: null })
+    } finally {
+      useCatalogueForTests(null)
+    }
   })
 })
 

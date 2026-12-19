@@ -96,6 +96,9 @@ export function skillProblem(error: unknown): SpecsProblem {
   if (code === 'name_locked') return { ...problem, key: 'specs.skills.errors.nameLocked' }
   if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.frontMatterInvalid' }
   if (code === 'skill_protected') return { key: 'specs.skills.errors.protected' }
+  if (code === 'skill_present') return { key: 'specs.skills.errors.present' }
+  if (code === 'skill_up_to_date') return { key: 'specs.skills.errors.upToDate' }
+  if (code === 'stale_revision') return { key: 'specs.skills.errors.changed' }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     if (limit === 'skills_per_project') return { key: 'specs.skills.errors.tooMany', values: { max: MAX_SKILLS_PER_PROJECT } }

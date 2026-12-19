@@ -25,7 +25,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequest
 import { notifyRightsChanged } from './collab/rights.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts } from './templates.ts'
-import { addWritingRules } from './writing-rules.ts'
+import { addBuiltinSkills } from './builtin-skills.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -168,8 +168,8 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   })
   // DOC-5: the organisation's templates become the new project's own
   await copyOrgTemplates(tx, ctx, actor, id, at)
-  // SSK-2: the project's own writing-rules skills
-  await addWritingRules(tx, ctx, id, { backfill: false })
+  // SSK-2, SSK-3.1: the project's own copy of every built-in skill (the writing rules among them)
+  await addBuiltinSkills(tx, ctx, id)
   return project
 }
 

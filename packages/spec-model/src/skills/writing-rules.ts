@@ -4,7 +4,7 @@
  * consistent with EARS (`ears.ts`) and our templates (`starter-documents.ts`, `flows.ts`, `bugfix.ts`).
  *
  * The folder `writing-rules/` next to this file holds their Markdown, one complete skill per file (front matter with
- * `name`, `description` and `category`, then the rules); `writing-rules.generated.ts` holds the same files as strings
+ * `name`, `description`, `category` and SSK-3's `version`, then the rules); `writing-rules.generated.ts` holds the same files as strings
  * (`bun packages/spec-model/scripts/writing-rules.ts`), because this package reads no file system.
  *
  * platform-api writes a copy of each into every project (on creation, and a job for the projects made before):
@@ -13,6 +13,7 @@
  * front matter, decides what is protected.
  */
 import { readSkillFrontMatter, skillTitleOf, type SkillCategory } from '../skills.ts';
+import { copyTextOf, shippedVersionOf } from './builtin-text.ts';
 import { WRITING_RULES_FILES } from './writing-rules.generated.ts';
 
 /** What a project's copy of a writing-rules skill records as its source: `writing-rules/<file name without .md>`. */
@@ -30,17 +31,22 @@ export interface WritingRulesSkill {
   /** Its first heading. */
   title: string;
   category: SkillCategory;
-  /** The whole skill, front matter included, as a project's copy starts. */
+  /** Its `version` (SSK-3): raised whenever the text changes, so a project's copy can say a newer one exists. */
+  version: number;
+  /** The whole skill, front matter included, as a project's copy starts (without the file's `version` line). */
   markdown: string;
 }
 
 function skillOf(source: WritingRulesSource): WritingRulesSkill {
   const file = `${source.slice(WRITING_RULES_SOURCE_PREFIX.length)}.md`;
-  const markdown = WRITING_RULES_FILES.find((f) => f.file === file)?.text;
-  if (markdown === undefined) throw new Error(`writing rules: ${file} is missing from writing-rules.generated.ts`);
+  const text = WRITING_RULES_FILES.find((f) => f.file === file)?.text;
+  if (text === undefined) throw new Error(`writing rules: ${file} is missing from writing-rules.generated.ts`);
+  const version = shippedVersionOf(text);
+  if (version === null) throw new Error(`writing rules: ${file} has no version`);
+  const markdown = copyTextOf(text);
   const fm = readSkillFrontMatter(markdown);
   if (fm.name === null) throw new Error(`writing rules: ${file} names no skill`);
-  return { source, name: fm.name, title: skillTitleOf(markdown, file), category: fm.category, markdown };
+  return { source, name: fm.name, title: skillTitleOf(markdown, file), category: fm.category, version, markdown };
 }
 
 /** The three skills, in `WRITING_RULES_SOURCES` order. */

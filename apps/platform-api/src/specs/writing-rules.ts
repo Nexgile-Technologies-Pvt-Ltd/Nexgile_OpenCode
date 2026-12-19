@@ -26,24 +26,18 @@
  * that only the service writes. Once every project has its three, a run is one indexed query.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { MAX_SKILLS_PER_PROJECT } from '@nexgile/spec-model/skills'
-import { isWritingRulesSource, WRITING_RULES, WRITING_RULES_SOURCE_PREFIX, type WritingRulesSkill, type WritingRulesSource } from '@nexgile/spec-model/skills/writing-rules'
+import { isWritingRulesSource, WRITING_RULES_SOURCE_PREFIX, type WritingRulesSource } from '@nexgile/spec-model/skills/writing-rules'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent } from './activity.ts'
-import { documentCounts } from './project-docs.ts'
+import { addBuiltinSkills, copyNames, shippedSkills } from './builtin-skills.ts'
 import { getProject, type SpecsContext, type SpecsLimits } from './store.ts'
 
 export const WRITING_RULES_SEED_JOB = 'specs.skills.seed_writing_rules'
 export const WRITING_RULES_SEED_EVERY_SECONDS = 3_600
 const SEED_BATCH = 100
-/** Names tried for a copy: the skill's own, then `-2` to `-9`. */
-const NAME_TRIES = 9
-
-const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
-const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
 
 export interface WritingRulesAdded {
   /** The sources added, in `WRITING_RULES` order. */
@@ -52,34 +46,16 @@ export interface WritingRulesAdded {
   skipped: Array<{ source: WritingRulesSource; reason: 'no_room' | 'no_name' }>
 }
 
-/** The skill's name, then `-2` to `-9`. */
-export function writingRulesNames(name: string): string[] {
-  return Array.from({ length: NAME_TRIES }, (_, i) => (i === 0 ? name : `${name}-${i + 1}`))
-}
+/** The skill's name, then `-2` to `-9` (builtin-skills.ts's `copyNames`). */
+export const writingRulesNames = copyNames
 
 /**
- * Add the writing-rules skills the project lacks. The caller holds the project's lock (`createProject` made it in
- * this transaction; the job locks it). `backfill`: record `specs.project.writing_rules_added` (a project's creation is
- * its own event). See the file comment.
+ * Add the writing-rules skills the project lacks (SSK-3.1's `addBuiltinSkills` with the protected ones of the
+ * catalogue). The caller holds the project's lock (`createProject` made it in this transaction; the job locks it).
+ * `backfill`: record `specs.project.writing_rules_added` (a project's creation is its own event). See the file comment.
  */
 export async function addWritingRules(tx: OrgTx, ctx: SpecsContext, projectId: string, opts: { backfill: boolean }): Promise<WritingRulesAdded> {
-  const have = await tx.named('specs.writing_rules.have')<{ source: string }>`
-    select skill_source as source from spec_documents
-    where project_id = ${projectId} and org_id = ${tx.orgId} and skill_source like ${`${WRITING_RULES_SOURCE_PREFIX}%`} and deleted_at is null`
-  const present = new Set(have.map((r) => r.source))
-  const missing = WRITING_RULES.filter((s) => !present.has(s.source))
-  const out: WritingRulesAdded = { added: [], skipped: [] }
-  if (missing.length === 0) return out
-  const counts = await documentCounts(tx, projectId)
-  if (counts.skills + missing.length > MAX_SKILLS_PER_PROJECT || counts.documents + missing.length > ctx.limits.maxDocumentsPerProject) {
-    out.skipped = missing.map((s) => ({ source: s.source, reason: 'no_room' as const }))
-    return out
-  }
-  const at = new Date(ctx.now())
-  for (const skill of missing) {
-    if (await insertCopy(tx, projectId, skill, at)) out.added.push(skill.source)
-    else out.skipped.push({ source: skill.source, reason: 'no_name' })
-  }
+  const out = (await addBuiltinSkills(tx, ctx, projectId, shippedSkills().filter((s) => s.protected))) as WritingRulesAdded
   if (opts.backfill && out.added.length > 0) {
     await recordSpecsEvent(tx, ctx, {
       projectId,
@@ -92,32 +68,6 @@ export async function addWritingRules(tx: OrgTx, ctx: SpecsContext, projectId: s
     })
   }
   return out
-}
-
-/** One copy under the first free name; false when every name tried is taken. */
-async function insertCopy(tx: OrgTx, projectId: string, skill: WritingRulesSkill, at: Date): Promise<boolean> {
-  const names = writingRulesNames(skill.name)
-  const taken = await tx.named('specs.writing_rules.names_taken')<{ name: string }>`
-    select name from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and kind = 'skill' and name = any(${`{${names.join(',')}}`}::text[])`
-  const takenNames = new Set(taken.map((r) => r.name))
-  const markdown = skill.markdown
-  const sha = sha256Hex(markdown)
-  for (const name of names) {
-    if (takenNames.has(name)) continue
-    const id = Bun.randomUUIDv7()
-    const rows = await tx.named('specs.writing_rules.insert')<{ id: string }>`
-      insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, skill_source, created_at, updated_at)
-      values (${id}, ${tx.orgId}, ${projectId}, null, 'skill', ${name}, ${skill.title}, ${markdown}, ${sha}, ${utf8Bytes(markdown)}, ${skill.source}, ${at}, ${at})
-      on conflict do nothing
-      returning id`
-    // refused by a unique index: the name was taken meanwhile (the source cannot be: the project is locked)
-    if (rows.length === 0) continue
-    await tx.named('specs.version.insert')`
-      insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
-      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${projectId}, 'auto', ${markdown}, ${sha}, null, ${at})`
-    return true
-  }
-  return false
 }
 
 // ---- protection ----
@@ -171,7 +121,7 @@ export async function seedMissingWritingRules(db: Db, deps: WritingRulesSeedDeps
         join organizations o on o.id = p.org_id and o.deleted_at is null
         where p.archived_at is null and p.id > ${after}::uuid
           and (select count(*) from spec_documents d
-               where d.project_id = p.id and d.skill_source like ${`${WRITING_RULES_SOURCE_PREFIX}%`} and d.deleted_at is null) < ${WRITING_RULES.length}
+               where d.project_id = p.id and d.skill_source like ${`${WRITING_RULES_SOURCE_PREFIX}%`} and d.deleted_at is null) < ${shippedSkills().filter((s) => s.protected).length}
         order by p.id limit ${batch}`,
       { name: 'specs.writing_rules.due' },
     )

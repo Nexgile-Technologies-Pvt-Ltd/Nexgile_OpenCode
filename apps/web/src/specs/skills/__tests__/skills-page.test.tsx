@@ -25,6 +25,8 @@ function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
     issues: [],
     source: null,
     protected: false,
+    sourceVersion: null,
+    newerVersion: null,
     revision: 1,
     sizeBytes: 400,
     createdAt: '2026-12-01T10:00:00.000Z',
@@ -121,6 +123,79 @@ describe('the Skills tab', () => {
     expect(viewer).toContain('data-skill-protected=')
     expect(viewer).not.toContain('data-skill-protected-hint=')
     for (const key of ['specs.skills.page.writingRules', 'specs.skills.page.protectedHint', 'specs.skills.errors.protected']) expect(en(key)).not.toBe(key)
+  })
+
+  test('SSK-3.1: a copy of a built-in skill has its Built-in badge and can be deleted; a writing-rules copy keeps its own badge', () => {
+    const items = [
+      skill('plan', { category: 'work_items', source: 'builtin/plan', sourceVersion: 1 }),
+      skill('design-writing-rules', { category: 'design', source: 'writing-rules/design', protected: true, sourceVersion: 1 }),
+      skill('write-api-errors', { category: 'design' }),
+    ]
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null } })))
+    const item = (name: string) => new RegExp(`<li[^>]*data-skill="${name}"[\\s\\S]*?</li>`).exec(markup)![0]
+    expect(item('plan')).toContain('data-skill-builtin=')
+    expect(textOf(item('plan'))).toContain(en('specs.skills.page.builtin'))
+    expect(item('plan')).toContain(`title="${en('specs.skills.page.builtinHint')}"`)
+    expect(item('plan')).toContain('data-delete-skill=')
+    expect(item('design-writing-rules')).not.toContain('data-skill-builtin=')
+    expect(item('design-writing-rules')).toContain('data-skill-protected=')
+    expect(item('write-api-errors')).not.toContain('data-skill-builtin=')
+    // no newer version: no notice
+    expect(markup).not.toContain('data-skill-newer=')
+  })
+
+  test('SSK-3.1: a newer version shows a notice; an Editor has Update and Keep mine, named for the skill; a Viewer reads the notice only', () => {
+    const items = [
+      skill('plan', { category: 'work_items', title: 'Plan', source: 'builtin/plan', sourceVersion: 1, newerVersion: 2 }),
+      skill('design-writing-rules', { category: 'design', title: 'Design writing rules', source: 'writing-rules/design', protected: true, sourceVersion: 1, newerVersion: 3 }),
+    ]
+    const handlers = { onUpdate: () => {}, onKeep: () => {} }
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, ...handlers })))
+    const plan = /<li[^>]*data-skill="plan"[\s\S]*?<\/li>/.exec(markup)![0]
+    expect(plan).toContain('data-skill-newer="2"')
+    expect(textOf(plan)).toContain(en('specs.skills.page.newerVersion', { version: 2 }))
+    expect(plan).toContain('data-skill-update=')
+    expect(plan).toContain('data-skill-keep=')
+    // each button's name holds its visible words and the skill's title
+    const updateLabel = en('specs.skills.page.updateOf', { title: 'Plan' })
+    const keepLabel = en('specs.skills.page.keepMineOf', { title: 'Plan' })
+    expect(plan).toContain(`aria-label="${updateLabel}"`)
+    expect(plan).toContain(`aria-label="${keepLabel}"`)
+    expect(updateLabel).toContain(en('specs.skills.page.update'))
+    expect(keepLabel).toContain(en('specs.skills.page.keepMine'))
+    // a writing-rules copy gets the notice too
+    expect(markup).toContain('data-skill-newer="3"')
+    const viewer = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, mayCreate: false, mayEdit: false, ...handlers })))
+    expect(viewer).toContain('data-skill-newer="2"')
+    expect(viewer).not.toContain('data-skill-update=')
+    expect(viewer).not.toContain('data-skill-keep=')
+  })
+
+  test('SSK-3.1: while Keep mine runs both buttons of that skill are disabled; its refusal shows under it', () => {
+    const items = [
+      skill('plan', { category: 'work_items', source: 'builtin/plan', sourceVersion: 1, newerVersion: 2 }),
+      skill('review', { category: 'work_items', source: 'builtin/review', sourceVersion: 1, newerVersion: 2 }),
+    ]
+    const [plan, review] = items
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, onUpdate: () => {}, onKeep: () => {}, keeping: plan!.id, keepProblem: { skillId: review!.id, problem: skillProblem(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' })) } })))
+    const planItem = /<li[^>]*data-skill="plan"[\s\S]*?<\/li>/.exec(markup)![0]
+    const reviewItem = /<li[^>]*data-skill="review"[\s\S]*?<\/li>/.exec(markup)![0]
+    expect(planItem).toMatch(/<button[^>]*disabled=""[^>]*data-skill-update=""/)
+    expect(planItem).toMatch(/<button[^>]*disabled=""[^>]*data-skill-keep=""/)
+    expect(reviewItem).not.toMatch(/<button[^>]*disabled=""[^>]*data-skill-keep=""/)
+    expect(textOf(reviewItem)).toContain(en('specs.project.errors.unavailable'))
+    expect(textOf(planItem)).not.toContain(en('specs.project.errors.unavailable'))
+  })
+
+  test('SSK-3.1: Add built-in skill sits with New skill and Upload, for people who may create; disabled at 200 skills', () => {
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items: [skill('a')], error: null }, onAddBuiltin: () => {} })))
+    expect(markup).toContain('data-add-builtin-open=')
+    expect(textOf(markup)).toContain(en('specs.skills.page.addBuiltin'))
+    // on an empty list too
+    expect(render(createElement(SkillLists, props({ onAddBuiltin: () => {} })))).toContain('data-add-builtin-open=')
+    expect(render(createElement(SkillLists, props({ state: { status: 'ready', items: [skill('b')], error: null }, onAddBuiltin: () => {}, mayCreate: false, mayEdit: false })))).not.toContain('data-add-builtin-open=')
+    const full = Array.from({ length: 200 }, (_, i) => skill(`full-${i}`))
+    expect(render(createElement(SkillLists, props({ state: { status: 'ready', items: full, error: null }, onAddBuiltin: () => {} })))).toMatch(/<button[^>]*disabled=""[^>]*data-add-builtin-open=""/)
   })
 
   test('at 200 skills New skill and Upload are disabled and the page says why', () => {
@@ -241,6 +316,11 @@ describe('the words of a failed skill call', () => {
     expect(skillProblem(error(422, 'limit_reached', { limit: 'document_bytes', max: 262144 }))).toEqual({ key: 'specs.skills.errors.tooLarge', values: { max: 256 } })
     expect(skillProblem(error(422, 'skill_front_matter_invalid'))).toEqual({ key: 'specs.skills.errors.frontMatterInvalid' })
     expect(skillProblem(error(409, 'skill_protected', { source: 'writing-rules/design' }))).toEqual({ key: 'specs.skills.errors.protected' })
+    // SSK-3.1: present already, up to date (or kept), changed meanwhile
+    expect(skillProblem(error(409, 'skill_present'))).toEqual({ key: 'specs.skills.errors.present' })
+    expect(skillProblem(error(409, 'skill_up_to_date'))).toEqual({ key: 'specs.skills.errors.upToDate' })
+    expect(skillProblem(error(409, 'stale_revision'))).toEqual({ key: 'specs.skills.errors.changed' })
+    for (const key of ['specs.skills.errors.present', 'specs.skills.errors.upToDate', 'specs.skills.errors.changed']) expect(en(key)).not.toBe(key)
     // the others are the Specs sentences
     expect(skillProblem(error(403, 'forbidden'))).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(skillProblem(error(429, 'rate_limited'))).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })

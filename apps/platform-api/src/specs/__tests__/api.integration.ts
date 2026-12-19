@@ -22,6 +22,8 @@ import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { useCatalogueForTests } from '../builtin-skills.ts'
+import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
@@ -481,6 +483,33 @@ const MATRIX: Record<string, RouteCase> = {
   // SSK-1 project skills: an Editor deletes one (the rest of their cases: src/specs/__tests__/project-skills.integration.ts)
   'specs.skills.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills`) },
   'specs.skills.delete': { action: 'document.edit', ok: 204, fresh: { skill: true }, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}`) },
+  // SSK-3.1 built-in skills: Add built-in skill, Update and Keep mine on a fresh project, with a newer catalogue for the
+  // call (the rest of their cases: src/specs/__tests__/builtin-skills.integration.ts)
+  'specs.skills.builtinList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/builtin`) },
+  'specs.skills.addBuiltin': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/plan' })),
+  },
+  'specs.skills.updateBuiltin': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      const copy = await designRulesOf(s.projectId)
+      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/update`, { revision: copy.revision }))
+    },
+  },
+  'specs.skills.keepBuiltin': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      const copy = await designRulesOf(s.projectId)
+      return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: 2 }))
+    },
+  },
   // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
   'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
   'specs.designDocs.links': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/links`) },
@@ -884,6 +913,35 @@ async function anExport(s: Scene): Promise<string> {
 }
 
 /** The document's current revision (a restore names the one the person saw). */
+/**
+ * SSK-3.1: the shipped catalogue with the design writing rules at version 2 and a skill `builtin/plan` no project has
+ * yet, for the length of one call: what Update, Keep mine and Add built-in skill need to answer 200 and 201.
+ */
+const NEWER_BUILTINS: readonly BuiltinSkill[] = [
+  ...BUILTIN_SKILLS.map((skill) => (skill.source === 'writing-rules/design' ? { ...skill, version: 2 } : skill)),
+  {
+    source: 'builtin/plan',
+    name: 'plan',
+    title: 'Plan',
+    description: 'Use when the team asks for a plan of the next phase.',
+    category: 'work_items',
+    version: 1,
+    protected: false,
+    markdown: '---\nname: plan\ndescription: "Use when the team asks for a plan of the next phase."\ncategory: work_items\n---\n\n# Plan\n\nPlan the next phase in steps.\n',
+  },
+]
+async function withNewerBuiltins(call: () => Promise<Answer>): Promise<Answer> {
+  useCatalogueForTests(NEWER_BUILTINS)
+  try {
+    return await call()
+  } finally {
+    useCatalogueForTests(null)
+  }
+}
+/** The project's copy of the design writing rules, and its revision. */
+const designRulesOf = async (projectId: string) =>
+  ((await w.t.admin`select id, revision::int as revision from spec_documents where project_id = ${projectId} and skill_source = 'writing-rules/design'`) as Array<{ id: string; revision: number }>)[0]!
+
 const revisionOf = async (documentId: string) => ((await w.t.admin`select revision::int as r from spec_documents where id = ${documentId}`) as Array<{ r: number }>)[0]!.r
 
 /** The status the matrix says `caller` gets on a route. */

@@ -15,12 +15,13 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type CreateProjectDocBody, type ProjectDocumentSummary, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
+import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type BuiltinSkillSummary, type CreateProjectDocBody, type ProjectDocumentSummary, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
 import { skillFilePath } from '@nexgile/spec-model/skills'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { codeOf } from '../../shell/errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
@@ -509,6 +510,149 @@ export function DeleteSkillDialog({ orgId, projectId, client, skill, onClose, on
         <span className="font-mono" {...nameProps(skillFilePath(skill.name), 120)} />
       </p>
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void remove() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}
+
+/**
+ * SSK-3.1: **Add built-in skill**: the built-in skills the project has no copy of (read when the dialog opens), each
+ * with Add. An added one leaves the list and the page reads its own list again; one added meanwhile elsewhere
+ * (409 `skill_present`) leaves the list too.
+ */
+export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdded }: SkillDialogBase & { onAdded(skill: SkillSummary): void }) {
+  const { t } = useTranslation()
+  const [items, setItems] = useState<BuiltinSkillSummary[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [added, setAdded] = useState<string | null>(null)
+  const open = useOpen()
+
+  async function load() {
+    setLoadProblem(null)
+    try {
+      const list = await client.call('specs.skills.builtinList', { params: { orgId, projectId } })
+      if (open.current) setItems(list.items)
+    } catch (error) {
+      if (open.current) setLoadProblem(skillProblem(error))
+    }
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function add(item: BuiltinSkillSummary) {
+    if (busy !== null) return
+    setBusy(item.source)
+    setProblem(null)
+    setAdded(null)
+    try {
+      const skill = await client.call('specs.skills.addBuiltin', { params: { orgId, projectId }, body: { source: item.source } })
+      if (!open.current) return
+      setItems((prev) => (prev ?? []).filter((i) => i.source !== item.source))
+      setAdded(item.title)
+      onAdded(skill)
+    } catch (error) {
+      if (!open.current) return
+      const found = skillProblem(error)
+      if (codeOf(error) === 'skill_present') setItems((prev) => (prev ?? []).filter((i) => i.source !== item.source))
+      setProblem(found)
+    } finally {
+      if (open.current) setBusy(null)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="add-builtin-skill"
+      title={t('specs.skills.page.addBuiltinTitle')}
+      description={<span>{t('specs.skills.page.addBuiltinIntro')}</span>}
+      busy={busy !== null}
+      onClose={onClose}
+      actions={<SecondaryButton onClick={onClose} autoFocus>{t('specs.skills.page.addBuiltinClose')}</SecondaryButton>}
+    >
+      {loadProblem !== null && <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />}
+      {items === null && loadProblem === null && <p className="text-label-sm text-foreground/70" role="status">{t('specs.skills.page.loading')}</p>}
+      {items !== null && items.length === 0 && <p className="text-label-sm text-foreground/70" data-builtin-none="">{t('specs.skills.page.addBuiltinNone')}</p>}
+      {items !== null && items.length > 0 && (
+        <ul className="flex flex-col gap-2" data-builtin-list="">
+          {items.map((item) => (
+            <li key={item.source} className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between" data-builtin-skill={item.source}>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="break-words font-medium" {...nameProps(item.title, 120)} />
+                <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(item.name)}</span>
+                <p className="line-clamp-3 break-words text-label-sm">{item.description}</p>
+              </div>
+              <SecondaryButton onClick={() => void add(item)} disabled={busy !== null} aria-disabled={busy !== null} aria-label={t('specs.skills.page.addBuiltinOf', { title: item.title })} data-builtin-add="">
+                {t('specs.skills.page.addBuiltinAdd')}
+              </SecondaryButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+/**
+ * SSK-3.1: **Update** a copy of a built-in skill to the version Nexgile ships, after this question: its text is
+ * replaced (with the skill's own name), the text before stays in its history. A change meanwhile (409
+ * `stale_revision`) is said and `onStale` reads the list again: the page passes the skill as read, so a second press
+ * updates over the new revision.
+ */
+export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onClose, onUpdated, onStale }: SkillDialogBase & { skill: SkillSummary; onUpdated(skill: SkillSummary | null): void; onStale?(): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const open = useOpen()
+  // the version the question names, kept while the list is read again
+  const [version] = useState(skill.newerVersion ?? 0)
+
+  async function update() {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const updated = await client.call('specs.skills.updateBuiltin', { params: { orgId, projectId, documentId: skill.id }, body: { revision: skill.revision } })
+      if (open.current) onUpdated(updated)
+    } catch (error) {
+      if (!open.current) return
+      const found = skillProblem(error)
+      // deleted meanwhile, or updated from another tab: nothing is left to do here
+      if (found.gone || codeOf(error) === 'skill_up_to_date') {
+        onUpdated(null)
+        return
+      }
+      setProblem(found)
+      setBusy(false)
+      if (codeOf(error) === 'stale_revision') onStale?.()
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="update-builtin-skill"
+      title={t('specs.skills.page.updateTitle', { title: skill.title, version })}
+      description={<span>{t('specs.skills.page.updateBody', { version })}</span>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void update()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy} autoFocus>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-update-builtin-confirm="">
+            {t('specs.skills.page.updateConfirm')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <p className="text-label-sm text-foreground/70">
+        <span className="font-mono" {...nameProps(skillFilePath(skill.name), 120)} />
+      </p>
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void update() : undefined} retrying={busy} />
     </SettingsDialog>
   )
 }

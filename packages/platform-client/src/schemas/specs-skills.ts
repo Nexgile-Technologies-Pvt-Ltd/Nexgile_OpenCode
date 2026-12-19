@@ -10,6 +10,14 @@
  * SSK-2: every project has three writing-rules skills (`source` `writing-rules/…`, `protected`), which its Editors edit
  * and rename but nobody deletes: the delete answers 409 `skill_protected`, here and on the project document route.
  *
+ * SSK-3.1: the built-in skills (the writing rules and `builtin/<name>`) are copied into each new project. A copy says
+ * its `sourceVersion` and, when Nexgile ships a higher one the team did not choose to keep, `newerVersion`.
+ *
+ * GET    …/spec-projects/:projectId/skills/builtin                        specs.skills.builtinList    specs.document.read  (the ones the project lacks)
+ * POST   …/spec-projects/:projectId/skills/builtin                        specs.skills.addBuiltin     specs.spec.create    (Add built-in skill; 409 `skill_present`)
+ * POST   …/spec-projects/:projectId/skills/:documentId/builtin/update     specs.skills.updateBuiltin  specs.document.edit  (Update: the shipped text as a new version)
+ * POST   …/spec-projects/:projectId/skills/:documentId/builtin/keep       specs.skills.keepBuiltin    specs.document.edit  (Keep mine: no notice until a higher version)
+ *
  * A skill's `name` is its folder in a repository (`.nexgile/skills/<name>/SKILL.md`): unique among the project's
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
@@ -54,6 +62,10 @@ export const SkillSummary = z.strictObject({
   source: z.string().max(101).nullable(),
   /** A writing-rules skill: edited and renamed like any other, never deleted (409 `skill_protected`). */
   protected: z.boolean(),
+  /** SSK-3.1: the built-in version the copy holds (1 for a copy made before versions); null for the team's own. */
+  sourceVersion: z.number().int().min(1).nullable(),
+  /** SSK-3.1: the higher version Nexgile ships and the team did not keep (**A newer version is available**), or null. */
+  newerVersion: z.number().int().min(1).nullable(),
   revision: z.number().int().min(1),
   sizeBytes: z.number().int().min(0),
   createdAt: Timestamp,
@@ -67,6 +79,31 @@ export const SkillList = z.strictObject({
 
 export type SkillSummary = z.infer<typeof SkillSummary>
 export type SkillList = z.infer<typeof SkillList>
+
+/** SSK-3.1: a built-in skill as **Add built-in skill** offers it. */
+export const BuiltinSkillSummary = z.strictObject({
+  source: z.string().max(101),
+  name: z.string().max(64),
+  title: z.string().max(200),
+  description: z.string().max(4096),
+  category: SkillCategorySchema,
+  version: z.number().int().min(1),
+  protected: z.boolean(),
+})
+
+export const BuiltinSkillList = z.strictObject({
+  /** The built-in skills the project has no copy of, in the catalogue's order. */
+  items: z.array(BuiltinSkillSummary).max(MAX_SKILLS_PER_PROJECT),
+})
+
+export const AddBuiltinSkillBody = z.strictObject({ source: z.string().min(3).max(101) })
+/** The document's revision the person saw (409 `stale_revision` when it changed meanwhile). */
+export const UpdateBuiltinSkillBody = z.strictObject({ revision: z.number().int().min(1) })
+/** The version the notice offered. */
+export const KeepBuiltinSkillBody = z.strictObject({ version: z.number().int().min(1).max(1_000_000_000) })
+
+export type BuiltinSkillSummary = z.infer<typeof BuiltinSkillSummary>
+export type BuiltinSkillList = z.infer<typeof BuiltinSkillList>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SkillParams = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
@@ -88,6 +125,47 @@ export const SPECS_SKILLS_ROUTES = {
     params: SkillParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.builtinList': defineRoute({
+    id: 'specs.skills.builtinList',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin',
+    params: ProjectParams,
+    response: BuiltinSkillList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.addBuiltin': defineRoute({
+    id: 'specs.skills.addBuiltin',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin',
+    params: ProjectParams,
+    body: AddBuiltinSkillBody,
+    response: SkillSummary,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.updateBuiltin': defineRoute({
+    id: 'specs.skills.updateBuiltin',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update',
+    params: SkillParams,
+    body: UpdateBuiltinSkillBody,
+    response: SkillSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.keepBuiltin': defineRoute({
+    id: 'specs.skills.keepBuiltin',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep',
+    params: SkillParams,
+    body: KeepBuiltinSkillBody,
+    response: SkillSummary,
     auth: 'session',
     scope: 'org',
   }),

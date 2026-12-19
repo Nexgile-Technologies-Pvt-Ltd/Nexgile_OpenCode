@@ -206,6 +206,11 @@
  * counts), which the chat lists under the answer, add 355 bytes minified and 50 gzip (348,103 and 83,299 on Linux
  * before them, with TST-3.1; 348,458 and 83,349 with them), within 344 KB and 83 KB, leaving TST-3.2 about 3.7 KB and
  * 1.6 KB gzip.
+ *
+ * SSK-3.1: the built-in skills' four routes and their schemas (a built-in skill, its list, the add, update and keep
+ * bodies, `sourceVersion` and `newerVersion` on a skill's summary) and the `skill_present` and `skill_up_to_date`
+ * errors, which the Skills tab calls, add 1,658 bytes minified and 253 gzip (348,458 and 83,349 on Linux before them,
+ * with AGT-2.4; 350,116 and 83,602 with them), within 344 KB and 83 KB, leaving TST-3.2 about 2.1 KB and 1.4 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

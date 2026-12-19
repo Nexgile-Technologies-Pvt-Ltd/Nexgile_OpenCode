@@ -1214,6 +1214,19 @@ export const AUDIT_ACTIONS = {
     description: 'The system added the writing-rules skills a project made before them lacked (how many).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
   },
+  // SSK-3.1: a project's copy of a built-in skill and the newer version the catalogue ships (its source and version, never the text).
+  'specs.skill.builtin_updated': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, skill_source: z.string().max(101).regex(/^[a-z0-9][a-z0-9-]{0,49}\/[a-z0-9][a-z0-9-]{0,49}$/), version: z.number().int().min(1) }),
+    description: "A person updated a project's copy of a built-in skill to the version Nexgile ships (the source and that version); the text before stays in the document's history.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', skill_source: 'writing-rules/design', version: 2 },
+  },
+  'specs.skill.builtin_kept': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, skill_source: z.string().max(101).regex(/^[a-z0-9][a-z0-9-]{0,49}\/[a-z0-9][a-z0-9-]{0,49}$/), version: z.number().int().min(1) }),
+    description: "A person kept a project's copy of a built-in skill as it is: the notice of that version (and older ones) no longer shows.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', skill_source: 'builtin/plan', version: 3 },
+  },
   'specs.project_document.renamed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),

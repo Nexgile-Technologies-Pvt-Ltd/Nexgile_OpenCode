@@ -437,6 +437,18 @@ function skillFixture(make: (skill: { id: string; projectId: string }, ctx: TwoO
   }
 }
 
+/** SSK-3.1: A's project's copy of a built-in skill (the Design writing rules every project has). */
+function builtinCopyFixture(make: (skill: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [row] = (await ctx.world.t.admin`select id from spec_documents where project_id = ${p.projectId} and skill_source = 'writing-rules/design'`) as Array<{ id: string }>
+      const input = make({ id: row!.id, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, row!.id], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -1981,6 +1993,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SSK-1: A's skills, and an Editor's delete of A's skill
   'specs.skills.list': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.skills.delete': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
+  // SSK-3.1: the built-in skills A's project lacks, adding one, and Update and Keep mine of A's copy
+  'specs.skills.builtinList': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),
+  'specs.skills.updateBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { revision: 1 } })),
+  'specs.skills.keepBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { version: 1 } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
