@@ -156,7 +156,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
     }
     const messages = messagesOf(body)
-    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, agentTurn), chargeOf(body, principal.clientId, principal.scopes), deps.now())
+    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, agentTurn), chargeOf(body, principal.clientId, principal.scopes, agentTurn), deps.now())
     if (over) {
       ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
       throw over.error

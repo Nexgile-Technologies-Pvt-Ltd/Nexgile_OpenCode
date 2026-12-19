@@ -815,6 +815,12 @@ export interface SpecsAgentConfig {
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
   chatRetentionDays: number
+  /** SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: suggestions one Ask the agent answer's turn may make (AGT-2.3). Default 200. */
+  chatSuggestionsPerTurn: number
+  /** SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: documents one turn's suggestions and comments may be in (AGT-2.3). Default 30. */
+  chatDocumentsPerTurn: number
+  /** SPECS_AGENT_CHAT_COMMENTS_PER_TURN: comments (on documents and work items) one turn may write (AGT-2.3). Default 20. */
+  chatCommentsPerTurn: number
 }
 
 /** Drift checks on pull requests (SAG-06 step 6). */
@@ -1322,6 +1328,9 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
+  SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
+  SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: int(1, 500).default(30),
+  SPECS_AGENT_CHAT_COMMENTS_PER_TURN: int(1, 500).default(20),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -2843,6 +2852,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
+      chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
+      chatDocumentsPerTurn: e.SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN,
+      chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
     },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },

@@ -67,7 +67,7 @@ const RUNS_ACTIVITY_JOB = specsActivityJobKind(AUTOMATION_RUNS_SUBSCRIBER)
 let keys = 0
 
 /** SAG-01's config as this file sets it (the day's cost limit is lowered by one test). */
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 /** The operator switch AUTOMATIONS_DISABLED, as the env of every job reads it. */
 const operator = { disabled: false }
 

@@ -87,6 +87,17 @@ export const AGENT_CHAT_LIMITS = {
   passageBytes: SUGGESTION_LIMITS.textBytes,
   /** AGT-4: characters of a passage a sent question's chip shows (its start). */
   passageQuoteChars: 200,
+  /**
+   * AGT-2.3: what one answer's turn may write through the Specs tools, by default (the settings
+   * `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `…_DOCUMENTS_PER_TURN` and `…_COMMENTS_PER_TURN` may change them): suggestions,
+   * the documents its suggestions and comments are in, and comments (on documents and work items). Its proposals are
+   * `proposalsPerMessage`.
+   */
+  suggestionsPerTurn: 200,
+  documentsPerTurn: 30,
+  commentsPerTurn: 20,
+  /** AGT-2.3: people the agent may mention in one comment (project members only; the others stay plain names). */
+  mentionsPerComment: 5,
 } as const
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const

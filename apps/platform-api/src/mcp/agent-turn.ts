@@ -20,8 +20,15 @@
  * answers `forbidden`; one set to Confirm answers `forbidden` until AUTO-1.2 makes it a pending call; every tool
  * answers `forbidden` once the run ended or its automation was deleted. The chat's proposal tools (AGT-2.2) are never
  * an automation's: a proposal waits for the person reading the answer, and nobody reads an automation's chat.
+ *
+ * AGT-2.3: a turn's suggestions and comments count against its limits (`withTurnWrite`, the settings
+ * `SPECS_AGENT_CHAT_*_PER_TURN`): each one reserves its place in the answer's `turn_writes` under the answer's row lock
+ * before it is made, and gives it back when it fails, so that parallel calls cannot pass a limit. Past one the tool
+ * answers `limit_reached` with a sentence the agent passes on. A turn's writes do not count against the grant's
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (limits.ts): these limits bound them.
  */
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
+import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { isChatOnlyTool } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
@@ -125,4 +132,52 @@ export async function checkTurnWrite(deps: McpToolDeps, ctx: McpToolContext, tar
   )
   if (!chat || chat.status !== 'streaming') throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
   if (chat.projectId !== target.projectId) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
+}
+
+/** AGT-2.3: the per-turn limits of the configuration. */
+export function turnWriteLimitsOf(deps: Pick<McpToolDeps, 'app'>): TurnWriteLimits {
+  const c = deps.app.config.specsAgent
+  return { suggestions: c.chatSuggestionsPerTurn, documents: c.chatDocumentsPerTurn, comments: c.chatCommentsPerTurn }
+}
+
+/** Changes the answer's `turn_writes` under its row lock; `change` sees what it holds and whether it still streams. */
+async function changeTurnWrites(deps: McpToolDeps, ctx: McpToolContext, turn: AgentTurnRef, change: (writes: TurnWrites, streaming: boolean) => TurnWrites): Promise<void> {
+  await deps.app.db.withOrg(
+    turn.orgId,
+    async (tx) => {
+      const rows = await tx.named('mcp.agent_turn.writes')<{ turnWrites: unknown; status: string }>`
+        select turn_writes as "turnWrites", status from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${turn.messageId} for update`
+      const row = rows[0]
+      if (!row) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+      const next = change(turnWritesOf(row.turnWrites), row.status === 'streaming')
+      await tx.named('mcp.agent_turn.writes_set')`
+        update spec_agent_chat_messages set turn_writes = ${JSON.stringify(next)}::text::jsonb where org_id = ${tx.orgId} and id = ${turn.messageId}`
+    },
+    { userId: ctx.principal.userId, name: 'mcp.agent_turn.writes' },
+  )
+}
+
+/**
+ * Runs `run`, the write `write` of a turn, within the turn's limits (only `run` for any other caller): refused with
+ * `limit_reached` past one, and its place given back when `run` fails.
+ */
+export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, write: TurnWrite, run: () => Promise<T>): Promise<T> {
+  const turn = agentTurnOf(ctx)
+  if (!turn) return run()
+  const limits = turnWriteLimitsOf(deps)
+  await changeTurnWrites(deps, ctx, turn, (writes, streaming) => {
+    if (!streaming) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+    const d = reserveTurnWrite(writes, write, limits)
+    if (d.allowed) return d.writes
+    deps.app.metrics.specsAgentLimitRefusals.inc({ limit: `chat_${d.limit}` })
+    throw new McpToolFailure('limit_reached', turnLimitMessage(d.limit, d.max), { limit: d.limit, max: d.max })
+  })
+  try {
+    return await run()
+  } catch (err) {
+    await changeTurnWrites(deps, ctx, turn, (writes) => releaseTurnWrite(writes, write)).catch((releaseErr: unknown) => {
+      deps.app.logger.warn('A failed write of an Ask the agent turn could not be given back', { event: 'agent_turn_write_release_failed', message_id: turn.messageId, err: releaseErr })
+    })
+    throw err
+  }
 }

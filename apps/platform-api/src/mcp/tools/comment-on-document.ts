@@ -4,12 +4,18 @@
  * (`anchor_not_found`, `anchor_ambiguous`; a quote copied with Markdown marks is also looked for without them), the body checked for credentials (`secret_found`) and mentions, SPC-05's
  * limits apply (4,000 characters, 30 comments a minute per person, 2,000 threads a document). Needs
  * `specs.document.comment` (a Commenter or above, and `specs:write`). From an Ask the agent turn it is the person's
- * chat agent's comment (source `agent`, the chat and the answer on its badge), in the chat's project only.
+ * chat agent's comment (source `agent`, the chat and the answer on its badge), in the chat's project only, one of the
+ * turn's 20 comments (AGT-2.3, `limit_reached` past them), and its mentions are of members of the project only, at most
+ * 5: any other is left as the plain name and named in `droppedMentions` (a person's own mention of someone outside
+ * stays refused, `mention_not_member`).
  */
 import type { CommentAnchorInput } from '@nexgile/platform-client'
 import { McpToolFailure } from '../errors.ts'
-import { checkTurnWrite } from '../agent-turn.ts'
+import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
+import { documentAccess } from '../../specs/authz.ts'
+import { keepAgentMentions } from '../../specs/agent-chat/limits.ts'
 import { createThread } from '../../specs/comments.ts'
+import { commentMentions } from '@nexgile/platform-client'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
@@ -18,20 +24,32 @@ import { changeActorOf, commentsEnvOf } from './services.ts'
 export const commentOnDocumentTool = defineSpecsTool('comment_on_document', async (deps, input, ctx) => {
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'comment_on_document', `The document ${input.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, input.document))
+  const turn = Boolean(ctx.agentTurn)
   const where = await inOrg(deps, ctx, found.org, 'comment_on_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId: found.hit.projectId, documentId: found.hit.id })
-    return documentPlaceOf(tx, found.hit.id)
+    const place = await documentPlaceOf(tx, found.hit.id)
+    // AGT-2.3: the agent mentions members of the project only (by their project role, as SPC-05 checks a person's)
+    const members = new Set<string>()
+    if (turn) for (const userId of commentMentions(input.body)) if ((await documentAccess(tx, { userId }, found.hit.id)) !== 'none') members.add(userId)
+    return place ? { ...place, members } : null
   })
   if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
+  const mentions = turn ? keepAgentMentions(input.body, (userId) => where.members.has(userId)) : { body: input.body, dropped: [] as string[] }
   const q = input.quote
-  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: input.body })
+  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body })
   // a quote copied with its Markdown marks is looked for without them too (quote-forms.ts)
-  const thread = q
-    ? await firstFoundForm(quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }), (form) =>
-        start({ type: 'quote', quote: form.quote }),
-      )
-    : await start({ type: 'document' })
+  const thread = await withTurnWrite(deps, ctx, { kind: 'comment', documentId: found.hit.id }, () =>
+    q
+      ? firstFoundForm(quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }), (form) =>
+          start({ type: 'quote', quote: form.quote }),
+        )
+      : start({ type: 'document' }),
+  )
   const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind)}?thread=${thread.id}`
-  return { result: { thread: { id: thread.id, url } }, text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}` }
+  const dropped = mentions.dropped.length > 0 ? ` These mentions were left as plain names (not members of the project, or more than 5): ${mentions.dropped.join(', ')}.` : ''
+  return {
+    result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },
+    text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${dropped}`,
+  }
 })

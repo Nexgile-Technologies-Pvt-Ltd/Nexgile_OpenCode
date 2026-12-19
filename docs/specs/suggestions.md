@@ -81,7 +81,9 @@ A document's link from the chat opens it with the Suggestions panel showing only
   reject some before suggesting more.
 - A suggestion adds at most 64 KB of text, and its note is at most 2,000 characters.
 - A person can suggest 60 changes a minute through the API; an API token or MCP client 30 a minute.
-- A program source (one agent run, automation, MCP client or API token) that makes 200 suggestions in a document within
-  an hour is paused for that document until the hour is over, and the people who may decide are told once.
+- A program source (one agent run, automation, MCP client, API token, or one Ask the agent chat, all its answers
+  together) that makes 200 suggestions in a document within an hour is paused for that document until the hour is
+  over, and the people who may decide are told once. One Ask the agent answer also makes at most 200 suggestions in
+  all ([ask-the-agent.md](ask-the-agent.md#changes-are-proposals-and-you-decide)).
 - Operators can stop the agent's suggestions with the kill switch `specs.agent_drafting`, and all of Specs with
   `specs.enabled` ([kill-switches.md](../runbooks/kill-switches.md)).

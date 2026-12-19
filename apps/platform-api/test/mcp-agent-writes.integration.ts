@@ -842,8 +842,9 @@ describe('a poisoned document', () => {
 // ── limits ──────────────────────────────────────────────────────────────────
 
 describe('hourly limits', () => {
-  test("a turn's writes count against the turn, not the person's grant: a new turn starts with a new hour", async () => {
-    const limit = w.config.mcp.writesPerHourPerGrant
+  test("a turn's calls count against the turn, not the person's grant; its writes do not count against 60 an hour (AGT-2.3)", async () => {
+    const writes = w.config.mcp.writesPerHourPerGrant
+    const calls = w.config.mcp.callsPerHourPerGrant
     const post = (token: string, id: number) =>
       app.fetch(`${BASE}/mcp`, {
         method: 'POST',
@@ -852,11 +853,174 @@ describe('hourly limits', () => {
         body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'add_comment', arguments: { item: 'NEX-99999', body: 'x' } } }),
       })
     const first = await turnOf(f.people.admin)
-    for (let i = 0; i < limit; i++) expect((await post(first.token, i)).status).toBe(200)
-    const over = await post(first.token, limit)
+    // past the grant's writes an hour: a turn's own limits bound its writes
+    for (let i = 0; i <= writes; i++) expect((await post(first.token, i)).status).toBe(200)
+    // its calls still stop at the grant's calls an hour
+    for (let i = writes + 1; i < calls; i++) expect((await post(first.token, i)).status).toBe(200)
+    const over = await post(first.token, calls)
     expect(over.status).toBe(429)
     expect(over.headers.get('retry-after')).not.toBeNull()
     const second = await turnOf(f.people.admin)
     expect((await post(second.token, 1)).status).toBe(200)
+  })
+})
+
+// ── AGT-2.3: what one turn may write ────────────────────────────────────────
+
+/** A product document of the project whose text is `lines` paragraphs "Rule <n> must hold." (each found once). */
+async function rulesDoc(title: string, lines: number): Promise<string> {
+  const id = await productDoc(title)
+  const md = `# ${title}\n\n${Array.from({ length: lines }, (_, i) => `Rule ${i + 1} must hold.`).join('\n\n')}\n`
+  await applyServerChange(A, id, { kind: 'api', actorUserId: f.people.owner.userId, ref: 'agt-2-3-test' }, ({ doc: live, adapter, kind }) => adapter.applyMarkdown(live, md, kind, 'agt-2-3-test'))
+  return id
+}
+
+const ruleArgs = (document: string, n: number) => ({ document, kind: 'replace', quote: { exact: `Rule ${n} must hold.` }, text: `Rule ${n} must always hold.`, note: 'Firmer' })
+
+/** What the answer's turn holds (`turn_writes`). */
+const ledgerOf = async (messageId: string) => ((await w.t.admin`select turn_writes as w from spec_agent_chat_messages where id = ${messageId}`) as Array<{ w: unknown }>)[0]!.w
+
+/** The suggestions and comments stored with this answer as their reference (a work item's comment names the chat only). */
+async function madeBy(turn: Turn): Promise<{ suggestions: number; comments: number; itemComments: number }> {
+  const { messageId, chatId } = turn
+  const n = async (q: Promise<unknown>) => Number(((await q) as Array<{ n: number }>)[0]!.n)
+  return {
+    suggestions: await n(w.t.admin`select count(*)::int as n from spec_suggestions where source = 'agent' and source_ref->>'agentChatMessageId' = ${messageId}`),
+    comments: await n(w.t.admin`select count(*)::int as n from spec_comments where source = 'agent' and source_ref->>'agentChatMessageId' = ${messageId}`),
+    itemComments: await n(w.t.admin`select count(*)::int as n from work_item_comments where source = 'agent' and source_ref = ${`agent-chat:${chatId}`}`),
+  }
+}
+
+/** The next answer of the chat of `turn`, streaming, and its token (the one before ends `done`). */
+async function nextTurn(turn: Turn, who: { userId: string }): Promise<Turn> {
+  await w.t.admin`update spec_agent_chat_messages set status = 'done', finished_at = now() where id = ${turn.messageId}`
+  const messageId = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${turn.chatId}, 'agent', 'streaming', 0.5)`
+  const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: f.project.id, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId: turn.chatId, messageId } })
+  tokens.push(issued.accessToken)
+  return { chatId: turn.chatId, messageId, token: issued.accessToken }
+}
+
+describe('AGT-2.3: the limits of a turn', () => {
+  test('200 suggestions an answer: the 201st answers limit_reached and says what to do; a failed one takes no place; the next answer starts again', async () => {
+    const x = await rulesDoc('Limits X', 101)
+    const y = await rulesDoc('Limits Y', 101)
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      for (let n = 1; n <= 100; n++) {
+        expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(x, n)))).toBeNull()
+        if (n === 50) {
+          // a suggestion that fails (its quote is not in the document) gives its place back
+          expect(codeOf(await call(c, 'suggest_spec_change', { ...ruleArgs(x, 1), quote: { exact: 'Rule 999 must hold.' } }))).toBe('anchor_not_found')
+          expect(await ledgerOf(turn.messageId)).toEqual({ suggestions: 50, comments: 0, documents: { [x]: 50 } })
+        }
+      }
+      for (let n = 1; n <= 100; n++) expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(y, n)))).toBeNull()
+      const over = await call(c, 'suggest_spec_change', ruleArgs(x, 101))
+      expect(codeOf(over)).toBe('limit_reached')
+      expect(messageOf(over)).toBe('This answer made 200 suggestions, the most one answer may make. Make no more suggestions in it; say in the answer what you did not do, so that the person can ask for it in a new question.')
+      expect((over.structuredContent as { details: unknown }).details).toEqual({ limit: 'suggestions_per_turn', max: 200 })
+      // reads still work, and so do the turn's comments and proposals
+      expect(codeOf(await call(c, 'read_spec_document', { document: x }))).toBeNull()
+      expect(codeOf(await call(c, 'comment_on_document', { document: x, body: 'Rule 101 needs the same change.' }))).toBeNull()
+    })
+    expect(await madeBy(turn)).toEqual({ suggestions: 200, comments: 1, itemComments: 0 })
+    expect(await ledgerOf(turn.messageId)).toEqual({ suggestions: 200, comments: 1, documents: { [x]: 101, [y]: 100 } })
+    // the text did not change: 200 pending suggestions
+    expect(Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id in (${x}, ${y}) and status = 'pending'`) as Array<{ n: number }>)[0]!.n)).toBe(200)
+    // the next answer of the chat has 200 of its own
+    const next = await nextTurn(turn, f.people.editor)
+    await withTurn(next, async (c) => expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(x, 101)))).toBeNull())
+    expect(await ledgerOf(next.messageId)).toEqual({ suggestions: 1, comments: 0, documents: { [x]: 1 } })
+  }, 120_000)
+
+  test('30 documents an answer: a suggestion or comment in a 31st is refused, one of the 30 takes more, a work item\'s comment is in none', async () => {
+    const docs: string[] = []
+    for (let i = 0; i < 31; i++) docs.push(await rulesDoc(`Docs ${i}`, 2))
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      for (let i = 0; i < 30; i++) expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(docs[i]!, 1)))).toBeNull()
+      const over = await call(c, 'suggest_spec_change', ruleArgs(docs[30]!, 1))
+      expect([codeOf(over), (over.structuredContent as { details: unknown }).details]).toEqual(['limit_reached', { limit: 'documents_per_turn', max: 30 }])
+      expect(messageOf(over)).toContain('suggested or commented in 30 documents')
+      const comment = await call(c, 'comment_on_document', { document: docs[30]!, body: 'Also here?' })
+      expect([codeOf(comment), (comment.structuredContent as { details: unknown }).details]).toEqual(['limit_reached', { limit: 'documents_per_turn', max: 30 }])
+      // one of the 30 still takes more, and a work item's comment is in no document
+      expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(docs[0]!, 2)))).toBeNull()
+      expect(codeOf(await call(c, 'comment_on_document', { document: docs[1]!, body: 'And a note here.' }))).toBeNull()
+      expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'Linked to the 30 documents' }))).toBeNull()
+    })
+    expect(await madeBy(turn)).toEqual({ suggestions: 31, comments: 1, itemComments: 1 })
+    const ledger = (await ledgerOf(turn.messageId)) as { suggestions: number; comments: number; documents: Record<string, number> }
+    expect({ suggestions: ledger.suggestions, comments: ledger.comments, documents: Object.keys(ledger.documents).length, first: ledger.documents[docs[0]!], second: ledger.documents[docs[1]!] }).toEqual({ suggestions: 31, comments: 2, documents: 30, first: 2, second: 2 })
+    expect(Object.hasOwn(ledger.documents, docs[30]!)).toBe(false)
+  }, 120_000)
+
+  test('20 comments an answer, on documents and work items together, even when the agent calls them all at once', async () => {
+    const turn = await turnOf(f.people.commenter)
+    const results = await withTurn(turn, (c) =>
+      Promise.all(
+        Array.from({ length: 25 }, (_, i) =>
+          i % 2 === 0 ? call(c, 'comment_on_document', { document: requirementsId, body: `Parallel note ${i}` }) : call(c, 'add_comment', { item: items.keys[0]!, body: `Parallel note ${i}` }),
+        ),
+      ),
+    )
+    const codes = results.map(codeOf)
+    expect(codes.filter((code) => code === null)).toHaveLength(20)
+    expect(codes.filter((code) => code === 'limit_reached')).toHaveLength(5)
+    for (const r of results.filter((r) => codeOf(r) === 'limit_reached')) expect((r.structuredContent as { details: unknown }).details).toEqual({ limit: 'comments_per_turn', max: 20 })
+    const made = await madeBy(turn)
+    expect(made.comments + made.itemComments).toBe(20)
+    expect(await ledgerOf(turn.messageId)).toMatchObject({ suggestions: 0, comments: 20 })
+  })
+
+  test("SPC-04's hourly pause in a document holds the chat as one program source, across its answers; another chat is not paused", async () => {
+    const z = await rulesDoc('Paused Z', 3)
+    const first = await turnOf(f.people.editor)
+    await withTurn(first, async (c) => expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(z, 1)))).toBeNull())
+    // 199 more of the chat in this document within the hour (as earlier answers of the chat would have made)
+    await w.t.admin`
+      insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor, before_text, after_text, status, created_at, updated_at)
+      select gen_random_uuid(), s.org_id, s.project_id, s.document_id, s.author_user_id, s.source, s.source_ref, s.source_key, s.kind, s.anchor, s.before_text, s.after_text, 'pending', now(), now()
+      from spec_suggestions s cross join generate_series(1, 199)
+      where s.document_id = ${z} and s.source_ref->>'agentChatMessageId' = ${first.messageId}`
+    const next = await nextTurn(first, f.people.editor)
+    await withTurn(next, async (c) => {
+      const paused = await call(c, 'suggest_spec_change', ruleArgs(z, 2))
+      expect(codeOf(paused)).toBe('rate_limited')
+      // the refusal took no place in the answer's limits
+      expect(await ledgerOf(next.messageId)).toEqual({ suggestions: 0, comments: 0, documents: {} })
+    })
+    const other = await turnOf(f.people.editor)
+    await withTurn(other, async (c) => expect(codeOf(await call(c, 'suggest_spec_change', ruleArgs(z, 2)))).toBeNull())
+  })
+
+  test('the agent mentions members of the project only, at most 5 a comment; the others stay plain names and only the kept are told', async () => {
+    const at = (who: { userId: string }, name: string) => `@[${name}](user:${who.userId})`
+    const nobody = '0193a1b2-0000-7000-8000-00000000dead'
+    const p = f.people
+    const body = `Please look: ${at(p.owner, 'Olivia')}, ${at(p.outsider, 'Gus Globex')}, ${at(p.admin, 'Adam')}, ${at(p.admin, 'Adam again')}, ${at(p.commenter, 'Cleo')}, ${at(p.viewer, 'Vic')}, ${at(p.orgAdmin, 'Oda')}, ${at(p.orgViewer, 'Six')} and @[Nobody](user:${nobody}).`
+    const turn = await turnOf(p.editor)
+    const started = new Date(w.clock.now - 1000)
+    const r = await withTurn(turn, (c) => call(c, 'comment_on_document', { document: requirementsId, body }))
+    expect(codeOf(r)).toBeNull()
+    expect((r.structuredContent as { droppedMentions: string[] }).droppedMentions).toEqual(['Gus Globex', 'Six', 'Nobody'])
+    expect((r.content as Array<{ text: string }>)[0]!.text).toContain('These mentions were left as plain names (not members of the project, or more than 5): Gus Globex, Six, Nobody.')
+    const threadId = (r.structuredContent as { thread: { id: string } }).thread.id
+    const [stored] = (await w.t.admin`select body, mentions::text[] as mentions from spec_comments where thread_id = ${threadId}`) as Array<{ body: string; mentions: string[] }>
+    expect(stored!.mentions).toEqual([p.owner.userId, p.admin.userId, p.commenter.userId, p.viewer.userId, p.orgAdmin.userId])
+    expect(stored!.body).toBe(`Please look: ${at(p.owner, 'Olivia')}, Gus Globex, ${at(p.admin, 'Adam')}, ${at(p.admin, 'Adam again')}, ${at(p.commenter, 'Cleo')}, ${at(p.viewer, 'Vic')}, ${at(p.orgAdmin, 'Oda')}, Six and Nobody.`)
+    const told = (await w.t.admin`select distinct user_id::text as u from notifications where type = 'specs.comment.mentioned' and org_id = ${A} and created_at >= ${started}`) as Array<{ u: string }>
+    expect(told.map((t) => t.u).sort()).toEqual([p.owner.userId, p.admin.userId, p.commenter.userId, p.viewer.userId, p.orgAdmin.userId].sort())
+    // a person's own MCP client still may not mention someone outside the project (SPC-05's rule)
+    const grant = await issueTestGrant({ db: w.t.db, userId: p.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(grant.accessToken)
+    const client = await connect(grant.accessToken)
+    try {
+      const refused = await call(client, 'comment_on_document', { document: requirementsId, body: `Hi ${at(p.outsider, 'Gus Globex')}` })
+      expect(codeOf(refused)).toBe('invalid_input')
+    } finally {
+      await client.close()
+    }
   })
 })

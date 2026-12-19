@@ -277,7 +277,15 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         repositories: facts.repositoryNames,
         knowledgeAvailable: knowledge,
       }
-      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes })
+      // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
+      const writeLimits = {
+        suggestions: env.config.chatSuggestionsPerTurn,
+        documents: env.config.chatDocumentsPerTurn,
+        comments: env.config.chatCommentsPerTurn,
+        proposals: AGENT_CHAT_LIMITS.proposalsPerMessage,
+        mentions: AGENT_CHAT_LIMITS.mentionsPerComment,
+      }
+      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits })
       const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,

@@ -825,7 +825,7 @@ function mcpRows(c: PlatformConfig): Limit[] {
   return [
     row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
     row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
-    row('MCP tool calls that change something (status, links, comments, suggestions) of one app', 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+    row("MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3)", 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
   ]
 }
 
@@ -1013,6 +1013,12 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
     { what: "Text of a question's references in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
+    // AGT-2.3: what one answer's turn writes through the Specs tools
+    { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },
+    { what: "Documents an Ask the agent answer's suggestions and comments are in", key: 'answer', limit: withVariable(num(a.chatDocumentsPerTurn), 'SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN'), window: '—', over: 'a write in another document answers `limit_reached` (`documents_per_turn`)', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN'] },
+    { what: 'Comments (on documents and work items) an Ask the agent answer writes', key: 'answer', limit: withVariable(num(a.chatCommentsPerTurn), 'SPECS_AGENT_CHAT_COMMENTS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`comments_per_turn`)', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_COMMENTS_PER_TURN'] },
+    { what: 'Proposals an Ask the agent answer carries (its tools and its text together)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.proposalsPerMessage), window: '—', over: 'a proposal tool answers `limit_reached`; more in the text are dropped', owner: 'AGT-2' },
+    { what: "People the Ask the agent's comment mentions (members of the project only)", key: 'comment', limit: num(AGENT_CHAT_LIMITS.mentionsPerComment), window: '—', over: 'the other mentions are left as plain names (`droppedMentions`); nothing is refused', owner: 'AGT-2' },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

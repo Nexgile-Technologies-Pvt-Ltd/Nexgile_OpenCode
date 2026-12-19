@@ -4,6 +4,10 @@
  * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
  * route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
  * 429 `rate_limited` with `Retry-After`, and no tool runs.
+ *
+ * An Ask the agent turn's token has these limits of its own (`limitKeyOf`), and its writes do not count against
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (AGT-2.3): the turn's own limits bound them (200 suggestions, 20 comments, 30
+ * proposals; agent-turn.ts), which 60 an hour would cut short.
  */
 import type { McpConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
@@ -22,12 +26,13 @@ export interface GrantCharge {
 
 /**
  * The charge of a body: every `tools/call` message is a call; a write tool the client may call (with `scopes`, as its
- * token's scopes allow) is also a write.
+ * token's scopes allow) is also a write, except in an Ask the agent turn (`turn`).
  */
-export function chargeOf(body: unknown, clientId: string, scopes?: readonly string[]): GrantCharge {
+export function chargeOf(body: unknown, clientId: string, scopes?: readonly string[], turn: Pick<AgentTurnRef, 'messageId'> | null = null): GrantCharge {
   let calls = 0
   for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
-  return { calls, writes: writeToolsCalled(body, clientId, scopes).length }
+  // AGT-2.3: a turn's writes are bounded by its own limits, not the grant's hourly writes
+  return { calls, writes: turn ? 0 : writeToolsCalled(body, clientId, scopes).length }
 }
 
 /**

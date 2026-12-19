@@ -77,7 +77,7 @@ const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'commenter', Pe
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const ACTIVITY_JOB = specsActivityJobKind('automations')
 const flags = { chat: true, mcp: true, writes: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 let keys = 0
 
 /** What the fake runner got: each turn's request, and a way to push its events. */

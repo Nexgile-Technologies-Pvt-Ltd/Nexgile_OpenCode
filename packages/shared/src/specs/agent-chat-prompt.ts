@@ -512,7 +512,28 @@ export interface AgentChatPromptInput {
    * tools, always for a person to accept. Only with `toolsAvailable`.
    */
   writesAvailable?: boolean;
+  /**
+   * AGT-2.3: what one answer may write (the platform's `SPECS_AGENT_CHAT_*_PER_TURN` settings and proposals per answer),
+   * stated with the rules when `writesAvailable`. The defaults are `AGENT_CHAT_WRITE_LIMITS`.
+   */
+  writeLimits?: AgentChatWriteLimits;
 }
+
+/** AGT-2.3: what one answer may write through the tools (suggestions in at most `documents` documents, comments, proposals). */
+export interface AgentChatWriteLimits {
+  suggestions: number;
+  documents: number;
+  comments: number;
+  proposals: number;
+  /** People one comment may mention (members of the project only). */
+  mentions: number;
+}
+
+/** The platform's defaults (`AGENT_CHAT_LIMITS` of the platform client). */
+export const AGENT_CHAT_WRITE_LIMITS: AgentChatWriteLimits = { suggestions: 200, documents: 30, comments: 20, proposals: 30, mentions: 5 };
+
+/** AGT-2.3: past this many documents, the agent asks the person before it changes them. */
+export const AGENT_CHAT_ASK_FIRST_DOCUMENTS = 5;
 
 /** Characters of document text the prompt carries at most (the context document first, then the others in order). */
 export const AGENT_CHAT_PROMPT_DOCUMENT_CHARS = 120_000;
@@ -556,6 +577,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
   }
   const writes = input.toolsAvailable && input.writesAvailable === true;
+  const limits = input.writeLimits ?? AGENT_CHAT_WRITE_LIMITS;
   if (writes) {
     lines.push(
       '- list_document_comments: the open comment threads of a document. Read them before you comment, so you do not repeat a thread.',
@@ -573,6 +595,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_move: a work item under another parent work item, or to the top level.',
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
+      `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
+      `One answer makes at most ${limits.suggestions} suggestions, in at most ${limits.documents} documents, ${limits.comments} comments and ${limits.proposals} proposals. A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do, so that the person can ask for it in a new question.`,
+      `In a comment, mention only people of the project, as @[Name](user:<their id>) with an id a tool gave you, and at most ${limits.mentions}; any other mention is left as a plain name.`,
       'After you used them, say in your answer what you suggested, commented and proposed, document by document.',
       '',
       '## Sources',

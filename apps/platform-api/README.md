@@ -874,6 +874,15 @@ the same as a chat that is not there, to project members, admins and other organ
   `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
   makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
   none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
+- **The writes of a turn** (AGT-2.3, `mcp/agent-turn.ts` `withTurnWrite`, `specs/agent-chat/limits.ts`): the
+  message's `turn_writes` (migration 0101, `{suggestions, comments, documents: {id: n}}`) is reserved under its row
+  lock before each `suggest_spec_change`, `comment_on_document` and `add_comment` of the turn and given back when the
+  write fails. One answer makes at most `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN` (200) suggestions, in at most
+  `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN` (30) documents, and `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` (20) comments; past
+  one the tool answers `limit_reached` (`details.limit`, `.max`) and the agent says what it did not do. A turn's
+  writes do not count in the MCP grant's 60 writes an hour (its 600 calls still do), and SPC-04's hourly pause still
+  counts the chat as one source (`agent:agent-chat:<chatId>`). A comment of the agent mentions at most 5 members of
+  the project; any other mention is left as a plain name and listed in `droppedMentions`.
 - **The internal agent token** (`src/modules/oauth/internal-agent.ts`): the turn calls `/mcp` as the person with a token
   of the first-party client `nexgile-specs-agent` (migration 0073): `specs:read` only, at most 15 minutes, no refresh
   token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in
@@ -887,7 +896,7 @@ question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outco
 `specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
 `specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
 `specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,
-`chat_daily_cost`). The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
+`chat_daily_cost`, and AGT-2.3's `chat_suggestions_per_turn`, `chat_documents_per_turn`, `chat_comments_per_turn`). The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
 `infra/observability/alerts/specs-agent-chat.yaml` with the runbook
 [specs-agent-chat](../../docs/runbooks/specs-agent-chat.md).
 

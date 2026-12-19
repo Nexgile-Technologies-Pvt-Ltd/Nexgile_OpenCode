@@ -733,13 +733,18 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Passages a question to Ask the agent adds (Add to chat), in all | message | 65,536 bytes | — | 400 `validation_failed` | AGT-4 |
 | Text of a question's references in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
+| Suggestions an Ask the agent answer makes through its tools | answer | 200 (`SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`) | — | the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do | AGT-2 |
+| Documents an Ask the agent answer's suggestions and comments are in | answer | 30 (`SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`) | — | a write in another document answers `limit_reached` (`documents_per_turn`) | AGT-2 |
+| Comments (on documents and work items) an Ask the agent answer writes | answer | 20 (`SPECS_AGENT_CHAT_COMMENTS_PER_TURN`) | — | the tool answers `limit_reached` (`comments_per_turn`) | AGT-2 |
+| Proposals an Ask the agent answer carries (its tools and its text together) | answer | 30 | — | a proposal tool answers `limit_reached`; more in the text are dropped | AGT-2 |
+| People the Ask the agent's comment mentions (members of the project only) | comment | 5 | — | the other mentions are left as plain names (`droppedMentions`); nothing is refused | AGT-2 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |
 | Drift checks | pull request head commit | 1 | — | a second delivery for the same commit adds nothing; a newer commit cancels the older check | SAG-06 |
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
-| MCP tool calls that change something (status, links, comments, suggestions) of one app | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3) | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | A cloud run's budget when the request names none | run | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the runner stops the thread at it: the run ends `stopped` / `budget_reached` | HND-02 |
 | A cloud run's budget | run | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | HND-02 |
 | Cloud runs a person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After` | HND-02 |

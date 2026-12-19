@@ -54,6 +54,10 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2) are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal.
+  One answer writes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one, the write
+  answers `limit_reached` with `details.limit` (`suggestions_per_turn`, `documents_per_turn`, `comments_per_turn`)
+  and `details.max`. A turn's writes do not count in the 60 writes an hour of a sign-in (below); its calls still
+  count in the 600.
   Draft and Refine jobs read through the same client since KB-1.2, with a `specs:read` token of the person who asked
   that lives the job's time (at most 15 minutes), lists the read tools only and is revoked when the job ends
   ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
@@ -87,7 +91,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `blocked_reason_required` | `blocked` needs a `note` |
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project |
-| `limit_reached` | The item has as many links as it may have |
+| `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2) |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
 | `too_large` | The text is too long |
@@ -289,6 +293,10 @@ The answer is the thread's `id` and `url`. Needs a Commenter or above. Errors: `
 `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `invalid_input` (a mention of someone who cannot
 read the document, more than 10 mentions), `limit_reached`, `rate_limited`, `request_id_reused`.
 
+In an Ask the agent answer (AGT-2.3), a mention must name a member of the project (someone whose role there lets
+them read the document), at most 5 in a comment; any other mention is written as the plain name, notifies nobody, and
+the answer lists it in `droppedMentions`.
+
 ### `propose_document`
 
 Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to the turn's answer and answers its id
@@ -365,7 +373,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | Requests from one address | 600 a minute, before the token is read (429 with `Retry-After`) |
 | Requests of one person, every client together | 1,200 an hour (`MCP_CALLS_PER_HOUR_PER_USER`) |
 | Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
-| Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`) |
+| Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`); an Ask the agent answer's writes have their own limits instead (AGT-2.3, above) |
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
 | Request body | 1 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
@@ -412,6 +420,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   `in:tests`).
 - **2026-12 (FB-1):** `list_feedback_themes` takes `sort` (`number`, `quotes` or `items`) and answers each theme's
   `quoteCount` and its newest quotes (`quotes`, at most 3, each with its item's key and the words).
+- **2026-12 (AGT-2.3):** in an Ask the agent answer, `suggest_spec_change`, `comment_on_document` and `add_comment`
+  answer `limit_reached` past the answer's limits, and `comment_on_document` answers `droppedMentions`.
 - **2026-12 (AGT-2):** `list_document_comments`, a read tool (`specs:read`), and `comment_on_document`, a write tool
   (`specs:write`); the instructions name `comment_on_document`. The Ask the agent chat's list gains both, and, for a
   turn's token with `specs:write`, `suggest_spec_change` and `add_comment`.

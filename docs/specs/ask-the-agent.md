@@ -103,6 +103,14 @@ in your name without you seeing it first. So everything the agent can do waits f
   [comment](comments.md) threads on documents, and comment in work items' discussions. Each carries the **Spec agent**
   badge for you, with the chat and the answer as its reference. It may do so in the chat's project only, and only
   until the answer ends. A Viewer's agent is refused as the Viewer would be.
+- Before a large change it asks first: when your request would change more than 5 documents, the answer gives its
+  plan (which documents, what in each) and asks whether to go ahead; it makes the changes in its next answer, once
+  you agree. One answer makes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one
+  of them the agent stops making that change and says what it did not do, so that you can ask for it in a new
+  question. An answer's suggestions also count, as one source, in a document's hourly pause of
+  [suggestions](suggestions.md).
+- In a comment it mentions only people of the project (who may read the document), at most 5 in a comment. Any other
+  mention it wrote stays as a plain name and notifies nobody.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.
@@ -152,6 +160,8 @@ Viewer's agent proposes nothing.
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
 | Streams open | 5 answer streams per person at once |
+| What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
+| Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).

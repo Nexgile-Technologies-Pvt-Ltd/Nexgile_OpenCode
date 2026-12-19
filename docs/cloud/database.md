@@ -443,6 +443,10 @@ The base tables:
   feedback item, a theme, a knowledge file, a member of the project), each with what its chip showed when the question
   was sent, and the passages the person added (64 KB at most). A check keeps it an array of 1 to 30 entries.
   Expand only.
+- `0101_agent_chat_turn_writes.sql` (AGT-2.3) adds `turn_writes` to `spec_agent_chat_messages`: what an Ask the
+  agent answer wrote through the Specs tools, as `{suggestions, comments, documents: {<id>: n}}` (counts and document
+  ids only, at most 32,000 characters), reserved under the answer's row lock before each write so that one answer
+  keeps to its limits. Null for questions and older answers. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

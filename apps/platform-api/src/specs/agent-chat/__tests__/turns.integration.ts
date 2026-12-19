@@ -72,7 +72,7 @@ let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
 const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 const turnDeps: { graceMs: number } = { graceMs: 30_000 }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
@@ -638,6 +638,55 @@ describe('AGT-2: with specs.agent_writes on', () => {
     }
     expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
     expect(await statuses()).toBe(before)
+  })
+
+  test('AGT-2.3: the prompt states the limits; the 201st suggestion of an answer is refused with what to say, and the answer ends as usual', async () => {
+    flags.writes = true
+    let token = ''
+    let release: (text: string) => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = (text) => t.push({ kind: 'done', text, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 2 } })
+    }
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const s = await sent(P.editor, chatId, 'Tighten every requirement of the sign-in spec.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    expect(req.prompt).toContain('One answer makes at most 200 suggestions, in at most 30 documents, 20 comments and 30 proposals.')
+    expect(req.prompt).toContain('when the request would change more than 5 documents, first answer with your plan')
+    expect(req.prompt).toContain('mention only people of the project')
+    // as if the answer had made 199 already (mcp-agent-writes makes all 200 through the tool)
+    await w.t.admin`update spec_agent_chat_messages set turn_writes = ${JSON.stringify({ suggestions: 199, comments: 0, documents: {} })}::text::jsonb where id = ${s.messageId}`
+    const collab = await startCollab({
+      db: w.t.db,
+      config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
+      logger: w.deps.logger,
+      authenticator: api.deps.authenticator,
+      audit: w.deps.auditSink,
+      now: () => Date.now(),
+      webSockets: new WebSocketRouteRegistry(),
+      flags: w.deps.flags,
+    })
+    const client = await mcpClient(token)
+    let refusal = ''
+    try {
+      const suggest = (exact: string, text: string) => client.callTool({ name: 'suggest_spec_change', arguments: { document: docId, kind: 'replace', quote: { exact }, text, note: 'Firmer' } }) as Promise<{ isError?: boolean; structuredContent?: Record<string, unknown> }>
+      const last = await suggest('after the password', 'after the password, every time')
+      expect(last.isError ? last.structuredContent : null).toBeNull()
+      const over = await suggest('Two steps', 'Two steps, always')
+      expect(over.structuredContent).toMatchObject({ code: 'limit_reached', details: { limit: 'suggestions_per_turn', max: 200 } })
+      refusal = String(over.structuredContent!.message)
+    } finally {
+      await client.close()
+      await collab.close()
+    }
+    expect(refusal).toContain('say in the answer what you did not do')
+    release('I suggested 200 changes; the one to "Two steps" was not made, because one answer makes at most 200 suggestions. Ask for it in a new question.')
+    const done = await ended(s.messageId)
+    expect(done.status).toBe('done')
+    expect(done.text).toContain('one answer makes at most 200 suggestions')
+    expect(Number(((await w.t.admin`select count(*)::int as n from spec_suggestions where source_ref->>'agentChatMessageId' = ${s.messageId}`) as Array<{ n: number }>)[0]!.n)).toBe(1)
+    expect(((await w.t.admin`select turn_writes as w from spec_agent_chat_messages where id = ${s.messageId}`) as Array<{ w: unknown }>)[0]!.w).toEqual({ suggestions: 200, comments: 0, documents: { [docId]: 1 } })
   })
 
   test('AGT-2.2: a scripted model proposes a document and a delete through its tools; nothing changes until the person creates the one and confirms the other', async () => {

@@ -3210,7 +3210,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Comment on a document",
     },
-    "description": "Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document: a question, a concern, a review note. People answer and resolve it in the editor. Comments that contain a credential are refused.",
+    "description": "Start a comment thread on a passage of a spec, product, steering or system design document (quote it exactly), or on the whole document: a question, a concern, a review note. People answer and resolve it in the editor. Comments that contain a credential are refused. Mention a person as @[Name](user:<their id>); from an Ask the agent answer only members of the project, at most 5 a comment, and other mentions stay plain names (droppedMentions).",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -3280,6 +3280,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
+        "droppedMentions": {
+          "items": {
+            "maxLength": 200,
+            "type": "string",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
         "thread": {
           "additionalProperties": false,
           "properties": {

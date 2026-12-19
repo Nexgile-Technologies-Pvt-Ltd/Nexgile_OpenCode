@@ -23,6 +23,15 @@ describe('chargeOf', () => {
     expect(chargeOf(call('add_comment'), SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual({ calls: 1, writes: 1 })
     expect(chargeOf(call('update_work_item_status'), SPECS_AGENT_CLIENT_ID, ['specs:read', 'specs:write'])).toEqual({ calls: 1, writes: 0 })
   })
+
+  test("AGT-2.3: a turn's writes are calls only: its own limits (200 suggestions, 20 comments, 30 proposals) bound them, not 60 an hour", () => {
+    const turn = { messageId: '0193a1b2-0000-7000-8000-00000000a115' }
+    const scopes = ['specs:read', 'specs:write']
+    expect(chargeOf(call('suggest_spec_change'), SPECS_AGENT_CLIENT_ID, scopes, turn)).toEqual({ calls: 1, writes: 0 })
+    expect(chargeOf([call('add_comment'), call('comment_on_document', 2), call('propose_document', 3)], SPECS_AGENT_CLIENT_ID, scopes, turn)).toEqual({ calls: 3, writes: 0 })
+    // without a turn, the writes count
+    expect(chargeOf(call('suggest_spec_change'), SPECS_AGENT_CLIENT_ID, scopes, null)).toEqual({ calls: 1, writes: 1 })
+  })
 })
 
 describe('chargeGrant', () => {

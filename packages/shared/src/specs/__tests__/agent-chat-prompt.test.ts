@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  AGENT_CHAT_ASK_FIRST_DOCUMENTS,
+  AGENT_CHAT_WRITE_LIMITS,
   AGENT_CHAT_HISTORY_CHARS,
   AGENT_CHAT_PARSE_LIMITS,
   AGENT_CHAT_PROMPT_CONTEXT_CHARS,
@@ -308,6 +310,27 @@ describe('buildAgentChatInstructions', () => {
     // one Sources section either way
     expect(p.split('## Sources')).toHaveLength(2);
     expect(buildAgentChatInstructions(input()).split('## Sources')).toHaveLength(2);
+  });
+
+  it('AGT-2.3: the rules of writing: ask before more than 5 documents, the per-answer limits and what limit_reached means, mentions of members only', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true }));
+    expect(p).toContain(`when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan`);
+    expect(p).toContain('ask the person whether to go ahead; make the changes in your next answer, once they agree.');
+    expect(p).toContain('One answer makes at most 200 suggestions, in at most 30 documents, 20 comments and 30 proposals.');
+    expect(p).toContain('A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do');
+    expect(p).toContain('mention only people of the project, as @[Name](user:<their id>) with an id a tool gave you, and at most 5; any other mention is left as a plain name.');
+    expect(AGENT_CHAT_WRITE_LIMITS).toEqual({ suggestions: 200, documents: 30, comments: 20, proposals: 30, mentions: 5 });
+    // the platform's own limits, when its settings changed them
+    const set = buildAgentChatInstructions(input({ writesAvailable: true, writeLimits: { suggestions: 50, documents: 4, comments: 3, proposals: 30, mentions: 5 } }));
+    expect(set).toContain('One answer makes at most 50 suggestions, in at most 4 documents, 3 comments and 30 proposals.');
+    // the rules stay inside the section on changes, before the sources; none of it without the write tools
+    expect(p.indexOf('One answer makes at most')).toBeGreaterThan(p.indexOf('## What you may change'));
+    expect(p.indexOf('One answer makes at most')).toBeLessThan(p.indexOf('## Sources'));
+    for (const q of [buildAgentChatInstructions(input()), buildAgentChatInstructions(input({ writesAvailable: true, toolsAvailable: false }))]) {
+      expect(q).not.toContain('limit_reached');
+      expect(q).not.toContain('Ask before a large change');
+      expect(q).not.toContain('@[Name]');
+    }
   });
 
   it('AGT-2: without the write tools (the kill switch, or the tools unreachable), the agent changes nothing itself', () => {
