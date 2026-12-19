@@ -26,6 +26,7 @@ The Specs product uses these groups:
 | SPC epic | `specs.project.*`, `specs.members.*`, `specs.editor.*`, `specs.suggestions.*`, `specs.comments.*`, `specs.versions.*`, `specs.approvals.*`, `specs.productDocs.*`, `specs.designDocs.*`, `specs.views.*`, `specs.prs.*`, `specs.repo.*`, `specs.search.*` |
 | SAG epic | `specs.agent.*`, `specs.knowledge.*`, `specs.skillsLibrary.*`, `specs.automations.*`, `specs.feedback.*`, `specs.drift.*`, `specs.codeIndex.*` |
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
+| DOC epic (#614) | `specs.mentions.*` |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.
 - **`specs.review` is both a value and a group.** The key `specs.review` ("Review", the desktop spec page's button) stays desktop-owned (`DESKTOP_LEAF_KEYS`); the keys below it (`specs.review.requested`, …) belong to the Specs product. With flat keys, i18next returns each its own value.

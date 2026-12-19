@@ -186,6 +186,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.get` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
+| `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -232,6 +233,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.designDocs.check` (POST /api/v1/orgs/:orgId/documents/:documentId/links/check) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.links` (GET /api/v1/orgs/:orgId/documents/:documentId/links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.mentionTargets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.mentionedIn` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/mentions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.mentions` (GET /api/v1/orgs/:orgId/documents/:documentId/mentions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.paths` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -304,6 +308,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.listArchived` (GET /api/v1/orgs/:orgId/archived-spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.restore` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
@@ -337,6 +343,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themeProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.reject` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themeQuotes.create` (POST /api/v1/orgs/:orgId/themes/:themeId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.themeQuotes.delete` (DELETE /api/v1/orgs/:orgId/feedback-quotes/:quoteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.themeQuotes.list` (GET /api/v1/orgs/:orgId/themes/:themeId/quotes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.themes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createSpec` (POST /api/v1/orgs/:orgId/themes/:themeId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createWorkItem` (POST /api/v1/orgs/:orgId/themes/:themeId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |

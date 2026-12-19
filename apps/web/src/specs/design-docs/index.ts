@@ -1,13 +1,14 @@
 /**
- * SPC-09 on the document pages: the Links and "Linked from" tabs of every document's side panel, the Design level tab
+ * SPC-09 and DOC-4 on the document pages: the Links and "Linked from" tabs of every document's side panel, the Design level tab
  * of a spec's design document, and "Link to code" and "Link to a design document" in the document toolbar and the
- * selection menu (`registerSpecDocumentAction`). The editor's own parts (the Mermaid preview, the link statuses and
+ * selection menu, and Mention in the toolbar (`registerSpecDocumentAction`). The editor's own parts (the Mermaid preview, the link statuses and
  * Ctrl+Alt+K) are in `specPageExtensions`. Imported once by each document page; in the browser only, and a hot reload
  * removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { openLinkPicker } from './CodeLinkPicker'
+import { openMentionPicker } from './MentionPicker'
 import { FeatureDesignBar } from './FeatureDesignBar'
 import { BacklinksPanel, LinksPanel } from './LinksPanel'
 
@@ -22,6 +23,8 @@ if (typeof window !== 'undefined') {
       registerSpecDocumentAction({ id: `design-docs.link-code${placement === 'selection' ? '-selection' : ''}`, labelKey: 'specs.designDocs.picker.codeAction', placement, visible: canInsert, run: ctx => openLinkPicker(ctx.documentId, 'code') }),
       registerSpecDocumentAction({ id: `design-docs.link-design${placement === 'selection' ? '-selection' : ''}`, labelKey: 'specs.designDocs.picker.designAction', placement, visible: canInsert, run: ctx => openLinkPicker(ctx.documentId, 'design') }),
     ]),
+    // DOC-4: the mention picker from the toolbar (`@` in the text opens it too)
+    registerSpecDocumentAction({ id: 'design-docs.mention', labelKey: 'specs.mentions.picker.action', placement: 'toolbar', visible: canInsert, run: ctx => openMentionPicker(ctx.documentId) }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

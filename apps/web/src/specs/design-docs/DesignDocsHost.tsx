@@ -1,20 +1,41 @@
 /**
- * SPC-09's part of a document page, rendered once beside the editor: it gives the editor the statuses of the
- * document's links as the links route reads them (`LinkStatusDecorations.ts`) and holds the link picker.
+ * SPC-09's and DOC-4's part of a document page, rendered once beside the editor: it gives the editor the statuses of
+ * the document's links as the links route reads them (`LinkStatusDecorations.ts`) and its mentions as chips
+ * (`MentionChips.ts`), and holds the link picker and the mention picker (`@`).
  */
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { projectOfPath } from '../paths'
 import { LinkPickerHost } from './CodeLinkPicker'
 import { linkStatusKey } from './LinkStatusDecorations'
 import { useDocumentLinks } from './links-store'
+import { mentionChipsKey, type MentionChipsMeta } from './MentionChips'
+import { MentionPickerHost } from './MentionPicker'
+import { mentionPath } from './mentions-model'
+import { useDocumentMentions } from './mentions-store'
 
 export function DesignDocsHost({ orgId, projectId, documentId, editor }: { orgId: string; projectId: string; documentId: string; editor: Editor | null }) {
   const view = useDocumentLinks(orgId, projectId, documentId)
+  const mentions = useDocumentMentions(orgId, projectId, documentId)
+  const org = useOptionalCurrentOrg()
+  const projectKey = typeof window === 'undefined' ? null : (projectOfPath(window.location.pathname)?.key ?? null)
+  const orgSlug = org?.slug ?? null
   const items = view.list?.items
   useEffect(() => {
     if (!editor || editor.isDestroyed || !items) return
     // not a change of the document: kept out of undo and of the shared document
     editor.view.dispatch(editor.state.tr.setMeta(linkStatusKey, items).setMeta('addToHistory', false))
   }, [editor, items])
-  return <LinkPickerHost orgId={orgId} projectId={projectId} documentId={documentId} editor={editor} />
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    const meta: MentionChipsMeta = { mentions, pathOf: m => (orgSlug && projectKey ? mentionPath(m, orgSlug, projectKey) : null) }
+    editor.view.dispatch(editor.state.tr.setMeta(mentionChipsKey, meta).setMeta('addToHistory', false))
+  }, [editor, mentions, orgSlug, projectKey])
+  return (
+    <>
+      <LinkPickerHost orgId={orgId} projectId={projectId} documentId={documentId} editor={editor} />
+      <MentionPickerHost orgId={orgId} projectId={projectId} documentId={documentId} orgSlug={orgSlug} projectKey={projectKey} editor={editor} />
+    </>
+  )
 }

@@ -1,0 +1,153 @@
+/**
+ * DOC-4 in the web app, the parts without React or the editor: what a mention's chip says and where it leads, and the
+ * link `@` writes for a chosen document, heading or item. A mention is an ordinary Markdown link
+ * (`@nexgile/spec-editor/mentions`); a chip is drawn beside the link's text, so the document's Markdown never changes.
+ */
+import type { DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
+import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
+import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPath, themePath, workItemPath } from '../paths'
+import { relativeLink } from './links-model'
+
+/** The i18n key of each item kind's name (the picker's groups, the chip's name for screen readers). */
+export const TARGET_KIND_KEYS: Record<MentionTargetKind, string> = {
+  document: 'specs.mentions.kind.document',
+  work_item: 'specs.mentions.kind.workItem',
+  knowledge: 'specs.mentions.kind.knowledge',
+  feedback: 'specs.mentions.kind.feedback',
+  theme: 'specs.mentions.kind.theme',
+}
+
+/** The i18n key of an item's status, or null for a status this version does not know (shown as written). */
+export function statusKey(kind: MentionTargetKind, status: string | null): string | null {
+  if (status === null) return null
+  switch (kind) {
+    case 'work_item':
+      return (WORK_ITEM_STATUS_KEYS as Record<string, string>)[status] ?? null
+    case 'feedback':
+      return ['new', 'triaged', 'planned', 'done', 'declined', 'duplicate'].includes(status) ? `specs.feedback.status.${status}` : null
+    case 'theme':
+      return ['open', 'planned', 'shipped', 'archived'].includes(status) ? `specs.feedback.themes.status.${status}` : null
+    case 'knowledge':
+      return ['uploading', 'processing', 'ready', 'refused', 'failed'].includes(status) ? `specs.knowledge.status.${status}` : null
+    case 'document':
+      return null
+  }
+}
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** What a chip shows after the link's text: the title now and the status, or why the mention is broken. */
+export function chipText(m: DocumentMention, t: Translate): string {
+  if (!m.found) return m.target === 'document' ? t('specs.mentions.chip.headingMissing') : t('specs.mentions.chip.notFound')
+  const status = statusKey(m.target, m.status)
+  const parts = [m.title, status ? t(status) : m.status].filter((p): p is string => Boolean(p))
+  return parts.join(' · ')
+}
+
+/** Where a chip leads in the web app (a path of this organisation), or null when it leads nowhere. */
+export function mentionPath(m: DocumentMention, orgSlug: string, projectKey: string): string | null {
+  if (m.target === 'document') {
+    if (!m.documentId || !m.documentKind) return null
+    const hash = m.heading ? `#${encodeURIComponent(m.heading)}` : ''
+    if (m.specSlug) return `${specPath(orgSlug, projectKey, m.specSlug, m.documentKind as Parameters<typeof specPath>[3])}${hash}`
+    if (!m.documentName) return null
+    return `${m.documentKind === 'system_design' ? designDocPath(orgSlug, projectKey, m.documentName) : projectDocPath(orgSlug, projectKey, m.documentName)}${hash}`
+  }
+  const item = parseItemMention(m.href)
+  if (!item || !m.ref) return null
+  return itemPath(item.kind, orgSlug, projectKey, m.ref)
+}
+
+function itemPath(kind: ItemMentionKind, orgSlug: string, projectKey: string, ref: string): string {
+  switch (kind) {
+    case 'work_item':
+      return workItemPath(orgSlug, projectKey, ref)
+    case 'feedback':
+      return feedbackItemPath(orgSlug, projectKey, ref)
+    case 'theme':
+      return themePath(orgSlug, projectKey, ref)
+    case 'knowledge':
+      return `${knowledgePath(orgSlug, projectKey)}?file=${encodeURIComponent(ref)}`
+  }
+}
+
+/** A heading of a document, as the picker offers it. */
+export interface PickedHeading {
+  text: string
+  slug: string
+}
+
+/** The link `@` writes for a chosen target (see the file comment): its address and its text. */
+export function mentionLink(target: MentionTarget, at: { origin: string; orgSlug: string; projectKey: string; filePath: string | null }, heading?: PickedHeading | null): { href: string; text: string } | null {
+  if (target.kind === 'document') {
+    if (!target.path) return null
+    const href = `${relativeLink(at.filePath, target.path)}${heading ? `#${encodeURIComponent(heading.slug)}` : ''}`
+    const text = heading ? heading.text : target.specTitle ? `${target.specTitle}: ${target.title}` : target.title
+    return { href, text: mentionLinkText(text) }
+  }
+  if (!target.ref) return null
+  const href = itemMentionHref(at.origin, { kind: target.kind, orgSlug: at.orgSlug, projectKey: at.projectKey, ref: target.ref })
+  // an item's key is its text (a knowledge file has none: its name)
+  return { href, text: mentionLinkText(target.kind === 'knowledge' ? target.title : target.ref) }
+}
+
+/** The chip `@` knows at once for what it just wrote, until the service has read the document again. */
+export function chipOfTarget(target: MentionTarget, link: { href: string }, heading?: PickedHeading | null): DocumentMention {
+  return {
+    href: link.href,
+    target: target.kind,
+    ref: target.ref,
+    documentId: target.documentId,
+    documentKind: target.documentKind,
+    documentName: target.documentName,
+    specSlug: target.specSlug,
+    heading: heading?.slug ?? null,
+    title: target.title,
+    status: target.status,
+    found: true,
+  }
+}
+
+/**
+ * Whether `@` typed at `offset` of a block's text starts a mention: at the start of the block or after a space or an
+ * opening bracket or quote, so an address (`ana@example.com`) never opens the picker.
+ */
+export function startsMention(textBefore: string): boolean {
+  if (textBefore === '') return true
+  return /[\s([{"'“‘]$/u.test(textBefore)
+}
+
+/**
+ * The headings of a document's Markdown that `@` offers, in order, each slug once (the first heading with a slug is
+ * the one a link to it reaches, as `headingPosition` finds it): ATX headings outside code fences and front matter.
+ */
+export function headingsOfMarkdown(markdown: string): PickedHeading[] {
+  const out: PickedHeading[] = []
+  const seen = new Set<string>()
+  let fence: string | null = null
+  const lines = markdown.split(/\r?\n/)
+  let start = 0
+  if (lines[0] === '---') {
+    const end = lines.indexOf('---', 1)
+    if (end > 0) start = end + 1
+  }
+  for (const line of lines.slice(start)) {
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (f) {
+      if (fence === null) fence = f[1]![0]!
+      else if (f[1]![0] === fence) fence = null
+      continue
+    }
+    if (fence !== null) continue
+    const h = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
+    if (!h) continue
+    const text = h[1]!.replace(/[*_`]/g, '').trim()
+    const slug = agentChatHeadingSlug(h[1]!)
+    if (!slug || seen.has(slug)) continue
+    seen.add(slug)
+    out.push({ text, slug })
+  }
+  return out
+}

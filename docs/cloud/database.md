@@ -390,6 +390,10 @@ The base tables:
   of a feedback item quoted in a theme (the exact text, 1 to 1,000 characters, and its start and end in the item's
   body in UTF-16 code units), one per theme, item and place, with who quoted it and when. A quote goes with its item,
   theme, project and organisation; the person is set to null when they are deleted. Expand only.
+- `0089_specs_document_mentions.sql` (DOC-4) adds `spec_document_mentions` on the tenant convention with the key
+  `(org_id, id)`: the work items, knowledge files, feedback items and themes a document's text mentions through the
+  web app's address of the item (kind, key or file id, the link as written), one row per item, rebuilt with the
+  document's links after each new revision. Rows go with their document. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -86,6 +86,8 @@ export interface FileRowProps {
   onAskDelete(): void
   onDelete(): void
   onCancelDelete(): void
+  /** DOC-4: the file a mention leads to (`?file=<id>` in the address), marked and scrolled into view. */
+  highlighted?: boolean
 }
 
 /** The description of an image (KB-1): what it shows, at most 2,000 characters; empty takes it away. */
@@ -147,7 +149,12 @@ export function FileRow(p: FileRowProps) {
   const image = isImageFile(p.file)
   const when = formatShortDateTime(p.file.updatedAt, p.locale) ?? ''
   return (
-    <li className="flex flex-col gap-2 px-3 py-3" data-knowledge-file={p.file.id} data-knowledge-file-status={p.file.status}>
+    <li
+      className={`flex flex-col gap-2 px-3 py-3 ${p.highlighted ? 'bg-accent/10' : ''}`}
+      data-knowledge-file={p.file.id}
+      data-knowledge-file-status={p.file.status}
+      {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1, ref: (el: HTMLLIElement | null) => el?.scrollIntoView?.({ block: 'center' }) } : {})}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
         <StatusBadge status={p.file.status} />
@@ -310,6 +317,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
   const [noteText, setNoteText] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
   const [savingNote, setSavingNote] = useState(false)
+  // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
+  const [mentionedFile] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('file')))
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
   const picker = useRef<HTMLInputElement>(null)
@@ -640,6 +649,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps }: Knowled
               <FileRow
                 key={file.id}
                 file={file}
+                highlighted={file.id === mentionedFile}
                 orgId={orgId}
                 canManage={canManage}
                 locale={locale}

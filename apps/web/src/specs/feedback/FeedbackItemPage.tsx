@@ -25,6 +25,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
+import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
@@ -361,6 +362,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           })
         }}
       />
+      <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />
     </ProjectFrame>
   )
 }

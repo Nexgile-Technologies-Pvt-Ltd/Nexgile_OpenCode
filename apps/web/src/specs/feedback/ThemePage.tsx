@@ -20,6 +20,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
+import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findThemeByKey } from './lookups'
 import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
@@ -296,6 +297,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
           })
         }
       />
+      <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="theme" itemRef={theme.key} client={client} />
     </ProjectFrame>
   )
 }

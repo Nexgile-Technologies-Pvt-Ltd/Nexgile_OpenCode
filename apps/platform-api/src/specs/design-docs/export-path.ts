@@ -15,10 +15,28 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { ApiError } from '../../http/errors.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../store.ts'
+
+/** What places a document's file in the repository. */
+export interface PathDocument {
+  kind: SpecDocumentKind
+  name: string | null
+  /** The slug of a spec's document; null for a project document. */
+  specSlug: string | null
+  exportPath: string | null
+}
+
+/** The file of a document in the repository (SPC-13's layout); null for a project document without a name. */
+export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>, d: PathDocument): string | null {
+  if (d.specSlug) return `${roots.specsRoot}/${d.specSlug}/${d.kind}.md`
+  if (d.kind === 'system_design') return d.exportPath ?? (d.name ? defaultDesignExportPath(roots.steeringRoot, d.name) : null)
+  if ((d.kind === 'product' || d.kind === 'steering') && d.name) return `${roots.steeringRoot}/${d.name}.md`
+  return null
+}
 
 export interface DesignRoots {
   /** The connected repository (`spec_project_repositories.id`); null when the project has none. */

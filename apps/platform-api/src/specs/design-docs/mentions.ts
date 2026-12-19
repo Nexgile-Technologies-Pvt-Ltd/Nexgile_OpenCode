@@ -1,0 +1,303 @@
+/**
+ * Mentions inside documents (DOC-4): what `@` writes is a plain Markdown link (`@nexgile/spec-editor/mentions`), so
+ * SPC-09's links already read it. This file adds what a mention needs on top:
+ *
+ * - **Item mentions are stored** (`rebuildDocumentMentions`, run by `rebuildDocumentLinks` after each new revision):
+ *   the links to a work item, knowledge file, feedback item or theme of the document's own organisation (one of its
+ *   slugs) and project, one row per item in the order of its first link, in `spec_document_mentions`. A link to
+ *   another organisation's or project's item stays an outside link and is not a mention.
+ * - **"Mentioned in"** (`mentionedIn`): the live documents of a project that mention one of its items, in the shape of
+ *   SPC-09's backlinks.
+ * - **The chips** (`documentMentions`): a document's mentions with what they name now: an item's title and status (its
+ *   key, and "not found" once it is gone), a document's title, and whether a heading link's heading is still there
+ *   (it is found by its slug, so renaming the heading breaks the link; the link stays listed as a backlink).
+ * - **The picker** (`mentionTargets`): what `@` offers for a query: the project's documents, work items (by key or
+ *   title), knowledge files (the project's and the organisation's), feedback items and themes, by title, at most
+ *   `MENTION_LIMITS.targetsPerKind` of each.
+ *
+ * Everything here reads only the document's own project, which anyone who can read the document may read (SPC-01's
+ * project role gives `specs.document.read`, SAG-02's `knowledge.read` and SAG-05's `feedback.read` alike).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { MENTION_LIMITS, type Backlink, type DocumentMention, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
+import { agentChatHeadingSlugs } from '@nexgile/shared/specs/agent-chat-prompt'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
+import { designRoots, documentFilePath } from './export-path.ts'
+import type { FoundLink } from './links.ts'
+
+/** An item mention as stored: the item and the first link that names it. */
+export interface StoredMention {
+  kind: ItemMentionKind
+  ref: string
+  href: string
+}
+
+/**
+ * The item mentions of a document's links (see the file comment): those whose address names an item of the project
+ * `projectKey` in an organisation of `slugs`, each item once, in order. Pure.
+ */
+export function itemMentionsOfLinks(links: readonly FoundLink[], slugs: ReadonlySet<string>, projectKey: string): StoredMention[] {
+  const out: StoredMention[] = []
+  const seen = new Set<string>()
+  for (const link of links) {
+    if (out.length >= MENTION_LIMITS.stored) break
+    if (link.referencePath !== null) continue
+    const m = parseItemMention(link.href)
+    if (!m || m.projectKey !== projectKey || !slugs.has(m.orgSlug)) continue
+    const key = `${m.kind}:${m.ref}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ kind: m.kind, ref: m.ref, href: link.href })
+  }
+  return out
+}
+
+/** Whether any link of the document could be an item mention at all (an address of the web app's shape). */
+const mayMention = (links: readonly FoundLink[]) => links.some((l) => l.referencePath === null && parseItemMention(l.href) !== null)
+
+/**
+ * Stores the item mentions of the document's current links (`found`, read by `rebuildDocumentLinks` under its lock).
+ * Writes nothing when they are the ones stored. Returns whether they changed.
+ */
+export async function rebuildDocumentMentions(tx: OrgTx, documentId: string, projectId: string, found: readonly FoundLink[]): Promise<boolean> {
+  const stored = await tx.named('specs.mentions.stored')<StoredMention>`
+    select target_kind as kind, target_ref as ref, href from spec_document_mentions
+    where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
+  let next: StoredMention[] = []
+  if (mayMention(found)) {
+    const [where] = await tx.named('specs.mentions.where')<{ key: string; slugs: string[] }>`
+      select p.key, array(
+        select s.slug from org_slugs s where s.org_id = p.org_id
+        union select o.slug from organizations o where o.id = p.org_id
+      ) as slugs
+      from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+    if (where) next = itemMentionsOfLinks(found, new Set(where.slugs), where.key)
+  }
+  const same = next.length === stored.length && next.every((m, i) => m.kind === stored[i]!.kind && m.ref === stored[i]!.ref && m.href === stored[i]!.href)
+  if (same) return false
+  await tx.named('specs.mentions.clear')`delete from spec_document_mentions where org_id = ${tx.orgId} and document_id = ${documentId}`
+  if (next.length > 0) {
+    const rows = next.map((m, position) => ({ id: Bun.randomUUIDv7(), position, kind: m.kind, ref: m.ref, href: m.href }))
+    await tx.named('specs.mentions.insert')`
+      insert into spec_document_mentions (id, org_id, project_id, document_id, position, target_kind, target_ref, href)
+      select r.id, ${tx.orgId}, ${projectId}, ${documentId}, r.position, r.kind, r.ref, r.href
+      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, ref text, href text)`
+  }
+  return true
+}
+
+// ── "Mentioned in" ──────────────────────────────────────────────────────────
+
+/**
+ * The live documents of the project that mention the item (`kind`, `ref`: its key, or a knowledge file's id), in the
+ * order of SPC-09's backlinks (project documents first, then by spec), each with its links to it.
+ */
+export async function mentionedIn(tx: OrgTx, projectId: string, kind: ItemMentionKind, ref: string): Promise<Backlink[]> {
+  const rows = await tx.named('specs.mentions.mentioned_in')<{
+    documentId: string
+    kind: SpecDocumentKind
+    title: string
+    name: string | null
+    specId: string | null
+    specSlug: string | null
+    specTitle: string | null
+    href: string
+  }>`
+    select m.document_id as "documentId", d.kind, d.title, d.name, d.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", m.href
+    from spec_document_mentions m
+    join spec_documents d on d.org_id = m.org_id and d.id = m.document_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.target_kind = ${kind} and m.target_ref = ${ref}
+      and (d.spec_id is null or s.deleted_at is null)
+    order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id
+    limit ${MENTION_LIMITS.mentionedIn}`
+  return rows.map(({ href, ...d }) => ({ ...d, links: [{ href, lineFrom: null, lineTo: null }] }))
+}
+
+// ── the chips ───────────────────────────────────────────────────────────────
+
+interface ItemRow {
+  kind: ItemMentionKind
+  ref: string
+  href: string
+  title: string | null
+  status: string | null
+}
+
+interface DocumentLinkRow {
+  href: string
+  documentId: string
+  kind: SpecDocumentKind
+  title: string
+  name: string | null
+  specSlug: string | null
+  markdown: string | null
+}
+
+/**
+ * A document's mentions as its chips show them (see the file comment): its stored item mentions with their item's
+ * title and status now, then its links to other documents with the document's title and, for a heading link, whether
+ * the heading is still there. Null for a document that is gone.
+ */
+export async function documentMentions(tx: OrgTx, documentId: string): Promise<DocumentMention[] | null> {
+  const [doc] = await tx.named('specs.mentions.document')<{ projectId: string }>`
+    select project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
+  if (!doc) return null
+  const items = await tx.named('specs.mentions.items')<ItemRow>`
+    select m.target_kind as kind, m.target_ref as ref, m.href,
+      case m.target_kind
+        when 'work_item' then (select w.title from work_items w where w.org_id = m.org_id and w.project_id = m.project_id and w.number::text = split_part(m.target_ref, '-', 2))
+        when 'feedback' then (select f.title from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
+        when 'theme' then (select t.title from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
+        when 'knowledge' then (select k.name from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+      end as title,
+      case m.target_kind
+        when 'work_item' then (select w.status from work_items w where w.org_id = m.org_id and w.project_id = m.project_id and w.number::text = split_part(m.target_ref, '-', 2))
+        when 'feedback' then (select f.status from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
+        when 'theme' then (select t.status from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
+        when 'knowledge' then (select k.status from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+      end as status
+    from spec_document_mentions m
+    where m.org_id = ${tx.orgId} and m.document_id = ${documentId}
+    order by m.position`
+  const documents = await tx.named('specs.mentions.documents')<DocumentLinkRow>`
+    select l.href, t.id as "documentId", t.kind, t.title, t.name, s.slug as "specSlug",
+           case when position('#' in l.href) > 0 then t.markdown end as markdown
+    from spec_document_links l
+    join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null
+    left join specs s on s.org_id = t.org_id and s.id = t.spec_id
+    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and (t.spec_id is null or s.deleted_at is null)
+    order by l.position
+    limit ${MENTION_LIMITS.documentChips}`
+  const headings = new Map<string, Set<string>>()
+  const out: DocumentMention[] = items.map((r) => ({
+    href: r.href,
+    target: r.kind,
+    ref: r.ref,
+    documentId: null,
+    documentKind: null,
+    documentName: null,
+    specSlug: null,
+    heading: null,
+    title: r.title,
+    status: r.status,
+    found: r.title !== null,
+  }))
+  for (const d of documents) {
+    const heading = headingOfHref(d.href)
+    let found = true
+    if (heading !== null) {
+      let slugs = headings.get(d.documentId)
+      if (!slugs) {
+        slugs = new Set(agentChatHeadingSlugs(d.markdown ?? ''))
+        headings.set(d.documentId, slugs)
+      }
+      found = slugs.has(heading)
+    }
+    out.push({
+      href: d.href,
+      target: 'document',
+      ref: null,
+      documentId: d.documentId,
+      documentKind: d.kind,
+      documentName: d.name,
+      specSlug: d.specSlug,
+      heading,
+      title: d.title,
+      status: null,
+      found,
+    })
+  }
+  return out
+}
+
+// ── the picker ──────────────────────────────────────────────────────────────
+
+/** `%`, `_` and `\` taken literally in a LIKE pattern. */
+const likeOf = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+
+/**
+ * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
+ * the query first, then the shorter title. A work item, feedback item or theme is also found by its key (`NEX-41`,
+ * `41`).
+ */
+export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<MentionTarget[]> {
+  const query = q.trim()
+  const like = likeOf(query)
+  const prefix = `${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const digits = /^(?:[A-Za-z][A-Za-z0-9]{0,5}-)?(\d{1,9})$/.exec(query)?.[1] ?? null
+  const take = MENTION_LIMITS.targetsPerKind
+  const want = new Set(kinds)
+  const out: MentionTarget[] = []
+  const [project] = await tx.named('specs.mentions.targets.project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  if (!project) return out
+
+  if (want.has('document')) {
+    const roots = await designRoots(tx, projectId)
+    const rows = await tx.named('specs.mentions.targets.documents')<{
+      id: string
+      kind: SpecDocumentKind
+      title: string
+      name: string | null
+      exportPath: string | null
+      specSlug: string | null
+      specTitle: string | null
+    }>`
+      select d.id, d.kind, d.title, d.name, d.export_path as "exportPath", s.slug as "specSlug", s.title as "specTitle"
+      from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+        and (d.title ilike ${like} or s.title ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
+      order by (d.title ilike ${prefix} or s.title ilike ${prefix}) desc, length(coalesce(s.title, d.title)), d.id
+      limit ${take}`
+    for (const r of rows) {
+      out.push({
+        kind: 'document',
+        ref: null,
+        documentId: r.id,
+        documentKind: r.kind,
+        documentName: r.name,
+        specSlug: r.specSlug,
+        specTitle: r.specTitle,
+        title: r.title,
+        status: null,
+        path: documentFilePath(roots, r),
+      })
+    }
+  }
+
+  const keyed = async (kind: 'work_item' | 'feedback' | 'theme') => {
+    const rows =
+      kind === 'work_item'
+        ? await tx.named('specs.mentions.targets.work_items')<{ number: number; title: string; status: string }>`
+            select number, title, status from work_items
+            where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
+            order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+        : kind === 'feedback'
+          ? await tx.named('specs.mentions.targets.feedback')<{ number: number; title: string; status: string }>`
+              select number, title, status from feedback_items
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+          : await tx.named('specs.mentions.targets.themes')<{ number: number; title: string; status: string }>`
+              select number, title, status from feedback_themes
+              where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
+              order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
+    const prefixOf = kind === 'work_item' ? project.key : kind === 'feedback' ? 'FB' : 'THM'
+    for (const r of rows) out.push(item(kind, `${prefixOf}-${r.number}`, r.title, r.status))
+  }
+  if (want.has('work_item')) await keyed('work_item')
+  if (want.has('knowledge')) {
+    const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string }>`
+      select id, name, status from knowledge_files
+      where org_id = ${tx.orgId} and (project_id = ${projectId} or project_id is null) and status <> 'deleted' and name ilike ${like}
+      order by (name ilike ${prefix}) desc, (project_id is null), length(name), id limit ${take}`
+    for (const r of rows) out.push(item('knowledge', r.id, r.name, r.status))
+  }
+  if (want.has('feedback')) await keyed('feedback')
+  if (want.has('theme')) await keyed('theme')
+  return out
+}
+
+function item(kind: ItemMentionKind, ref: string, title: string, status: string): MentionTarget {
+  return { kind, ref, documentId: null, documentKind: null, documentName: null, specSlug: null, specTitle: null, title, status, path: null }
+}

@@ -1764,6 +1764,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
+  // DOC-4: the mentions of A's document, where an item of A's project is mentioned, and what `@` offers in it
+  'specs.designDocs.mentions': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.designDocs.mentionedIn': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { kind: 'work_item', ref: 'NEX-1' } })),
+  'specs.designDocs.mentionTargets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { q: 'a' } })),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),

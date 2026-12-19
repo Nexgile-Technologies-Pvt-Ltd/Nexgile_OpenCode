@@ -53,6 +53,9 @@ import { createImageView } from './attachments/image-view'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
+import { mentionChipsPlugin } from '../design-docs/MentionChips'
+import { mentionTriggerPlugin } from '../design-docs/MentionPicker'
+import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 import { smartPastePlugin } from './smart-paste'
@@ -368,6 +371,9 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
+        // DOC-4: mentions as chips (empty until the mentions are read) and `@`'s picker
+        mentionChipsPlugin(setup.kind, setup.t, path => navigateShell(path)),
+        ...(setup.documentId ? [mentionTriggerPlugin(setup.documentId)] : []),
         // SPC-14: the highlight of an opened search result (empty until one is opened)
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),

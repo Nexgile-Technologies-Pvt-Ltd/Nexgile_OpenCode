@@ -5,12 +5,14 @@
  * (the Links tab lists them all).
  *
  * The statuses come from the links route (`links-store.ts`) through a transaction meta; the marks are found once per
- * new list and mapped through every edit until the next one, so typing costs one mapping. A link is matched by its
+ * new list and mapped through every edit until the next one, so typing costs one mapping (found again after the shared
+ * document's own changes and after an edit that lost one: `findAgain`). A link is matched by its
  * address as written, the way the service stores it.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isSafeHref, N, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { DocumentLink } from '@nexgile/platform-client'
 import { linkBadge, MODULES_AND_FILES, type LinkBadge } from './links-model'
@@ -23,6 +25,17 @@ export interface LinkStatusState {
 }
 
 export const linkStatusKey = new PluginKey<LinkStatusState>('specLinkStatus')
+
+/**
+ * Whether marks mapped through `tr` must be found again on the new document. The shared document's own changes (its
+ * first content, which may come after the list, and everyone else's edits) are drawn by the co-editing binding,
+ * which replaces whole blocks: mapping loses what was on them, and links may have come with them. And any edit that
+ * lost a mark (a link deleted). Typing of one's own costs one mapping, as before.
+ */
+export function findAgain(tr: Transaction, before: DecorationSet, mapped: DecorationSet): boolean {
+  if ((tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin) return true
+  return mapped.find().length < before.find().length
+}
 
 /** A link's text in the document: its address, its range and whether it is under "Modules and Files". */
 export interface LinkRange {
@@ -97,8 +110,10 @@ export function linkStatusPlugin(kind: SpecDocumentKind, t: Translate): Plugin<L
           const links = new Map(next.filter(l => l.kind === 'code').map(l => [l.href, l] as const))
           return { links, decorations: linkDecorations(state.doc, kind, links, t) }
         }
-        if (!tr.docChanged || value.decorations === DecorationSet.empty) return value
-        return { links: value.links, decorations: value.decorations.map(tr.mapping, tr.doc) }
+        if (!tr.docChanged || value.links.size === 0) return value
+        const mapped = value.decorations.map(tr.mapping, tr.doc)
+        if (findAgain(tr, value.decorations, mapped)) return { links: value.links, decorations: linkDecorations(state.doc, kind, value.links, t) }
+        return { links: value.links, decorations: mapped }
       },
     },
     props: {

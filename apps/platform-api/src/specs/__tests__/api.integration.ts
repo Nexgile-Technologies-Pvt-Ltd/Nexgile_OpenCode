@@ -448,6 +448,10 @@ const MATRIX: Record<string, RouteCase> = {
   // they read GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
   'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
   'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
+  // DOC-4 mentions (the rest of their cases: src/specs/design-docs/__tests__/mentions.integration.ts)
+  'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
+  'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },
+  'specs.designDocs.mentionTargets': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mention-targets?q=a`) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',

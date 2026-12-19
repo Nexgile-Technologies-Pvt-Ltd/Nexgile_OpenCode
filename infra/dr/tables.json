@@ -297,6 +297,9 @@
   "spec_document_links": {
     "optional": true
   },
+  "spec_document_mentions": {
+    "optional": true
+  },
   "spec_document_snapshots": {
     "optional": true
   },

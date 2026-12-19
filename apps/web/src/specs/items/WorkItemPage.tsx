@@ -21,7 +21,8 @@
  *   made names its pull request in the history (`GitHub · owner/repo#12`).
  * - Run in cloud (HND-02): the button beside the page's back link (`RunInCloudButton`; **View run** while a run is
  *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
- * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links.
+ * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links; then "Mentioned in" (DOC-4): the documents whose
+ *   text mentions the item.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,6 +49,7 @@ import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CRE
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
+import { MentionedIn } from '../design-docs/MentionedIn'
 import {
   historyWords,
   ITEM_TYPE_KEYS,
@@ -767,7 +769,12 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           saving={saving}
           problem={problem}
           tasksHref={tasksHref}
-          attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />}
+          attachments={
+            <>
+              <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
+              <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
+            </>
+          }
           onChange={change => void run(() => client.call('specs.workItems.update', { params, body: { ...change, version: item.version } }), change)}
           onRetry={() => failed && void run(failed, pending)}
           onReloadAndApply={() => {

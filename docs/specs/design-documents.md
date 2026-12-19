@@ -73,6 +73,7 @@ what each document points at:
 - A path that climbs above the repository root is `outside_repo`.
 
 Links inside code blocks, front matter and images are not read. A document's first 1,000 distinct links are kept.
+Outside links to a work item, knowledge file, feedback item or theme of the same project are also mentions ([editing.md](editing.md#mentions)), listed under **Mentioned in** on the item.
 When a document is made, moved to another path, or deleted, the links that point at its file change with it: they
 become document links, or code links again.
 

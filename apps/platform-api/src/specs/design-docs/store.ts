@@ -18,30 +18,17 @@
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { defaultDesignExportPath, type DesignScope } from '@nexgile/spec-model/project-docs'
+import type { DesignScope } from '@nexgile/spec-model/project-docs'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
-import { designRoots, type DesignRoots } from './export-path.ts'
+import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, resolveLink, type ResolvedLink } from './links.ts'
+import { rebuildDocumentMentions } from './mentions.ts'
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
 // ── where documents are ─────────────────────────────────────────────────────
 
-export interface PathDocument {
-  kind: SpecDocumentKind
-  name: string | null
-  /** The slug of a spec's document; null for a project document. */
-  specSlug: string | null
-  exportPath: string | null
-}
-
-/** The file of a document in the repository (SPC-13's layout); null for a project document without a name. */
-export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>, d: PathDocument): string | null {
-  if (d.specSlug) return `${roots.specsRoot}/${d.specSlug}/${d.kind}.md`
-  if (d.kind === 'system_design') return d.exportPath ?? (d.name ? defaultDesignExportPath(roots.steeringRoot, d.name) : null)
-  if ((d.kind === 'product' || d.kind === 'steering') && d.name) return `${roots.steeringRoot}/${d.name}.md`
-  return null
-}
+export { documentFilePath, type PathDocument } from './export-path.ts'
 
 /** The file of a live document in its repository (`documentFilePath`), for the link picker; null when it has none. */
 export async function documentFileOf(tx: OrgTx, documentId: string): Promise<string | null> {
@@ -111,6 +98,8 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
   if (!doc) return null
   const found = linksOfMarkdown(doc.markdown, doc.kind)
+  // DOC-4: the items the links mention, under the same lock (they change only when the links do, but are stored apart)
+  await rebuildDocumentMentions(tx, documentId, doc.projectId, found)
   const existing = await tx.named('specs.design_docs.links.stored')<StoredLink>`
     select href, kind, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
            status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"

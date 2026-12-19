@@ -6,13 +6,14 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { EditorState } from '@tiptap/pm/state'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { DocumentLink } from '@nexgile/platform-client'
 import { render } from '../../__tests__/fixtures'
 import { LinkPickerDialog, linkPickerKeysPlugin } from '../CodeLinkPicker'
 import { DesignLists } from '../DesignPage'
-import { linkRanges } from '../LinkStatusDecorations'
+import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { LinkAddress } from '../LinksPanel'
 import { checkSentence, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
 
@@ -81,6 +82,25 @@ describe('link statuses in the editor', () => {
     ])
     // a system design document has no Modules and Files rule
     expect(linkRanges(docOf(md, 'system_design'), 'system_design').every(r => !r.inModulesAndFiles)).toBe(true)
+  })
+
+  test("the marks come back after the shared document's own changes: its first content and someone else's edits", () => {
+    const full: DocumentLink = { id: '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b', kind: 'code', href: '../../src/a.ts', targetPath: 'src/a.ts', targetDocumentId: null, lineFrom: null, lineTo: null, status: 'missing', checkedCommitSha: 'abc1234def0000000000000000000000000000ab', checkedAt: null }
+    const content = docOf('# Billing\n\nSee [a](../../src/a.ts).\n', 'system_design')
+    const marks = (state: EditorState) => linkStatusKey.getState(state)!.decorations.find().length
+    // the list read before the content came (a viewer's page, where no edit reads it again)
+    let state = EditorState.create({ doc: docOf('# Billing\n', 'system_design'), plugins: [linkStatusPlugin('system_design', (k: string) => k)] })
+    state = state.apply(state.tr.setMeta(linkStatusKey, [full]))
+    expect(marks(state)).toBe(0)
+    state = state.apply(state.tr.replaceWith(0, state.doc.content.size, content.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    expect(marks(state)).toBe(2)
+    // someone else's edit replaces the block: still marked
+    const edited = docOf('# Billing\n\nThey wrote. See [a](../../src/a.ts).\n', 'system_design')
+    state = state.apply(state.tr.replaceWith(0, state.doc.content.size, edited.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    expect(marks(state)).toBe(2)
+    // one's own typing maps them
+    state = state.apply(state.tr.insertText('Now ', state.doc.content.size - 'They wrote. See a.'.length - 1))
+    expect(marks(state)).toBe(2)
   })
 
   test('the check\'s state as a sentence: paused, suspended, removed, failed, checked', () => {

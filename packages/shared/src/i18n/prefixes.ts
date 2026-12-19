@@ -256,6 +256,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   cloudRun: 'specs',
   connectAgent: 'specs',
   mcp: 'specs',
+  // Specs product: DOC epic (the plan against 8090).
+  mentions: 'specs',
 }
 
 /**

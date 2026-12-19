@@ -98,6 +98,38 @@ In Editing (EDT-5):
 - In a code block, raw block or front matter a paste is always the code's text, and in Suggesting a paste is suggested
   text ([suggestions.md](suggestions.md)), never new blocks.
 
+### Mentions
+
+Type `@` at the start of a line, or after a space or an opening bracket, to mention something of the project
+(DOC-4). A picker opens and searches as you type: documents (specs' documents, product, steering and system design
+documents), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
+organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
+Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
+`ana@example.com`) or in code never opens it. **Mention** in the document toolbar opens the same picker, and puts the
+mention at the cursor.
+
+Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**
+returns to the search). The `@` becomes an ordinary Markdown link, so the repository, GitHub and the desktop app read
+it as one, and export and import keep it byte for byte:
+
+| Mention of | Written as |
+|---|---|
+| A document | A relative link to its file, with its title (and its spec's) as text: `[Checkout: Design](design.md)` |
+| A heading | The same link with the heading's slug: `[Session timeout](../../steering/rules.md#session-timeout)` |
+| A work item, feedback item or theme | Its address in the web app with its key as text: `[NEX-41](https://<host>/o/<org>/specs/NEX/items/NEX-41)` |
+| A knowledge file | Its address in the web app with its name as text: `[interviews.pdf](https://<host>/o/<org>/specs/NEX/knowledge?file=<id>)` |
+
+In the editor a mention shows as a chip: the link's text, then what it names now, such as "Store the card token · In
+progress" for a work item or the document's title for a document. A chip leads to the item's or document's page. A
+mention whose item is gone says **Not found**, and a heading link whose heading was renamed or removed says **Heading
+not found** (the link is by the heading's slug); the document still lists the link under **Linked from**. The chips
+are drawn beside the text and never change it.
+
+Only items of the document's own organisation and project are mentions; a link to another organisation's or
+project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
+under **Mentioned in** on its page, updated a few seconds after a document changes. A link to a document's file that
+someone typed by hand is a mention too, and a link written by hand to an item's address is one as well.
+
 ### Pasting and limits
 
 A paste adds at most 256 KB, and a document holds at most 512 KB of Markdown; a larger paste is refused with "That

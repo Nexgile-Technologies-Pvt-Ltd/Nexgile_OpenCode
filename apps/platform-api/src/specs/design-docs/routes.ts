@@ -13,8 +13,13 @@
  * Both of the last two read GitHub (PLT-05's `spec_link_check` tokens: contents and metadata read), so the binder
  * refuses them with 403 `feature_disabled` while `specs.repo_sync` is off, and they answer 503 when the GitHub App is
  * not configured or GitHub does not answer (`githubUnavailable`).
+ *
+ * DOC-4's mentions (mentions.ts), for anyone who can read the documents (`specs.document.read`, Viewers too): a
+ * document's mentions with what they name now (its chips), the documents of a project that mention one of its items
+ * ("Mentioned in"), and what `@` offers for a query (the picker, which searches as the person types: 120 a minute
+ * per person). They read only the database, so `specs.repo_sync` does not turn them off.
  */
-import { DESIGN_DOC_LIMITS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
+import { DESIGN_DOC_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -28,6 +33,7 @@ import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
+import { documentMentions, mentionedIn, mentionTargets } from './mentions.ts'
 import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, listDesignDocs } from './store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
@@ -37,6 +43,9 @@ type R = typeof SPECS_DESIGN_DOCS_ROUTES
  * rules with the same key and window share one bucket, so each search would count twice.
  */
 const PATH_SEARCHES: readonly RateLimitRule[] = [{ key: 'user', limit: REPOSITORY_PATH_LIMITS.searchesPerMinute, windowSeconds: 60 }]
+
+/** The mention picker searches as the person types: 120 a minute per person. */
+const MENTION_SEARCHES: readonly RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }]
 
 /** "Check again": 6 a minute per person (a check is queued at most once a minute per document anyway). */
 const CHECKS_ON_REQUEST: readonly RateLimitRule[] = [{ key: 'user', limit: DESIGN_DOC_LIMITS.checksPerMinute, windowSeconds: 60 }]
@@ -121,6 +130,36 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
           if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
           githubUnavailable(err, deps.now())
         }
+      },
+    },
+
+    'specs.designDocs.mentions': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const items = await documentMentions(orgScope(ctx).tx, params.documentId)
+        if (!items) throw new ApiError('not_found')
+        return { items }
+      },
+    },
+
+    'specs.designDocs.mentionedIn': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return { items: await mentionedIn(orgScope(ctx).tx, params.projectId, query.kind, query.ref) }
+      },
+    },
+
+    'specs.designDocs.mentionTargets': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: MENTION_SEARCHES,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const kinds = query.kind ? [query.kind] : MENTION_TARGET_KINDS
+        return { items: await mentionTargets(orgScope(ctx).tx, params.projectId, query.q, kinds) }
       },
     },
   }

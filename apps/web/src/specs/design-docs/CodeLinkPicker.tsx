@@ -20,6 +20,17 @@ import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView } from './links-store'
 
+/**
+ * Gives the editor the focus back once a picker's modal dialog is gone. While the dialog is open the rest of the page
+ * is inert, so focusing the editor from the dialog's own handlers does nothing and the focus ends on the page's body:
+ * the next frame, after React has removed the dialog, puts it back with the caret where the link went.
+ */
+export function focusAfterDialog(editor: Pick<Editor, 'isDestroyed' | 'view'>): void {
+  requestAnimationFrame(() => {
+    if (!editor.isDestroyed) editor.view.focus()
+  })
+}
+
 /** `affects`: a design document's link goes into the feature design's Affects section (`feature-design.ts`). */
 export type PickerMode = 'code' | 'design' | 'affects'
 
@@ -257,7 +268,7 @@ export function LinkPickerHost({ orgId, projectId, documentId, editor }: { orgId
   const list = linksView(documentId).list
   const close = () => {
     setOpen(null)
-    if (!editor.isDestroyed) editor.view.focus()
+    focusAfterDialog(editor)
   }
   return (
     <LinkPickerDialog

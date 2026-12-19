@@ -9,6 +9,10 @@
  * POST /api/v1/orgs/:orgId/documents/:documentId/links/check            specs.designDocs.check      specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths?q=
  *                                                                        specs.designDocs.paths      specs.project.view
+ * GET  /api/v1/orgs/:orgId/documents/:documentId/mentions               specs.designDocs.mentions        specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mentions?kind=&ref= specs.designDocs.mentionedIn     specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets?q=&kind=
+ *                                                                        specs.designDocs.mentionTargets  specs.document.read
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -23,6 +27,12 @@
  * file is a `document` link; any other path a `code` link; a link with a scheme (`https:`, `mailto:`, …) is `external`
  * and is never fetched. Its `href` is stored as written: one that `isSafeHref` refuses (`javascript:`, `data:`) is
  * shown as text, never as a link.
+ *
+ * Mentions (DOC-4) are such links too, as `@` writes them: a document or one of its headings is the relative link to
+ * its file (`…/requirements.md#session-timeout`); a work item, knowledge file, feedback item or theme is a link to its
+ * address in the web app with its key (or the file's name) as text. `mentions` gives a document's mentions with what
+ * they name now (the chips), `mentionedIn` the documents of a project that mention one of its items ("Mentioned in"),
+ * and `mentionTargets` what `@` offers for a query.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -205,6 +215,95 @@ export const RepositoryPathList = z.strictObject({
 })
 export type RepositoryPathList = z.infer<typeof RepositoryPathList>
 
+// ---- mentions (DOC-4) ----
+
+/** Limits of mentions (the limits catalogue lists them). */
+export const MENTION_LIMITS = {
+  /** Item mentions stored per document (one per item). */
+  stored: 1000,
+  /** Links to other documents a document's chips resolve. */
+  documentChips: 1000,
+  /** Documents listed under "Mentioned in". */
+  mentionedIn: 500,
+  /** Matches of each kind the picker offers. */
+  targetsPerKind: 8,
+  /** Characters of the picker's query. */
+  queryChars: 200,
+} as const
+
+/** What `@` can name: a document (or one of its headings), or an item of the project. */
+export const MENTION_TARGET_KINDS = ['document', 'work_item', 'knowledge', 'feedback', 'theme'] as const
+export const MentionTargetKindSchema = z.enum(MENTION_TARGET_KINDS)
+export type MentionTargetKind = z.infer<typeof MentionTargetKindSchema>
+
+/** The items a mention can name (not a document). */
+export const MENTION_ITEM_KINDS = ['work_item', 'knowledge', 'feedback', 'theme'] as const
+export const MentionItemKindSchema = z.enum(MENTION_ITEM_KINDS)
+
+/** An item's key (`NEX-41`, `FB-7`, `THM-2`) or a knowledge file's id. */
+const MentionRef = z.string().min(1).max(64)
+
+/** A mention in a document, with what it names now (its chip). */
+export const DocumentMention = z.strictObject({
+  /** The link as written. */
+  href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+  target: MentionTargetKindSchema,
+  /** The item's key, or the knowledge file's id; null for a document. */
+  ref: MentionRef.nullable(),
+  /** A document mention: the document, and where the web app shows it. */
+  documentId: Id.nullable(),
+  documentKind: SpecDocumentKindSchema.nullable(),
+  documentName: z.string().max(64).nullable(),
+  specSlug: z.string().max(64).nullable(),
+  /** A heading link: the heading's slug. */
+  heading: z.string().max(1000).nullable(),
+  /** The item's title (a knowledge file's name) or the document's title now; null when the item is gone. */
+  title: z.string().max(1000).nullable(),
+  /** The item's status now (a work item's, feedback item's, theme's or knowledge file's); null for a document. */
+  status: z.string().max(32).nullable(),
+  /** False: the item is gone, or the heading is no longer in the document (a broken link). */
+  found: z.boolean(),
+})
+export type DocumentMention = z.infer<typeof DocumentMention>
+
+export const DocumentMentionList = z.strictObject({
+  items: z.array(DocumentMention).max(MENTION_LIMITS.stored + MENTION_LIMITS.documentChips),
+})
+export type DocumentMentionList = z.infer<typeof DocumentMentionList>
+
+export const MentionedInQuery = z.strictObject({
+  kind: MentionItemKindSchema,
+  ref: MentionRef,
+})
+
+export const MentionTargetsQuery = z.strictObject({
+  q: z.string().trim().min(1).max(MENTION_LIMITS.queryChars),
+  kind: MentionTargetKindSchema.optional(),
+})
+
+/** Something `@` offers. */
+export const MentionTarget = z.strictObject({
+  kind: MentionTargetKindSchema,
+  /** The item's key, or the knowledge file's id; null for a document. */
+  ref: MentionRef.nullable(),
+  documentId: Id.nullable(),
+  documentKind: SpecDocumentKindSchema.nullable(),
+  documentName: z.string().max(64).nullable(),
+  specSlug: z.string().max(64).nullable(),
+  specTitle: z.string().max(200).nullable(),
+  /** The document's or item's title, or the knowledge file's name. */
+  title: z.string().max(1000),
+  status: z.string().max(32).nullable(),
+  /** A document's file in the repository, which a relative link points at; null for an item. */
+  path: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
+})
+export type MentionTarget = z.infer<typeof MentionTarget>
+
+export const MentionTargetList = z.strictObject({
+  items: z.array(MentionTarget).max(MENTION_LIMITS.targetsPerKind * MENTION_TARGET_KINDS.length),
+})
+export type MentionTargetList = z.infer<typeof MentionTargetList>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 const RepositoryParams = z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id })
@@ -256,6 +355,35 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     params: RepositoryParams,
     query: RepositoryPathsQuery,
     response: RepositoryPathList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.mentions': defineRoute({
+    id: 'specs.designDocs.mentions',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/mentions',
+    params: DocumentParams,
+    response: DocumentMentionList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.mentionedIn': defineRoute({
+    id: 'specs.designDocs.mentionedIn',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/mentions',
+    params: ProjectParams,
+    query: MentionedInQuery,
+    response: BacklinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.mentionTargets': defineRoute({
+    id: 'specs.designDocs.mentionTargets',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets',
+    params: ProjectParams,
+    query: MentionTargetsQuery,
+    response: MentionTargetList,
     auth: 'session',
     scope: 'org',
   }),

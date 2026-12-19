@@ -438,6 +438,9 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
+| `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
+| `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
+| `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; 120 a minute per person) | `specs.document.read` |
 
 - **Templates.** `scope` picks the starting text (`newDesignDocMarkdown` of `@nexgile/spec-model/project-docs`):
   overview, service or module, each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the
@@ -462,6 +465,14 @@ all under `/api/v1/orgs/:orgId`):
   until a check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
   revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
   document is made, moved or deleted, the links that point at its file become document or code links.
+- **Mentions** (DOC-4, `design-docs/mentions.ts`): with the links, a revision stores in `spec_document_mentions` (migration
+  `0085`) the work items, knowledge files, feedback items and themes its links name through the web app's address
+  (`/o/<org>/specs/<KEY>/items/<KEY-n>`, `…/feedback/<FB-n>`, `…/feedback/themes/<THM-n>`, `…/knowledge?file=<id>`, any
+  host), only of the document's own organisation (any of its slugs) and project, one row per item (at most 1,000). A
+  link to another organisation's or project's item stays an outside link. Mentions of documents and headings are the
+  document links above; a heading link is found by its slug (`agentChatHeadingSlug`), so a renamed heading shows as
+  broken while the backlink stays. The picker matches titles (and a key or its number) with `ilike`, a title that
+  starts with the query first, because SPC-14's full-text search has no prefix match for a word being typed.
 - **Link checks** (`design-docs/link-check.ts`, `jobs.ts`, `tree-cache.ts`): the PLT-02 job `specs.links.check` (5
   attempts) checks a document's first 500 code links against the default branch head of its repository (a system
   design document's own, else the project's first), through SPC-13's `GitHostClient` with PLT-05's `spec_link_check`
