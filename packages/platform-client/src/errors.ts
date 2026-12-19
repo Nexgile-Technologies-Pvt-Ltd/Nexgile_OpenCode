@@ -113,6 +113,12 @@ export const ERROR_CODES = {
   agent_run_active: { status: 409, i18nKey: 'specs.tests.agent.errors.agentRunActive' },
   /** TST-4: the test environment's host is not on the organisation's network allow-list (`details.host`, `details.settingsPath`). */
   host_not_allowed: { status: 422, i18nKey: 'specs.tests.agent.errors.hostNotAllowed' },
+  /** #793: a test account's key or value breaks the cloud's rules (`details.field`, `details.rule`: key, value_bytes, too_many; `details.max`). */
+  invalid_test_account: { status: 422, i18nKey: 'specs.tests.accounts.errors.invalid' },
+  /** #793: the agent workspace's `.nexgile/browser.json` changed since the admin reviewed it (`details.digest`: the file's digest now, when it has one). */
+  test_accounts_file_changed: { status: 409, i18nKey: 'specs.tests.accounts.errors.fileChanged' },
+  /** #793: there is no file to approve (`details.state`: `missing`, `allows_nothing`, `no_repositories` or `no_agent_workspace`). */
+  test_accounts_nothing_to_approve: { status: 409, i18nKey: 'specs.tests.accounts.errors.nothingToApprove' },
   /** TST-5: a bug's field breaks its limits or rules (`details.field`, `details.rule`, `details.max`): no description, a work item of another project, a bug filed with Pass. */
   invalid_test_bug: { status: 422, i18nKey: 'specs.tests.bugs.errors.invalid' },
   /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */

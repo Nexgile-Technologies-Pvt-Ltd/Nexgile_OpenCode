@@ -2896,6 +2896,27 @@ or none recorded), and enqueues the next; `tests.agent_run.watchdog` ends a turn
 `SPECS_TEST_AGENT_*` ([docs/cloud/limits.md](../../docs/cloud/limits.md)). Audit: `specs.test_agent_run.started`,
 `.stopped` and `.finished`, with ids, counts and the cost, never the notes or the address.
 
+**Test accounts of the test agent** (#793, [ADR 0016](../../docs/adr/0016-test-accounts-for-the-test-agent.md),
+[docs/specs/tests.md](../../docs/specs/tests.md#test-accounts-of-the-test-agent-793)): `test-accounts.ts` keeps a
+project admin's approval of the agent workspace's `.nexgile/browser.json` (`spec_test_account_approvals`, its digest)
+and the `secret:<key>` values (`spec_test_account_secrets`, encrypted with the organisation's key, label
+`spec-test-account`; migration `0146_spec_test_accounts.sql`). `testAccountsForTurn` decrypts them for each
+`specs:runTestExecution` turn (`testAccounts`), only for a project that has either. The file is read from the agent
+workspace through the runner channel `specs:testAccountsFile` (30 s); without repositories or an agent workspace the
+answer says so without calling a runner.
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-accounts` | `specs.testAccounts.get` (the approval, the keys with a value, `mayManage`) | `tests.read` (an API token with `specs:read` too) |
+| `GET /spec-projects/:projectId/test-accounts/file` | `specs.testAccounts.file` (the file and its state; 20 a minute; 503 `unavailable` `runner_…`) | `tests.manage`, session |
+| `PUT /spec-projects/:projectId/test-accounts/approval` `{ digest }` | `specs.testAccounts.approve` (409 `test_accounts_file_changed`, `test_accounts_nothing_to_approve`) | `tests.manage`, session |
+| `DELETE /spec-projects/:projectId/test-accounts/approval` | `specs.testAccounts.revoke` | `tests.manage`, session |
+| `PUT /spec-projects/:projectId/test-accounts/secrets/:key` `{ value }` | `specs.testAccounts.setSecret` (422 `invalid_test_account`; `Cache-Control: no-store`) | `tests.manage`, session |
+| `DELETE /spec-projects/:projectId/test-accounts/secrets/:key` | `specs.testAccounts.deleteSecret` (404 when there is none) | `tests.manage`, session |
+
+Audit: `specs.test_accounts.approved`, `.revoked`, `.secret_set` and `.secret_deleted` (the key as `testAccount`, the
+digests, the file's repository path; never a value). The `specs.tests` kill switch covers every route.
+
 **Bugs** (TST-5, [docs/specs/tests.md](../../docs/specs/tests.md#bugs)): `bugs.ts` the rules and changes (each writes
 `test_bug_events` and its activity and audit row in the same transaction), `bug-store.ts` the queries and answers.
 The tables are `test_bugs`, `test_bug_work_items` and `test_bug_events` (migration `0122_specs_test_bugs.sql`;

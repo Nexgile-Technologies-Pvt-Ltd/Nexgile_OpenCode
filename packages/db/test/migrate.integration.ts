@@ -163,6 +163,8 @@ describe('bun run db:migrate', () => {
       'spec_suggestions',
       'spec_sync_states',
       'spec_templates',
+      'spec_test_account_approvals',
+      'spec_test_account_secrets',
       'spec_work_item_shared_chats',
       'spec_work_item_statuses',
       'spec_workflow_runs',

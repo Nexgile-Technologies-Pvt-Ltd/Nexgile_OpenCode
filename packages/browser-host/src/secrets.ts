@@ -7,7 +7,9 @@
  *   environment: server-core's `resolveTypedText`, the desktop's checks. Otherwise nothing is typed and
  *   the agent gets the desktop's error, which never carries a value.
  * - `secret:<key>` values come from RUN-04's credential store (`credentials.enc`). While the store is
- *   locked nothing is read and the agent is told "the workspace's secrets are locked".
+ *   locked nothing is read and the agent is told "the workspace's secrets are locked". In a test run's session of a
+ *   project's agent workspace (#793) they come from the project's settings instead: the values the platform sent with
+ *   the turn (`TypedSecretsProject.project.secrets`), never the store.
  * - What the runner never does for a project file: read its own environment variables (an `env:` ref
  *   reads the project's `.env.local` and `.env` only, since the runner's environment holds its own
  *   credentials), or run `op` or a vault command (those would run in the runner's process, outside the
@@ -21,6 +23,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { format } from 'node:util'
 import {
+  projectSecretNotSetError,
   resolveTypedText,
   TypedSecretError,
   TypedValueRegistry,
@@ -135,7 +138,7 @@ export class TestAccounts {
         generated,
         registry: this.typedValues,
         secretRefs: true,
-        resolveValue: (target, context) => this.valueOf(target, context),
+        resolveValue: (target, context) => this.valueOf(target, context, project),
       })
     } catch (error) {
       const target = error instanceof TypedSecretError ? error.target : undefined
@@ -159,12 +162,18 @@ export class TestAccounts {
     this.generated.delete(browserId)
   }
 
-  private async valueOf(target: BrowserFillTarget, context: ResolveFillContext): Promise<string> {
+  private async valueOf(target: BrowserFillTarget, context: ResolveFillContext, project: TypedSecretsProject | null): Promise<string> {
     const { ref } = target
     switch (ref.kind) {
       case 'secret': {
         // Settings > Browser in the cloud keeps keys without a slash (RUN-18's limits), so such a key never has a value
         if (ref.key.includes('/')) throw new TypedSecretError(slashKeyError(target.name, ref.key), 'no_value', target)
+        // #793: a test run of the project's agent workspace: the value a project admin set in the project's settings
+        if (project?.project) {
+          const value = project.project.secrets.get(ref.key)
+          if (!value) throw new TypedSecretError(projectSecretNotSetError(target.name, ref.key), 'no_value', target)
+          return target.field === 'authenticator' ? totpCode(value) : value
+        }
         if (await this.store.locked()) throw new TypedSecretError(secretsLockedError(target.name), 'locked', target)
         const value = await this.store.get(ref.key)
         if (!value) throw new TypedSecretError(secretNotSetError(target.name, ref.key), 'no_value', target)

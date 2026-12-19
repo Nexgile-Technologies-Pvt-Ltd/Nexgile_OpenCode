@@ -741,6 +741,27 @@ function testRunFixture(
   }
 }
 
+/** #793: A's project with an approval of its agent workspace's file and one test account value (its row only). */
+function testAccountsFixture(
+  make: (projectId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aTestCase(ctx)
+      const owner = ctx.members.A.owner.userId
+      const digest = createHash('sha256').update(`a secret file ${++n}`).digest('hex')
+      const key = `a-secret-account-${n}`
+      await ctx.world.t.admin`
+        insert into spec_test_account_approvals (org_id, project_id, digest, approved_by, approved_at) values (${ctx.orgA.id}, ${c.projectId}, ${digest}, ${owner}, now())`
+      await ctx.world.t.admin`
+        insert into spec_test_account_secrets (id, org_id, project_id, key, ciphertext, iv, tag, key_version, set_by, created_at, updated_at)
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${c.projectId}, ${key}, ${new Uint8Array(16).fill(7)}, ${new Uint8Array(12).fill(1)}, ${new Uint8Array(16).fill(2)}, 1, ${owner}, now(), now())`
+      const input = make(c.projectId, ctx)
+      return { input, ids: [...c.ids, digest, key], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** TST-5: a bug of A's, filed from the execution of A's run, with a work item made from it. */
 async function aTestBug(ctx: TwoOrgContext): Promise<{ projectId: string; bugId: string; workItemId: string; executionId: string; ids: string[] }> {
   const r = await aTestRun(ctx)
@@ -2433,6 +2454,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testRuns.agentRunGet': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
   'specs.testRuns.agentRun': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { environmentUrl: 'https://app.example.test/' } })),
   'specs.testRuns.agentRunStop': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testAccounts.get': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId } })),
+  'specs.testAccounts.file': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId } })),
+  'specs.testAccounts.approve': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId }, body: { digest: 'b'.repeat(64) } })),
+  'specs.testAccounts.revoke': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId } })),
+  'specs.testAccounts.setSecret': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId, key: 'made-by-b' }, body: { value: 'B wrote this' } })),
+  'specs.testAccounts.deleteSecret': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId, key: 'made-by-b' } })),
   'specs.testExecutions.attachments': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId }, body: { version: 2, result: 'pass' } })),

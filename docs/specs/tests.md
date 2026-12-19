@@ -548,6 +548,43 @@ The API: `GET`, `POST` and `POST …/stop` on `/api/v1/orgs/:orgId/test-runs/:ru
 ([platform-api README](../../apps/platform-api/README.md#test-cases)); the agent records with `record_test_result`
 ([mcp.md](mcp.md#record_test_result)).
 
+### Test accounts of the test agent (#793)
+
+A project admin (Admin or Owner) sets up the test accounts the agent signs in with in the project's settings, **Test
+accounts** (shown while `specs.tests` is on). The agent workspace reads `.nexgile/browser.json` from the project's
+repositories; until a project admin approves that file, the agent types only values that are not secret (a plain email
+or user name, a `seed` or `generate` password) and records a case that needs another sign-in **Blocked**, saying the
+test accounts are not approved ([ADR 0016](../adr/0016-test-accounts-for-the-test-agent.md)).
+
+- **Check the file** reads the file from the project's agent workspace and shows where it stands: approved, not approved
+  yet, changed since the approval, nothing to approve (no environment, site or vault, or not valid), no file in the
+  repositories, no repository, or no agent workspace yet (it starts with the first agent job or Run with agent). It
+  lists the environments, each account's fields with the name the agent types and where the value comes from (an entry
+  that is not a valid ref is never shown: it may be a password written by mistake), the sites, and the commands the file
+  names (a test run in the cloud runs none of them). A production environment is called out before the approval.
+- **Approve this file** approves the content the admin read: if the file changed meanwhile it is refused and read again.
+  A later change to the file shows as **changed** and needs approving again. **Revoke approval** (after a confirmation)
+  goes back to values that are not secret.
+- **Secret values**: the values the file's `secret:<key>` entries name, set, replaced and deleted here. They are
+  write-only (a password field; nothing reads a value back), encrypted with the organisation's key, decrypted only for
+  a test run's turn in the agent workspace, typed by its browser, and scrubbed from results, comments and logs. The keys
+  the file names without a value are listed with **Set value**; at most 200 values of at most 4 KB each, keys of 1 to
+  100 letters, digits, dots, dashes or underscores.
+
+The API (session only, except the first; `tests.manage`, which no API token has, except the first):
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts` | The approval (digest, who, when), the keys that have a value (key, who, when) and `mayManage`; `tests.read`, an API token with `specs:read` too. |
+| `GET …/test-accounts/file` | The file as the agent workspace reads it now, with its state (`approved`, `not_approved`, `changed`, `allows_nothing`, `missing`, `no_repositories`, `no_agent_workspace`); 20 a minute per person; 503 `unavailable` (`details.reason` `runner_…`) when the workspace does not answer. |
+| `PUT …/test-accounts/approval` | `{ digest }`: approves the file as it is now; 409 `test_accounts_file_changed` (with the current digest) or `test_accounts_nothing_to_approve`. The same digest again changes nothing. |
+| `DELETE …/test-accounts/approval` | Revokes the approval. |
+| `PUT …/test-accounts/secrets/:key` | `{ value }`: sets or replaces a value; 422 `invalid_test_account` (`details.rule`: `required`, `value_bytes`, `too_many`). |
+| `DELETE …/test-accounts/secrets/:key` | Deletes a value; 404 when there is none. |
+
+Each change is audited (`specs.test_accounts.approved`, `.revoked`, `.secret_set`, `.secret_deleted`) with the key's
+name or the digest, never a value.
+
 ## Automations
 
 A project's [automations](automations.md#triggers) can start on its Tests (TST-6): **A test case is created**, **A
@@ -565,7 +602,9 @@ Tests tab is hidden, every test case, test run and bug route answers 403 `featur
 (`list_test_cases`, `get_test_case`, `file_bug`) answer `feature_disabled`, search finds no test case, no file can be
 attached to a case, an execution or a bug, and a work item done meanwhile does not resolve its bugs (they stay as they
 were; the item's next move to Done, or a link removed, resolves them once it is on again). No case, run, result or bug
-is deleted. Nothing happens in Tests while it is off, so no automation starts on a Tests trigger. The agent's drafting
+is deleted. Nothing happens in Tests while it is off, so no automation starts on a Tests trigger. The project
+settings' **Test accounts** tab is hidden and its routes answer 403 `feature_disabled` too; its approval and values
+are kept. The agent's drafting
 has its own switch, `specs.agent_test_cases` ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)),
 which takes only `propose_test_cases` away. **Draft test cases** and **Draft from requirements** show only while
 `specs.agent_chat`, `specs.agent_writes`, `specs.tests` and `specs.agent_test_cases` are all on.

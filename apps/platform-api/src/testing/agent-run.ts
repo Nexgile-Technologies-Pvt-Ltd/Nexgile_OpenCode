@@ -50,6 +50,12 @@
  * - the runner's files are released, the token revoked, and the next execution's job enqueued (or the agent run is
  *   `finished` and the runner's session for it closed).
  *
+ * #793: each turn also carries the project's test accounts as a project admin set them up in the project's settings
+ * (test-accounts.ts `testAccountsForTurn`, read in the job's transaction): the approved digest of `.nexgile/browser.json`
+ * and the decrypted `secret:` values, as the request's `testAccounts`, only when the project has either. The runner
+ * treats the file as approved only while its digest is that one and types the values in the browser; they are never
+ * in the prompt, a log line, a job payload or the agent's text.
+ *
  * `tests.agent_run.watchdog` (the turn's timeout plus 90 seconds): a turn still running then (the instance that waited
  * restarted) ends the agent run `failed` / `lost`.
  *
@@ -83,6 +89,7 @@ import {
   type SpecTestExecutionEvidenceChunk,
   type SpecTestExecutionRequest,
   type SpecTestExecutionResult,
+  type SpecTestAccounts,
   type SpecTestExecutionStart,
 } from '@nexgile/shared/specs/test-execution-runner'
 import type { NexgileEnv, SpecsTestAgentConfig } from '../config.ts'
@@ -106,6 +113,8 @@ import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readines
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
 import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
+import { testAccountsForTurn } from './test-accounts.ts'
+import type { KeyServices } from '../modules/keys/index.ts'
 import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
 
@@ -165,6 +174,8 @@ export interface TestAgentEnv {
   idleMs?: number
   /** The largest part of an evidence file one call asks for (tests pass a small one). */
   evidenceChunkBytes?: number
+  /** #793: PLT-09's keys, to decrypt the project's test account values for a turn; without them only the approval is sent. */
+  keys?: Pick<KeyServices, 'decryptForOrg'>
 }
 
 let active: TestAgentEnv | null = null
@@ -552,6 +563,8 @@ interface Turn {
   maxCostUsd: number
   /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
   skill: string
+  /** #793: the approved digest and the `secret:` values a project admin set; absent when the project set none. */
+  testAccounts?: SpecTestAccounts
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: AgentRunRow } | ({ kind: 'go' } & Turn)
@@ -621,6 +634,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
       const facts = await projectRunnerFacts(tx, row.projectId)
       const skill = await runTestsInstructions(tx, row.projectId)
+      const testAccounts = await testAccountsForTurn(tx, env.keys, row.projectId)
       return {
         kind: 'go',
         row,
@@ -634,6 +648,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
         maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
         skill,
+        ...(testAccounts ? { testAccounts } : {}),
       }
     },
     { name: 'tests.agent_run.execution' },
@@ -764,6 +779,8 @@ export function turnRequest(env: Pick<TestAgentEnv, 'config' | 'mcpUrl' | 'idleM
     ...(turn.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
     recording: 'webm',
     ...(env.idleMs ? { idleMs: env.idleMs } : {}),
+    // #793: the approval and the values a project admin set (never logged; the runner keeps them for the session only)
+    ...(turn.testAccounts ? { testAccounts: turn.testAccounts } : {}),
   }
 }
 
@@ -1225,6 +1242,7 @@ export function testAgentEnvOf(deps: {
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
   tests: () => TestsEnv
+  keys?: Pick<KeyServices, 'decryptForOrg'>
 }): TestAgentEnv {
   return {
     db: deps.db,
@@ -1237,5 +1255,6 @@ export function testAgentEnvOf(deps: {
     objects: deps.objects,
     tests: deps.tests,
     mcpUrl: deps.config.specsAgent.mcpUrl,
+    ...(deps.keys ? { keys: deps.keys } : {}),
   }
 }

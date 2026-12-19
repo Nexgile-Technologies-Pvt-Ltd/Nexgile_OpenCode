@@ -627,6 +627,13 @@ The base tables:
 - `0145_agent_chat_queue_index.sql` (AGT-9, no transaction) builds `spec_agent_chat_messages_waiting_idx` on `(org_id,
   chat_id, queued_at, id) where status in ('queued', 'steering')` concurrently: a chat's waiting messages, oldest
   first, for the turn that starts the next one when an answer ends. Expand only.
+- `0146_spec_test_accounts.sql` (#793, [ADR 0016](../adr/0016-test-accounts-for-the-test-agent.md)) adds two tables
+  on the tenant convention for the test agent's test accounts ([docs/specs/tests.md](../specs/tests.md#test-accounts-of-the-test-agent-793)):
+  `spec_test_account_approvals` (one row per project: the sha256 of the `.nexgile/browser.json` a project admin
+  approved, who and when) and `spec_test_account_secrets` (a project's `secret:<key>` values, unique per key,
+  encrypted with the organisation's key like `secrets`: `ciphertext` of 1 to 4,096 bytes, a 12-byte `iv`, a 16-byte
+  `tag`, `key_version`; who set it and when). Both follow their project (`on delete cascade` from `spec_projects`);
+  the people are `on delete set null`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

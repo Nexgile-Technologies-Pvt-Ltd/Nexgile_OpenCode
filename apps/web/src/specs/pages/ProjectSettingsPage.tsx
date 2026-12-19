@@ -17,6 +17,7 @@
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
  * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
  * - Design categories (`project.manage`): DOC-3's `design-docs/DesignCategoriesSettings.tsx`.
+ * - Test accounts (`project.manage`, while Tests are on: `specs.tests`): #793's `tests/TestAccountsSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -41,6 +42,8 @@ import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
 import { TemplatesSettings } from '../templates/TemplatesSettings'
 import { StatusesSettings } from '../items/StatusesSettings'
+import { TestAccountsSettings } from '../tests/TestAccountsSettings'
+import { useFlag } from '../../shell/flags'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
@@ -64,6 +67,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   templates: 'specs.project.settings.templates',
   statuses: 'specs.project.settings.statuses',
   'design-categories': 'specs.project.settings.designCategories',
+  'test-accounts': 'specs.project.settings.testAccounts',
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -78,7 +82,9 @@ export default function ProjectSettingsPage({ projectKey, tab, client = platform
 
 function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
-  const tabs = visibleSettingsTabs(project)
+  // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
+  const testsOn = useFlag('specs.tests', org.orgId)
+  const tabs = visibleSettingsTabs(project).filter(item => item !== 'test-accounts' || testsOn)
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -118,6 +124,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

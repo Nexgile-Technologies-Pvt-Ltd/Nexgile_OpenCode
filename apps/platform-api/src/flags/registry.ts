@@ -688,6 +688,13 @@ export const FLAGS = [
         'specs.testRuns.agentRunGet',
         'specs.testRuns.agentRun',
         'specs.testRuns.agentRunStop',
+        // #793: the test agent's test accounts in the project's settings
+        'specs.testAccounts.get',
+        'specs.testAccounts.file',
+        'specs.testAccounts.approve',
+        'specs.testAccounts.revoke',
+        'specs.testAccounts.setSecret',
+        'specs.testAccounts.deleteSecret',
         // TST-5: bugs
         'specs.testBugs.list',
         'specs.testBugs.create',

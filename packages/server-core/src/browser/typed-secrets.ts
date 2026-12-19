@@ -9,37 +9,136 @@
  *   desktop's error, which never carries a value.
  * - Each value typed this way goes into a `TypedValueRegistry`, which replaces it with `[NAME]` in any
  *   text (the desktop keeps one for the app, the runner one for its workspace: browser-host `secrets.ts`).
+ * - A test run's session in a project's agent workspace (#793, ADR 0016 option (c)), which nobody connects to: the
+ *   runner registers the test accounts the platform sent with the turn (`setProjectTestAccounts`). There the file is
+ *   approved only when its digest is the one a project admin approved in the project's settings (the person's
+ *   config.json does not count), `secret:<key>` values are the ones the admin set there, and before that approval
+ *   the accounts whose values are not secret (`seed`, `generate`, a plain email or user name) are typed all the same.
  */
 
 import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
-import { ACCOUNT_FIELDS, fillName, parseSecretRef, type ParsedBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
+import { ACCOUNT_FIELDS, fillName, parseSecretRef, type ParsedBrowserProjectFile, type SecretRef } from '@nexgile/shared/config/browser-project-file'
+import type { SpecTestAccounts } from '@nexgile/shared/specs/test-execution-runner'
 import {
   environmentForUrl,
   findFillTarget,
+  testAccountsNote,
   redactFilledValues,
   resolveFillValue,
   type BrowserFillTarget,
   type ResolveFillContext,
 } from '@nexgile/shared/config/browser-test-accounts'
 
+/** #793: what a project admin set up in the project's settings, for one session of the project's agent workspace. */
+export interface ProjectTestAccounts {
+  /** The file's digest the admin approved; null when nobody approved one. */
+  approvedDigest: string | null
+  /** The `secret:<key>` values the admin set, by key. */
+  secrets: ReadonlyMap<string, string>
+}
+
 /** A folder's project file as typing by name needs it. */
 export interface TypedSecretsProject {
   folder: string
   parsed: ParsedBrowserProjectFile
-  /** Approved, and unchanged since (`browserProjectApprovalState` is `trusted`). */
+  /**
+   * Approved, and unchanged since: `browserProjectApprovalState` is `trusted`, or (#793, `project` set) the file's
+   * digest is the one a project admin approved.
+   */
   approved: boolean
+  /** #793: a test run's session of a project's agent workspace: the project's settings stand for the person's. */
+  project?: { secrets: ReadonlyMap<string, string> }
 }
 
-/** The folder's `.nexgile/browser.json`, or null when there is none (or it cannot be read). */
-export function readTypedSecretsProject(folder: string | null | undefined): TypedSecretsProject | null {
+/** Sessions of a project's agent workspace whose test accounts the platform sent (#793), by session id. */
+const projectSessions = new Map<string, ProjectTestAccounts>()
+
+/**
+ * #793: the test accounts of a test run's session, from the turn the platform sent (`SpecTestExecutionRequest.testAccounts`),
+ * replacing what the session had. Absent: no approval and no values, which still offers the non-secret accounts.
+ */
+export function setProjectTestAccounts(sessionId: string, accounts: SpecTestAccounts | undefined): void {
+  projectSessions.set(sessionId, {
+    approvedDigest: accounts?.approvedDigest ?? null,
+    secrets: new Map(Object.entries(accounts?.secrets ?? {})),
+  })
+}
+
+/** #793: the session ended: its values are forgotten. */
+export function clearProjectTestAccounts(sessionId: string): void {
+  projectSessions.delete(sessionId)
+}
+
+/** #793: the test accounts the platform sent for the session, or null for any other session. */
+export function projectTestAccountsOf(sessionId: string | null | undefined): ProjectTestAccounts | null {
+  return sessionId ? (projectSessions.get(sessionId) ?? null) : null
+}
+
+/** Sessions that hold test accounts from the platform (tests, RUN-08). */
+export function projectTestAccountSessions(): number {
+  return projectSessions.size
+}
+
+/**
+ * The folder's `.nexgile/browser.json`, or null when there is none (or it cannot be read). For a session the platform
+ * sent test accounts for (#793), the approval is the project admin's: the digest of the file as it is now must be the
+ * approved one, the same check `browser-project-approval.ts` makes against the person's config.json.
+ */
+export function readTypedSecretsProject(folder: string | null | undefined, sessionId?: string | null): TypedSecretsProject | null {
   if (!folder) return null
   try {
     const read = readBrowserProjectFile(folder)
     if (!read.exists) return null
+    const fromProject = projectTestAccountsOf(sessionId)
+    if (fromProject) {
+      const approved = !!read.digest && read.digest === fromProject.approvedDigest
+      return { folder: read.folder, parsed: read.parsed, approved, project: { secrets: fromProject.secrets } }
+    }
     return { folder: read.folder, parsed: read.parsed, approved: browserProjectApprovalState(read) === 'trusted' }
   } catch {
     return null
   }
+}
+
+/** #793: whether a ref's value is not secret, so a test run's session types it before the file is approved. */
+export function isNonSecretRef(ref: SecretRef): boolean {
+  return ref.kind === 'literal' || ref.kind === 'seed' || ref.kind === 'generate'
+}
+
+/**
+ * #793: the note a test run's session of the project's agent workspace gets at its first page: once approved, the
+ * usual list of names; before that, the names that can be typed now (values that are not secret) and the ones that
+ * fill nothing until a project admin approves the file. Names only, never a value (a plain email or user name is shown,
+ * as the usual note shows it). Null when the file names no account.
+ */
+export function projectTestAccountsNote(project: TypedSecretsProject): string | null {
+  if (project.approved) return testAccountsNote(project.parsed)
+  const now: string[] = []
+  const later: string[] = []
+  for (const environment of project.parsed.environments) {
+    const usable: string[] = []
+    for (const [account, config] of Object.entries(environment.accounts)) {
+      for (const field of ACCOUNT_FIELDS) {
+        if (config[field] === undefined) continue
+        const name = fillName(environment.name, account, field)
+        const ref = parseSecretRef(config[field], field)
+        if (!ref.ok) continue
+        if (isNonSecretRef(ref.ref)) usable.push(ref.ref.kind === 'literal' ? `${name} (${ref.ref.value})` : name)
+        else later.push(name)
+      }
+    }
+    if (usable.length > 0) now.push(`- ${environment.name} (${environment.kind}${environment.url ? `, ${environment.url}` : ''}): ${usable.join(', ')}`)
+  }
+  if (now.length === 0 && later.length === 0) return null
+  return [
+    'Test accounts of this project (.nexgile/browser.json). A project admin has not approved the file as it is now, so only the values that are not secret can be typed.',
+    ...(now.length > 0
+      ? ['To fill one of these, pass its NAME as the text of `type` or `fill`: the browser types the value, only on that environment\'s pages.', ...now]
+      : ['None of its values can be typed yet.']),
+    ...(later.length > 0
+      ? [`These fill nothing until a project admin approves the file in the project's settings (Test accounts): ${later.join(', ')}. If the case needs one of them, record it Blocked and say that the test accounts are not approved; never ask for a value.`]
+      : []),
+  ].join('\n')
 }
 
 /** `secret:<key>` typed whole: the key, else null. */
@@ -103,6 +202,10 @@ export class TypedValueRegistry {
 export const testAccountNotApprovedError = (name: string): string =>
   `${name} is a test account of this project's .nexgile/browser.json, which the user has not approved (or which changed since they did). Nothing was typed. The user approves it in Settings > Browser.`
 
+/** #793: in a test run of the project's agent workspace, a secret account before a project admin approved the file. */
+export const projectTestAccountNotApprovedError = (name: string): string =>
+  `${name} is a test account of this project's .nexgile/browser.json, whose value is secret, and a project admin has not approved the file as it is now (or it changed since). Nothing was typed. A project admin approves it in the project's settings (Test accounts). Until then only accounts whose values are not secret (seed, generate, a plain email or user name) can be typed: if the case needs this sign-in, record it Blocked and say that the test accounts are not approved.`
+
 export function originOf(url: string): string {
   try {
     return new URL(url).origin
@@ -116,6 +219,10 @@ export const testAccountWrongEnvironmentError = (target: Pick<BrowserFillTarget,
 
 export const unknownSecretRefError = (key: string): string =>
   `secret:${key} is not a test account of this project's .nexgile/browser.json, so it fills nothing. Nothing was typed. Name the test accounts in the file's environments, and the user approves it in Settings > Browser.`
+
+/** #793: a `secret:` the project's settings have no value for. */
+export const projectSecretNotSetError = (name: string, key: string): string =>
+  `${name} has no value yet: a project admin sets secret:${key} in the project's settings (Test accounts). Nothing was typed. If the case needs this sign-in, record it Blocked and say which value is missing.`
 
 /** Why a name was refused, for the host's counters (`runner_browser_secret_types_total{result}`). */
 export type TypedSecretRefusal = 'not_approved' | 'wrong_environment' | 'unknown' | 'no_value' | 'locked' | 'not_in_cloud'
@@ -174,7 +281,12 @@ export async function resolveTypedText(options: ResolveTypedTextOptions): Promis
     }
   }
   if (!target) return { text, target: null }
-  if (!project.approved) throw new TypedSecretError(testAccountNotApprovedError(target.name), 'not_approved', target)
+  if (!project.approved) {
+    // #793: a test run's session types the accounts whose values are not secret before the project admin's approval
+    if (!project.project || !isNonSecretRef(target.ref)) {
+      throw new TypedSecretError(project.project ? projectTestAccountNotApprovedError(target.name) : testAccountNotApprovedError(target.name), 'not_approved', target)
+    }
+  }
   const environment = environmentForUrl(project.parsed, pageUrl)
   if (environment?.name !== target.environment.name) {
     throw new TypedSecretError(testAccountWrongEnvironmentError(target, pageUrl), 'wrong_environment', target)

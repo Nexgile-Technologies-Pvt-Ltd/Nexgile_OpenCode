@@ -38,6 +38,7 @@ import {
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { McpProbe } from './specs-mcp-source'
+import { projectTestAccountsOf } from '@nexgile/server-core/browser/typed-secrets'
 import { HANDLED_CHANNELS, registerSpecTestExecutionHandlers, specTestExecutionSessions, TEST_EXECUTION_BROWSER_STEP_MS, TEST_EXECUTION_COST_POLL_MS, type TestExecutionBrowser } from './spec-test-execution'
 
 const WORKSPACE_ID = 'ws-tst4-test'
@@ -550,6 +551,38 @@ describe('specs:runTestExecution', () => {
     expect(h.sent.map((s) => s.id)).toEqual(['s1', 's2'])
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted.sort()).toEqual(['s1', 's2'])
+  })
+
+  it('#793: keeps the test accounts the platform sent for the session while it lives, replaces them each turn and forgets them on close, never logging a value', async () => {
+    const id = ids()
+    const digest = 'c'.repeat(64)
+    const seen: Array<ReturnType<typeof projectTestAccountsOf>> = []
+    const h = harness((t) => {
+      seen.push(projectTestAccountsOf(t.id))
+      setTimeout(() => t.finish('done'), 5)
+    })
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { testAccounts: { approvedDigest: digest, secrets: { 'staging-admin': 'SECRET-ACCOUNT-VALUE-1' } } }))
+    await h.ended(id.executionId)
+    expect(seen[0]?.approvedDigest).toBe(digest)
+    expect(seen[0]?.secrets.get('staging-admin')).toBe('SECRET-ACCOUNT-VALUE-1')
+    // between turns the session keeps them (its browser may still type a name)
+    expect(projectTestAccountsOf('s1')?.secrets.size).toBe(1)
+    // the next turn without the field (the admin removed everything meanwhile): none, not the earlier ones
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request({ runId: id.runId, executionId: id.executionId2 }, { idleMs: SHORT_IDLE }))
+    await h.ended(id.executionId2)
+    expect(seen[1]).toEqual({ approvedDigest: null, secrets: new Map() })
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1'])
+    expect(projectTestAccountsOf('s1')).toBeNull()
+    expect(h.logs.join('\n')).not.toContain('SECRET-ACCOUNT-VALUE')
+    // a bad field is refused before anything starts, naming the field and never the value
+    const bad = ids()
+    for (const testAccounts of [{ approvedDigest: 'nothex' }, { secrets: { 'a/b': 'SECRET-ACCOUNT-VALUE-2' } }, { secrets: { k: 'x'.repeat(4097) } }, { secrets: { k: 7 } }, { other: 1 }]) {
+      const error = await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(bad, { testAccounts })).then(() => null, (e: Error) => e)
+      expect(error?.message).toContain('testAccounts')
+      expect(error?.message).not.toContain('SECRET-ACCOUNT-VALUE')
+    }
+    expect(h.created).toHaveLength(1)
   })
 
   it('runs no turn when the Specs tools do not answer: no source, no session, and a tools_unreachable result', async () => {

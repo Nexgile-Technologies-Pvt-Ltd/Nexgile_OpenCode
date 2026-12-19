@@ -1696,6 +1696,38 @@ export const AUDIT_ACTIONS = {
     description: "A test run's agent run ended: every execution had its turn, or it stopped (Stop, the kill switch, the run left In progress, its cost cap) or failed (the runner, the AI connection), with what it cost.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', agentRunId: '01a2273d-97a2-7000-9e62-918f72541cb5', status: 'finished', errorCode: null, done: 3, executions: 3, costUsd: 0.42 },
   },
+  // #793: the test agent's test accounts in the project's settings (digests and key names; never a value or the file's content).
+  'specs.test_accounts.approved': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      projectId: Uuid,
+      digest: z.string().max(64).regex(/^[0-9a-f]{64}$/),
+      previousDigest: z.string().max(64).regex(/^[0-9a-f]{64}$/).nullable(),
+      repository: z.string().max(200).nullable(),
+      /** The file's path in its repository; null when longer than 200 characters. */
+      path: z.string().max(200).nullable(),
+    }),
+    description: "A project admin approved the content of the .nexgile/browser.json the project's agent workspace reads (its SHA-256, the one approved before, and where the file is): its test accounts may be typed in Run with agent.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', digest: 'a'.repeat(64), previousDigest: null, repository: 'acme/shop', path: '.nexgile/browser.json' },
+  },
+  'specs.test_accounts.revoked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, digest: z.string().max(64).regex(/^[0-9a-f]{64}$/) }),
+    description: "A project admin took back the approval of the project's .nexgile/browser.json (the SHA-256 it was bound to): only accounts whose values are not secret are typed again.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', digest: 'a'.repeat(64) },
+  },
+  'specs.test_accounts.secret_set': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, testAccount: z.string().max(100).regex(/^[A-Za-z0-9._-]{1,100}$/), replaced: z.boolean() }),
+    description: "A project admin set the value of a test account's secret:<key> for the project's agent workspace (the key as testAccount, since audit details hide any field named key, and whether it replaced a value; never the value).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin', replaced: false },
+  },
+  'specs.test_accounts.secret_deleted': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, testAccount: z.string().max(100).regex(/^[A-Za-z0-9._-]{1,100}$/) }),
+    description: "A project admin deleted the value of a test account's secret:<key> for the project's agent workspace.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
+  },
   // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
   'specs.test_bug.created': {
     targetType: 'test_bug',

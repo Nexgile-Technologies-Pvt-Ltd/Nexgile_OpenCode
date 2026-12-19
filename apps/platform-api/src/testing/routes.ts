@@ -24,6 +24,11 @@
  * TST-4.2 adds Run with agent (agent-run.ts): a run's latest agent run, start (`tests.write`, kill switch
  * `specs.tests_agent`) and stop (its starter, the run's owner or `tests.manage`).
  *
+ * #793 adds the test agent's test accounts in the project's settings (test-accounts.ts): reading the approval and the
+ * keys set (`tests.read`); reading the agent workspace's file, approving it, taking the approval back, and setting or
+ * deleting a `secret:` value (`tests.manage`, a person's session only). The file and the approval call the runner, so
+ * they hold no transaction while it answers (`transaction: 'authz-only'`).
+ *
  * Each change writes its own history, activity and audit rows (service.ts, runs.ts, bugs.ts), so the routes declare
  * `audit: { none }`; the export records `specs.test_run.exported` itself. Rate limits: SPC-01's, 600 reads and 120
  * writes a minute per person; comments also 30 a minute; WI-6's 10 exports a minute.
@@ -41,6 +46,8 @@ import { attachmentsOfTestBug, attachmentsOfTestCase, attachmentsOfTestExecution
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
 import { agentRunAnswer, startTestAgentRun, stopTestAgentRun, type AgentRunRouteDeps } from './agent-run.ts'
+import { approveTestAccounts, deleteTestAccountSecret, readTestAccountsFile, revokeTestAccounts, setTestAccountSecret, testAccountsAnswer } from './test-accounts.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { allowedTestsActions, testBugResource, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
 import { bugJson, listBugEvents, listBugs, readBug, type BugRow } from './bug-store.ts'
 import { createRegressionCase } from './regression.ts'
@@ -119,6 +126,9 @@ async function answer(ctx: RequestContext, tx: OrgTx, row: CaseRow) {
 }
 
 const readProject = { action: 'tests.read', orgFrom: 'params.orgId', resource: testsProjectResource } as const
+const manageProject = { action: 'tests.manage', orgFrom: 'params.orgId', resource: testsProjectResource } as const
+/** #793: reading the agent workspace's file may start it: 20 a minute per person. */
+const FILE_READS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 const readCaseAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testCaseResource } as const
 const readRunAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testRunResource } as const
 const writeRunAuthz = { action: 'tests.write', orgFrom: 'params.orgId', resource: testRunResource } as const
@@ -544,6 +554,96 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const d = agentRunDeps(ctx)
         await stopTestAgentRun(tx, d.env, testsActorOf(ctx), row, rights)
         return agentRunAnswer(tx, d, row, { userId: viewerOf(ctx), allowed })
+      },
+    },
+
+    // ---- the test agent's test accounts (#793) ----
+
+    'specs.testAccounts.get': {
+      authz: readProject,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const allowed = await allowedTestsActions(tx, ctx.principal, params.projectId)
+        return testAccountsAnswer(tx, params.projectId, allowed.includes('tests.manage'))
+      },
+    },
+
+    'specs.testAccounts.file': {
+      authz: { ...manageProject, transaction: 'authz-only' },
+      rateLimit: FILE_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        const actor = testsActorOf(ctx)
+        return readTestAccountsFile(deps, params.orgId, params.projectId, actor.userId)
+      },
+    },
+
+    'specs.testAccounts.approve': {
+      authz: { ...manageProject, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        const actor = testsActorOf(ctx)
+        // the file as it is now: the admin approves only what they reviewed
+        const read = await readTestAccountsFile(deps, params.orgId, params.projectId, actor.userId)
+        const digest = read.file?.digest
+        if (!read.file || !digest) {
+          throw new ApiError('test_accounts_nothing_to_approve', 'There is no .nexgile/browser.json with test accounts or sites to approve.', { details: { state: read.state } })
+        }
+        if (digest !== body.digest) {
+          throw new ApiError('test_accounts_file_changed', "The project's .nexgile/browser.json changed since it was read: review what it allows now, then approve.", { details: { digest } })
+        }
+        const file = { ...read.file, digest }
+        return deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            await approveTestAccounts(tx, testsEnv(deps, ctx), actor, params.projectId, file)
+            return testAccountsAnswer(tx, params.projectId, true)
+          },
+          { userId: actor.userId, name: 'specs.testAccounts.approve' },
+        )
+      },
+    },
+
+    'specs.testAccounts.revoke': {
+      authz: manageProject,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        await revokeTestAccounts(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId)
+        return testAccountsAnswer(tx, params.projectId, true)
+      },
+    },
+
+    'specs.testAccounts.setSecret': {
+      authz: manageProject,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        await setTestAccountSecret(tx, testsEnv(deps, ctx), deps.keys, testsActorOf(ctx), params.projectId, params.key, body.value)
+        return testAccountsAnswer(tx, params.projectId, true)
+      },
+    },
+
+    'specs.testAccounts.deleteSecret': {
+      authz: manageProject,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        await deleteTestAccountSecret(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, params.key)
+        return testAccountsAnswer(tx, params.projectId, true)
       },
     },
 

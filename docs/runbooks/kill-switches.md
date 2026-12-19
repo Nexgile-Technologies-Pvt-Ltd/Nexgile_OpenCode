@@ -749,13 +749,14 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`), every test run route (`…/spec-projects/:projectId/test-runs`,
   `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId…`) and every bug route
   (`…/spec-projects/:projectId/test-bugs` and `/api/v1/orgs/:orgId/test-bugs/:bugId…`) answers 403
-  `feature_disabled`; the MCP tools `list_test_cases`, `get_test_case` and `file_bug` refuse with `feature_disabled`, Ask
+  `feature_disabled`, and so does every test accounts route (`…/spec-projects/:projectId/test-accounts…`, #793), whose
+  settings tab is hidden (a test run's turn then carries no test accounts, as no turn runs); the MCP tools `list_test_cases`, `get_test_case` and `file_bug` refuse with `feature_disabled`, Ask
   the agent is not offered `propose_test_cases` and **Create drafts** on a proposed set answers 403 `feature_disabled`;
   a file cannot be attached to a test case or a bug, nor evidence to an execution (a file already there still downloads
   by its link); the requirements page shows no test counts; a work item moved to Done meanwhile does not resolve the
   bugs planned in it (the resolution job skips the organisation; the item's next move to Done resolves them once it
   is on again). **Keeps working**: everything else in Specs, work items included. No test case, run, result or bug is
-  deleted.
+  deleted, nor a test accounts approval or value.
 - **Command and back on**: `kill specs.tests`, then `set specs.tests --enabled true`; the tab, the routes and the
   tools come back at once with every case, run, result and bug as it was. Runbook:
   [../specs/tests.md](../specs/tests.md).

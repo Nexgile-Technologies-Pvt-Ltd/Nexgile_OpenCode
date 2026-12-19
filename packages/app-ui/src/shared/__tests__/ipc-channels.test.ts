@@ -738,6 +738,7 @@ const EXPECTED_CHANNELS: string[] = [
   'specs:syncFiles',
   'specs:synced',
   'specs:taskStopped',
+  'specs:testAccountsFile',
   'specs:testExecutionEvidence',
   'specs:testExecutionFinished',
   'statuses:changed',

@@ -16,8 +16,15 @@
  * - `specs:cancelTestExecution(workspaceId, runId)` → `{ stopped }` stops the run's running turn (its result still
  *   comes, `canceled`, with the evidence so far).
  * - The push `specs:testExecutionFinished(workspaceId, SpecTestExecutionResult)` goes to the connection that asked only.
+ * - `testAccounts` (#793, ADR 0016 option (c)): the digest of the project's `.nexgile/browser.json` a project admin
+ *   approved in the project's settings, and the `secret:<key>` values they set there. The runner treats the checkout's
+ *   file as approved only when its digest is that one (`computeBrowserProjectDigest`, the desktop's check); before
+ *   that it offers only the accounts whose values are not secret (`seed`, `generate`, a plain user name). The values are
+ *   typed by the browser only: never in the prompt, a result, a log line or a recording. Sent only when the project has
+ *   an approval or a value, so a runner of an earlier release (which refuses the field) is reached only by a project
+ *   that set test accounts up.
  *
- * Pure, browser-safe. Tokens, prompts and the agent's text are never logged by either side.
+ * Pure, browser-safe. Tokens, prompts, test account values and the agent's text are never logged by either side.
  */
 
 /** A turn stops at this cost (US dollars) at the most. */
@@ -37,6 +44,22 @@ export const SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES = 4 * 1024 * 1024;
 export const SPEC_TEST_EXECUTION_RECORDINGS_MAX = 5;
 /** The longest environment address (characters). */
 export const SPEC_TEST_EXECUTION_URL_MAX_CHARS = 2_048;
+/** A test account's key (`secret:<key>` in `.nexgile/browser.json`), as the cloud keeps them (RUN-18's limits). */
+export const SPEC_TEST_ACCOUNT_KEY_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
+/** A test account's value: at most this many bytes of UTF-8 (RUN-18's limit). */
+export const SPEC_TEST_ACCOUNT_VALUE_MAX_BYTES = 4 * 1024;
+/** Test account values one project keeps at most (RUN-18's limit per workspace). */
+export const SPEC_TEST_ACCOUNTS_MAX = 200;
+/** The digest a project admin approved: the sha256 (hex) of the parsed file, as `computeBrowserProjectDigest` makes it. */
+export const SPEC_TEST_ACCOUNT_DIGEST_PATTERN = /^[0-9a-f]{64}$/;
+
+/** #793: the project's test accounts for one turn, as a project admin set them up in the project's settings. */
+export interface SpecTestAccounts {
+  /** The file's digest a project admin approved; absent when nobody approved one. */
+  approvedDigest?: string;
+  /** The `secret:<key>` values, by key; for the browser only. */
+  secrets?: Record<string, string>;
+}
 
 export type SpecTestExecutionRecordingFormat = 'webm' | 'gif';
 
@@ -64,6 +87,8 @@ export interface SpecTestExecutionRequest {
   model?: string;
   /** How long the run's session is kept after this turn (tests pass a short one). */
   idleMs?: number;
+  /** #793: the approved digest of `.nexgile/browser.json` and the `secret:` values; absent when the project set none. */
+  testAccounts?: SpecTestAccounts;
 }
 
 export interface SpecTestExecutionStart {
@@ -115,6 +140,128 @@ export interface SpecTestExecutionResult {
   text?: string;
 }
 
+/** `specs:testAccountsFile(workspaceId, SpecTestAccountsFileRequest)` (#793): the folder the test agent works in. */
+export interface SpecTestAccountsFileRequest {
+  /** The checkouts folder, as `SpecTestExecutionRequest.workingDirectory` names it. */
+  workingDirectory: string;
+}
+
+/** Where an account field's value comes from (`invalid`: the file's entry is not a valid ref). */
+export const SPEC_TEST_ACCOUNT_SOURCES = ['secret', 'env', 'op', 'vault', 'seed', 'generate', 'literal', 'invalid'] as const;
+export type SpecTestAccountSource = (typeof SPEC_TEST_ACCOUNT_SOURCES)[number];
+export const SPEC_TEST_ACCOUNT_FIELDS = ['email', 'username', 'password', 'authenticator'] as const;
+export const SPEC_TEST_ENVIRONMENT_KINDS = ['local', 'dev', 'staging', 'preview', 'production'] as const;
+
+/** One account field as the file names it: where its value comes from and the name the agent types, never a value. */
+export interface SpecTestAccountsFileField {
+  field: (typeof SPEC_TEST_ACCOUNT_FIELDS)[number];
+  source: SpecTestAccountSource;
+  /** The ref as written (`secret:staging-admin`, a plain email or user name); null for an entry that is not valid, which may be a value written by mistake. */
+  ref: string | null;
+  fillName: string;
+}
+
+/** The most `specs:testAccountsFile` answers of each list, and the longest text of each. */
+export const SPEC_TEST_ACCOUNTS_FILE_LIMITS = {
+  messages: 50,
+  messageChars: 500,
+  sites: 200,
+  siteChars: 300,
+  environments: 50,
+  accounts: 100,
+  refChars: 512,
+  commands: 50,
+  commandChars: 2_048,
+  pathChars: 500,
+} as const;
+
+/** `specs:testAccountsFile`'s answer: what the test agent's `.nexgile/browser.json` allows, as a project admin approves it. */
+export interface SpecTestAccountsFile {
+  /** The connected repository the file is in (`owner/name`), or null when it is not in one. */
+  repository: string | null;
+  /** The file's path in its repository (or in the checkouts folder). */
+  path: string;
+  exists: boolean;
+  /** The sha256 an approval is bound to (`computeBrowserProjectDigest`); absent when the file allows nothing or is not valid. */
+  digest?: string;
+  errors: string[];
+  warnings: string[];
+  sites: string[];
+  block: string[];
+  environments: Array<{
+    name: string;
+    kind: (typeof SPEC_TEST_ENVIRONMENT_KINDS)[number];
+    url?: string;
+    sites: string[];
+    accounts: Array<{ name: string; fields: SpecTestAccountsFileField[] }>;
+    /** The environment signs in to the site itself (basic auth or a client certificate). */
+    siteSignIn: boolean;
+  }>;
+  /** The start, seed and reset commands and vault commands the file names (shown before an approval; the cloud runs none of them for a test run). */
+  commands: string[];
+}
+
+interface DescribedFile {
+  exists: boolean;
+  digest?: string;
+  errors: string[];
+  warnings: string[];
+  sites: string[];
+  block: string[];
+  environments: Array<{ name: string; kind: string; url?: string; sites: string[]; accounts: Array<{ name: string; fields: Array<{ field: string; ref: string; source: string; fillName: string }> }>; siteSignIn: boolean }>;
+  commands: string[];
+}
+
+const clip = (list: readonly string[], max: number, chars: number): string[] => list.slice(0, max).map((s) => (s.length > chars ? `${s.slice(0, chars - 1)}…` : s));
+
+/** The answer from a described file (`describeBrowserProjectFile`) and where it is, within the limits. */
+export function specTestAccountsFileOf(file: DescribedFile, where: { repository?: string | null; path: string }): SpecTestAccountsFile {
+  const L = SPEC_TEST_ACCOUNTS_FILE_LIMITS;
+  const kinds: readonly string[] = SPEC_TEST_ENVIRONMENT_KINDS;
+  const fields: readonly string[] = SPEC_TEST_ACCOUNT_FIELDS;
+  const sources: readonly string[] = SPEC_TEST_ACCOUNT_SOURCES;
+  return {
+    repository: where.repository ?? null,
+    path: clip([where.path], 1, L.pathChars)[0]!,
+    exists: file.exists,
+    ...(file.digest && SPEC_TEST_ACCOUNT_DIGEST_PATTERN.test(file.digest) ? { digest: file.digest } : {}),
+    errors: clip(file.errors, L.messages, L.messageChars),
+    warnings: clip(file.warnings, L.messages, L.messageChars),
+    sites: clip(file.sites, L.sites, L.siteChars),
+    block: clip(file.block, L.sites, L.siteChars),
+    environments: file.environments.slice(0, L.environments).filter((e) => kinds.includes(e.kind)).map((e) => ({
+      name: e.name,
+      kind: e.kind as (typeof SPEC_TEST_ENVIRONMENT_KINDS)[number],
+      ...(e.url ? { url: clip([e.url], 1, L.siteChars)[0]! } : {}),
+      sites: clip(e.sites, L.sites, L.siteChars),
+      accounts: e.accounts.slice(0, L.accounts).map((a) => ({
+        name: a.name,
+        fields: a.fields.filter((f) => fields.includes(f.field) && sources.includes(f.source)).map((f) => ({
+          field: f.field as SpecTestAccountsFileField['field'],
+          source: f.source as SpecTestAccountSource,
+          // an entry that is not a valid ref may be a password written by mistake: never echoed
+          ref: f.source === 'invalid' ? null : clip([f.ref], 1, L.refChars)[0]!,
+          fillName: f.fillName,
+        })),
+      })),
+      siteSignIn: e.siteSignIn,
+    })),
+    commands: clip(file.commands, L.commands, L.commandChars),
+  };
+}
+
+/** `specs:testAccountsFile`'s question after checking it. */
+export function checkSpecTestAccountsFileRequest(value: unknown): SpecTestAccountsFileRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('test accounts file request must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => k !== 'workingDirectory');
+  if (extra) throw new TypeError(`test accounts file request has an unknown field: ${extra.slice(0, 40)}`);
+  if (typeof v.workingDirectory !== 'string' || !v.workingDirectory.startsWith('/') || v.workingDirectory.length > 1000 || v.workingDirectory.includes('\0')) {
+    throw new TypeError('workingDirectory must be an absolute path');
+  }
+  return { workingDirectory: v.workingDirectory };
+}
+
 /** `specs:testExecutionEvidence`'s question. */
 export interface SpecTestExecutionEvidenceRead {
   runId: string;
@@ -137,7 +284,7 @@ export interface SpecTestExecutionEvidenceChunk {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KNOWN = new Set(['runId', 'executionId', 'prompt', 'followUp', 'environmentUrl', 'mcp', 'fileBugs', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'recording', 'llmConnection', 'model', 'idleMs']);
+const KNOWN = new Set(['runId', 'executionId', 'prompt', 'followUp', 'environmentUrl', 'mcp', 'fileBugs', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'recording', 'llmConnection', 'model', 'idleMs', 'testAccounts']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -161,6 +308,37 @@ const uuid = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || !UUID.test(v)) throw new TypeError(`${name} must be a UUID`);
   return v.toLowerCase();
 };
+
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
+
+/** `testAccounts` after checking it; throws a `TypeError` naming the first bad field (never a value, nor a key that breaks the rule). */
+export function checkSpecTestAccounts(value: unknown): SpecTestAccounts {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('testAccounts must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => k !== 'approvedDigest' && k !== 'secrets');
+  if (extra) throw new TypeError(`testAccounts has an unknown field: ${extra.slice(0, 40)}`);
+  if (v.approvedDigest !== undefined && (typeof v.approvedDigest !== 'string' || !SPEC_TEST_ACCOUNT_DIGEST_PATTERN.test(v.approvedDigest))) {
+    throw new TypeError('testAccounts.approvedDigest must be a sha256 digest in lower-case hex');
+  }
+  let secrets: Record<string, string> | undefined;
+  if (v.secrets !== undefined) {
+    const s = v.secrets as Record<string, unknown> | null;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) throw new TypeError('testAccounts.secrets must be an object');
+    const keys = Object.keys(s);
+    if (keys.length > SPEC_TEST_ACCOUNTS_MAX) throw new TypeError(`testAccounts.secrets holds at most ${SPEC_TEST_ACCOUNTS_MAX} values`);
+    secrets = Object.create(null) as Record<string, string>;
+    for (const key of keys) {
+      if (!SPEC_TEST_ACCOUNT_KEY_PATTERN.test(key)) throw new TypeError('testAccounts.secrets has a key that is not 1 to 100 letters, digits, ., - or _');
+      const item = s[key];
+      if (typeof item !== 'string' || !item || utf8Bytes(item) > SPEC_TEST_ACCOUNT_VALUE_MAX_BYTES) throw new TypeError(`testAccounts.secrets.${key} must be 1 to 4,096 bytes`);
+      secrets[key] = item;
+    }
+  }
+  return {
+    ...(v.approvedDigest !== undefined ? { approvedDigest: v.approvedDigest as string } : {}),
+    ...(secrets ? { secrets } : {}),
+  };
+}
 
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
 export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecutionRequest {
@@ -197,6 +375,7 @@ export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecution
   if (v.idleMs !== undefined && (typeof v.idleMs !== 'number' || !Number.isInteger(v.idleMs) || v.idleMs < SPEC_TEST_EXECUTION_IDLE_MS_MIN || v.idleMs > SPEC_TEST_EXECUTION_IDLE_MS)) {
     throw new TypeError('idleMs must be a whole number from 1,000 to 1,800,000');
   }
+  const testAccounts = v.testAccounts !== undefined ? checkSpecTestAccounts(v.testAccounts) : undefined;
   return {
     runId,
     executionId,
@@ -212,6 +391,7 @@ export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecution
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
+    ...(testAccounts ? { testAccounts } : {}),
   };
 }
 

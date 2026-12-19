@@ -33,6 +33,7 @@ import { registerFileTransferHandlers, type FileTransfers } from './file-transfe
 import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
+import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
 import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
@@ -139,6 +140,9 @@ export function registerRunnerHandlers(
   registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools
   registerSpecAgentWebHandlers(guarded, options.webReader ?? null)
+  // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for
+  // the project's Test accounts settings, read against the same checkouts as Settings > Browser
+  registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

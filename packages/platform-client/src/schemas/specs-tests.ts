@@ -31,6 +31,12 @@
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRunGet  tests.read (TST-4: the latest agent run)
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run                    specs.testRuns.agentRun     tests.write (TST-4: Run with agent)
  * POST   /api/v1/orgs/:orgId/test-runs/:runId/agent-run/stop               specs.testRuns.agentRunStop tests.write (its starter, the run's owner or tests.manage)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts        specs.testAccounts.get      tests.read (#793: the approval and the keys set)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file   specs.testAccounts.file     tests.manage (#793: what the agent workspace's file allows)
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval  specs.testAccounts.approve  tests.manage (#793)
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval  specs.testAccounts.revoke   tests.manage (#793)
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key  specs.testAccounts.setSecret     tests.manage (#793)
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key  specs.testAccounts.deleteSecret  tests.manage (#793)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.get    tests.read
  * PATCH  /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.update tests.write (another tester's: the run's owner or tests.manage)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId/attachments      specs.testExecutions.attachments tests.read (its evidence, TST-3.2)
@@ -1100,7 +1106,112 @@ export const TestAgentRunAnswer = z.strictObject({
 })
 export type TestAgentRunAnswer = z.infer<typeof TestAgentRunAnswer>
 
+// ---- the test agent's test accounts (#793, ADR 0016 option (c)) ----
+
+/**
+ * #793's limits: the cloud's rules for test accounts (RUN-18), which the runner checks again. A key is what a
+ * `secret:<key>` of `.nexgile/browser.json` names, without a slash.
+ */
+export const TEST_ACCOUNT_LIMITS = {
+  keyChars: 100,
+  valueBytes: 4 * 1024,
+  secretsPerProject: 200,
+} as const
+export const TEST_ACCOUNT_KEY_PATTERN = /^[A-Za-z0-9._-]{1,100}$/
+export const TEST_ACCOUNT_DIGEST_PATTERN = /^[0-9a-f]{64}$/
+
+/** A project admin's approval of the content of the agent workspace's `.nexgile/browser.json`: its sha256, who and when. */
+export const TestAccountsApproval = z.strictObject({
+  digest: z.string().regex(TEST_ACCOUNT_DIGEST_PATTERN),
+  approvedBy: TestPerson.nullable(),
+  approvedAt: Timestamp,
+})
+export type TestAccountsApproval = z.infer<typeof TestAccountsApproval>
+
+/** A `secret:<key>` value a project admin set: its key and when, never the value. */
+export const TestAccountSecret = z.strictObject({
+  key: z.string().regex(TEST_ACCOUNT_KEY_PATTERN),
+  updatedBy: TestPerson.nullable(),
+  updatedAt: Timestamp,
+})
+export type TestAccountSecret = z.infer<typeof TestAccountSecret>
+
+/** `GET …/test-accounts`: the approval (null before one), the keys with a value, and whether the caller may change them. */
+export const TestAccountsAnswer = z.strictObject({
+  approval: TestAccountsApproval.nullable(),
+  secrets: z.array(TestAccountSecret).max(TEST_ACCOUNT_LIMITS.secretsPerProject),
+  mayManage: z.boolean(),
+})
+export type TestAccountsAnswer = z.infer<typeof TestAccountsAnswer>
+
+export const TEST_ACCOUNT_SOURCES = ['secret', 'env', 'op', 'vault', 'seed', 'generate', 'literal', 'invalid'] as const
+export type TestAccountSource = (typeof TEST_ACCOUNT_SOURCES)[number]
+
+/** One account field as the file names it: where its value comes from and the name the agent types; never a value. */
+export const TestAccountsFileField = z.strictObject({
+  field: z.enum(['email', 'username', 'password', 'authenticator']),
+  source: z.enum(TEST_ACCOUNT_SOURCES),
+  /** The ref as written (`secret:staging-admin`, a plain email or user name); null for an entry that is not valid. */
+  ref: z.string().max(512).nullable(),
+  fillName: z.string().max(200),
+})
+export type TestAccountsFileField = z.infer<typeof TestAccountsFileField>
+
+const FileText = (max: number) => z.string().max(max)
+
+/** What the agent workspace's `.nexgile/browser.json` allows, as the runner's browser reads it (`specs:testAccountsFile`). */
+export const TestAccountsFile = z.strictObject({
+  repository: z.string().max(200).nullable(),
+  path: FileText(500),
+  exists: z.boolean(),
+  digest: z.string().regex(TEST_ACCOUNT_DIGEST_PATTERN).optional(),
+  errors: z.array(FileText(500)).max(50),
+  warnings: z.array(FileText(500)).max(50),
+  sites: z.array(FileText(300)).max(200),
+  block: z.array(FileText(300)).max(200),
+  environments: z
+    .array(
+      z.strictObject({
+        name: z.string().max(32),
+        kind: z.enum(['local', 'dev', 'staging', 'preview', 'production']),
+        url: FileText(300).optional(),
+        sites: z.array(FileText(300)).max(200),
+        accounts: z.array(z.strictObject({ name: z.string().max(32), fields: z.array(TestAccountsFileField).max(4) })).max(100),
+        siteSignIn: z.boolean(),
+      }),
+    )
+    .max(50),
+  commands: z.array(FileText(2048)).max(50),
+})
+export type TestAccountsFile = z.infer<typeof TestAccountsFile>
+
+/**
+ * Where the file stands: `approved` (its digest is the approved one), `not_approved` (no approval yet), `changed` (an
+ * approval of an earlier content), `allows_nothing` (no environment, site or vault: nothing to approve, or not valid),
+ * `missing` (no checkout has one), `no_repositories` (the project has none, so the agent has no checkout), and
+ * `no_agent_workspace` (the project's agent has not started yet: it starts with the first agent job or Run with agent).
+ */
+export const TEST_ACCOUNTS_FILE_STATES = ['approved', 'not_approved', 'changed', 'allows_nothing', 'missing', 'no_repositories', 'no_agent_workspace'] as const
+export type TestAccountsFileState = (typeof TEST_ACCOUNTS_FILE_STATES)[number]
+
+/** `GET …/test-accounts/file`: the file as the agent workspace reads it now (null when there is none to read). */
+export const TestAccountsFileAnswer = z.strictObject({
+  state: z.enum(TEST_ACCOUNTS_FILE_STATES),
+  file: TestAccountsFile.nullable(),
+  approval: TestAccountsApproval.nullable(),
+})
+export type TestAccountsFileAnswer = z.infer<typeof TestAccountsFileAnswer>
+
+/** `PUT …/test-accounts/approval`: the digest of the file the admin reviewed (409 `test_accounts_file_changed` when it changed since). */
+export const ApproveTestAccountsBody = z.strictObject({ digest: z.string().regex(TEST_ACCOUNT_DIGEST_PATTERN) })
+export type ApproveTestAccountsBody = z.infer<typeof ApproveTestAccountsBody>
+
+/** `PUT …/test-accounts/secrets/:key`: the value (1 to 4 KiB of UTF-8), typed by the agent workspace's browser only. */
+export const SetTestAccountSecretBody = z.strictObject({ value: z.string().min(1).max(TEST_ACCOUNT_LIMITS.valueBytes) })
+export type SetTestAccountSecretBody = z.infer<typeof SetTestAccountSecretBody>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const TestAccountSecretParams = z.strictObject({ orgId: Id, projectId: Id, key: z.string().regex(TEST_ACCOUNT_KEY_PATTERN) })
 const BugParams = z.strictObject({ orgId: Id, bugId: Id })
 const BugWorkItemParams = z.strictObject({ orgId: Id, bugId: Id, workItemId: Id })
 const CaseParams = z.strictObject({ orgId: Id, caseId: Id })
@@ -1391,6 +1502,64 @@ export const SPECS_TESTS_ROUTES = {
     response: TestAgentRunAnswer,
     auth: 'session_or_token',
     scopes: ['specs:write'],
+    scope: 'org',
+  }),
+  // ---- the test agent's test accounts (#793) ----
+  'specs.testAccounts.get': defineRoute({
+    id: 'specs.testAccounts.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts',
+    params: ProjectParams,
+    response: TestAccountsAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testAccounts.file': defineRoute({
+    id: 'specs.testAccounts.file',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file',
+    params: ProjectParams,
+    response: TestAccountsFileAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testAccounts.approve': defineRoute({
+    id: 'specs.testAccounts.approve',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval',
+    params: ProjectParams,
+    body: ApproveTestAccountsBody,
+    response: TestAccountsAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testAccounts.revoke': defineRoute({
+    id: 'specs.testAccounts.revoke',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval',
+    params: ProjectParams,
+    response: TestAccountsAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testAccounts.setSecret': defineRoute({
+    id: 'specs.testAccounts.setSecret',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key',
+    params: TestAccountSecretParams,
+    body: SetTestAccountSecretBody,
+    response: TestAccountsAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.testAccounts.deleteSecret': defineRoute({
+    id: 'specs.testAccounts.deleteSecret',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key',
+    params: TestAccountSecretParams,
+    response: TestAccountsAnswer,
+    auth: 'session',
     scope: 'org',
   }),
   'specs.testExecutions.get': defineRoute({

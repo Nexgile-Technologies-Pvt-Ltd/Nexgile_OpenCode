@@ -302,8 +302,11 @@ export interface HeadlessBrowserPaneManagerOptions {
   signInStore?: SignInStore
   /** RUN-18: how long after a page commits it is looked at for a password field (default 600 ms). */
   signInCheckDelayMs?: number
-  /** RUN-18: a folder's `.nexgile/browser.json` and its approval (default: the config's approvals). */
-  readProject?: (folder: string | null) => TypedSecretsProject | null
+  /**
+   * RUN-18: a folder's `.nexgile/browser.json` and its approval (default: the config's approvals; #793: for a test run's
+   * session of a project's agent workspace, the approval and values the platform sent with the turn).
+   */
+  readProject?: (folder: string | null, sessionId?: string | null) => TypedSecretsProject | null
   /** RUN-18: each recording that ended, for the runner's `browser.recording` log event. */
   onRecording?: (event: BrowserRecordingEvent) => void
   /** RUN-18: a recording's limits (default 10 minutes and 200 MB) and clock (tests pass their own). */
@@ -731,9 +734,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     }
   }
 
-  /** The instance's `.nexgile/browser.json` with its approval, for test accounts and sign-ins (RUN-18). */
+  /** The instance's `.nexgile/browser.json` with its approval, for test accounts and sign-ins (RUN-18, #793). */
   private projectOf(instance: HeadlessInstance): TypedSecretsProject | null {
-    return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance))
+    return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance), instance.boundSessionId ?? instance.ownerSessionId)
   }
 
   /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */

@@ -405,6 +405,9 @@ describe('working folders (RUN-03)', () => {
     // TST-4: a test execution's session reads the checkouts (its .nexgile/browser.json); a project without any sends none
     expect(foldersOf(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, ['ws', { runId: 'r', workingDirectory: '/data/workspace' }])).toEqual(['/data/workspace'])
     expect(foldersOf(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, ['ws', { runId: 'r' }])).toEqual([])
+    // #793: the test accounts file is read from the folder a test run works in
+    expect(foldersOf(RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', { workingDirectory: '/data/workspace' }])).toEqual(['/data/workspace'])
+    expect(foldersOf(RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', {}])).toEqual([])
     // HND-02: a work item thread's checkout; one named by its project sends none (the project's folder was checked)
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: '/data/workspace/acme/shop', input: {} }])).toEqual(['/data/workspace/acme/shop'])
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { projectId: 'prj_1', input: {} }])).toEqual([])
@@ -425,6 +428,8 @@ describe('working folders (RUN-03)', () => {
     expect([chat.refused, chat.calls.length]).toEqual([null, 1])
     const testRun = await call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, ['ws', { runId: 'r', workingDirectory: checkouts }])
     expect([testRun.refused, testRun.calls.length]).toEqual([null, 1])
+    const accountsFile = await call(RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', { workingDirectory: checkouts }])
+    expect([accountsFile.refused, accountsFile.calls.length]).toEqual([null, 1])
     const workItem = await call(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: repo, input: {} }])
     expect([workItem.refused, workItem.calls.length]).toEqual([null, 1])
   })
@@ -450,6 +455,8 @@ describe('working folders (RUN-03)', () => {
       [RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c', workingDirectory: '/' }]],
       [RPC_CHANNELS.specs.RUN_TEST_EXECUTION, ['ws', { runId: 'r', workingDirectory: config }]],
       [RPC_CHANNELS.specs.RUN_TEST_EXECUTION, ['ws', { runId: 'r', workingDirectory: home }]],
+      [RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', { workingDirectory: config }]],
+      [RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE, ['ws', { workingDirectory: '/' }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: home, input: {} }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: config, input: {} }]],
     ] as const

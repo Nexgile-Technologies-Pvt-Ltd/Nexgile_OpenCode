@@ -652,6 +652,10 @@ export const RPC_CHANNELS = {
     // search_web and read_web_page): (workspaceId, SpecAgentWebOpenRequest) → SpecAgentWebPage, one page opened in the
     // runner's own web-reading Chromium through the gateway's browse listener
     AGENT_WEB_OPEN: 'specs:agentWebOpen',
+    // #793, called only by platform-api's specs-agent service on a project's agent runner (the project's Test accounts
+    // settings): (workspaceId, SpecTestAccountsFileRequest) → SpecTestAccountsFile, the checkouts' .nexgile/browser.json
+    // as the test agent's browser reads it, with the digest a project admin approves
+    TEST_ACCOUNTS_FILE: 'specs:testAccountsFile',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {

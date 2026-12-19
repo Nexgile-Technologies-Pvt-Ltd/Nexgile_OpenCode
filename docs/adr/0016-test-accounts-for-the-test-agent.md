@@ -41,14 +41,42 @@ Built in TST-4.2 (#767):
 - `record_test_result` refuses a comment that looks like it holds a credential (`secret_found`, naming the rule, never the value; `apps/platform-api/src/mcp/tools/record-test-result.ts`), and the turn's token can record only its own execution.
 - The audit row of a start says whether test accounts were asked for (`testAccounts`), never which.
 
-Still to build (a task after TST-4.2, on the runner and in the project's settings):
+Built in #793 (the task above), in the project's settings and on the runner:
 
-1. The approval: a project admin sees what the agent workspace's `.nexgile/browser.json` allows (sites, environments, account names and where each value comes from) and approves it; the platform keeps the digest, who and when, per project, and a changed file shows as not approved.
-2. The runner takes the approved digest with each turn and treats the checkout's file as approved only when its digest matches (the same check as `browser-project-approval.ts`).
-3. Before approval the runner offers the accounts whose values are not secret (`seed`, `generate`, a plain user name), not none as TST-4.1 does now.
-4. The agent workspace's secret store: who may set its `secret:` values (a project admin, `workspace.secret.manage` on that workspace) and where, without anyone connecting to it.
+1. **The approval.** A project admin (`tests.manage`: the project's Admins and Owners; never an API token) opens the
+   project's settings, **Test accounts**, and presses **Check the file**: platform-api asks the project's agent workspace
+   (`specs:testAccountsFile`, callers: platform only) what its `.nexgile/browser.json` allows, the same description as
+   Settings > Browser (sites, environments, account names, the name the agent types and where each value comes from;
+   an entry that is not a valid ref is never echoed), with the file's path in its repository and its digest.
+   **Approve this file** sends the digest the admin read; platform-api reads the file again and refuses a file that
+   changed meanwhile (409 `test_accounts_file_changed`) or that allows nothing (409
+   `test_accounts_nothing_to_approve`). The approval is kept per project (`spec_test_account_approvals`: the digest,
+   who and when) and audited (`specs.test_accounts.approved`, `.revoked`, with the file's repository path and the
+   digests, never its content). A changed file shows as changed, not approved.
+2. **The runner takes the approval with each turn.** `specs:runTestExecution` carries `testAccounts { approvedDigest?,
+   secrets? }` (`packages/shared/src/specs/test-execution-runner.ts`), only for a project that has an approval or a
+   value, so a runner of an earlier release (which refuses unknown fields) is reached only by a project that set test
+   accounts up. The runner keeps them for the session in memory (`setProjectTestAccounts`, forgotten when the session
+   closes) and treats the checkout's file as approved only when its digest is the approved one
+   (`readTypedSecretsProject` in `packages/server-core/src/browser/typed-secrets.ts`, the same digest as
+   `browser-project-approval.ts`); the person's config.json does not count there.
+3. **Before the approval** the agent's note lists the accounts whose values are not secret (`seed`, `generate`, a plain
+   email or user name) and types them; a secret one is refused with a sentence that says to record the case Blocked
+   because the test accounts are not approved (`projectTestAccountNotApprovedError`).
+4. **The values.** Where this decision said "the agent workspace's secret store (`workspace.secret.manage`)", #793 keeps
+   the `secret:` values per project on the platform instead (`spec_test_account_secrets`, encrypted with the
+   organisation's key, PLT-09's `encryptForOrg`, label `spec-test-account`): the agent workspace may not exist yet
+   when an admin sets them up (it starts with the first agent job or Run with agent), nobody connects to it, and its
+   `env` secrets reach the agent's commands, which these must not. A project admin sets, replaces and deletes them in
+   the same tab (write-only: no route answers a value; `Cache-Control: no-store`; audited by key name as
+   `specs.test_accounts.secret_set` and `.secret_deleted`). They are decrypted only for a turn's request to the
+   agent workspace, typed by its browser (a missing one is refused with `projectSecretNotSetError`, so the case ends
+   Blocked naming the key), and scrubbed from results as BRW-12 does. At most 200 values of at most 4 KB each, keys
+   as RUN-18's (`[A-Za-z0-9._-]{1,100}`).
 
-Until then, cases that need a secret sign-in end Blocked with that reason, which is option (a)'s behaviour and the safe default.
+The routes are `specs.testAccounts.get`, `.file`, `.approve`, `.revoke`, `.setSecret` and `.deleteSecret`
+(`packages/platform-client/src/schemas/specs-tests.ts`), behind the `specs.tests` switch; the reference is
+[docs/specs/tests.md](../specs/tests.md#test-accounts-of-the-test-agent-793).
 
 ## Issues this unblocks
 
@@ -56,7 +84,7 @@ TST-4.3 (#768) (the Run with agent dialog offers the environment field), and the
 
 ## Until accepted
 
-The agent workspace treats every `.nexgile/browser.json` as unapproved, so no secret value is typed (TST-4.1's runner, as it is). The decision was accepted on 2026-12-18; this stays the behaviour until the approval above is built.
+The agent workspace treated every `.nexgile/browser.json` as unapproved, so no secret value was typed (TST-4.1's runner). The decision was accepted on 2026-12-18 and built in #793; a project nobody set test accounts up for still behaves so, except that the accounts whose values are not secret are now offered.
 
 ## How to revisit
 

@@ -22,7 +22,7 @@ import {
   type BrowserSavedSignIn,
 } from '@nexgile/shared/config/browser-credentials'
 import { cookieBelongsToEnvironment, environmentForUrl, testAccountsNote, unapprovedAccountsNote } from '@nexgile/shared/config/browser-test-accounts'
-import type { TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
+import { projectTestAccountsNote, type TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
 import type { BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
@@ -195,7 +195,8 @@ export class SignIns {
     const state = this.stateOf(browser)
     if (!state.accountsNoted) {
       state.accountsNoted = true
-      const note = project.approved ? testAccountsNote(project.parsed) : unapprovedAccountsNote(project.parsed)
+      // #793: a test run's session of the project's agent workspace hears what a project admin approved
+      const note = project.project ? projectTestAccountsNote(project) : project.approved ? testAccountsNote(project.parsed) : unapprovedAccountsNote(project.parsed)
       if (note) notes.push(`${note}\nIn the cloud, a test account whose value is a \`secret:<key>\` can also be typed as that \`secret:<key>\`.`)
     }
     if (!project.approved) return notes

@@ -388,6 +388,12 @@
   "spec_templates": {
     "optional": true
   },
+  "spec_test_account_approvals": {
+    "optional": true
+  },
+  "spec_test_account_secrets": {
+    "optional": true
+  },
   "spec_work_item_shared_chats": {
     "optional": true
   },

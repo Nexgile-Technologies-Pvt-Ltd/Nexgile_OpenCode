@@ -32,6 +32,11 @@
  *   source, the credential and the run's evidence deleted. A session whose turn failed is replaced at the next call.
  * - Prompt safety (step 7): both messages are built by platform-api with the case and the setup notes inside the
  *   untrusted tags; the runner adds nothing to them. Pages the browser reads reach the agent as tool results.
+ * - Test accounts (#793, ADR 0016 option (c)): before each turn the session gets the request's `testAccounts`
+ *   (server-core's `setProjectTestAccounts`), replacing the last turn's: the checkouts' `.nexgile/browser.json` counts as
+ *   approved only while its digest is the one a project admin approved, `secret:` values are the ones the admin set,
+ *   and before that approval only accounts whose values are not secret are typed. The values stay in this process's
+ *   memory for the session and go with it when it closes; never in a file, a log line, the prompt or a result.
  *
  * Logs carry the run id, execution id, session id, outcome, duration and cost; never a prompt, a token, the agent's
  * text or an address.
@@ -63,6 +68,7 @@ import {
   type SpecTestExecutionUsage,
 } from '@nexgile/shared/specs/test-execution-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { clearProjectTestAccounts, setProjectTestAccounts } from '@nexgile/server-core/browser/typed-secrets'
 import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
@@ -249,6 +255,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     if (kept.idle) clearTimeout(kept.idle)
     kept.idle = null
     if (runs.get(kept.runId) === kept) runs.delete(kept.runId)
+    // #793: the test account values the platform sent go with the session
+    clearProjectTestAccounts(kept.sessionId)
     setSessionUnwatched(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
     try {
@@ -381,6 +389,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       keepIdle(kept, req.idleMs ?? SPEC_TEST_EXECUTION_IDLE_MS)
       throw canceled()
     }
+    // #793: this turn's approval and values (a project admin may have approved, changed or removed them since the last)
+    setProjectTestAccounts(kept.sessionId, req.testAccounts)
     return runTurn(clientId, engineWorkspaceId, workspaceId, kept, req, continued, browserHost)
   }
 

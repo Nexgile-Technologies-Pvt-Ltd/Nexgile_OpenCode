@@ -381,6 +381,12 @@
  * `knowledgeFileId` and the `specs.architecture_standards` flag, which the Automations page and the automation editor
  * read, add 135 bytes minified and 56 gzip (403,768 and 94,365 on Linux before them, with SYNC-6; 403,903 and 94,421
  * with them). 395 KB minified and 93 KB gzip hold.
+ *
+ * TST-4 follow-up #793 (2026-12-19): the six `specs.testAccounts` routes of a project's Test accounts settings (the
+ * approval, the agent workspace's described `.nexgile/browser.json` with its states and sources, the write-only test
+ * account values, `TEST_ACCOUNT_LIMITS`) and their three error codes, which the settings tab reads, add 3,522 bytes
+ * minified and 745 gzip (403,903 and 94,421 on Linux before them, with SYNC-5; 407,425 and 95,166 with them), past
+ * 395 KB by 2,945 bytes. The budget is now 398 KB minified; 93 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -396,7 +402,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 395 * 1024, gzipBytes: 93 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 398 * 1024, gzipBytes: 93 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -226,6 +226,67 @@ describe('typing a test account by name', () => {
   })
 })
 
+describe('a test run of a project\'s agent workspace (#793): the project\'s settings stand for the person\'s', () => {
+  const PROJECT_VALUE = 'Prj-Value-793!'
+  const inProject = (folder: string, approved: boolean, values: Record<string, string> = { 'staging-admin': PROJECT_VALUE }): TypedSecretsProject => ({
+    ...projectIn(folder, approved),
+    project: { secrets: new Map(Object.entries(values)) },
+  })
+
+  it('once a project admin approved the file, secret: values come from the project\'s settings, never the store, and are taken out of any text', async () => {
+    const { accounts, folder, reads, events } = setup()
+    const project = inProject(folder, true)
+    const byName = await accounts.resolve('b1', project, 'STAGING_ADMIN_PASSWORD', `${STAGING}/login`)
+    expect(byName.text).toBe(PROJECT_VALUE)
+    expect((await accounts.resolve('b1', project, 'secret:staging-admin', `${STAGING}/login`)).text).toBe(PROJECT_VALUE)
+    expect(reads).toEqual([])
+    expect(accounts.redact(`signed in with ${PROJECT_VALUE}`)).toBe('signed in with [STAGING_ADMIN_PASSWORD]')
+    expect(JSON.stringify(events)).not.toContain(PROJECT_VALUE)
+    expect(events.map(e => e.result)).toEqual(['typed', 'typed'])
+    // its environment's pages only, as for anyone
+    expect((await refusal(accounts.resolve('b1', project, 'STAGING_ADMIN_PASSWORD', 'https://evil.example.org/'))).reason).toBe('wrong_environment')
+  })
+
+  it('a key the project\'s settings have no value for says where a project admin sets it; nothing is typed', async () => {
+    const { accounts, folder, reads } = setup()
+    const error = await refusal(accounts.resolve('b1', inProject(folder, true, {}), 'STAGING_ADMIN_PASSWORD', `${STAGING}/login`))
+    expect(error.reason).toBe('no_value')
+    expect(error.message).toBe('STAGING_ADMIN_PASSWORD has no value yet: a project admin sets secret:staging-admin in the project\'s settings (Test accounts). Nothing was typed. If the case needs this sign-in, record it Blocked and say which value is missing.')
+    expect(reads).toEqual([])
+    // a key with a slash still gets the cloud's own explanation (no such key can be set)
+    expect((await refusal(accounts.resolve('b1', inProject(folder, true), 'STAGING_SLASH_PASSWORD', `${STAGING}/login`))).message).toBe(slashKeyError('STAGING_SLASH_PASSWORD', 'staging/admin'))
+  })
+
+  it('before the approval only values that are not secret are typed: a plain email or user name, generate; a secret is refused with what to record', async () => {
+    const { accounts, folder, reads, events } = setup()
+    const project = inProject(folder, false)
+    expect((await accounts.resolve('b1', project, 'STAGING_ADMIN_EMAIL', `${STAGING}/login`)).text).toBe('admin@example.com')
+    expect((await accounts.resolve('b1', project, 'STAGING_BOT_USERNAME', `${STAGING}/login`)).text).toBe('bot')
+    const generated = await accounts.resolve('b1', project, 'STAGING_BOT_PASSWORD', `${STAGING}/login`)
+    expect(generated.text).toMatch(/^Nx-/)
+    for (const name of ['STAGING_ADMIN_PASSWORD', 'secret:staging-admin', 'STAGING_ADMIN_OTP', 'STAGING_OPS_PASSWORD', 'STAGING_OP_PASSWORD', 'STAGING_AZURE_PASSWORD']) {
+      const error = await refusal(accounts.resolve('b1', project, name, `${STAGING}/login`))
+      expect(error.reason).toBe('not_approved')
+      expect(error.message).toContain('a project admin has not approved the file as it is now')
+      expect(error.message).toContain('record it Blocked and say that the test accounts are not approved')
+      expect(error.message).not.toContain(PROJECT_VALUE)
+    }
+    expect(reads).toEqual([])
+    // the generated password is not secret from the page, but it is still taken out of what the agent reads
+    expect(accounts.redact(`password ${generated.text}`)).toBe('password [STAGING_BOT_PASSWORD]')
+    // a non-secret value still goes to its own environment's pages only
+    expect((await refusal(accounts.resolve('b1', project, 'STAGING_ADMIN_EMAIL', 'https://evil.example.org/'))).reason).toBe('wrong_environment')
+    expect(events.filter(e => e.result === 'typed').map(e => e.account)).toEqual(['STAGING_ADMIN_EMAIL', 'STAGING_BOT_USERNAME', 'STAGING_BOT_PASSWORD'])
+  })
+
+  it('outside a test run (a person\'s own session) an unapproved file still types nothing, as on desktop', async () => {
+    const { accounts, folder } = setup()
+    const error = await refusal(accounts.resolve('b1', projectIn(folder, false), 'STAGING_ADMIN_EMAIL', `${STAGING}/login`))
+    expect(error.reason).toBe('not_approved')
+    expect(error.message).toContain('The user approves it in Settings > Browser.')
+  })
+})
+
 describe('the browser host\'s log never writes a value typed by name', () => {
   it('formats each line, then takes the values out', async () => {
     const { accounts, project } = setup()

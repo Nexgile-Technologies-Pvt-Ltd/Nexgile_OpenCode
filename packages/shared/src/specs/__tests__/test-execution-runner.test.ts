@@ -3,11 +3,15 @@
  */
 import { describe, expect, it } from 'bun:test'
 import {
+  checkSpecTestAccounts,
+  checkSpecTestAccountsFileRequest,
   checkSpecTestExecutionEvidenceRead,
   checkSpecTestExecutionRef,
   checkSpecTestExecutionRequest,
   isSpecTestExecutionRecordTool,
+  SPEC_TEST_ACCOUNTS_FILE_LIMITS,
   SPEC_TEST_EXECUTION_PROMPT_MAX_CHARS,
+  specTestAccountsFileOf,
   specTestEvidenceContentType,
   specTestExecutionResultOf,
   specTestExecutionToolPatterns,
@@ -96,5 +100,118 @@ describe('the run\'s source', () => {
     expect(specTestExecutionResultOf({ ...result, evidence: undefined })).toBeNull()
     expect(specTestExecutionResultOf('x')).toBeNull()
     expect(['webm', 'gif', 'png', 'jpeg'].map((f) => specTestEvidenceContentType(f as 'webm'))).toEqual(['video/webm', 'image/gif', 'image/png', 'image/jpeg'])
+  })
+})
+
+describe('test accounts (#793)', () => {
+  const DIGEST = 'ab'.repeat(32)
+
+  it('keeps a valid testAccounts, either part alone, and a value of 4,096 bytes with emoji', () => {
+    const big = '🔑'.repeat(1024) // 4 bytes each
+    const accounts = { approvedDigest: DIGEST, secrets: { 'staging-admin': 'pw', 'a.b_c-1': big } }
+    const kept = checkSpecTestExecutionRequest({ ...valid, testAccounts: accounts }).testAccounts!
+    expect(kept.approvedDigest).toBe(DIGEST)
+    expect({ ...kept.secrets }).toEqual(accounts.secrets)
+    expect(checkSpecTestAccounts({ approvedDigest: DIGEST })).toEqual({ approvedDigest: DIGEST })
+    expect({ ...checkSpecTestAccounts({ secrets: { k: 'v' } }).secrets }).toEqual({ k: 'v' })
+    expect(checkSpecTestAccounts({})).toEqual({})
+    // a key named __proto__ is an ordinary key: it does not reach the record's prototype
+    const proto = checkSpecTestAccounts(JSON.parse('{"secrets":{"__proto__":"v"}}'))
+    expect(Object.getPrototypeOf(proto.secrets)).toBeNull()
+    expect(proto.secrets!['__proto__']).toBe('v')
+  })
+
+  it('refuses each bad part by name, never with the value', () => {
+    const cases: Array<[unknown, string]> = [
+      [[], 'testAccounts must be an object'],
+      ['x', 'testAccounts must be an object'],
+      [{ approvedDigest: DIGEST.toUpperCase() }, 'approvedDigest must be a sha256 digest'],
+      [{ approvedDigest: 'ab'.repeat(31) }, 'approvedDigest must be a sha256 digest'],
+      [{ approvedDigest: null }, 'approvedDigest must be a sha256 digest'],
+      [{ secrets: [] }, 'testAccounts.secrets must be an object'],
+      [{ secrets: null }, 'testAccounts.secrets must be an object'],
+      [{ secrets: { 'a/b': 'SECRET-VALUE' } }, 'has a key that is not 1 to 100'],
+      [{ secrets: { '../x': 'SECRET-VALUE' } }, 'has a key that is not 1 to 100'],
+      [{ secrets: { 'a b': 'SECRET-VALUE' } }, 'has a key that is not 1 to 100'],
+      [{ secrets: { ['k'.repeat(101)]: 'SECRET-VALUE' } }, 'has a key that is not 1 to 100'],
+      [{ secrets: { '': 'SECRET-VALUE' } }, 'has a key that is not 1 to 100'],
+      [{ secrets: { k: '' } }, 'testAccounts.secrets.k must be 1 to 4,096 bytes'],
+      [{ secrets: { k: 7 } }, 'testAccounts.secrets.k must be 1 to 4,096 bytes'],
+      [{ secrets: { k: `${'🔑'.repeat(1024)}x` } }, 'testAccounts.secrets.k must be 1 to 4,096 bytes'],
+      [{ secrets: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`k${i}`, 'v'])) }, 'holds at most 200 values'],
+      [{ secrets: {}, token: 'SECRET-VALUE' }, 'testAccounts has an unknown field: token'],
+    ]
+    for (const [testAccounts, message] of cases) {
+      let thrown: Error | null = null
+      try {
+        checkSpecTestExecutionRequest({ ...valid, testAccounts })
+      } catch (error) {
+        thrown = error as Error
+      }
+      expect(thrown?.message).toContain(message)
+      expect(thrown?.message).not.toContain('SECRET-VALUE')
+    }
+    expect(Object.keys(checkSpecTestAccounts({ secrets: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, 'v'])) }).secrets!)).toHaveLength(200)
+  })
+
+  it('checks the file question: the checkouts folder only', () => {
+    expect(checkSpecTestAccountsFileRequest({ workingDirectory: '/data/workspace' })).toEqual({ workingDirectory: '/data/workspace' })
+    for (const [value, message] of [
+      [null, 'must be an object'],
+      [[], 'must be an object'],
+      [{}, 'workingDirectory must be an absolute path'],
+      [{ workingDirectory: 'data' }, 'workingDirectory must be an absolute path'],
+      [{ workingDirectory: '/a\0b' }, 'workingDirectory must be an absolute path'],
+      [{ workingDirectory: `/${'a'.repeat(1000)}` }, 'workingDirectory must be an absolute path'],
+      [{ workingDirectory: '/data', folder: '/etc' }, 'unknown field: folder'],
+    ] as Array<[unknown, string]>) expect(() => checkSpecTestAccountsFileRequest(value)).toThrow(message)
+  })
+
+  it('answers the described file within its limits, and never echoes an entry that is not a valid ref', () => {
+    const L = SPEC_TEST_ACCOUNTS_FILE_LIMITS
+    const described = {
+      exists: true,
+      digest: DIGEST,
+      errors: Array.from({ length: 60 }, (_, i) => `error ${i} ${'e'.repeat(600)}`),
+      warnings: ['w'],
+      sites: ['staging.example.test'],
+      block: [],
+      environments: [
+        {
+          name: 'staging',
+          kind: 'staging',
+          url: 'https://staging.example.test',
+          sites: [],
+          siteSignIn: true,
+          accounts: [{
+            name: 'admin',
+            fields: [
+              { field: 'email', ref: 'admin@example.test', source: 'literal', fillName: 'STAGING_ADMIN_EMAIL' },
+              { field: 'password', ref: 'hunter2-written-by-mistake', source: 'invalid', fillName: 'STAGING_ADMIN_PASSWORD' },
+              { field: 'authenticator', ref: 'secret:staging-totp', source: 'secret', fillName: 'STAGING_ADMIN_OTP' },
+              { field: 'cookie', ref: 'x', source: 'secret', fillName: 'X' },
+              { field: 'password', ref: 'x', source: 'keychain', fillName: 'Y' },
+            ],
+          }],
+        },
+        { name: 'odd', kind: 'mainframe', sites: [], siteSignIn: false, accounts: [] },
+      ],
+      commands: ['bun run seed'],
+    }
+    const answer = specTestAccountsFileOf(described, { repository: 'acme/shop', path: '.nexgile/browser.json' })
+    expect(answer).toMatchObject({ repository: 'acme/shop', path: '.nexgile/browser.json', exists: true, digest: DIGEST, warnings: ['w'], commands: ['bun run seed'] })
+    expect(answer.errors).toHaveLength(L.messages)
+    expect(answer.errors[0]!.length).toBe(L.messageChars)
+    expect(answer.errors[0]!.endsWith('…')).toBe(true)
+    expect(answer.environments.map((e) => e.name)).toEqual(['staging'])
+    expect(answer.environments[0]!.accounts[0]!.fields).toEqual([
+      { field: 'email', source: 'literal', ref: 'admin@example.test', fillName: 'STAGING_ADMIN_EMAIL' },
+      { field: 'password', source: 'invalid', ref: null, fillName: 'STAGING_ADMIN_PASSWORD' },
+      { field: 'authenticator', source: 'secret', ref: 'secret:staging-totp', fillName: 'STAGING_ADMIN_OTP' },
+    ])
+    expect(JSON.stringify(answer)).not.toContain('hunter2')
+    // a digest that is not one is dropped, and no repository is null
+    expect(specTestAccountsFileOf({ ...described, digest: 'nope' }, { path: 'x' })).not.toHaveProperty('digest')
+    expect(specTestAccountsFileOf({ ...described, digest: undefined }, { path: 'x' }).repository).toBeNull()
   })
 })

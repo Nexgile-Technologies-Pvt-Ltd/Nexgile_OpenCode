@@ -395,6 +395,8 @@ beforeAll(async () => {
     flagPollMs: 50,
     // three reads for a 40-byte recording: the parts are joined as they come
     evidenceChunkBytes: 16,
+    // #793: the project's test account values are decrypted for each turn
+    keys: w.deps.keys,
   }
   configureTestAgent(env)
   registerTestAgentJobs(registry)
@@ -690,6 +692,40 @@ describe('a run of three executions, one turn each', () => {
 })
 
 // ── the turn's own refusals ─────────────────────────────────────────────────
+
+describe('test accounts (#793)', () => {
+  test('each turn carries the approved digest and the values a project admin set; none when the project set nothing up', async () => {
+    const SECRET = 'TST793-AGENT-RUN-VALUE'
+    const digest = 'c'.repeat(64)
+    // nothing set up: no testAccounts field at all (a runner of an earlier release refuses one)
+    const plain = await aRun(1)
+    const first = await started(P.editor, plain.run.id)
+    await drive()
+    expect(requests.filter((r) => r.runId === first.id).map((r) => 'testAccounts' in r)).toEqual([false])
+    // a project admin approved the file and set a value
+    await w.t.admin`insert into spec_test_account_approvals (org_id, project_id, digest, approved_by, approved_at) values (${A}, ${main.id}, ${digest}, ${P.admin.userId}, now())`
+    const set = await call(P.admin, 'PUT', `${org()}/spec-projects/${main.id}/test-accounts/secrets/staging-admin`, { value: SECRET })
+    expect(set.status).toBe(200)
+    try {
+      const { run } = await aRun(2)
+      const agent = await started(P.editor, run.id, { browserEnvironment: 'staging' })
+      expect(await drive()).toBe(2)
+      const mine = requests.filter((r) => r.runId === agent.id)
+      expect(mine.map((r) => r.testAccounts)).toEqual([
+        { approvedDigest: digest, secrets: { 'staging-admin': SECRET } },
+        { approvedDigest: digest, secrets: { 'staging-admin': SECRET } },
+      ])
+      // the value is in no prompt, job payload or log line
+      expect(mine.some((r) => r.prompt.includes(SECRET) || r.followUp.includes(SECRET))).toBe(false)
+      const payloads = ((await w.t.admin`select payload::text as t from jobs where kind like 'tests.agent_run.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
+      expect(payloads.includes(SECRET)).toBe(false)
+      expect((w.lines ?? []).join('\n').includes(SECRET)).toBe(false)
+    } finally {
+      await w.t.admin`delete from spec_test_account_approvals where project_id = ${main.id}`
+      await w.t.admin`delete from spec_test_account_secrets where project_id = ${main.id}`
+    }
+  })
+})
 
 describe("a turn's token", () => {
   test("lists the test agent's three tools; another execution's id, another tool and a credential in the comment are refused", async () => {
