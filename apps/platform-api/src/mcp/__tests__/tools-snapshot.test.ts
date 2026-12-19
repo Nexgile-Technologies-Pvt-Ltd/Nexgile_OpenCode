@@ -20,7 +20,8 @@ const REPO = join(import.meta.dir, '../../../../..')
 
 /**
  * The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools and GRN-2's card too);
- * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment`).
+ * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment` and
+ * AGT-3.1's `list_skills` and `read_skill`).
  */
 async function listedTools(turn = true, clientId?: string): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
@@ -58,11 +59,13 @@ describe('the tools clients see', () => {
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
-  test("AGT-4.2: read_chat_attachment is listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment'])
-    expect((await listedTools(true)).map((t) => t.name)).not.toContain('read_chat_attachment')
-    expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain('read_chat_attachment')
-    expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain('read_chat_attachment')
+  test("AGT-4.2 and AGT-3.1: read_chat_attachment, list_skills and read_skill are listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill'])
+    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS) {
+      expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
+      expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+      expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+    }
   })
 
   test('docs/specs/mcp.md describes every tool and keeps a Changes list', () => {

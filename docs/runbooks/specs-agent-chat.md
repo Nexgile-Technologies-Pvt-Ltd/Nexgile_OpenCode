@@ -134,6 +134,29 @@ Files attached to a question (AGT-4.2) are PLT-17 objects of the class `agent_ch
   finished (after 24 hours), refused and failed files (after a day), files no question took (after 7 days) and objects
   of the class left without their row; it logs `specs.agent_chat.attachments_swept` with its counts.
 
+### Skills
+
+A question can choose one skill of the chat's project (AGT-3, [ask-the-agent.md](../specs/ask-the-agent.md#skills)),
+and every answer's instructions list the project's skills (at most 50, with their descriptions) so the agent reads
+one with `read_skill` when the question matches it. Skills are `spec_documents` of kind `skill` (SSK-1); an answer
+records the skills that reached the agent in `spec_agent_chat_messages.skill_ids` (ids only, at most 20).
+
+- **A skill is refused when the person chooses it** (404 `not_found`, `details.reason` `skill_not_found`): it was
+  deleted, belongs to another project, or the person may not read it. That is the check working; nothing is stored.
+- **The tools fail or are slow**: `mcp_tool_calls_total{tool="list_skills"|"read_skill",outcome}` and
+  `mcp_tool_duration_ms{tool}` ([specs-mcp.md](specs-mcp.md)). `denied` is expected (a skill not there, or another
+  project than the chat's); `failure` is not.
+- **Prompts too large or costly**: a chosen skill puts up to 60,000 characters of its instructions in every message of
+  the turn; `read_skill` pages at 100,000. Ask the team to shorten long skills (the Skills tab shows them).
+- **A skill makes the agent do what the team did not mean**: a skill is the project members' own instructions, so the
+  agent follows it, but it cannot give the agent a tool, a right or a source the turn does not already have (the
+  token's tools stay the same). If answers go wrong because of skills, turn them off for the organisation
+  ([`specs.agent_chat_skills`](kill-switches.md#specsagent_chat_skills)): choosing a skill answers 403
+  `feature_disabled`, turns leave skills out, and the chat goes on without them.
+- **Which answers used a skill** (for the person who asks, as the organisation):
+  `select id, skill_ids from spec_agent_chat_messages where chat_id = '<chat>' and cardinality(skill_ids) > 0;`.
+  Never select `text` for this.
+
 ### Answers without the Specs tools
 
 1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).

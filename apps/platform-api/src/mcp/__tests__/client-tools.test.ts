@@ -21,6 +21,8 @@ const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE]
 /** The chat's own tools: the proposals and GRN-2's Questions card. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions'].sort()
+/** AGT-4.2's file tool and AGT-3.1's skill tools: the chat's own client's alone. */
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill']
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
@@ -89,15 +91,20 @@ describe('the list itself', () => {
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
   })
 
-  test('a client not on the list may call every tool but the chat\'s own tools and its file tool (its scopes decide)', () => {
+  test('a client not on the list may call every tool but the chat\'s own tools, its file tool and its skill tools (its scopes decide)', () => {
     expect(allowedToolsOf('client-1', READ_WRITE)).toBeNull()
-    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!CHAT_ONLY.includes(t) && t !== 'read_chat_attachment')
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!CHAT_ONLY.includes(t) && !AGENT_ONLY.includes(t))
     for (const t of CHAT_ONLY) expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
     expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort() as string[]).toEqual(CHAT_ONLY)
     // AGT-4.2: the chat's file tool, for the chat's own client only
     expect(clientMayCall('client-1', 'read_chat_attachment', READ_WRITE)).toBe(false)
     expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'read_chat_attachment', READ)).toBe(true)
-    expect([...SPECS_MCP_AGENT_ONLY_TOOLS]).toEqual(['read_chat_attachment'])
+    expect([...SPECS_MCP_AGENT_ONLY_TOOLS] as string[]).toEqual(AGENT_ONLY)
+    // AGT-3.1: the chat's skill tools, for the chat's own client only, with a read-only token
+    for (const t of ['list_skills', 'read_skill']) {
+      expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
+      expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, READ)).toBe(true)
+    }
   })
 
   test('GRN-2: the chat client may ask questions with a read-only token too (the card changes nothing of the project)', () => {

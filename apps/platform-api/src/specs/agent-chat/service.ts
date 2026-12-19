@@ -67,6 +67,7 @@ import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { checkedReferences } from './references.ts'
+import { requireReadableSkill } from './skills.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyTargetChange,
@@ -137,7 +138,7 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -232,6 +233,8 @@ export interface SendOptions {
   answers?: AgentChatAnswers | undefined
   /** AGT-4.2: ready attachments of the chat that no question took yet (attachments.ts). */
   attachmentIds?: readonly string[] | undefined
+  /** AGT-3: a skill of the chat's project whose instructions the turn follows (skills.ts). */
+  skillId?: string | undefined
 }
 
 /**
@@ -274,6 +277,12 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       }
       if (attachmentIds.length > AGENT_CHAT_LIMITS.attachmentsPerMessage) throw invalid('body.attachmentIds', `must be at most ${AGENT_CHAT_LIMITS.attachmentsPerMessage} files`)
       const attachments = attachmentIds.length > 0 ? await takeableAttachments(tx, chat.id, actor.userId, attachmentIds) : []
+      // AGT-3: a skill of the chat's project the person may read, behind its own kill switch
+      if (opts.skillId !== undefined && opts.answers) throw invalid('body.skillId', 'choose a skill with a question, not with answers')
+      if (opts.skillId !== undefined && !env.flagEnabled('specs.agent_chat_skills', { orgId, userId: actor.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_skills' } })
+      }
+      const skillIds = opts.skillId !== undefined ? [(await requireReadableSkill(tx, reader, opts.skillId)).id] : []
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
       // first one's message is the last one after it); the platform writes them as the person's words
@@ -310,10 +319,11 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
-                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${at}, ${at})`
+                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${at}, ${at})`
+        // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts)
         await tx.named('specs.agent_chat.insert_answer')`
           insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
           values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`

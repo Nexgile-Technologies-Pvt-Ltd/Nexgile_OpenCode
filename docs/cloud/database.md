@@ -508,6 +508,10 @@ The base tables:
   its feature document or its project; `created_by` is set to null when the person is deleted. A feature's name is
   unique among the project's features by 0012's index. RLS forced with `org_isolation`, `platform_roles` and
   `backup_read`. Expand only.
+- `0117_agent_chat_skills.sql` (AGT-3.1) adds `spec_agent_chat_messages.skill_ids` (`uuid[]`, empty by default, 20
+  at most by a check): on a question, the skill the person chose for it; on an answer, that skill once the turn gave it
+  to the agent, then each skill the agent read with `read_skill`, in the order they were first used (SSK-1's skills,
+  `spec_documents` of kind `skill`; ids only, the API names them as the reader may see them). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

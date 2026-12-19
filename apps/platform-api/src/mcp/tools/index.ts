@@ -8,7 +8,8 @@
  * AGT-2.2 added the five proposal tools of an Ask the agent turn, which are registered only for a call with a turn's
  * token (`chatOnly`). GRN-2 added the turn's `ask_questions` (chat-only too, and not listed while `specs.agent_questions`
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
- * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`.
+ * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
+ * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -26,12 +27,14 @@ import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
+import { listSkillsTool } from './list-skills.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeWorkItemsTool } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
+import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
@@ -43,6 +46,7 @@ import { whoamiTool } from './whoami.ts'
 
 /**
  * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, AGT-4.2's chat file tool,
+ * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
  * SYNC-1.1's two push tools,
  * AGT-2.2's five proposal tools and GRN-2's `ask_questions`, in the order `tools/list` names them.
@@ -59,6 +63,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readKnowledgeFileTool,
   viewKnowledgeImageTool,
   readChatAttachmentTool,
+  listSkillsTool,
+  readSkillTool,
   listFeedbackThemesTool,
   listDocumentCommentsTool,
   listTestCasesTool,

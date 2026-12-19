@@ -34,6 +34,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   view_knowledge_image: { organisation: 'acme', fileId: DOC },
   read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
+  list_skills: { organisation: 'acme', project: 'NEX' },
+  read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -56,7 +58,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one and AGT-4.2's one), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-two tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one, AGT-4.2's one and AGT-3.1's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -69,6 +71,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_knowledge_file',
       'view_knowledge_image',
       'read_chat_attachment',
+      'list_skills',
+      'read_skill',
       'list_feedback_themes',
       'list_document_comments',
       'list_test_cases',
@@ -235,7 +239,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -276,6 +280,35 @@ describe('SPECS_MCP_TOOLS', () => {
       expect({ bad, ok: linking.safeParse({ project: 'NEX', paths: [bad] }).success }).toEqual({ bad, ok: false })
     }
     expect(linking.safeParse({ project: 'NEX', paths: ['x'.repeat(SPECS_MCP_LIMITS.linkingPathChars)] }).success).toBe(true)
+  })
+
+  test("AGT-3.1: list_skills and read_skill are reads of the chat's own client, by a project and a skill's name or id", () => {
+    for (const name of ['list_skills', 'read_skill'] as const) {
+      expect(SPECS_MCP_TOOLS[name].access).toBe('read')
+      expect(SPECS_MCP_AGENT_ONLY_TOOLS).toContain(name)
+      expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain(name)
+    }
+    const list = SPECS_MCP_TOOLS.list_skills.input
+    expect(list.safeParse({ project: 'NEX' }).success).toBe(true)
+    expect(list.safeParse({}).success).toBe(false)
+    const read = SPECS_MCP_TOOLS.read_skill.input
+    expect(read.safeParse({ project: 'NEX', skill: 'review-requirements' }).success).toBe(true)
+    expect(read.safeParse({ project: DOC, skill: DOC }).success).toBe(true)
+    for (const skill of ['', 'Review Requirements', '../etc', '-x', 'x'.repeat(65), 'review requirements', 'révision']) expect({ skill, ok: read.safeParse({ project: 'NEX', skill }).success }).toEqual({ skill, ok: false })
+    expect(read.safeParse({ skill: 'review-requirements' }).success).toBe(false)
+    expect(read.safeParse({ project: 'NEX', skill: 'x', cursor: '-1' }).success).toBe(false)
+    expect(read.safeParse({ project: 'NEX', skill: 'x', cursor: '1234567890' }).success).toBe(false)
+    const facts = { id: DOC, name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements' }
+    const listed = SPECS_MCP_TOOLS.list_skills.output
+    expect(listed.safeParse({ project: { id: DOC, key: 'NEX', name: 'Nexgile' }, skills: [facts, { ...facts, description: null }] }).success).toBe(true)
+    expect(listed.safeParse({ project: { id: DOC, key: 'NEX', name: 'Nexgile' }, skills: Array.from({ length: SPECS_MCP_LIMITS.skills + 1 }, () => facts) }).success).toBe(false)
+    expect(listed.safeParse({ project: { id: DOC, key: 'NEX', name: 'Nexgile' }, skills: [{ ...facts, category: 'other' }] }).success).toBe(false)
+    expect(listed.safeParse({ project: { id: DOC, key: 'NEX', name: 'Nexgile' }, skills: [{ ...facts, description: 'x'.repeat(1025) }] }).success).toBe(false)
+    const output = SPECS_MCP_TOOLS.read_skill.output
+    const page = { ...facts, instructions: 'x'.repeat(100_000), total: 150_000, next: '100000' }
+    expect(output.safeParse(page).success).toBe(true)
+    expect(output.safeParse({ ...page, instructions: 'x'.repeat(100_001) }).success).toBe(false)
+    expect(output.safeParse({ ...page, markdown: '' }).success).toBe(false)
   })
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {

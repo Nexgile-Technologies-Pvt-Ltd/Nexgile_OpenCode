@@ -27,6 +27,7 @@ import {
   skillExportText,
   setSkillFrontMatterName,
   skillFrontMatterText,
+  skillInstructionsOf,
   withSkillFrontMatter,
 } from '../skills.ts';
 import { parseSteeringContent } from '../steering/front-matter.ts';
@@ -243,5 +244,15 @@ describe('the Skill tab replaces front matter it cannot edit', () => {
     const fixed = readSkillFrontMatter(`---\n${raw}\n---\n\n# Errors\n`);
     expect(fixed).toMatchObject({ name: 'write-api-errors', description: fm.description, category: 'design', problem: null });
     expect(skillIssues(fixed)).toEqual([]);
+  });
+});
+
+describe('skillInstructionsOf (AGT-3)', () => {
+  it('is the text the agent follows: without the front matter, trimmed', () => {
+    expect(skillInstructionsOf('---\nname: x\ndescription: "Use it"\ncategory: design\n---\n\n# Do it\n\nStep one.\n\n')).toBe('# Do it\n\nStep one.');
+    expect(skillInstructionsOf('# No front matter\n')).toBe('# No front matter');
+    expect(skillInstructionsOf('\ufeff---\nname: x\n---\nBody')).toBe('Body');
+    expect(skillInstructionsOf('---\nname: x\n---\n')).toBe('');
+    expect(skillInstructionsOf('')).toBe('');
   });
 });

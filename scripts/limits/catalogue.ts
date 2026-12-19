@@ -52,7 +52,7 @@ import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
-import { AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -1066,6 +1066,10 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: 'at once', over: '422 `limit_reached` (`details.limit`: `attachments_per_message`)', owner: 'AGT-4.2' },
     { what: "Text of a file attached to Ask the agent, once converted", key: 'file', limit: `${num(ATTACHMENT_TEXT_MAX_CHARS)} characters`, window: '—', over: 'the file is `failed` / `too_large`', owner: 'AGT-4.2' },
     { what: 'A file attached to Ask the agent that no question took', key: 'file', limit: `${num(UNSENT_RETENTION_DAYS)} days`, window: '—', over: 'the daily `agent_chat.attachments.sweep` deletes it (an upload never finished after 24 hours, a refused or failed file after a day)', owner: 'AGT-4.2' },
+    // AGT-3.1: skills in Ask the agent
+    { what: "Skills the Ask the agent's instructions list (name and description)", key: 'turn', limit: num(AGENT_CHAT_PROMPT_SKILLS), window: '—', over: 'the rest are counted; the agent lists them with `list_skills`', owner: 'AGT-3' },
+    { what: "Text of the skill a question chose, in the agent's prompt", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SKILL_CHARS)} characters`, window: '—', over: 'the rest is cut; the agent reads it with `read_skill`', owner: 'AGT-3' },
+    { what: 'Skills an Ask the agent answer records (the chosen one and each one `read_skill` read)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.skillsPerMessage), window: '—', over: 'the next ones are read but not recorded', owner: 'AGT-3' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // AGT-2.3: what one answer's turn writes through the Specs tools
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },

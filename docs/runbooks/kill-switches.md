@@ -287,6 +287,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   for one organisation), then `set specs.agent_chat_attachments --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#attached-files).
 
+### specs.agent_chat_skills
+
+- **When**: skills in Ask the agent (AGT-3) misbehave: a skill whose instructions make the agent do what the team did
+  not mean, prompts that grow too large or cost too much with long skills, or the skill tools overloading the database.
+- **What people see**: a question that chooses a skill answers 403 `feature_disabled` ("This feature is turned off for
+  now"); a turn that starts leaves the chosen skill and the list of the project's skills out of the prompt (its answer
+  records no skill), and the agent's `list_skills` and `read_skill` answer `feature_disabled`. **Keeps working**: the chat itself and questions
+  without a skill, the Skills tab (making, editing and deleting skills), and the skills already recorded on answers.
+- **Command and back on**: `kill specs.agent_chat_skills` (or `set specs.agent_chat_skills --deny-org <slug>` for one
+  organisation), then `set specs.agent_chat_skills --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skills).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

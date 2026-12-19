@@ -944,7 +944,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; a body of 512 KiB |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
@@ -1026,6 +1026,20 @@ the same as a chat that is not there, to project members, admins and other organ
   objects left without their row. Kill switch `specs.agent_chat_attachments`: off, an upload and a question with files
   answer 403 `feature_disabled`, a turn leaves the files out and `read_chat_attachment` finds nothing; files already
   attached can still be listed, opened and deleted. The files are in the person's export (`agent-chat-files/`).
+- **Skills** (AGT-3, skills.ts, migration 0117): SSK-1's project skills (`spec_documents` of kind `skill`). **send**
+  takes `skillId`, one skill of the chat's project the person may read (`documentAccess`; else 404 `not_found` with
+  `details.reason` `skill_not_found`, nothing stored; 400 with `answers`). The question stores it in
+  `spec_agent_chat_messages.skill_ids` (uuid[], at most 20, a check constraint). The answer records the skills that
+  reach the agent, while it streams: the chosen one first once the runner took the turn with it (`recordChosenSkill`;
+  not when it was deleted or is no longer readable by then, the switch is off, or the runner refused or could not take
+  the turn), and each skill the agent reads with `read_skill` (`recordSkillUse`). The messages answer them as `skills`
+  (id, name, title, `deleted`). The turn reads the chosen skill again as the person and puts its instructions (front
+  matter removed, at most 60,000 characters) in a `<skill>` tag before the question, as instructions; the instructions
+  with tools list the project's skills (50 at most, by category, title and name) for the agent to load with
+  `read_skill`. The tools `list_skills` and `read_skill` (mcp/tools/list-skills.ts, read-skill.ts, `specs:read`, the
+  chat's own client only) read the chat's own project only when the token is bound to a turn. Kill switch
+  `specs.agent_chat_skills`: off, a question with a skill answers 403 `feature_disabled`, a turn leaves skills out and
+  both tools answer `feature_disabled`. The ids are in the person's export (`skillIds`).
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's

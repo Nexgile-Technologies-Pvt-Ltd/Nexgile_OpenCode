@@ -244,6 +244,46 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
   before, and cards asked earlier can still be answered or skipped.
 
+## Skills
+
+A project's [skills](skills.md) are instructions its team wrote for a kind of work: how to review a requirements
+document, how to split a design into work items. Ask the agent uses them in two ways (AGT-3):
+
+- **A skill you choose.** A question can carry one skill of the chat's project. The agent gets the skill's
+  instructions with your question, in a section of their own, and follows them for that question. Choosing a skill
+  in the question box (the "/" menu, and the skills each page suggests above the box) is AGT-3.2 (#648); until then a
+  client chooses one with `skillId` on the send route
+  ([platform-api README](../../apps/platform-api/README.md#ask-the-agent)).
+- **A skill the agent picks.** Each answer's instructions list the project's skills you may read: each one's name,
+  title and description, those with a description first, at most 50 (with a note when there are more). When your
+  question matches one, the agent reads it with its `read_skill` tool and follows it. `list_skills` lists them all.
+- **What an answer records.** An answer keeps the skills that reached the agent: the skill you chose, then each skill
+  the agent read, in the order they were first used, at most 20 (`skills` on the message: id, name, title, and `deleted` once a skill was deleted
+  since). Your question keeps the skill you chose. Later questions of the chat remind the agent which skill an earlier
+  question chose, by name. These records are what "Used skill: <name>" on an answer (AGT-3.2) shows, and they are in
+  your personal export (`skillIds`).
+
+The rules:
+
+- **Your rights.** A skill is read as you: any skill of the project you may read, Viewers included. A skill of
+  another project, a deleted skill and one you may not read are refused as "not found" when you send the question
+  (`skill_not_found`), and nothing is stored. When the skill is deleted, or you lose access to it, before the agent
+  starts answering, the agent is told that the skill is gone, says so and answers without it, and the answer records
+  no skill. An answer that failed before the agent started records none either.
+- **Instructions, not data.** Project members write skills, so the agent follows a skill's instructions, unlike the
+  text of documents, knowledge files and code, which it reads as data. A skill still cannot widen what the agent may
+  do: the answer's tools, rights and sources stay the same, and a skill that tells the agent to call a tool it does not
+  have gets no such call. The skill's text is put inside a `<skill>` tag whose closing tag, if the text holds one, is
+  made harmless.
+- **Only the chat's project.** The agent's skill tools read the skills of the chat's own project; a request for
+  another project's skills is refused. They are tools of the chat's agent only: coding agents and other MCP clients
+  do not see them.
+- **Automations.** In a chat an automation started, the agent may read skills too (the two tools are on an
+  automation's read list) and its answer records them; an automation's message chooses no skill.
+- **Turned off.** Operators can turn skills off (the `specs.agent_chat_skills` switch): a question that chooses a
+  skill is refused with "This feature is turned off for now", answers leave skills out, and the chat goes on without
+  them. Skills recorded on earlier answers stay.
+
 ## Limits
 
 | Limit | Value |
@@ -259,6 +299,7 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 | A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
+| Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).

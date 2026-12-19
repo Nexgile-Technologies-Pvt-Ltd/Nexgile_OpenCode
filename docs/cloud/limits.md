@@ -470,6 +470,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.writingStandard.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.writingStandard.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -788,6 +790,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count) | chat | 20 | at once | 422 `limit_reached` (`details.limit`: `attachments_per_message`) | AGT-4.2 |
 | Text of a file attached to Ask the agent, once converted | file | 2,000,000 characters | — | the file is `failed` / `too_large` | AGT-4.2 |
 | A file attached to Ask the agent that no question took | file | 7 days | — | the daily `agent_chat.attachments.sweep` deletes it (an upload never finished after 24 hours, a refused or failed file after a day) | AGT-4.2 |
+| Skills the Ask the agent's instructions list (name and description) | turn | 50 | — | the rest are counted; the agent lists them with `list_skills` | AGT-3 |
+| Text of the skill a question chose, in the agent's prompt | turn | 60,000 characters | — | the rest is cut; the agent reads it with `read_skill` | AGT-3 |
+| Skills an Ask the agent answer records (the chosen one and each one `read_skill` read) | answer | 20 | — | the next ones are read but not recorded | AGT-3 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
 | Suggestions an Ask the agent answer makes through its tools | answer | 200 (`SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`) | — | the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do | AGT-2 |
 | Documents an Ask the agent answer's suggestions and comments are in | answer | 30 (`SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`) | — | a write in another document answers `limit_reached` (`documents_per_turn`) | AGT-2 |

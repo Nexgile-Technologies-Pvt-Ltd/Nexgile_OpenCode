@@ -237,6 +237,16 @@ export const FLAGS = [
       'specs/agent-chat/attachments.ts (the upload route), specs/agent-chat/service.ts (the send path), specs/agent-chat/turns.ts (the prompt of a turn that starts) and mcp/tools/read-chat-attachment.ts',
   },
   {
+    key: 'specs.agent_chat_skills',
+    description:
+      "Skills in Ask the agent (AGT-3): while off, a question that chooses a skill answers 403 feature_disabled, a turn that starts leaves the chosen skill and the list of the project's skills out of the prompt, and the agent's list_skills and read_skill answer feature_disabled. Questions without a skill, the chat itself and the Skills tab keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/service.ts (the send path), specs/agent-chat/turns.ts (the prompt of a turn that starts), mcp/tools/list-skills.ts and mcp/tools/read-skill.ts',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

@@ -233,6 +233,11 @@
  * their schemas (a spec's features, a feature's changes with each spec's workflow and work item counts) add 1,647 bytes
  * minified and 308 gzip (356,934 and 84,731 on Linux before them, with GRN-6.1 and SYNC-1.1; 358,581 and 85,039 with
  * them), past 350 KB by 181 bytes. The budgets are now 352 KB and 84 KB.
+ *
+ * AGT-3.1 (2026-12-19): the skills of an Ask the agent message (`skillId` on send, `skills` on a message, the
+ * `specs.agent_chat_skills` flag), which the chat's "/" menu and its "Used skill" line will use, add 391 bytes minified
+ * and 87 gzip (359,191 and 85,211 on Linux before them, with DOC-1.1 and GRN-9; 359,582 and 85,298 with them), within
+ * 352 KB and 84 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

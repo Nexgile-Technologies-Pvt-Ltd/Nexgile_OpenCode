@@ -51,7 +51,9 @@ writes, consistent with EARS and the project's templates:
 - The repository export and the project's archive write them like every skill (`.nexgile/skills/<name>/SKILL.md`), so
   the desktop app and coding agents read the same rules.
 - Making the agent read the current rules before it writes that kind of document, and adding them to its prompts, is
-  **Skill rules** (SSK-2.2, issue #664), which is not built yet; the agent's `read_skill` comes with AGT-3 (#646).
+  **Skill rules** (SSK-2.2, issue #664), which is not built yet. The Ask the agent chat already lists the project's
+  skills and reads one with `read_skill` when a question matches it, and a question can choose one
+  ([ask-the-agent.md](ask-the-agent.md#skills), AGT-3).
 
 ## Built-in skills
 

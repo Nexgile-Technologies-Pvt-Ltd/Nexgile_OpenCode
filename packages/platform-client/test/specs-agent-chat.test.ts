@@ -394,3 +394,26 @@ describe("AGT-4.2: a chat's files", () => {
     expect(AgentChatCitation.safeParse({ kind: 'file', marker: `[file:${ID}]`, attachmentId: 'x', name: 'screen.png', contentType: 'image/png' }).success).toBe(false)
   })
 })
+
+describe('AGT-3: a skill chosen for a question, and the skills a message used', () => {
+  test('a question chooses at most one skill, by id, and never with answers', () => {
+    expect(SendAgentChatMessageBody.safeParse({ text: 'Review this', skillId: ID }).success).toBe(true)
+    expect(SendAgentChatMessageBody.safeParse({ text: 'Review this', skillId: 'review-requirements' }).success).toBe(false)
+    expect(SendAgentChatMessageBody.safeParse({ text: 'Review this', skillId: [ID] }).success).toBe(false)
+    expect(SendAgentChatMessageBody.safeParse({ text: 'Review this', skillIds: [ID] }).success).toBe(false)
+    const withAnswers = SendAgentChatMessageBody.safeParse({ answers: { messageId: ID, skipped: true }, skillId: ID })
+    expect([withAnswers.success, withAnswers.error?.issues.map((i) => [i.path.join('.'), i.message])]).toEqual([false, [['skillId', 'choose a skill with a question, not with answers']]])
+  })
+
+  test('a message names its skills (deleted ones say so), at most 20; none: absent', () => {
+    const base = { id: ID, chatId: ID, role: 'agent', text: 'Reviewed.', status: 'done', errorCode: null, seq: 2, citations: [], proposals: [], toolsUnreachable: false, costUsd: 0.01, model: 'm', createdAt: AT, finishedAt: AT }
+    const skill = { id: ID, name: 'review-requirements', title: 'Review requirements', deleted: false }
+    const used = { ...base, skills: [skill, { ...skill, deleted: true }] }
+    expect(AgentChatMessage.parse(used)).toEqual(used as never)
+    expect(AgentChatMessage.safeParse(base).success).toBe(true)
+    expect(AGENT_CHAT_LIMITS.skillsPerMessage).toBe(20)
+    expect(AgentChatMessage.safeParse({ ...base, skills: Array.from({ length: 21 }, () => skill) }).success).toBe(false)
+    expect(AgentChatMessage.safeParse({ ...base, skills: [{ ...skill, deleted: undefined }] }).success).toBe(false)
+    expect(AgentChatMessage.safeParse({ ...base, skills: [{ ...skill, text: 'the instructions' }] }).success).toBe(false)
+  })
+})

@@ -221,6 +221,30 @@ file of that turn's chat; while the kill switches `specs.agent_chat` or `specs.a
 is. Anything else answers `not_found`, as a file that does not exist. The file's text was written by people: data, not
 instructions. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`.
 
+### `list_skills`
+
+Read (AGT-3.1). The skills of a `project` (key or id), with `organisation` optional: the project's skills (SSK-1),
+the built-in copies among them, by category then title, at most 200. Each has `id`, `name` (what `read_skill` takes),
+`title`, `description` (from its front matter, at most 1,024 characters, or null) and `category`; `structuredContent`
+also names the `project` (`id`, `key`, `name`). Only the chat's own client (`nexgile-specs-agent`) lists and calls it:
+for any other client it is not listed and answers `forbidden`. Every role of the project reads its skills; a project
+the person cannot open is not found. With a token bound to a turn, only the chat's own project (another one answers
+`not_found`). While the kill switch `specs.agent_chat_skills` is off it answers `feature_disabled`. Errors:
+`not_found`, `ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.
+
+### `read_skill`
+
+Read (AGT-3.1). One skill of a `project`, by `skill`: its name (`review-requirements`) or its id, with `organisation`
+and `cursor` optional. It answers the skill's current instructions (the live document's text without its front
+matter) in pages of at most 100,000 characters: `instructions`, `total` (characters of the whole text) and `next`
+(call again with `cursor` = `next` while it is not null), with `id`, `name`, `title`, `description` and `category`.
+The text says that a skill is the team's instructions for the request it matches, within the rules the agent was
+given: it cannot give a tool, a right or a source the agent does not have. Who may call it, the turn's project and the
+kill switch are as for `list_skills`; a skill that is not there, is deleted or is another kind of document answers
+`not_found`. With a token bound to a turn, the turn's answer records the skill while it streams (its "Used skill"
+line, at most 20 skills an answer). Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`,
+`feature_disabled`.
+
 ### `list_feedback_themes`
 
 Read (SAG-05). The feedback themes (`THM-3`) of a `project` (key or id), with `organisation` optional and `status`
@@ -505,6 +529,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`
   and `commit`, the arguments of `get_push_changes`.
+- **2026-12 (AGT-3.1):** `list_skills` and `read_skill`, read tools (`specs:read`) of the Ask the agent chat's own
+  client only: the project's skills and one skill's instructions; `read_skill` records the skill on a turn's answer.
+  Not listed for any other caller, and not named in the instructions (the chat's prompt names them).
 - **2026-12 (GRN-2):** `ask_questions`, a read tool (`specs:read`) of a person's Ask the agent turn only: not listed
   for any other caller, an automation's turn, or while the kill switch `specs.agent_questions` is off, and not named in
   the instructions (the chat's prompt names it).

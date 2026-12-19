@@ -25,6 +25,10 @@
  * AGT-4.2 adds the read tool `read_chat_attachment` (the files a person attached to their questions): the chat's client
  * alone lists and calls it (`agentOnly`), with any of its tokens, since a turn's token is bound to its turn only while
  * `specs.agent_writes` is on. The tool itself reads only the person's own files, of the turn's chat when it has one.
+ *
+ * AGT-3.1 adds `list_skills` and `read_skill` (the project's skills, SSK-1), the chat's client's alone in the same way
+ * (`agentOnly`); with a token bound to a turn they read only the chat's own project, and `read_skill` records the skill
+ * on the turn's answer.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -32,7 +36,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1), and GRN-2's Questions card. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1), and GRN-2's Questions card. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -45,6 +49,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_knowledge_file',
   'view_knowledge_image',
   'read_chat_attachment',
+  'list_skills',
+  'read_skill',
   'list_feedback_themes',
   'list_document_comments',
   'list_test_cases',

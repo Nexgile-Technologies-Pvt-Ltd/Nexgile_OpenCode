@@ -4,7 +4,8 @@
  *
  * - The prompt is made here (`agent-chat-prompt.ts`): the project, the chat's document with its text, the project's
  *   other documents the person can read (ids and titles, and their text for `promptWithoutTools`), the repositories,
- *   and the conversation so far. The runner only runs it.
+ *   and the conversation so far; AGT-3: the project's skills, and the instructions of the skill the question chose
+ *   (skills.ts). The runner only runs it.
  * - With OPS-16's `specs.mcp` on, the person gets a `specs:read` token of the first-party client `nexgile-specs-agent`
  *   (HND-06's `issueInternalAgentToken`), living the turn's timeout plus a minute and at most 15 minutes, revoked
  *   when the turn ends however it ends. It goes to the runner only, never to a log. With AGT-2's `specs.agent_writes`
@@ -32,6 +33,8 @@ import {
   agentChatHeadingSlugs,
   agentChatReferenceLines,
   agentChatReferenceSummary,
+  agentChatSkillLines,
+  agentChatSkillSummary,
   buildAgentChatInstructions,
   renderAgentChatQuestions,
   renderAgentChatTurn,
@@ -52,6 +55,7 @@ import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
+import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
@@ -234,6 +238,8 @@ type Prepared =
       ownerUserId: string | null
       repositoryIds: string[]
       workspaceRepositoryIds: string[]
+      /** AGT-3: the chosen skill whose instructions are in the prompt; the answer records it once the runner took the turn. */
+      chosenSkillId: string | null
     }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
@@ -289,6 +295,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         })),
       ]
       const attachmentsAvailable = attachmentsOn && all.some((m) => m.attachments.length > 0)
+      // AGT-3: the skill the question chose, read again as the person (one gone or no longer theirs is said to be), and
+      // the project's skills for the agent to load, unless the kill switch is off
+      const skillsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: turn.orgId, userId: turn.userId })
+      const chosenId = skillsOn ? (question.skillIds[0] ?? null) : null
+      const chosen = chosenId ? await readableSkill(tx, reader, chosenId) : null
+      const skillLines = (withTools: boolean) => agentChatSkillLines(chosen ? promptChosenSkill(chosen) : null, { toolsAvailable: withTools, unavailable: chosenId !== null })
+      const skills = skillsOn && allowed.includes('document.read') ? promptSkillsOf(await skillFactsOf(tx, project.id)) : []
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
       // each message within what the runner takes: the references' text gives way first
@@ -298,10 +311,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
         .map((m) => {
           const labels = [...(referencesOn ? referenceLabelsOf(m.references) : []), ...(attachmentsOn ? m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })) : [])]
+          // AGT-3: an earlier question's skill by name (a new session does not get its text again)
+          const chose = m.role === 'person' && skillsOn ? m.skills.map((k) => agentChatSkillSummary(k)) : []
+          const notes = [...(labels.length > 0 ? [agentChatReferenceSummary(labels)] : []), ...chose]
           return {
             role: m.role,
             text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
-            ...(labels.length > 0 ? { references: agentChatReferenceSummary(labels) } : {}),
+            ...(notes.length > 0 ? { references: notes.join('\n') } : {}),
           }
         })
       messages.push({ role: 'person', text: question.text })
@@ -312,6 +328,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         repositories: facts.repositoryNames,
         knowledgeAvailable: knowledge,
         attachmentsAvailable,
+        skills,
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {
@@ -328,9 +345,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
-        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references })),
-        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references })),
-        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references })),
+        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: skillLines(true) })),
+        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: skillLines(false) })),
+        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references, skill: skillLines(true) })),
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: env.config.chatTimeoutMs,
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
@@ -339,7 +356,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(deps.model ? { model: deps.model } : {}),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
-      return { kind: 'go', request, tools, writes, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds }
+      return { kind: 'go', request, tools, writes, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds, chosenSkillId: chosen?.id ?? null }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
@@ -476,6 +493,14 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       continued: start?.continued === true,
       tools_reachable: start?.toolsReachable === true,
     })
+    // AGT-3: the chosen skill reached the agent with the turn: the answer names it first (a failed record costs the
+    // answer its "Used skill" line, not the answer)
+    if (p.chosenSkillId) {
+      const skillId = p.chosenSkillId
+      await env.db
+        .withOrg(turn.orgId, (tx) => recordChosenSkill(tx, turn, skillId), { name: 'specs.agent_chat.skill_chosen' })
+        .catch((err: unknown) => env.logger.warn('Ask the agent: the chosen skill was not recorded on the answer', { event: 'specs.agent_chat.skill_not_recorded', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
+    }
     if (self.stopped) {
       abort.abort()
       return void (await cancelOnRunner(env, deps, target, runnerWsId, turn))

@@ -13,6 +13,7 @@ import type {
   AgentChatMessage,
   AgentChatMessageAttachment,
   AgentChatMessageRole,
+  AgentChatMessageSkill,
   AgentChatMessageStatus,
   AgentChatProposal,
   AgentChatAnswers,
@@ -71,12 +72,17 @@ export interface AgentChatMessageRow {
   answers: AgentChatAnswers | null
   /** AGT-4.2: the files a question carries, as its chips show them (attachments.ts); empty for answers and questions without any. */
   attachments: AgentChatMessageAttachment[]
+  /** AGT-3: the skill a question chose; on an answer, that one and each the agent read (skills.ts), in order. */
+  skillIds: string[]
+  /** AGT-3: those skills as they are named now (a purged one left out). */
+  skills: AgentChatMessageSkill[]
   createdAt: Date
   finishedAt: Date | null
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills'> & {
+  skills: unknown
   context: unknown
   refs: unknown
   questions: unknown
@@ -103,13 +109,23 @@ const messageOf = ({ refs, attachments, ...r }: RawMessage): AgentChatMessageRow
   questions: Array.isArray(r.questions) && r.questions.length > 0 ? (r.questions as AgentChatQuestions) : null,
   answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
   attachments: r.role === 'person' ? storedMessageAttachments(attachments) : [],
+  skillIds: Array.isArray(r.skillIds) ? r.skillIds : [],
+  skills: Array.isArray(r.skills) ? (r.skills as AgentChatMessageSkill[]) : [],
 })
 
-/** A message's columns (of `spec_agent_chat_messages` without an alias), as `RawMessage`. */
+/**
+ * A message's columns (of `spec_agent_chat_messages` without an alias), as `RawMessage`; AGT-3's skills named as they
+ * are now, in the order the message recorded them (skills.ts).
+ */
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-    questions, answers, attachments, created_at as "createdAt", finished_at as "finishedAt"`
+    questions, answers, attachments, skill_ids as "skillIds",
+    coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
+                               order by array_position(spec_agent_chat_messages.skill_ids, d.id))
+              from spec_documents d
+              where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
+    created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
  * A chat's columns (of `spec_agent_chats c`), as `RawChat`: its message count, whether an answer streams, AUTO-1's
@@ -286,6 +302,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.questions ? { questions: m.questions } : {}),
     ...(m.answers ? { answers: m.answers } : {}),
     ...(m.attachments.length > 0 ? { attachments: m.attachments } : {}),
+    ...(m.skills.length > 0 ? { skills: m.skills } : {}),
     ...(m.role === 'agent' && changes && changes.length > 0 ? { changes: [...changes] } : {}),
     costUsd: m.costUsd,
     model: m.model,

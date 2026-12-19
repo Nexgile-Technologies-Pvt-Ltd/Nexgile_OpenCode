@@ -60,6 +60,13 @@
  * the person answers: **send** with `answers` (some or all of them, and a note) or `answers.skipped`, for the chat's last
  * message only and once (else 409 `questions_closed`). The platform writes the answers as the person's message
  * (`text`, what the agent reads as their words) and keeps them as given (`answers`) for the card's read-only state.
+ *
+ * AGT-3: a question may name a skill of the project (`skillId`: a document of kind `skill`, SSK-1, that the person may
+ * read; else 404 `not_found` with `details.reason` `skill_not_found`). The turn's prompt carries its instructions in a
+ * `<skill>` section before the question, and lists the project's skills (at most 50) so that the agent loads one with
+ * the Specs tool `read_skill` when a request matches its description. Each message says its skills (`skills`): the one
+ * a question chose; on an answer, that one once the turn gave it to the agent, then each the agent read, in order. Kill switch `specs.agent_chat_skills`
+ * (403 `feature_disabled`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -140,6 +147,8 @@ export const AGENT_CHAT_LIMITS = {
   attachmentMaxBytes: 25 * 1024 * 1024,
   /** AGT-4.2: characters of an attachment's name. */
   attachmentNameChars: 200,
+  /** AGT-3: skills one answer records (the one the person chose, then each one the agent read with `read_skill`). */
+  skillsPerMessage: 20,
 } as const
 
 /** AGT-4.2: what a file attached to a question may be: the knowledge formats and the four image types. */
@@ -568,6 +577,17 @@ export const AgentChatTurnChange = z.strictObject({
 })
 export type AgentChatTurnChange = z.infer<typeof AgentChatTurnChange>
 
+/** AGT-3: a skill of a message (SSK-1's project skill), as it is named now. */
+export const AgentChatMessageSkill = z.strictObject({
+  id: Id,
+  /** Its name (its folder in a repository, `.nexgile/skills/<name>/SKILL.md`). */
+  name: z.string().max(64),
+  title: z.string().max(200),
+  /** Deleted since the message used it (its page is gone). */
+  deleted: z.boolean(),
+})
+export type AgentChatMessageSkill = z.infer<typeof AgentChatMessageSkill>
+
 export const AgentChatMessage = z.strictObject({
   id: Id,
   chatId: Id,
@@ -600,6 +620,12 @@ export const AgentChatMessage = z.strictObject({
   changes: z.array(AgentChatTurnChange).max(AGENT_CHAT_LIMITS.changedDocuments).optional(),
   /** AGT-4.2: the files a question carries. Absent on answers and on questions without any. */
   attachments: z.array(AgentChatMessageAttachment).max(AGENT_CHAT_LIMITS.attachmentsPerMessage).optional(),
+  /**
+   * AGT-3: the skill a question chose; on an answer, the skills that reached the agent: the chosen one once the turn
+   * started with it, then each skill the agent read with `read_skill`, in order.
+   * Absent when there is none. A skill deleted since says so; one purged since is left out.
+   */
+  skills: z.array(AgentChatMessageSkill).max(AGENT_CHAT_LIMITS.skillsPerMessage).optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,
@@ -676,11 +702,14 @@ export const SendAgentChatMessageBody = z
       .optional(),
     /** GRN-2: the answers to the chat's open Questions card, or its skip (with no text, no references and no files). */
     answers: AgentChatAnswers.optional(),
+    /** AGT-3: a skill of the chat's project whose instructions the turn follows (the "/" menu). */
+    skillId: Id.optional(),
   })
   .superRefine((body, ctx) => {
     if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
     if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })
+    if (body.answers !== undefined && body.skillId !== undefined) ctx.addIssue({ code: 'custom', path: ['skillId'], message: 'choose a skill with a question, not with answers' })
   })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 

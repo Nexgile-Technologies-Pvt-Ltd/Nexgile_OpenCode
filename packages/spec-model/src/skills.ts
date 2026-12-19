@@ -176,6 +176,11 @@ export function readSkillFrontMatter(markdown: string): SkillFrontMatter {
   return out;
 }
 
+/** AGT-3: what the Specs agent follows of a skill: its text without the front matter, trimmed. */
+export function skillInstructionsOf(markdown: string): string {
+  return bodyOfMarkdown(markdown).trim();
+}
+
 /** Why a skill's front matter would not work as the team means it. */
 export type SkillIssue = 'description_required' | 'description_too_long' | 'category_unknown' | 'front_matter_invalid';
 

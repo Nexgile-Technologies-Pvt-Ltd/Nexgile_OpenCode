@@ -176,6 +176,7 @@ interface MessageExportRow {
   questions: unknown
   answers: unknown
   attachments: unknown
+  skill_ids: string[] | null
   created_at: Date
   finished_at: Date | null
 }
@@ -225,7 +226,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.context, m.refs, m.questions, m.answers, m.attachments, m.created_at, m.finished_at
+                 m.cost_usd::text as cost_usd, m.model, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
@@ -277,6 +278,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           answers: m.answers ?? null,
           // AGT-4.2: the files a question sent (their chips: id, name, type, size, pixels; null: none)
           attachments: m.attachments ?? null,
+          // AGT-3: the skill a question chose, and the skills an answer used (ids; null: none)
+          skillIds: m.skill_ids && m.skill_ids.length > 0 ? m.skill_ids : null,
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),
