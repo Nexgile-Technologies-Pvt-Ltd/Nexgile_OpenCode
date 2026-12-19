@@ -16,7 +16,8 @@
  *   `toolsUnreachable`.
  * - The session is kept for `idleMs` (30 minutes) after the turn: a follow-up gets `followUp` in it and its token
  *   replaces the stored one (the MCP connection reconnects with it). Then the session, the source and the credential
- *   are removed; a session whose tools changed (reachable then, not now, or the other way) is replaced at once, and a
+ *   are removed; a session whose tools changed (reachable then, not now, or the other way), or whose connection or
+ *   model changed (AGT-7: the chat chose another, or its model is no longer allowed), is replaced at once, and a
  *   turn that failed removes its session. Sources a runner left behind (it restarted) are removed at the first turn.
  * - The session's cost is read every 2 seconds; at `maxCostUsd` (this turn's cost: a kept session's earlier turns do
  *   not count), at `timeoutMs`, or on `specs:agentChatCancel` the turn is stopped.
@@ -98,6 +99,9 @@ interface KeptChat {
   sessionId: string
   /** The chat's source while its tools are reachable; null for a session without tools. */
   slug: string | null
+  /** AGT-7: the connection and model the session was made with (null: the workspace's default); another one makes a new session. */
+  llmConnection: string | null
+  model: string | null
   idle: ReturnType<typeof setTimeout> | null
   running: RunningTurn | null
 }
@@ -236,7 +240,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
 
     let kept = chats.get(req.chatId)
     let continued = false
-    if (kept && (kept.slug !== null) === reachable && kept.workspaceRoot === root) {
+    const sameModel = kept !== undefined && kept.llmConnection === (req.llmConnection ?? null) && kept.model === (req.model ?? null)
+    if (kept && (kept.slug !== null) === reachable && kept.workspaceRoot === root && sameModel) {
       if (kept.idle) clearTimeout(kept.idle)
       kept.idle = null
       // the follow-up's token replaces the last turn's (revoked when that turn ended); the MCP connection reconnects
@@ -269,7 +274,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       // GRN-2: nobody watches the turn: the app's own question tools are not offered (the Specs ask_questions is)
       setSessionUnwatched(session.id, true)
-      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, idle: null, running: null }
+      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null }
       chats.set(req.chatId, kept)
     }
     if (canceledWhileStarting.has(req.chatId)) {

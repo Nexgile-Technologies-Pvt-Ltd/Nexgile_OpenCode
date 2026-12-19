@@ -313,7 +313,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       }}
     />
   )
-  // AGT-4.3: the @ picker searches the project, and files are attached to its chats
+  // AGT-4.3: the @ picker searches the project, and files are attached to its chats; AGT-7: the Model picker's list
   const pick = useMemo(() => ({ client, orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   const removed = chip === null && s.removed !== null ? shown : null
   // AGT-6: Share on work item offers the item the page shows
@@ -360,6 +360,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           pick={pick}
           skills={skills}
           share={share}
+          models={pick}
           tabs={tabs}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}

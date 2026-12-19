@@ -65,6 +65,7 @@ import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
+import { refuseUnofferedModel } from './models.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
@@ -146,7 +147,7 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests' | 'specs.skill_rules' | 'specs.agent_chat_sharing' | 'specs.agent_workflows' | 'specs.agent_chat_models', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -211,11 +212,18 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
   // AGT-1: a target the person cannot read is not found, a forged one alike
   const context = bodyContext(body.context)
   if (context) await requireReadableContext(tx, readerOf(env, tx.orgId, actor.userId, projectId), context)
+  // AGT-7: a model the project's agent may use (models.ts), while choosing one is on
+  const model = body.model ?? null
+  if (model !== null) {
+    if (!env.flagEnabled('specs.agent_chat_models', { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_models' } })
+    await refuseUnofferedModel(tx, projectId, model)
+  }
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('specs.agent_chat.insert')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at}, ${at})`
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id)
+    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at}, ${at},
+      ${model?.connection ?? null}, ${model?.model ?? null})`
   const chat = await readChat(tx, id)
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
   return chat

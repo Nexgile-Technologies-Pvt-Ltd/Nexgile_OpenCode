@@ -17,7 +17,7 @@ const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')
 const AT = '2026-12-19T10:00:00.000Z'
 const MB = 1024 * 1024
 
-const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: '', context: null, automation: null, messageCount: 0, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT, ...over })
+const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: '', context: null, automation: null, messageCount: 0, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT, ...over })
 const message = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
   id: A,
   chatId: CHAT,

@@ -75,6 +75,35 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
 - Your history is yours alone like the chats: nobody else can rename, pin, archive, mark or download your chat (the
   server answers "not found"). Viewers have the same history as everyone else.
 
+## Choosing the model
+
+A chat answers on the organisation's default shared AI connection and its model (AGT-7), unless you choose another in
+the question box's **Model**, beside **Ask**:
+
+- **Default** comes first and names the default connection and its model. Then come the models of each shared AI
+  connection that reaches the project's agent (one shared with all workspaces, or with the project's agent workspace),
+  each under its connection's name, that the organisation's **Allowed models** match (Settings → AI). A model outside
+  them is not listed, and the platform refuses it when a request names it anyway. Owners and admins set the
+  connections and the policy; everyone who may ask (Viewers included) may choose among them.
+- **Before the first question**, the model you choose is the one the new chat starts with; it stays chosen for your
+  next new chat in this tab. **In a chat**, choosing a model changes that chat: its next question uses it, and the chat
+  keeps it (after a reload, on another device, in the drawer and on the Agent page). Choosing does not move the chat
+  in the list. Screen readers hear "The chat now uses …".
+- **An answer names its model** under it ("Model: …"), once it finished.
+- **When a chat's model is no longer allowed** (the policy changed, the model was taken off its connection, or the
+  connection was deleted or no longer shared with the project's agent), the next answer is made with the default and
+  says so: "This chat's model is no longer allowed, so the default answered." The chat keeps its choice, shown in
+  **Model** as "(no longer allowed)" with a line under it, and uses it again once it is allowed again; choose another
+  model or **Default** to stop seeing the line. A new chat that would start on a model removed since the list was
+  read is refused with "That model is no longer allowed for this project", the question stays in the box, and the list
+  is read again.
+- The list is read when the chat opens, and again when **Model** takes the focus a minute later. A chat changed in
+  another tab shows its new model when you come back to this tab.
+- Reasoning level, context size and fast mode are not chosen here.
+- Operators turn choosing off with the `specs.agent_chat_models` switch ([kill
+  switches](../runbooks/kill-switches.md#specsagent_chat_models)): **Model** goes, and every answer is made with the
+  default (without the line); the chats keep their choice for when it is back on.
+
 ## What the agent can see
 
 - The agent reads with **your** rights and nothing more: the project's specs, documents and work items you may read,
@@ -416,12 +445,13 @@ The rules:
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
+| The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
 
 The agent answers on the organisation's shared AI connection, as [agent drafting](agent-jobs.md#what-the-agent-sees-and-keeps)
-does. Without one it can use, Ask the agent shows the setup card in place of the question box: an organisation owner
+does, or on the model the chat chose ([Choosing the model](#choosing-the-model)). Without one it can use, Ask the agent shows the setup card in place of the question box: an organisation owner
 or admin sets the connection up there with **Set up**, and anyone else reads who does
 ([When the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)). The question box comes back once the
 connection works. A question sent while the connection went away meanwhile is refused at once with what is missing

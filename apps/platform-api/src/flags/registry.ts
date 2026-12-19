@@ -287,6 +287,17 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/shares.ts (shareChat) and mcp/tools/read-shared-chats.ts',
   },
   {
+    key: 'specs.agent_chat_models',
+    description:
+      "Choosing the model of an Ask the agent chat (AGT-7): while off, the list of models answers 403 feature_disabled and so does starting or changing a chat with a model; every turn answers on the organisation's default connection, whatever its chat names. The choice stays on the chat and is used again once the switch is back on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: { routes: ['specs.agentModels.list'] },
+    enforcedIn: 'specs/agent-chat/models.ts (the list, a chat\'s model, and the turn in turns.ts)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

@@ -125,6 +125,7 @@ describe('the specs module sources', () => {
         'specs.agentJobs.get specs.project.view spec_agent_job',
         'specs.agentJobs.list specs.project.view spec_project',
         'specs.agentJobs.readiness specs.project.view spec_project',
+        'specs.agentModels.list specs.project.view spec_project',
         'specs.approvals.get specs.document.read spec',
         'specs.approvals.updatePolicy specs.document.read spec',
         'specs.archives.project specs.document.read spec_project',

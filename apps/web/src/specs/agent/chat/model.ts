@@ -4,15 +4,28 @@
  * where they mean the same (the runner, the network, the session).
  */
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
-import { codeOf, detailString, isHandledBySession, statusOf } from '../../../shell/errors'
+import { codeOf, detailString, invalidFields, isHandledBySession, statusOf } from '../../../shell/errors'
 import { agentProblem, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
 const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed'] as const
 
+/**
+ * AGT-7: a model the chat may no longer name (the organisation's Allowed models or its shared connections changed
+ * since the list was read), or choosing a model turned off; null for any other refusal.
+ */
+export function modelProblem(error: unknown): AgentProblem | null {
+  const code = codeOf(error)
+  if (code === 'validation_failed' && invalidFields(error).includes('model')) return { key: 'specs.agent.chat.model.notAllowed' }
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_chat_models') return { key: 'specs.agent.chat.model.off' }
+  return null
+}
+
 /** The sentence of a refused chat request (start, send, cancel, delete, apply). */
 export function chatProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const model = modelProblem(error)
+  if (model) return model
   const code = codeOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CHAT_CODES)[number]].i18nKey }
   // AGT-3.2: skills turned off, or the skill chosen gone (deleted, or no longer theirs to read)
@@ -53,11 +66,14 @@ export function openProblem(error: unknown): AgentProblem {
 }
 
 /**
- * AGT-5: the sentence of a refused Rename, Pin, Archive or Download: the pinned chats' limit, a title the platform
- * did not take, a chat deleted meanwhile (another tab), or what any chat call says.
+ * AGT-5: the sentence of a refused Rename, Pin, Archive or Download (and AGT-7's change of model): the pinned chats'
+ * limit, a model or a title the platform did not take, a chat deleted meanwhile (another tab), or what any chat call
+ * says.
  */
 export function historyProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const model = modelProblem(error)
+  if (model) return model
   const code = codeOf(error)
   if (code === 'limit_reached' && detailString(error, 'limit') === 'pinned_chats') return { key: 'specs.agent.chat.history.errors.pinLimit', values: { max: AGENT_CHAT_LIMITS.pinnedChats } }
   if (code === 'validation_failed') return { key: 'specs.agent.chat.history.errors.title', values: { max: AGENT_CHAT_LIMITS.titleChars } }

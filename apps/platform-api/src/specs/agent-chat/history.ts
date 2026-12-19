@@ -24,11 +24,14 @@ import { AGENT_CHAT_LIMITS, type AgentChatCitation, type AgentChatMessageReferen
 import { ApiError } from '../../http/errors.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
 import { referenceJson } from './references.ts'
+import { refuseUnofferedModel } from './models.ts'
 import { ownChat, readChat, readMessages, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 export interface ChatHistoryEnv {
   db: Db
   now: () => number
+  /** AGT-7: the kill switch `specs.agent_chat_models` for the organisation and person (absent: on). */
+  modelsOn?: boolean
 }
 
 /** Line breaks and other control characters become one space; bidirectional controls go; at most 200 characters. */
@@ -51,6 +54,15 @@ export async function updateChat(env: ChatHistoryEnv, orgId: string, userId: str
       let title = chat.title
       let pinnedAt = chat.pinnedAt
       let archivedAt = chat.archivedAt
+      // AGT-7: a model the project's agent may use (models.ts), while choosing one is on; null is the default
+      let modelConnection = chat.modelConnection
+      let modelId = chat.modelId
+      if (body.model !== undefined) {
+        if (env.modelsOn === false) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_models' } })
+        await refuseUnofferedModel(tx, chat.projectId, body.model)
+        modelConnection = body.model?.connection ?? null
+        modelId = body.model?.model ?? null
+      }
       if (body.title !== undefined) {
         title = cleanChatTitle(body.title)
         if (title === '') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.title', message: 'must not be empty' }] })
@@ -75,9 +87,10 @@ export async function updateChat(env: ChatHistoryEnv, orgId: string, userId: str
           pinnedAt = at
         }
       }
-      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt) {
+      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt || modelConnection !== chat.modelConnection || modelId !== chat.modelId) {
         await tx.named('specs.agent_chat.update')`
-          update spec_agent_chats set title = ${title}, pinned_at = ${pinnedAt}, archived_at = ${archivedAt}
+          update spec_agent_chats set title = ${title}, pinned_at = ${pinnedAt}, archived_at = ${archivedAt},
+            model_connection = ${modelConnection}, model_id = ${modelId}
           where id = ${chat.id} and org_id = ${tx.orgId}`
       }
       const now = await readChat(tx, chat.id)

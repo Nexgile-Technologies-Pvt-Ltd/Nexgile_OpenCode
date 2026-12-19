@@ -13,6 +13,7 @@
  * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.update   the owner: title, pinned, archived (AGT-5)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/read                         specs.agentChats.read     the owner (204; AGT-5)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/export.md                    specs.agentChats.export   the owner (text/markdown; AGT-5)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models            specs.agentModels.list    specs.project.view (AGT-7)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
@@ -30,6 +31,14 @@
  * chat says whether it is `unread` (an answer finished since the person last read it: **read**, or a question they
  * sent); `streaming` and GRN-2's `needsInput` are its other marks. **export** downloads it as Markdown. None of these is
  * behind the kill switch: the person can still tidy and download their chats while new answers are switched off.
+ *
+ * AGT-7: a chat may name the model its answers use (`model`: a shared AI connection's slug and one of its models; null
+ * is the default, the organisation's default connection). **agentModels.list** gives the models the project's agent
+ * may use: each model of the shared connections that reach the project's agent workspace and that the organisation's
+ * **Allowed models** match, and the default. **create** and **update** take `model` only from that list (400
+ * `validation_failed` at `body.model` with `specs.agent.chat.model.notAllowed` otherwise); each turn checks it again,
+ * and an answer whose model is no longer offered or allowed is made with the default and says so (`modelFallback`).
+ * Kill switch `specs.agent_chat_models` (403 `feature_disabled` on the list and on a `model`; turns use the default).
  *
  * AGT-1: what the agent reads first. A chat keeps the target it was started on (`AgentChatContext`: a document, a work
  * item, a feedback item, a theme, a knowledge file or a list page of the project), and each question may carry its own
@@ -81,6 +90,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
+import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
@@ -693,6 +703,11 @@ export const AgentChatMessage = z.strictObject({
   skills: z.array(AgentChatMessageSkill).max(AGENT_CHAT_LIMITS.skillsPerMessage).optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
+  /**
+   * AGT-7: the model the chat names was no longer offered or allowed when this answer's turn started, so the default
+   * made it. Absent otherwise (and on questions).
+   */
+  modelFallback: z.literal(true).optional(),
   createdAt: Timestamp,
   finishedAt: Timestamp.nullable(),
 })
@@ -704,6 +719,14 @@ export type AgentChatMessage = z.infer<typeof AgentChatMessage>
  */
 export const AgentChatAutomation = z.strictObject({ id: Id, name: z.string().max(200), runId: Id.nullable() })
 export type AgentChatAutomation = z.infer<typeof AgentChatAutomation>
+
+/** AGT-7: a model of a shared AI connection, as a chat names it (`agentModels.list` gives the ones it may name). */
+export const AgentChatModelChoice = z.strictObject({
+  /** The shared connection's slug (the organisation's AI settings; its runner calls it `org-<slug>`). */
+  connection: AiConnectionSlug,
+  model: AiModelId,
+})
+export type AgentChatModelChoice = z.infer<typeof AgentChatModelChoice>
 
 export const AgentChat = z.strictObject({
   id: Id,
@@ -724,6 +747,8 @@ export const AgentChat = z.strictObject({
   pinnedAt: Timestamp.nullable(),
   /** AGT-5: when the person archived it (the list leaves it out unless `archived` asks for it), or null. */
   archivedAt: Timestamp.nullable(),
+  /** AGT-7: the model the chat's answers use, or null for the default. */
+  model: AgentChatModelChoice.nullable(),
   createdAt: Timestamp,
   /** The last question or answer (renaming, pinning and archiving leave it). */
   updatedAt: Timestamp,
@@ -766,12 +791,18 @@ export const UpdateAgentChatBody = z
     title: ChatTitle.optional(),
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
+    /** AGT-7: the model of the chat's next answers (null: the default). */
+    model: AgentChatModelChoice.nullable().optional(),
   })
-  .refine((b) => b.title !== undefined || b.pinned !== undefined || b.archived !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.title !== undefined || b.pinned !== undefined || b.archived !== undefined || b.model !== undefined, { message: 'names nothing to change' })
   .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
 export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
-export const CreateAgentChatBody = z.strictObject({ context: z.union([AgentChatContext, LegacyAgentChatContext]).optional() })
+export const CreateAgentChatBody = z.strictObject({
+  context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
+  /** AGT-7: the model of the chat's answers (absent or null: the default). */
+  model: AgentChatModelChoice.nullable().optional(),
+})
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
 export const SendAgentChatMessageBody = z
@@ -1005,6 +1036,27 @@ export type ShareAgentChatBody = z.infer<typeof ShareAgentChatBody>
 export const SharedAgentChatList = z.strictObject({ items: z.array(SharedAgentChatSummary).max(AGENT_CHAT_LIMITS.sharedChatsPerItem * 50) })
 export type SharedAgentChatList = z.infer<typeof SharedAgentChatList>
 
+/** AGT-7: one model a chat may name, with its connection's name. */
+export const AgentModelOption = z.strictObject({
+  connection: AiConnectionSlug,
+  connectionName: z.string().max(100),
+  model: AiModelId,
+})
+export type AgentModelOption = z.infer<typeof AgentModelOption>
+
+/** AGT-7: what the project's agent may answer with. */
+export const AgentModels = z.strictObject({
+  /**
+   * The default: the organisation's default shared connection and the model it answers with (its default model when
+   * allowed, else its first allowed one; null when none of its models is listed or allowed, and the runner picks).
+   * Null when there is no default connection that reaches the project's agent.
+   */
+  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable() }).nullable(),
+  /** Every model a chat may name, by connection name then in the connection's order (at most 50 connections × 100). */
+  models: z.array(AgentModelOption).max(5000),
+})
+export type AgentModels = z.infer<typeof AgentModels>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
@@ -1020,6 +1072,16 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: ProjectParams,
     query: AgentChatsQuery,
     response: Page(AgentChat),
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-7: the models a chat of the project may name (anyone who may ask). */
+  'specs.agentModels.list': defineRoute({
+    id: 'specs.agentModels.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-models',
+    params: ProjectParams,
+    response: AgentModels,
     auth: 'session',
     scope: 'org',
   }),

@@ -1170,13 +1170,14 @@ the same as a chat that is not there, to project members, admins and other organ
 | Route | Id | Notes |
 |---|---|---|
 | `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=&archived=` | `specs.agentChats.list` | the caller's chats, pinned first, then newest first; `archived` `exclude` (the default), `include` or `only` (AGT-5) |
-| `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
+| `GET /spec-projects/:projectId/agent-models` | `specs.agentModels.list` (`{ default, models }`) | AGT-7; anyone who may read the project; the models of the shared connections that reach the project's agent, within Allowed models (below); 403 `feature_disabled` while `specs.agent_chat_models` is off |
+| `POST /spec-projects/:projectId/agent-chats` `{ context?, model? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read; AGT-7's `model` `{ connection, model }` or null (below) |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
 | `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
-| `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; a body of 4 KiB |
+| `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived?, model? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; AGT-7's `model` (below); a body of 4 KiB |
 | `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
 | `GET /agent-chats/:chatId/export.md?timeZone=` | `specs.agentChats.export` (`text/markdown`, an attachment `<title>.md`) | AGT-5; 10 a minute; every message in order, citations as links, times in `timeZone` (an IANA name; UTC otherwise) |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases |
@@ -1205,6 +1206,21 @@ the same as a chat that is not there, to project members, admins and other organ
   start, every question and answer with its time, its items, files and skill, the proposals and a Questions card's
   questions, and citations as links to the web app. None of the three is behind the kill switch `specs.agent_chat`;
   each is the chat's owner's alone (404 for anyone else), with no audit event (a person's own view of their chat).
+- **The model of a chat** (AGT-7, `models.ts`, migration `0134_agent_chat_model.sql`): `spec_agent_chats`'
+  `model_connection` and `model_id` (both null: the default). **agentModels.list** gives the models of each shared AI
+  connection that reaches the project's agent workspace (scope `all`, or `selected` with that workspace; a project
+  without one yet lists no `selected` connection) that the AI policy's Allowed models match (`isModelAllowed`, the globs
+  the runner enforces), by connection name, and the default: the default connection's default model when allowed, else
+  its first allowed model, else none (null when there is no default connection). **create** and **update** take
+  `model` `{ connection, model }` (a connection's slug, without `org-`) only from that list, or null for the default:
+  anything else is 400 `validation_failed` at `body.model` with the key `specs.agent.chat.model.notAllowed`, and an
+  update writes nothing else then. Choosing does not move the chat (`updated_at`). Each turn (`turns.ts`) checks the
+  choice again: still offered, the request names `llmConnection` `org-<slug>` and `model`; no longer offered, the turn
+  uses the default and the answer is marked `model_fallback` (`modelFallback: true`), while the chat keeps its choice.
+  The runner keeps a chat's session only for the same connection and model. With the kill switch
+  `specs.agent_chat_models` off the list and a `model` on create or update answer 403 `feature_disabled`, and every
+  turn uses the default without the mark. No key is read: names, slugs and model ids only. The personal export carries
+  the chat's `model` and each answer's `modelFallback`.
 - **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
   chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
   found through two partial indexes (`0097_spec_agent_chat_changes_indexes.sql`). **changes** lists each document the

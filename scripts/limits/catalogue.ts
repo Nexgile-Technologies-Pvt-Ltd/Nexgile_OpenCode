@@ -163,6 +163,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.update', 'AGT-5'],
   ['specs.agentChats.read', 'AGT-5'],
   ['specs.agentChats.export', 'AGT-5'],
+  ['specs.agentModels.list', 'AGT-7'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],

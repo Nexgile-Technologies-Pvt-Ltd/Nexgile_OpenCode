@@ -196,6 +196,22 @@ calls `read_skill`. What an answer read is `spec_agent_chat_messages.skill_reads
   unshared. `mcp_tool_calls_total{tool="read_shared_chats",outcome}` counts the tool's calls; `denied` (an item the
   person cannot open, or another project than the chat's) is expected.
 
+### The model of a chat
+
+A chat may name a model of a shared AI connection (AGT-7): `spec_agent_chats.model_connection` and `model_id`, null
+for the default. Each turn checks it again: a model still offered goes to the runner as `llmConnection` `org-<slug>`
+and `model`; one no longer offered (the AI policy's Allowed models, the connection's models, its workspace scope, or
+the connection deleted) answers on the default and marks the answer `model_fallback`.
+
+- **Answers keep falling back**: an owner or admin checks Settings → AI (the connection's models and scope, Allowed
+  models). Count them, as the organisation:
+  `select count(*) from spec_agent_chat_messages where model_fallback and created_at > now() - interval '1 day';`.
+- **A chosen model fails** (its connection's key, its provider): the answers fail as any turn on that connection
+  would. The person chooses **Default**; for many people at once, turn choosing off for the organisation
+  ([`specs.agent_chat_models`](kill-switches.md#specsagent_chat_models)) and every turn uses the default.
+- The runner keeps a chat's session only while its connection and model stay the same: a change of model starts a new
+  session with the conversation so far.
+
 ### Answers without the Specs tools
 
 1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).

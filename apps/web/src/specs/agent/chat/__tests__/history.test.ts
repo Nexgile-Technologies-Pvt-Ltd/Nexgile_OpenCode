@@ -21,6 +21,7 @@ const chat = (n: number, updatedAt: string, over: Partial<AgentChat> = {}): Agen
   unread: false,
   pinnedAt: null,
   archivedAt: null,
+  model: null,
   createdAt: updatedAt,
   updatedAt,
   ...over,

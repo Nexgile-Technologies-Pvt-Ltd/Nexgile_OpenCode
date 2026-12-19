@@ -20,6 +20,8 @@ import {
   CreateAgentChatAttachmentBody,
   AgentChatMessage,
   AgentChatMessageReference,
+  AgentChatModelChoice,
+  AgentModels,
   AgentChatProposal,
   AgentChatsQuery,
   ApplyAgentChatProposalBody,
@@ -39,10 +41,11 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('twenty-three organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items)', () => {
+  test('twenty-four organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
+      ['specs.agentModels.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-models', 200],
       ['specs.agentChats.create', 'POST', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 201],
       ['specs.agentChats.get', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
       ['specs.agentChats.send', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages', 202],
@@ -359,7 +362,7 @@ describe('GRN-2: the Questions card', () => {
     expect(AgentChatMessage.parse(card)).toEqual(card as never)
     const answered = { ...base, role: 'person', costUsd: null, model: null, answers: { messageId: ID, skipped: false, answers: [{ questionId: 'q1', text: 'Because.' }] } }
     expect(AgentChatMessage.parse(answered)).toEqual(answered as never)
-    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 2, streaming: false, needsInput: true, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT }
+    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 2, streaming: false, needsInput: true, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT }
     expect(AgentChat.parse(chat)).toEqual(chat as never)
     const { needsInput: _, ...without } = chat
     expect(AgentChat.safeParse(without).success).toBe(false)
@@ -486,5 +489,66 @@ describe('AGT-6: a chat shared on a work item', () => {
     expect(SharedAgentChatMessage.safeParse({ ...message, role: 'person', answers: { skipped: false, items: [{ question: 'How many?', answer: '5' }], note: null } }).success).toBe(true)
     expect(AGENT_CHAT_LIMITS.sharedChatsPerItem).toBe(20)
     expect(AGENT_CHAT_LIMITS.sharedChatChars).toBe(400_000)
+  })
+})
+
+describe('AGT-7: the model of a chat', () => {
+  test('a choice names a shared connection by its slug and one of its models, nothing else', () => {
+    const ok = (v: unknown) => AgentChatModelChoice.safeParse(v).success
+    expect(ok({ connection: 'fast', model: 'deepseek-chat' })).toBe(true)
+    expect(ok({ connection: 'my-openai-2', model: 'openai/gpt-5.1-mini:latest' })).toBe(true)
+    expect(ok({ connection: 'x'.repeat(40), model: 'm'.repeat(200) })).toBe(true)
+    expect(ok({ connection: 'x'.repeat(41), model: 'm' })).toBe(false)
+    expect(ok({ connection: 'fast', model: 'm'.repeat(201) })).toBe(false)
+    expect(ok({ connection: 'Fast', model: 'm' })).toBe(false)
+    expect(ok({ connection: 'org-fast', model: 'm' })).toBe(true) // a slug may start with org-: the server checks it is offered
+    expect(ok({ connection: '', model: 'm' })).toBe(false)
+    expect(ok({ connection: 'fast', model: '' })).toBe(false)
+    expect(ok({ connection: 'fast', model: 'two words' })).toBe(false)
+    expect(ok({ connection: 'fast', model: 'line\nbreak' })).toBe(false)
+    expect(ok({ connection: 'fast', model: '模型😀' })).toBe(true)
+    expect(ok({ connection: 'fast' })).toBe(false)
+    expect(ok({ connection: 'fast', model: 'm', reasoning: 'high' })).toBe(false)
+  })
+
+  test('starting and updating a chat may name a model or the default (null); the model alone is a change', () => {
+    const choice = { connection: 'fast', model: 'deepseek-chat' }
+    expect(CreateAgentChatBody.safeParse({ model: choice }).success).toBe(true)
+    expect(CreateAgentChatBody.safeParse({ model: null }).success).toBe(true)
+    expect(CreateAgentChatBody.safeParse({ model: { connection: 'fast' } }).success).toBe(false)
+    expect(UpdateAgentChatBody.safeParse({ model: choice }).success).toBe(true)
+    expect(UpdateAgentChatBody.safeParse({ model: null }).success).toBe(true)
+    expect(UpdateAgentChatBody.safeParse({ model: choice, title: 'T' }).success).toBe(true)
+    expect(UpdateAgentChatBody.safeParse({ model: 'deepseek-chat' }).success).toBe(false)
+    expect(UpdateAgentChatBody.safeParse({}).success).toBe(false)
+  })
+
+  test('a chat carries its model; an answer made with the default instead says so', () => {
+    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 0, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: { connection: 'fast', model: 'deepseek-chat' }, createdAt: AT, updatedAt: AT }
+    expect(AgentChat.parse(chat)).toEqual(chat as never)
+    const { model: _, ...without } = chat
+    expect(AgentChat.safeParse(without).success).toBe(false)
+    const answer = { id: ID, chatId: ID, role: 'agent', text: 'Done.', status: 'done', errorCode: null, seq: 2, citations: [], proposals: [], toolsUnreachable: false, costUsd: 0.01, model: 'claude-x', createdAt: AT, finishedAt: AT }
+    expect(AgentChatMessage.safeParse({ ...answer, modelFallback: true }).success).toBe(true)
+    expect(AgentChatMessage.safeParse({ ...answer, modelFallback: false }).success).toBe(false)
+    expect(AgentChatMessage.parse(answer)).not.toHaveProperty('modelFallback')
+  })
+
+  test('the models: a default (or none) and the models a chat may name', () => {
+    const models = {
+      default: { connection: 'main', connectionName: 'Main', model: 'claude-x' },
+      models: [
+        { connection: 'fast', connectionName: 'Fast 快', model: 'deepseek-chat' },
+        { connection: 'main', connectionName: 'Main', model: 'claude-x' },
+      ],
+    }
+    expect(AgentModels.parse(models)).toEqual(models)
+    expect(AgentModels.safeParse({ default: null, models: [] }).success).toBe(true)
+    expect(AgentModels.safeParse({ default: { ...models.default, model: null }, models: [] }).success).toBe(true)
+    expect(AgentModels.safeParse({ models: [] }).success).toBe(false)
+    expect(AgentModels.safeParse({ default: null, models: [{ connection: 'fast', model: 'x' }] }).success).toBe(false)
+    const route = SPECS_AGENT_CHAT_ROUTES['specs.agentModels.list']
+    expect(route.params.safeParse({ orgId: ID, projectId: ID }).success).toBe(true)
+    expect(route.params.safeParse({ orgId: ID, projectId: 'p' }).success).toBe(false)
   })
 })

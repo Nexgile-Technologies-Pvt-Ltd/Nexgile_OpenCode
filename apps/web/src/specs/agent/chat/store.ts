@@ -39,8 +39,11 @@
  *   its answer ends while a view shows it (`attach()`: the drawer or the Agent page is on screen, and the browser tab
  *   is visible); otherwise the answer leaves it unread. While a view shows the list and another chat's answer is being
  *   written, the list is read again every 5 seconds, and once more each time the browser tab comes back into view.
+ * - AGT-7: `chooseModel(choice)` is the question box's Model: for the open chat it is a change of the chat
+ *   (`update(chatId, { model })`); before the first question it is kept (`model`) and the chat starts with it, while
+ *   choosing a model is on (`modelsOn`). It stays for the next new chat. Null is the organisation's default.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
 import { readSse, type SseEvent } from '../../../notifications/sse'
@@ -142,6 +145,8 @@ export interface ChatState {
   nextCursor?: string | null
   /** AGT-5: the next page is being read. */
   loadingMore?: boolean
+  /** AGT-7: the model a new chat starts with (null or absent: the organisation's default); an open chat has its own. */
+  model?: AgentChatModelChoice | null
 }
 
 /** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
@@ -158,6 +163,8 @@ export interface ChatStoreOptions {
   clearTimer?: (handle: unknown) => void
   /** AGT-4.3: files may be attached (the kill switch's answer): a chat's unsent files are read when it opens. */
   filesOn?: () => boolean
+  /** AGT-7: a model may be chosen (the kill switch's answer; absent: yes): a new chat starts with the one chosen. */
+  modelsOn?: () => boolean
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
@@ -175,6 +182,8 @@ export interface ChatStore {
   setDraft(text: string): void
   /** AGT-3.2: the skill the next question carries (null: none). */
   chooseSkill(skill: ChatSkill | null): void
+  /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
+  chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   send(opts?: SendOptions): Promise<boolean>
   /** GRN-2: the answers to the open Questions card, or its skip. */
   answer(answers: CardAnswers): Promise<boolean>
@@ -309,6 +318,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     showArchived: false,
     nextCursor: null,
     loadingMore: false,
+    model: null,
   }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
@@ -606,7 +616,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     creating ??= (async () => {
       try {
         const startOn: AgentChatContext | null = opts.context !== undefined ? (opts.context ? chatContextOf(opts.context) : null) : o.documentId ? { kind: 'document', documentId: o.documentId } : null
-        const made = await o.client.call('specs.agentChats.create', { params: scope, body: startOn ? { context: startOn } : {} }, { idempotencyKey: newKey() })
+        // AGT-7: the model chosen before the first question, while choosing one is on
+        const model = state.model && o.modelsOn?.() !== false ? state.model : null
+        const made = await o.client.call('specs.agentChats.create', { params: scope, body: { ...(startOn ? { context: startOn } : {}), ...(model ? { model } : {}) } }, { idempotencyKey: newKey() })
         if (stopped) return null
         generation++
         set({ chatId: made.chat.id, current: made.chat, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)] })
@@ -720,6 +732,30 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     } catch (error) {
       if (stopped || gen !== generation) return
       set({ opening: false, problem: problemOf(error, openProblem) })
+    }
+  }
+
+  /** AGT-5: Rename, Pin and Archive (and their undoing); AGT-7: the chat's model. */
+  const updateChat = async (chatId: string, change: UpdateAgentChatBody): Promise<HistoryOutcome> => {
+    if (stopped) return { ok: false, problem: null }
+    try {
+      const out = await o.client.call('specs.agentChats.update', { params: { orgId: o.orgId, chatId }, body: change })
+      if (stopped) return { ok: false, problem: null }
+      const chat = out.chat
+      const chats = state.chats ?? []
+      // an archived chat leaves the list while it hides them; the open one stays open
+      const hide = chat.archivedAt !== null && !state.showArchived
+      const listed = chats.some((c) => c.id === chat.id)
+      set({
+        chats: hide ? chats.filter((c) => c.id !== chat.id) : listed ? chats.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...chats],
+        ...(state.chatId === chat.id || state.current?.id === chat.id ? { current: chat } : {}),
+      })
+      return { ok: true, problem: null }
+    } catch (error) {
+      if (stopped) return { ok: false, problem: null }
+      // deleted meanwhile (another tab): it leaves the list
+      if (codeOf(error) === 'not_found' || statusOf(error) === 404) set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
+      return { ok: false, problem: problemOf(error, historyProblem) }
     }
   }
 
@@ -984,27 +1020,16 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async update(chatId, change) {
+    update: updateChat,
+
+    async chooseModel(choice) {
       if (stopped) return { ok: false, problem: null }
-      try {
-        const out = await o.client.call('specs.agentChats.update', { params: { orgId: o.orgId, chatId }, body: change })
-        if (stopped) return { ok: false, problem: null }
-        const chat = out.chat
-        const chats = state.chats ?? []
-        // an archived chat leaves the list while it hides them; the open one stays open
-        const hide = chat.archivedAt !== null && !state.showArchived
-        const listed = chats.some((c) => c.id === chat.id)
-        set({
-          chats: hide ? chats.filter((c) => c.id !== chat.id) : listed ? chats.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...chats],
-          ...(state.chatId === chat.id || state.current?.id === chat.id ? { current: chat } : {}),
-        })
+      const chatId = state.chatId
+      if (chatId === null) {
+        set({ model: choice, problem: null })
         return { ok: true, problem: null }
-      } catch (error) {
-        if (stopped) return { ok: false, problem: null }
-        // deleted meanwhile (another tab): it leaves the list
-        if (codeOf(error) === 'not_found' || statusOf(error) === 404) set({ chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
-        return { ok: false, problem: problemOf(error, historyProblem) }
       }
+      return updateChat(chatId, { model: choice })
     },
 
     async download(chatId) {
@@ -1071,6 +1096,8 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       ...(scope.documentId ? { documentId: scope.documentId } : {}),
       // AGT-4.3: a chat's unsent files are read while files may be attached
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
+      // AGT-7: a new chat starts with the model chosen while choosing one is on
+      modelsOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_models'),
     })
     stores.set(key, store)
     void store.load()

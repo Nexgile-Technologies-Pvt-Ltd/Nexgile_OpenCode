@@ -51,6 +51,9 @@ export interface AgentChatRow {
   lastReadAt: Date
   /** AGT-5: an answer finished (done or failed) after `lastReadAt`. */
   unread: boolean
+  /** AGT-7: the chat's model (migration 0131): a shared connection's slug and one of its models; both null: the default. */
+  modelConnection: string | null
+  modelId: string | null
 }
 
 export interface AgentChatMessageRow {
@@ -69,6 +72,8 @@ export interface AgentChatMessageRow {
   maxCostUsd: number | null
   costUsd: number | null
   model: string | null
+  /** AGT-7: the chat's model was no longer offered when the turn started; the default answered. */
+  modelFallback: boolean
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
   /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
@@ -126,7 +131,7 @@ const messageOf = ({ refs, attachments, ...r }: RawMessage): AgentChatMessageRow
  */
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
+    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
     questions, answers, attachments, skill_ids as "skillIds",
     coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
@@ -138,7 +143,8 @@ const messageColumns = (tx: OrgTx) =>
  * A chat's columns (of `spec_agent_chats c`), as `RawChat`: its message count, whether an answer streams, AUTO-1's
  * automation, its name, its run and the run's turn, GRN-2's `needsInput` (the last message is an answer that ended
  * with a Questions card; the person's answers or skip come after it), and AGT-5's pin, archive and `unread` (an answer
- * that finished, done or failed, after the person last read the chat; a canceled one they ended themselves).
+ * that finished, done or failed, after the person last read the chat; a canceled one they ended themselves), and AGT-7's
+ * model.
  */
 const chatColumns = (tx: OrgTx) =>
   tx.fragment`c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
@@ -150,6 +156,7 @@ const chatColumns = (tx: OrgTx) =>
     coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
               where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
+    c.model_connection as "modelConnection", c.model_id as "modelId",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
               and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
 
@@ -306,6 +313,7 @@ export function chatJson(c: AgentChatRow): AgentChat {
     unread: c.unread,
     pinnedAt: c.pinnedAt ? iso(c.pinnedAt) : null,
     archivedAt: c.archivedAt ? iso(c.archivedAt) : null,
+    model: c.modelConnection !== null && c.modelId !== null ? { connection: c.modelConnection, model: c.modelId } : null,
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }
@@ -333,6 +341,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && changes && changes.length > 0 ? { changes: [...changes] } : {}),
     costUsd: m.costUsd,
     model: m.model,
+    ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
     createdAt: iso(m.createdAt),
     finishedAt: m.finishedAt ? iso(m.finishedAt) : null,
   }

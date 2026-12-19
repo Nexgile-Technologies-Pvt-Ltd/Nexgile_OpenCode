@@ -19,6 +19,8 @@
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
  *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
  *   `runner_unavailable`.
+ * - AGT-7: a chat that names a model (models.ts) gets that connection (`org-<slug>`) and model for its session, when
+ *   the model is still offered; otherwise the default, and the answer is marked `model_fallback`.
  * - The PLT-02 job `agent_chat.watchdog`, enqueued with the answer (service.ts), ends an answer still streaming two
  *   minutes after the turn's timeout `failed` / `lost`: the instance that held it went away. An instance that shuts
  *   down ends the turns it holds `lost` itself (`stopAgentChatTurns`), so a deploy does not leave answers waiting.
@@ -56,6 +58,7 @@ import { promptReferencesOf, referenceLabelsOf } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { promptChosenSkill, promptSkillsOf, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
+import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
@@ -267,6 +270,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const facts = await projectRunnerFacts(tx, project.id)
+      // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
+      const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
+      const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
+      const turnModel = await turnModelOf(tx, project.id, chatModel, modelsOn)
+      if (turnModel.fallback) {
+        await tx.named('specs.agent_chat.model_fallback')`
+          update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
+      }
       const all = await readMessages(tx, chat.id)
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
@@ -391,8 +402,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
         ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
-        ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}),
-        ...(deps.model ? { model: deps.model } : {}),
+        ...(turnModel.llmConnection && turnModel.model
+          ? { llmConnection: turnModel.llmConnection, model: turnModel.model }
+          : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
       return {

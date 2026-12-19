@@ -28,6 +28,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     maxCostUsd: null,
     costUsd: null,
     model: null,
+    modelFallback: false,
     context: null,
     references: [],
     questions: null,

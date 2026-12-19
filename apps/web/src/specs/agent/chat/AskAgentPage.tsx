@@ -58,7 +58,8 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   // EDT-1.2: the open chat's Agent changes box
   const changes = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
-  // AGT-4.3: the @ picker and the files; AGT-3.2: the "/" menu of the project's skills (no page suggests any here)
+  // AGT-4.3: the @ picker and the files; AGT-3.2: the "/" menu of the project's skills (no page suggests any here);
+  // AGT-7: the Model picker's list
   const pick = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   const skills = pick
   // AGT-6: Share on work item, for a role that may comment
@@ -66,7 +67,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
       <div data-project-ask="">
-        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} canDownload={typeof client.download === 'function'} />
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} models={pick} canDownload={typeof client.download === 'function'} />
       </div>
     </ProjectFrame>
   )

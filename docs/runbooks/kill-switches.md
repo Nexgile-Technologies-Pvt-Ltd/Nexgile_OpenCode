@@ -350,6 +350,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   one organisation), then `set specs.agent_chat_sharing --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#shared-chats).
 
+### specs.agent_chat_models
+
+- **When**: choosing the model of an Ask the agent chat (AGT-7) misbehaves: chats answered on a model the
+  organisation did not mean to offer, a connection whose models fail, or the list of models too slow or wrong.
+- **What people see**: the question box's **Model** goes once the page reads the switch again (within a minute); the
+  list of models (`GET …/agent-models`), and starting or changing a chat with a model, answer 403 `feature_disabled`
+  ("Choosing a model is turned off for now. The default answers."). Every answer is made on the organisation's default
+  connection, whatever its chat names, without the fallback line. **Keeps working**: asking, and everything else of
+  the chats; each chat keeps its choice and uses it again once the switch is back on.
+- **Command and back on**: `kill specs.agent_chat_models` (or `set specs.agent_chat_models --deny-org <slug>` for one
+  organisation), then `set specs.agent_chat_models --enabled true`. A turn that started keeps its model. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#the-model-of-a-chat).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

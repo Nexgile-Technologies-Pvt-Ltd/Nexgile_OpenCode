@@ -17,7 +17,7 @@ const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
 const A = '01a2273d-97a2-7000-9e62-0000000000b2'
 const AT = '2026-12-19T10:00:00.000Z'
 
-const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'Sign-in', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, createdAt: AT, updatedAt: AT, ...over })
+const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'Sign-in', context: null, automation: null, messageCount: 2, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT, ...over })
 const answer = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({ id: A, chatId: CHAT, role: 'agent', text: '', status: 'streaming', errorCode: null, seq: 0, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: null, ...over })
 const refusal = (status: number, code: string, details?: unknown) => Object.assign(new Error(code), { status, code, ...(details ? { details } : {}) })
 

@@ -44,6 +44,8 @@ describe('the registry', () => {
       // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
       'specs.agentChats.create': 'specs.agent_chat',
       'specs.agentChats.send': 'specs.agent_chat',
+      // AGT-7: the list of models a chat may name (a chat's model is refused in the route; turns use the default)
+      'specs.agentModels.list': 'specs.agent_chat_models',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',

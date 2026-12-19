@@ -29,10 +29,14 @@
  * AGT-5: the list is the person's history (`ChatHistory.tsx`): Pinned, Today, Yesterday and earlier days, each chat
  * with its mark (working, needs your input, unread) and its menu (Rename…, Pin, Archive, Download), **Show archived**
  * and **Show more**; the open chat's header has the same menu, and says when the chat is archived.
+ * AGT-7: **Model** beside the question box's buttons (`ModelPicker.tsx`): the open chat's model, or the one a new chat
+ * starts with, among the models the organisation's shared connections offer the project's agent (Default first). An
+ * answer names the model it was made with, and says when the chat's model was no longer allowed and the default
+ * answered. Hidden while `specs.agent_chat_models` is off.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -64,6 +68,8 @@ import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { canShareChat } from './share'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
+import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
+import { ModelPicker } from './ModelPicker'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -127,6 +133,20 @@ export interface AskAgentViewProps {
   onLoadMore?(): void
   /** AGT-5: the drawer's tabs, above the list. */
   tabs?: ReactNode
+  /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
+  models?: ModelOffer | null
+  onChooseModel?(choice: AgentChatModelChoice | null): void
+}
+
+/** AGT-7: what the Model picker needs. */
+export interface ModelOffer {
+  state: ModelsState
+  /** The open chat's model (or the one a new chat starts with) as shown, a change on its way included. */
+  value: AgentChatModelChoice | null
+  /** A change of model is on its way. */
+  changing: boolean
+  /** Reads the list again (after a minute, or at once with `force`). */
+  load(opts?: { force?: boolean }): void
 }
 
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
@@ -476,6 +496,16 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      {!streaming && message.modelFallback && (
+        <p className="text-label-sm text-foreground/70" data-answer-model-fallback="">
+          {t('specs.agent.chat.model.fallback')}
+        </p>
+      )}
+      {!streaming && message.model && (
+        <p className="text-label-sm text-foreground/60" data-answer-model="">
+          {t('specs.agent.chat.model.answeredWith', { model: message.model })}
+        </p>
+      )}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
@@ -751,7 +781,7 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-start gap-1.5">
             <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
               {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
             </PrimaryButton>
@@ -781,6 +811,17 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
                   data-chat-file-input=""
                 />
               </>
+            )}
+            {props.models && props.onChooseModel && (
+              <div className="ml-auto min-w-0 max-w-full">
+                <ModelPicker
+                  state={props.models.state}
+                  value={props.models.value}
+                  disabled={state.busy || state.opening || props.models.changing}
+                  onChange={props.onChooseModel}
+                  onFocus={() => props.models?.load()}
+                />
+              </div>
             )}
           </div>
         </form>
@@ -819,6 +860,28 @@ export interface AskAgentProps {
   canDownload?: boolean
   /** AGT-5: items a later story adds to the chat menu (AGT-6's Share). */
   chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
+  /** AGT-7: where the models a chat may name are read; without it, no Model picker. */
+  models?: AgentModelsSource
+}
+
+/** AGT-7: the project whose agent's models the Model picker offers. */
+export interface AgentModelsSource {
+  client: ModelsClient
+  orgId: string
+  projectId: string
+}
+
+/** AGT-7: the project's models while `specs.agent_chat_models` is on (null otherwise), read once the view shows. */
+function useModelsList(s: AgentModelsSource | undefined): { state: ModelsState; load(opts?: { force?: boolean }): void } | null {
+  const on = useFlag('specs.agent_chat_models', s?.orgId ?? null)
+  const client = s?.client
+  const orgId = s?.orgId
+  const projectId = s?.projectId
+  const source = useMemo(() => (client && orgId && projectId && on ? modelsSourceFor(client, orgId, projectId) : null), [client, orgId, projectId, on])
+  const state = useModels(source)
+  useEffect(() => void source?.load(), [source])
+  const load = useCallback((opts?: { force?: boolean }) => void source?.load(opts), [source])
+  return useMemo(() => (source ? { state, load } : null), [source, state, load])
 }
 
 /** AGT-5: what Pin, Archive and their undoing change, as the menu's buttons send it. */
@@ -922,7 +985,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -1009,6 +1072,36 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   useEffect(() => {
     if (skillGone) loadSkills?.({ force: true })
   }, [skillGone, loadSkills])
+  // AGT-7: the Model picker: the open chat's model (or the next new chat's), a change on its way shown at once
+  const modelsList = useModelsList(models)
+  const [modelChange, setModelChange] = useState<{ chatId: string | null; choice: AgentChatModelChoice | null } | null>(null)
+  const openChat = state.chatId === null ? null : ((state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null)
+  const chatModel = state.chatId === null ? (state.model ?? null) : (openChat?.model ?? null)
+  const modelChanging = modelChange !== null && modelChange.chatId === state.chatId
+  const modelOffer: ModelOffer | null = modelsList ? { state: modelsList.state, value: modelChanging ? modelChange.choice : chatModel, changing: modelChanging, load: modelsList.load } : null
+  const loadModels = modelsList?.load
+  const onChooseModel = useCallback(
+    (choice: AgentChatModelChoice | null) => {
+      clearActionProblem()
+      setSaid('')
+      const chatId = store.snapshot().chatId
+      setModelChange({ chatId, choice })
+      void store.chooseModel(choice).then((out) => {
+        setModelChange((now) => (now?.chatId === chatId && now.choice === choice ? null : now))
+        if (out.ok) {
+          setSaid(choice ? t('specs.agent.chat.model.said', { model: choice.model }) : t('specs.agent.chat.model.saidDefault'))
+          return
+        }
+        if (out.problem) showActionProblem(out.problem)
+      })
+    },
+    [store, t, clearActionProblem, showActionProblem],
+  )
+  // a model refused (no longer allowed, when chosen or when a new chat started with it): the list is read again at once
+  const modelRefused = state.problem?.key === 'specs.agent.chat.model.notAllowed'
+  useEffect(() => {
+    if (modelRefused) loadModels?.({ force: true })
+  }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
@@ -1134,6 +1227,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onShowArchived={(on) => void store.setShowArchived(on)}
         onLoadMore={() => void store.loadMore()}
         {...(tabs ? { tabs } : {})}
+        models={modelOffer}
+        onChooseModel={onChooseModel}
       />
     </>
   )

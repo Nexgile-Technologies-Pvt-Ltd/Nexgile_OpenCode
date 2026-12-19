@@ -44,6 +44,7 @@ import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
+import { agentModelsOf } from './models.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** Step 11's route rules. */
@@ -100,6 +101,16 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   return {
     // AGT-4.2: the files of a question (attachments.ts)
     ...chatAttachmentHandlers(deps, agentChatResource),
+    // AGT-7: the models a chat may name (models.ts); the kill switch `specs.agent_chat_models` gates it (flags registry)
+    'specs.agentModels.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return agentModelsOf(orgScope(ctx).tx, params.projectId)
+      },
+    },
+
     'specs.agentChats.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
@@ -204,7 +215,9 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_CHANGES,
       audit: { none: CHAT_VIEW_AUDIT },
       async handle(ctx, { params, body }) {
-        const chat = await updateChat({ db: deps.db, now: () => envOf().now() }, params.orgId, actorOf(ctx).userId, params.chatId, body)
+        const userId = actorOf(ctx).userId
+        const modelsOn = envOf().flagEnabled('specs.agent_chat_models', { orgId: params.orgId, userId })
+        const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn }, params.orgId, userId, params.chatId, body)
         traceProject(ctx, chat.projectId)
         return { chat: chatJson(chat) }
       },
