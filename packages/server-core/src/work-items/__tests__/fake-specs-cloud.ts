@@ -438,7 +438,7 @@ export class FakeSpecsCloud {
           item.blockedReason = input.status === 'blocked' ? input.note ?? null : null
           item.version += 1
           item.updatedAt = new Date().toISOString()
-          return ok({ key: item.key, status: item.status, assignee: item.assignee, version: item.version })
+          return ok({ key: item.key, status: item.status, statusName: STATUS_NAMES[item.status], assignee: item.assignee, version: item.version })
         })
       case 'link_pull_request':
         return this.written(args, () => {
