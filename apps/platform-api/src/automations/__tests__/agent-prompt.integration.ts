@@ -1825,3 +1825,275 @@ describe('Recommended knowledge automations (KB-5)', () => {
     expect((await add(P.editor, p.id, 'weekly-decision-log')).status).toBe(201)
   })
 })
+
+// ── SYNC-2.2: Requirements and design in step ─────────────────────────────────
+
+describe('Recommended Requirements and design in step (SYNC-2.2)', () => {
+  const ENTRY = 'requirements-and-design-in-step'
+  const NAME = 'Requirements and design in step'
+  const CRITERION_12 = 'WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file.'
+  const REQUIREMENTS = [
+    '# Requirements Document: Exports',
+    '',
+    '## Requirement 1',
+    '',
+    '**User Story:** As a team member, I want to export the report as a CSV file, so that I can open it in a spreadsheet.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN a member presses Export THEN the system SHALL make a CSV file of the report.',
+    `2. ${CRITERION_12}`,
+    '',
+  ].join('\n')
+  const RETENTION = 'Export files are deleted 30 days after they were made.'
+  const DESIGN_X = ['# Design Document: Exports', '', '## Overview', '', 'A member presses Export and gets a CSV file of the report.', '', `${RETENTION}`, ''].join('\n')
+  const CONTRADICTS = `**Contradicts criterion 1.2:** "${CRITERION_12}"\nThe design deletes the files after 30 days. Change the design to 7 days, or change criterion 1.2 if 30 days is what the team wants.`
+
+  const add = (who: Person, projectId: string) => w.call(who, 'POST', `${org()}/spec-projects/${projectId}/recommended-automations/${ENTRY}/add`, {})
+  const enable = (id: string) => w.call(P.editor, 'POST', `${org()}/automations/${id}/enable`, {})
+  const runsWithSummary = async (automationId: string) =>
+    (await w.t.admin`
+      select id, status, skipped_reason as "skippedReason", trigger_summary as "summary" from automation_runs where automation_id = ${automationId} order by created_at, id`) as Array<Record<string, any>>
+
+  /** The Exports spec of a project: requirements with criterion 1.2 (7 days), a design that says 30, and a tasks document. */
+  async function exportsSpec(p: Project): Promise<{ requirementsId: string; designId: string; tasksId: string | null }> {
+    const spec = await w.t.db.withOrg(
+      A,
+      (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: `Exports ${p.key}`, type: 'feature', markdown: { requirements: REQUIREMENTS, design: DESIGN_X, tasks: '# Implementation Plan\n\n- [ ] 1. Make the CSV file\n' } }),
+      { userId: P.owner.userId },
+    )
+    const of = (kind: string) => spec.documents.find((d) => d.kind === kind)?.id ?? null
+    return { requirementsId: of('requirements')!, designId: of('design')!, tasksId: of('tasks') }
+  }
+
+  /** A person's edit through the co-editing service (as typing saves it), and the activity row of its revision. */
+  async function edit(documentId: string, more: string): Promise<{ activityId: string; at: number }> {
+    const last = async () =>
+      ((await w.t.admin`select id::text as id, at from spec_activity where object_id = ${documentId} and verb = 'specs.document.changed' order by id desc limit 1`) as Array<{ id: string; at: Date }>)[0] ?? null
+    const before = (await last())?.id ?? null
+    await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind).trimEnd()}\n\n${more}\n`, kind, 'server'))
+    const row = await until(last, (r) => r !== null && r.id !== before, 10_000, 'the revision of the edit')
+    return { activityId: row!.id, at: row!.at.getTime() }
+  }
+
+  /** The automation's quiet-period job of a document, run as the worker would at `at` (left queued). */
+  async function quietPeriodAt(automationId: string, documentId: string, at: number): Promise<QueuedJob> {
+    const job = (await queued(DEBOUNCE_JOB, 'automationId', automationId)).find((j) => j.payload.documentId === documentId)
+    if (!job) throw new Error(`no quiet period job for ${documentId}`)
+    await registry.get(DEBOUNCE_JOB)!.handler(job.payload, jobContext(DEBOUNCE_JOB, { ...job, attempt: 1 }, at))
+    return job
+  }
+  const done = async (job: QueuedJob) => void (await w.t.admin`update jobs set status = 'done', finished_at = now() where id = ${job.id}`)
+
+  async function designInStep(on: boolean): Promise<void> {
+    await changeFlag(
+      w.t.db,
+      'specs.design_in_step',
+      (before) => {
+        const { denyOrgs, enabled: _enabled, ...rest } = before ?? { enabled: true }
+        const deny = (denyOrgs ?? []).filter((id) => id !== A)
+        if (!on) deny.push(A)
+        return { ...rest, enabled: true, ...(deny.length > 0 ? { denyOrgs: deny } : {}) }
+      },
+      { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SYNC-2.2 test: ${on ? 'on' : 'off'}` },
+    )
+    await w.deps.flags.refresh()
+  }
+
+  test("listed for every member; an Editor adds it (off, as them, on an edit of a requirements, bugfix, design or feature document after 10 quiet minutes, comments only); a Viewer or a Commenter may not; a second Add is refused", async () => {
+    const p = await project()
+    for (const who of [P.viewer, P.commenter, P.editor]) {
+      const listed = await w.call(who, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      expect(listed.status).toBe(200)
+      const ids = listed.body.items.map((e: { id: string }) => e.id)
+      expect(ids.indexOf(ENTRY)).toBe(ids.indexOf('detect-code-drift') + 1)
+      const entry = listed.body.items.find((e: { id: string }) => e.id === ENTRY)
+      expect([entry.name, entry.skill, entry.trigger, entry.added]).toEqual([NAME, ENTRY, { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 }, []])
+    }
+    expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)).status).toBe(404)
+    for (const who of [P.viewer, P.commenter]) expect((await add(who, p.id)).status).toBe(403)
+
+    const made = await add(P.editor, p.id)
+    expect(made.status).toBe(201)
+    expect(made.body.automation).toMatchObject({
+      name: NAME,
+      enabled: false,
+      runAs: { userId: P.editor.userId },
+      trigger: { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 },
+      action: { type: 'agent_prompt', skill: ENTRY, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
+      recommended: { entryId: ENTRY, version: 1, latestVersion: 1, updateAvailable: false },
+    })
+    expect(made.body.automation.action.instructions).toContain('never comment again on a disagreement an open thread already raises')
+    const again = await add(P.editor, p.id)
+    expect([again.status, again.body.error?.details?.reason]).toEqual([409, 'already_added'])
+  })
+
+  test("criteria 2 and 3: turned on, an edit of the spec's requirements runs it once the 10 quiet minutes passed, not before; the agent comments on the design as the automation; a later run does not write a disagreement an open thread raises again, and does once that thread is resolved; a tasks edit runs nothing", async () => {
+    const p = await project()
+    const s = await exportsSpec(p)
+    await deliver()
+    const a = (await add(P.editor, p.id)).body.automation
+
+    // turned off, an edit runs nothing
+    await edit(s.requirementsId, '3. WHEN the file is made THEN the system SHALL name it after the report.')
+    await deliver()
+    expect(await runsWithSummary(a.id)).toEqual([])
+    expect((await enable(a.id)).status).toBe(200)
+
+    // a tasks edit is not one of its kinds
+    if (s.tasksId) {
+      await edit(s.tasksId, '- [ ] 2. Delete old files')
+      await deliver()
+      expect(await runsWithSummary(a.id)).toEqual([])
+    }
+
+    // an edit of the requirements: its quiet period ends 10 minutes after it
+    const e = await edit(s.requirementsId, '4. WHEN a member opens Exports THEN the system SHALL list their files.')
+    await runAll(ACTIVITY_JOB)
+    const [job] = (await queued(DEBOUNCE_JOB, 'automationId', a.id)).filter((j) => j.payload.documentId === s.requirementsId)
+    expect(job!.runAt.getTime()).toBeGreaterThanOrEqual(e.at + 10 * 60_000)
+    expect(job!.runAt.getTime()).toBeLessThan(e.at + 11 * 60_000)
+    // nine minutes after the edit: still quiet, no run
+    await quietPeriodAt(a.id, s.requirementsId, e.at + 9 * 60_000)
+    expect(await runsWithSummary(a.id)).toEqual([])
+    await done(await quietPeriodAt(a.id, s.requirementsId, job!.runAt.getTime()))
+    const runs = await runsWithSummary(a.id)
+    expect(runs.map((r) => [r.status, r.summary.type, r.summary.documentId])).toEqual([['queued', 'document_edited', s.requirementsId]])
+    expect(runs[0]!.summary.lastEditAt).toBe(new Date(e.at).toISOString())
+
+    const run = await started(runs[0]!.id)
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This message comes from the automation "${NAME}" of project ${p.key}`)
+    expect(question!.text).toContain(`The instructions follow the project's skill "${ENTRY}".`)
+    expect(question!.text).toContain('<skill>\n# Requirements and design in step\n')
+    expect(question!.text).toContain(`documentId: ${s.requirementsId}`)
+    expect(question!.text).toContain('never call them, and say so in your answer when the instructions need one: suggest_spec_change, add_comment.')
+    expect(await chatRow(run.chatId)).toMatchObject({ title: NAME, context: { kind: 'document', documentId: s.requirementsId }, automationId: a.id })
+
+    let first = ''
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      for (const name of ['read_spec_document', 'list_spec_documents', 'search_specs', 'list_document_comments', 'comment_on_document']) expect(names).toContain(name)
+      expect(names).not.toContain('suggest_spec_change')
+      expect(codeOf(await tool(c, 'read_spec_document', { document: s.requirementsId }))).toBeNull()
+      expect(codeOf(await tool(c, 'list_spec_documents', { project: p.key }))).toBeNull()
+      expect(codeOf(await tool(c, 'list_document_comments', { document: s.designId }))).toBeNull()
+      const made = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: RETENTION }, body: CONTRADICTS })
+      expect(codeOf(made)).toBeNull()
+      expect(made.structuredContent.existing).toBeUndefined()
+      first = made.structuredContent.thread.id
+      // the automation may not suggest a change
+      expect(codeOf(await tool(c, 'suggest_spec_change', { document: s.designId, kind: 'replace', quote: { exact: '30 days' }, text: '7 days' }))).toBe('forbidden')
+    })
+    const comments = await commentsOf(s.designId)
+    expect(comments.map((x) => [x.source, x.author, x.ref.automationName, x.ref.runId])).toEqual([['automation', P.editor.userId, NAME, run.runId]])
+    expect(await commentsOf(s.requirementsId)).toEqual([])
+    finish(run.turn, { done: true, costUsd: 0.03 })
+    expect((await ended(run.messageId)).status).toBe('done')
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.03 })
+    // its comment saves no revision: nothing more runs
+    await deliver()
+    expect((await runsWithSummary(a.id)).length).toBe(1)
+
+    // the team edits the design: a second run
+    const e2 = await edit(s.designId, '## Scheduling\n\nWeekly exports are sent to every member each Monday.')
+    await runAll(ACTIVITY_JOB)
+    const [job2] = (await queued(DEBOUNCE_JOB, 'automationId', a.id)).filter((j) => j.payload.documentId === s.designId)
+    await done(await quietPeriodAt(a.id, s.designId, Math.max(job2!.runAt.getTime(), e2.at + 10 * 60_000)))
+    const second = (await runsWithSummary(a.id))[1]!
+    expect([second.status, second.summary.documentId]).toEqual(['queued', s.designId])
+    const run2 = await started(second.id)
+    await asAgent(run2.turn, async (c) => {
+      const open = await tool(c, 'list_document_comments', { document: s.designId })
+      expect(codeOf(open)).toBeNull()
+      expect(JSON.stringify(open.structuredContent)).toContain('Contradicts criterion 1.2')
+      // the same disagreement again, in other words and on part of the passage: nothing is written
+      const repeat = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: '30 days after they were made' }, body: '**Contradicts criterion 1.2:** the design keeps export files for 30 days, not 7.' })
+      expect(codeOf(repeat)).toBeNull()
+      expect(repeat.structuredContent).toMatchObject({ existing: true, thread: { id: first } })
+      // a new disagreement on the new passage is written
+      const beyond = await tool(c, 'comment_on_document', {
+        document: s.designId,
+        quote: { exact: 'Weekly exports are sent to every member each Monday.' },
+        body: '**Goes beyond requirement 1:** "As a team member, I want to export the report as a CSV file" No requirement asks for weekly exports. Say why in the design, or remove them.',
+      })
+      expect([codeOf(beyond), beyond.structuredContent.existing]).toEqual([null, undefined])
+      // a person resolves the first thread: the disagreement may be raised again, in a new thread
+      expect((await w.call(P.editor, 'POST', `${org()}/comment-threads/${first}/resolve`, {})).status).toBe(200)
+      const raised = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: RETENTION }, body: CONTRADICTS })
+      expect([codeOf(raised), raised.structuredContent.existing]).toEqual([null, undefined])
+      expect(raised.structuredContent.thread.id).not.toBe(first)
+    })
+    // (in any order: the three share the test clock's time)
+    expect((await commentsOf(s.designId)).map((x) => x.body.split(':**')[0]).sort()).toEqual(['**Contradicts criterion 1.2', '**Contradicts criterion 1.2', '**Goes beyond requirement 1'])
+    finish(run2.turn, { done: true, costUsd: 0.02 })
+    await ended(run2.messageId)
+    await answerCheck(run2.runId)
+  })
+
+  test('a feature document edited runs it too: feature is one of its kinds; a document trigger may name feature documents alone', async () => {
+    const p = await project()
+    await deliver()
+    // SYNC-2.2 adds feature to the kinds a document trigger names: one on created feature documents only
+    const onFeature = await automation(p.id, { name: 'New feature', trigger: { type: 'document_created', kinds: ['feature'] }, action: agentPrompt({ comment_on_document: 'deny' }) })
+    expect(onFeature.trigger).toEqual({ type: 'document_created', kinds: ['feature'] })
+    await exportsSpec(p)
+    await deliver()
+    expect(await runsWithSummary(onFeature.id)).toEqual([])
+    const feature = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/documents`, { kind: 'feature', name: 'exports', title: 'Exports 📦' })
+    expect(feature.status).toBe(201)
+    await deliver()
+    const created = await runsWithSummary(onFeature.id)
+    expect(created.map((r) => [r.status, r.summary.type, r.summary.objectId])).toEqual([['queued', 'document_created', feature.body.id]])
+    await w.t.admin`update automation_runs set status = 'canceled', finished_at = now() where id = ${created[0]!.id}`
+    await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${RUN_JOB} and payload->>'runId' = ${created[0]!.id}`
+    const a = (await add(P.editor, p.id)).body.automation
+    expect((await enable(a.id)).status).toBe(200)
+    const e = await edit(feature.body.id, 'A member exports the report as a CSV file; files are deleted after 7 days.')
+    await runAll(ACTIVITY_JOB)
+    await done(await quietPeriodAt(a.id, feature.body.id, e.at + 10 * 60_000 + 60_000))
+    const runs = await runsWithSummary(a.id)
+    expect(runs.map((r) => [r.status, r.summary.documentId])).toEqual([['queued', feature.body.id]])
+    // the run is not taken further here: the other tests play the agent
+    await w.t.admin`update automation_runs set status = 'canceled', finished_at = now() where id = ${runs[0]!.id}`
+    await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${RUN_JOB} and payload->>'runId' = ${runs[0]!.id}`
+  })
+
+  test('the kill switch specs.design_in_step off: not listed, Add 404, an edit of the requirements is skipped feature_disabled with no chat; Detect code drift stays; back on, the next edit runs', async () => {
+    const p = await project()
+    const s = await exportsSpec(p)
+    await deliver()
+    const a = (await add(P.editor, p.id)).body.automation
+    expect((await enable(a.id)).status).toBe(200)
+    await designInStep(false)
+    try {
+      const listed = await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      const ids = listed.body.items.map((e: { id: string }) => e.id)
+      expect([ids.includes('detect-code-drift'), ids.includes(ENTRY)]).toEqual([true, false])
+      const q = await project()
+      const refused = await add(P.editor, q.id)
+      expect([refused.status, refused.body.error?.code]).toEqual([404, 'not_found'])
+      // the one added before stays, for its owner to see, turn off or delete
+      expect((await w.call(P.editor, 'GET', `${org()}/automations/${a.id}`)).body.automation).toMatchObject({ id: a.id, enabled: true })
+      const e = await edit(s.requirementsId, '3. WHEN the file is made THEN the system SHALL name it after the report.')
+      await runAll(ACTIVITY_JOB)
+      await done(await quietPeriodAt(a.id, s.requirementsId, e.at + 11 * 60_000))
+      const [skipped] = await runsWithSummary(a.id)
+      expect([skipped!.status, skipped!.skippedReason]).toEqual(['skipped', 'feature_disabled'])
+      expect(await queued(RUN_JOB, 'runId', skipped!.id)).toEqual([])
+      expect(((await w.t.admin`select count(*)::int as n from spec_agent_chats where automation_run_id = ${skipped!.id}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    } finally {
+      await designInStep(true)
+    }
+    expect((await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)).body.items.map((e: { id: string }) => e.id)).toContain(ENTRY)
+    // back on: the next edit of another document runs
+    const e = await edit(s.designId, 'Files are deleted after 7 days.')
+    await runAll(ACTIVITY_JOB)
+    await done(await quietPeriodAt(a.id, s.designId, e.at + 11 * 60_000))
+    const runs = await runsWithSummary(a.id)
+    expect(runs.map((r) => r.status)).toEqual(['skipped', 'queued'])
+    await w.t.admin`update automation_runs set status = 'canceled', finished_at = now() where id = ${runs[1]!.id}`
+    await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${RUN_JOB} and payload->>'runId' = ${runs[1]!.id}`
+  })
+})

@@ -28,7 +28,8 @@
  *
  * - GRN-4.1: `createThread` with `unlessSame` (MCP's `comment_on_document`) writes no review finding an open thread
  *   already makes (`sameOpenThread`, `sameFinding` of `@nexgile/spec-model/skills/review`): it answers that thread with
- *   `existing: true`, under the document's lock so two calls at once make one thread.
+ *   `existing: true`, under the document's lock so two calls at once make one thread. SYNC-2.2: nor a disagreement of
+ *   Requirements and design in step (its kind and the requirement's number) an open thread on the passage raises.
  *
  * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
  *   daily attachments sweep deletes them.
@@ -57,7 +58,7 @@ import {
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
-import { reviewLabelOf, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
+import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -523,10 +524,11 @@ async function specIdOf(tx: OrgTx, documentId: string): Promise<string | null> {
 /**
  * GRN-4.1: the open thread of the document (not orphaned, oldest first) that already makes the finding of a comment
  * `body` on `anchor`, by the review skills' no-duplicate rule (`sameFinding`: the body starts with a review label, and
- * the thread is on the same passage, or in the same `block` of the document, with a comment of that label), or null.
+ * the thread is on the same passage, or in the same `block` of the document, with a comment of that label; SYNC-2.2: or
+ * a disagreement of Requirements and design in step, with a comment of the same kind and number), or null.
  */
 async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnchor, block: string | null, body: string): Promise<string | null> {
-  if (reviewLabelOf(body) === null) return null
+  if (!isFindingBody(body)) return null
   const quoteOf = (a: CommentAnchor) => (a.type === 'range' ? a.quote.exact : null)
   const quote = quoteOf(anchor)
   const open = await tx.named('specs.comments.open_anchors')<{ id: string; anchor: CommentAnchor }>`

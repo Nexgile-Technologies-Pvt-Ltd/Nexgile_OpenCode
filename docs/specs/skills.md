@@ -415,8 +415,12 @@ it chosen. The agent:
   (`inStepRubricChecks`): on the `greenfield-reports` project, whose design deletes export files after 30 days where
   criterion 1.2 says 7, has nothing for requirement 3 (the export history), and adds weekly exports no requirement
   asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
-- SYNC-2.2 (#742) adds **Check design against requirements** to the design toolbar and the recommended automation
-  that runs it when a requirements, bugfix, design or feature document is edited.
+- **Check design against requirements** (SYNC-2.2, #742) in the toolbar of a spec's design and a system design
+  document opens a chat with that request and the skill chosen, for Commenters and up; the drawer's four suggested
+  design skills do not include it, so the button is the way in. The Recommended automation **Requirements and design
+  in step** runs it when a requirements, bugfix, design or feature document is edited
+  ([automations.md](automations.md#requirements-and-design-in-step-sync-22)), and `comment_on_document` holds back a
+  disagreement an open thread already raises, by its kind and number ([checks.md](checks.md#design-against-requirements)).
 
 ### Organise features
 

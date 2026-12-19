@@ -34,7 +34,7 @@ editor names the second.
 | On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
 | Once, at a set time | The time comes | A date and time in your browser's time zone. |
 | Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
-| A document is created | A spec document, a product or steering document, or a system design document is created | The kinds of document, none for every kind. |
+| A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind. |
 | A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
@@ -248,6 +248,8 @@ and **Triage feedback**, each listed once the story that ships its skill has lan
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
+**Requirements and design in step** ships (SYNC-2.2): after an edit of a requirements, bugfix, design or feature
+document it comments on the design wherever it and the requirements disagree (below).
 
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
@@ -270,9 +272,30 @@ linked file it comments on the passages the code now contradicts ([drift-checks.
 - **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
-- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, and the two knowledge
-  automations (KB-5) `specs.knowledge_automations`. While it is off for the organisation the entry is not listed, Add
+- **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
+  `specs.design_in_step`, and the two knowledge automations (KB-5) `specs.knowledge_automations`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
+
+### Requirements and design in step (SYNC-2.2)
+
+**Requirements and design in step** keeps each design in step with the requirements it must meet, with the built-in
+skill of the same name ([checks.md](checks.md#design-against-requirements)).
+
+- **When**: a spec's requirements, bugfix or design document, or a feature document, was edited and then left alone for
+  10 minutes (**A document is edited**; at most once an hour for each document). The edit's document is what started
+  the run: the agent finds the design it goes with (for a feature document, the designs it names).
+- **What it does**: reads both sides and the design's open threads, then comments on the design wherever it contradicts
+  a criterion, leaves a requirement without a design, or goes beyond the requirements without saying why, each comment
+  quoting the requirement it concerns. A disagreement an open thread already raises is not written again (the server
+  holds it back too); a resolved one may be raised again. Its comments save no new revision, so they start no run.
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document. A run-as person who may not comment (a project Viewer)
+  gets the comments as Deny, and the run's answer lists the disagreements instead.
+- **Restrictions**: the defaults. Change the kinds (for example, only requirements) or the quiet minutes on the
+  automation after you add it; an **Update** of the entry keeps them.
+- **The same check by hand**: **Check design against requirements** in a design's toolbar.
+- **Kill switch**: `specs.design_in_step` (the entry and the runs of automations added from it; the button and the
+  skill in a chat stay).
 
 ### Knowledge automations (KB-5)
 

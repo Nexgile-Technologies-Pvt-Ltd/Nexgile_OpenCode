@@ -2971,6 +2971,14 @@ made before the skill shipped); refused for room or a name, the automation is ad
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
 
+**Requirements and design in step** (SYNC-2.2: `recommended/requirements-and-design-in-step.ts`, skill
+`requirements-and-design-in-step` of SYNC-2.1): `document_edited` on `requirements`, `bugfix`, `design` and `feature`
+(SYNC-2.2 adds `feature` to `AUTOMATION_DOCUMENT_KINDS`) with 10 quiet minutes, version 1, `comment_on_document` Allow
+and `suggest_spec_change` and `add_comment` Deny, the default restrictions, no first run, and the flag
+`specs.design_in_step`. `comment_on_document` holds back a disagreement of its skill that an open thread on the
+passage already raises (`sameFinding` of `@nexgile/spec-model/skills/review`: a body starting `Contradicts`,
+`Not designed` or `Goes beyond` with the same requirement or criterion number), as it does a review finding.
+
 **Weekly decision log** and **Release notes each Friday** (KB-5: `recommended/weekly-decision-log.ts` and
 `recommended/release-notes-each-friday.ts`, skills `decision-log` and `release-notes` of KB-4): schedules, Fridays at
 15:00 and 16:00 UTC, each version 1, `suggest_spec_change` Allow and `comment_on_document` and `add_comment` Deny, at

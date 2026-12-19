@@ -905,7 +905,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           anchor(doc, input.quote as QuotedPassage)
           passage = foundPassage(doc.markdown, input.quote as QuotedPassage)
         }
-        // GRN-4.1: the no-duplicate rule, as comment_on_document applies it (comments.ts `sameOpenThread`)
+        // GRN-4.1 (SYNC-2.2: and the disagreements of Requirements and design in step): the no-duplicate rule, as
+        // comment_on_document applies it (comments.ts `sameOpenThread`)
         const same = threadsOf(doc.id)
           .filter((t) => t.status === 'open')
           .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body: str('body')! }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)] }))

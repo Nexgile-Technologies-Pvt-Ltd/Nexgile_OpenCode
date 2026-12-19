@@ -505,6 +505,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
 
+### specs.design_in_step
+
+- **When**: the **Requirements and design in step** automations (SYNC-2.2) misbehave: they comment wrongly or too
+  much on designs, or their runs cost too much.
+- **What people see**: the Recommended automation **Requirements and design in step** is not listed on the Automations
+  page (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, the skill in a chat and
+  the **Check design against requirements** button (`specs.agent_chat_skills` turns those off).
+- **Command and back on**: `kill specs.design_in_step` (or `set specs.design_in_step --deny-org <slug>` for one
+  organisation), then `set specs.design_in_step --enabled true`; the next edit runs again. Docs:
+  [checks.md](../specs/checks.md#design-against-requirements).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**

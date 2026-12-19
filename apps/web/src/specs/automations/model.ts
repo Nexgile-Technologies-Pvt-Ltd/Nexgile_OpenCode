@@ -203,6 +203,7 @@ export const DOCUMENT_KIND_KEYS: Readonly<Record<DocumentKind, string>> = {
   product: 'specs.automations.documentKind.product',
   steering: 'specs.automations.documentKind.steering',
   system_design: 'specs.automations.documentKind.systemDesign',
+  feature: 'specs.automations.documentKind.feature',
 }
 
 export const MODE_KEYS: Readonly<Record<AutomationPermissionMode, string>> = {

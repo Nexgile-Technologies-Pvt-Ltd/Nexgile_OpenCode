@@ -20,6 +20,7 @@
  */
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
+import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY } from './recommended/requirements-and-design-in-step.ts';
 import { WEEKLY_DECISION_LOG } from './recommended/weekly-decision-log.ts';
 
 /** A tool's setting in an `agent_prompt` automation (`AGENT_PROMPT_TOOL_POLICIES` of platform-client). */
@@ -71,7 +72,12 @@ export const FIRST_RUN_DOCUMENT_KINDS: readonly string[] = ['design', 'system_de
 export const RECOMMENDED_ENTRY_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /** The entries the app ships, in the order the catalogue lists them. */
-export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [DETECT_CODE_DRIFT_ENTRY, WEEKLY_DECISION_LOG, RELEASE_NOTES_EACH_FRIDAY];
+export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
+  DETECT_CODE_DRIFT_ENTRY,
+  REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY,
+  WEEKLY_DECISION_LOG,
+  RELEASE_NOTES_EACH_FRIDAY,
+];
 
 /** What is wrong with a catalogue as a whole (each entry's fields are checked against the API's schemas). Pure. */
 export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]): string[] {

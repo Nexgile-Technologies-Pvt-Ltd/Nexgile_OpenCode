@@ -53,6 +53,7 @@ import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-question
 import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
 import { LEFT_TO_BUILD_ACTION_KEY, LEFT_TO_BUILD_REQUEST_KEY, leftToBuildShown, WHAT_IS_LEFT_TO_BUILD_SOURCE } from './chat/left-to-build'
+import { CHECK_DESIGN_ACTION_KEY, CHECK_DESIGN_REQUEST_KEY, checkDesignShown, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE } from './chat/check-design'
 
 const deps = { client: platform }
 
@@ -189,6 +190,17 @@ function leftToBuild(ctx: SpecDocumentContext): void {
   void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LEFT_TO_BUILD_REQUEST_KEY), source: WHAT_IS_LEFT_TO_BUILD_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
+/**
+ * SYNC-2.2: Check design against requirements opens the drawer on a new chat with the request of Requirements and
+ * design in step and the project's copy of the skill chosen; nothing is sent.
+ */
+function checkDesign(ctx: SpecDocumentContext): void {
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the skills are read keeps the drawer closed
+  const watch = watchDrawerClose()
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(CHECK_DESIGN_REQUEST_KEY), source: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, from, watch }).finally(() => watch.stop())
+}
+
 if (typeof window !== 'undefined') {
   const removals = [
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
@@ -200,6 +212,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
     // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
     registerSpecDocumentAction({ id: 'agent.review', labelKey: REVIEW_ACTION_KEY, placement: 'toolbar', visible: (ctx) => reviewWithAgentShown(ctx), run: reviewWithAgent }),
+    // SYNC-2.2: after Review with agent, on a design, for those who may comment
+    registerSpecDocumentAction({ id: 'agent.check-design', labelKey: CHECK_DESIGN_ACTION_KEY, placement: 'toolbar', visible: (ctx) => checkDesignShown(ctx), run: checkDesign }),
     registerSpecSidePanel({
       id: ANALYZE_PANEL_ID,
       titleKey: 'specs.agent.analyze.tab',

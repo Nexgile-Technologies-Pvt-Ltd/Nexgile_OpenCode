@@ -1597,7 +1597,7 @@ const CommentOnDocumentOutput = z.strictObject({
   thread: z.strictObject({ id: Id, url: Url }),
   /** AGT-2.3: from an Ask the agent turn, the names whose mention was left as plain text (not project members, or past the fifth). */
   droppedMentions: z.array(z.string().max(200)).max(20).optional(),
-  /** GRN-4.1: an open thread on the passage already makes this review finding (`sameFinding`): `thread` is it, and nothing was written. */
+  /** GRN-4.1: an open thread on the passage already makes this review finding, or (SYNC-2.2) raises this disagreement (`sameFinding`): `thread` is it, and nothing was written. */
   existing: z.literal(true).optional(),
 })
 

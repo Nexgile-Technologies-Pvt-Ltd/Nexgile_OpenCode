@@ -115,8 +115,8 @@ export type AutomationEditField = (typeof AUTOMATION_EDIT_FIELDS)[number]
 export const AUTOMATION_PERMISSION_MODES = ['safe', 'ask', 'allow-all'] as const
 export type AutomationPermissionMode = (typeof AUTOMATION_PERMISSION_MODES)[number]
 
-/** The document kinds a document trigger can name (SPC-01's kinds). */
-export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design'] as const
+/** The document kinds a document trigger can name (SPC-01's kinds; SYNC-2.2: and DOC-1's feature documents). */
+export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'feature'] as const
 
 /** Work item statuses (SPC-10's names). */
 export const AUTOMATION_WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
