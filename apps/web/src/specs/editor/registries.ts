@@ -109,7 +109,9 @@ export interface SuggestModeController {
   disable(editor: Editor): void
 }
 
-const ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/
+/** The ids of side panels and document actions: lower-case words with dots or hyphens (checked at registration). */
+export const REGISTRY_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/
+const ID = REGISTRY_ID
 
 class Registry<T extends { id: string }> {
   private items: readonly T[] = []

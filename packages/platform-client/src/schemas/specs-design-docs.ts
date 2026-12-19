@@ -414,6 +414,11 @@ export const MentionTarget = z.strictObject({
   status: z.string().max(32).nullable(),
   /** A document's file in the repository, which a relative link points at; null for an item. */
   path: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
+  /**
+   * AGT-4.3: a work item's, feedback item's, theme's or knowledge file's id, which Ask the agent's references name;
+   * null (or absent) for a document (its `documentId`) and a component.
+   */
+  itemId: Id.nullable().optional(),
 })
 export type MentionTarget = z.infer<typeof MentionTarget>
 

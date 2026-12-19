@@ -39,7 +39,7 @@ const question: AgentChatMessage = answer({ id: '01a2273d-97a2-7000-9e62-0000000
 const view = (state: Partial<ChatState> = {}, over: Partial<AskAgentViewProps> = {}) =>
   render(
     createElement(AskAgentView, {
-      state: { chats: [chat], chatId: CHAT, messages: [question, answer()], opening: false, busy: false, draft: '', problem: null, ...state },
+      state: { chats: [chat], chatId: CHAT, messages: [question, answer()], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [], ...state },
       place,
       locale: 'en',
       confirmingDelete: null,
@@ -290,5 +290,80 @@ describe('GRN-2: the Questions card', () => {
     const waiting = view({ chats: [{ ...chat, needsInput: true }], messages: [question, asked] })
     expect(waiting).toMatch(/data-chat-item="[^"]+"[^>]*><span[^>]*data-chat-needs-input=""><span aria-hidden="true"[^>]*><\/span><span class="sr-only">Needs your input<\/span>/)
     expect(view()).not.toContain('data-chat-needs-input')
+  })
+})
+
+describe('AGT-4.3: the box’s chips and files', () => {
+  const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+  const box = { onOpenPicker: () => {}, onRemoveReference: () => {}, onAddFiles: () => {}, onRemoveFile: () => {}, referencesOn: true, filesOn: true, orgId: ID(1) }
+  const fileOf = (over: Partial<ChatState['files'][number]>): ChatState['files'][number] => ({ key: 'f1', chatId: CHAT, attachmentId: ID(5), name: 'brief.pdf', sizeBytes: 2 * 1024 * 1024, contentType: 'application/pdf', status: 'ready', percent: 100, reason: null, ...over })
+
+  test('@ Add item and Attach files show while their switches are on; the file input takes the platform’s types', () => {
+    const html = view({}, box)
+    expect(html).toContain('data-chat-mention=""')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('data-chat-attach=""')
+    expect(html).toMatch(/<input[^>]*type="file"[^>]*multiple=""[^>]*accept="[^"]*application\/pdf[^"]*\.md[^"]*"/)
+    expect(html).toContain(en('specs.agent.chat.questionPlaceholderRefs'))
+    const off = view({}, { ...box, referencesOn: false, filesOn: false })
+    expect(off).not.toContain('data-chat-mention=""')
+    expect(off).not.toContain('data-chat-attach=""')
+    expect(off).not.toContain('type="file"')
+    // a caller without the box (a test, the page before AGT-4.3) has neither
+    expect(view()).not.toContain('data-chat-mention=""')
+  })
+
+  test('chips show their kind and words with ×; a gone one is marked and Ask waits for its removal', () => {
+    const refs: ChatState['references'] = [
+      { key: 'a', ref: { kind: 'workItem', id: ID(12) }, kind: 'workItem', label: 'NEX-12 Ask for the code' },
+      { key: 'b', ref: { kind: 'document', id: ID(20), passage: 'x' }, kind: 'passage', label: 'Requirements: “The account <locks>”', gone: true },
+    ]
+    const html = view({ references: refs, draft: 'Why?' }, box)
+    expect(textOf(html)).toContain('Work item')
+    expect(textOf(html)).toContain('NEX-12 Ask for the code')
+    expect(html).toContain('&lt;locks&gt;')
+    expect(html).not.toContain('<locks>')
+    expect(html).toContain(`aria-label="${en('specs.agent.chat.refs.remove', { label: 'NEX-12 Ask for the code' })}"`)
+    expect(html).toContain('data-chat-ref-gone=""')
+    expect(textOf(html)).toContain(en('specs.agent.chat.refs.gone'))
+    expect(textOf(html)).toContain(en('specs.agent.chat.refs.removeGone'))
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+  })
+
+  test('a file uploads with its percent and a progress bar; Ask waits; a refused one says why', () => {
+    const uploading = view({ draft: 'Draft requirements', files: [fileOf({ status: 'uploading', percent: 42, attachmentId: ID(5) })] }, box)
+    expect(textOf(uploading)).toContain('Uploading 42%')
+    expect(uploading).toMatch(/<progress[^>]*max="100"[^>]*value="42"/)
+    expect(textOf(uploading)).toContain('2.0 MB')
+    expect(textOf(uploading)).toContain(en('specs.agent.chat.files.wait'))
+    expect(uploading).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+    const refused = view({ draft: 'Q', files: [fileOf({ status: 'refused', reason: 'secret_in_attachment' })] }, box)
+    expect(textOf(refused)).toContain(en('specs.agent.chat.files.reason.secret_in_attachment'))
+    expect(refused).toContain('data-chat-file="refused"')
+    // a refused file does not hold the question back
+    expect(refused).not.toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+    expect(refused).toContain(`aria-label="${en('specs.agent.chat.files.remove', { name: 'brief.pdf' })}"`)
+  })
+
+  test('what the box refused is said in its live region', () => {
+    const html = view({ notices: [{ key: 'specs.agent.chat.files.refused.tooLarge', values: { name: 'big.pdf', max: 25 } }] }, box)
+    expect(html).toMatch(/aria-live="polite" data-chat-notices="">.*big\.pdf.*25 MB/)
+  })
+
+  test('a sent question shows its chips: items link in the app, a file opens its download in a new tab', () => {
+    const sent: AgentChatMessage = {
+      ...question,
+      references: [
+        { kind: 'workItem', id: ID(12), key: 'NEX-12', title: 'Ask for the code' },
+        { kind: 'document', id: ID(20), headingId: null, heading: null, title: 'Requirements', documentKind: 'requirements', specId: ID(30), specSlug: 'sign-in', documentName: null, passage: { quote: 'The account locks', chars: 5000 } },
+      ],
+      attachments: [{ id: ID(5), name: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 10 * 1024 * 1024, width: null, height: null }],
+    }
+    const html = view({ messages: [sent, answer()] }, box)
+    expect(html).toContain('href="/o/acme/specs/AGT/items/NEX-12"')
+    expect(html).toContain('href="/o/acme/specs/AGT/s/sign-in/requirements"')
+    expect(textOf(html)).toContain('Requirements: “The account locks”')
+    expect(html).toMatch(new RegExp(`href="/api/v1/orgs/${ID(1)}/agent-chats/${CHAT}/attachments/${ID(5)}/file"[^>]*target="_blank"[^>]*rel="noopener noreferrer"`))
+    expect(textOf(html)).toContain('10.0 MB')
   })
 })

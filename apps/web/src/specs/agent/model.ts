@@ -69,6 +69,14 @@ const leafText = (leaf: { type: { name: string } }) => (leaf.type.name === 'hard
 export type SelectionQuote = { ok: true; selection: AgentJobSelection } | { ok: false; reason: 'empty' | 'tooLong' }
 
 /**
+ * AGT-4.3: a selection's whole text for Add to chat (up to the chat's 64 KB of passages, checked by the box): blocks on
+ * lines of their own, a hard break as a line break, and nothing for an image or another leaf without text.
+ */
+export function selectionText(doc: QuotableDoc, range: { from: number; to: number }): string {
+  return doc.textBetween(Math.min(range.from, range.to), Math.max(range.from, range.to), '\n', (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : ''))
+}
+
+/**
  * The selected passage as Ask agent sends it: its text (textblocks joined by a newline, as the server reads the
  * document) with up to 64 characters before and after it in its blocks, as SPC-04 quotes a suggestion. A passage over
  * 2,000 characters is refused, not cut: the agent would work on another passage than the one selected.

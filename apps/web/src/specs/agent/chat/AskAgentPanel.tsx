@@ -15,11 +15,20 @@
  * GRN-2: an answer that asked shows its Questions card (`QuestionsCard.tsx`), and a chat waiting for its answers has an
  * amber dot in the list ("Needs your input").
  * AGT-2.4: under an answer, what it changed, per document (its suggestions and comments), each linking to the document.
+ * AGT-4.3: the question box takes chips: items from the `@` picker (the **@ Add item** button, or `@` typed at the start
+ * of a word: documents and their headings, work items, knowledge files, feedback items, themes and members) and from
+ * **Add to chat** (`add-to-chat.ts`), and files (**Attach files**, dropped anywhere on the chat, or pasted), each with
+ * its progress and ×. What the box refuses it says in a sentence (`aria-live`). A sent question shows its chips, each
+ * opening its item (a file: its download).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal } from '@nexgile/platform-client'
-import { formatNumber } from '../../../format'
+import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient } from '@nexgile/platform-client'
+import { formatBytes, formatNumber } from '../../../format'
+import { useFlag } from '../../../shell/flags'
+import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
+import { startsMention } from '../../design-docs/mentions-model'
+import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { announceThreadJump } from '../../search/jump'
@@ -38,7 +47,8 @@ import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from 
 import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
-import { streamingAnswer, type ChatState, type ChatStore, type SendOptions } from './store'
+import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
+import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -77,6 +87,133 @@ export interface AskAgentViewProps {
   questionRef?: Ref<HTMLTextAreaElement>
   /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
   layout?: 'stack' | 'split'
+  /** AGT-4.3: the organisation (a sent file's link names it). */
+  orgId?: string
+  /** AGT-4.3: the `@` picker (`at`: where the typed `@` is in the question, removed once an item is chosen). */
+  onOpenPicker?(at: number | null): void
+  onRemoveReference?(key: string): void
+  onAddFiles?(files: File[]): void
+  onRemoveFile?(key: string): void
+  /** AGT-4.3: the kill switches' answers; off, the box offers no `@` or no files. */
+  referencesOn?: boolean
+  filesOn?: boolean
+}
+
+/** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
+function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string; onRemove?(key: string): void }) {
+  const { t } = useTranslation()
+  const bad = file.status === 'refused' || file.status === 'failed' || file.status === 'interrupted'
+  return (
+    <li
+      className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border px-2 py-0.5 text-label-sm ${bad ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`}
+      data-chat-file={file.status}
+    >
+      <span className="min-w-0 max-w-[14rem] truncate font-medium" title={file.name} data-chat-file-name="">
+        {file.name}
+      </span>
+      <span className="text-foreground/60">{formatBytes(file.sizeBytes, { locale })}</span>
+      <span className={bad ? 'text-destructive' : 'text-foreground/70'} data-chat-file-status="">
+        {t(fileStatusKey(file), { percent: formatNumber(file.percent, { locale }) })}
+      </span>
+      {file.status === 'uploading' && <progress max={100} value={file.percent} aria-label={t('specs.agent.chat.files.progress', { name: file.name })} className="h-1.5 w-16 accent-[var(--color-accent)]" />}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={() => onRemove(file.key)}
+          aria-label={t('specs.agent.chat.files.remove', { name: file.name })}
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          data-chat-file-remove=""
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** AGT-4.3: the next question's chips: the items it points the agent at, then its files. */
+function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: ChatState; locale: string; onRemoveReference?(key: string): void; onRemoveFile?(key: string): void }) {
+  const { t } = useTranslation()
+  if (state.references.length === 0 && state.files.length === 0) return null
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
+      {state.references.map((r) => (
+        <li
+          key={r.key}
+          className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-label-sm ${r.gone ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`}
+          data-chat-ref={r.ref.kind}
+          {...(r.gone ? { 'data-chat-ref-gone': '' } : {})}
+        >
+          <span className="shrink-0 text-foreground/60">{t(referenceKindKey(r.kind))}</span>
+          <span className="min-w-0 max-w-[16rem] truncate" title={r.label}>
+            {r.label}
+          </span>
+          {r.gone && <span className="shrink-0 text-destructive">{t('specs.agent.chat.refs.gone')}</span>}
+          {onRemoveReference && (
+            <button
+              type="button"
+              onClick={() => onRemoveReference(r.key)}
+              aria-label={t('specs.agent.chat.refs.remove', { label: r.label })}
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-chat-ref-remove=""
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+        </li>
+      ))}
+      {state.files.map((f) => (
+        <FileChip key={f.key} file={f} locale={locale} {...(onRemoveFile ? { onRemove: onRemoveFile } : {})} />
+      ))}
+    </ul>
+  )
+}
+
+/** AGT-4.3: a sent question's chips: each item opens in the app, each file in a new tab. */
+function SentChips({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
+  const { t } = useTranslation()
+  const refs = message.references ?? []
+  const files = message.attachments ?? []
+  if (refs.length === 0 && files.length === 0) return null
+  const chip = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-label-sm'
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
+      {refs.map((r, i) => {
+        const href = messageRefHref(r, props.place)
+        const label = messageRefLabel(r)
+        const kind = <span className="shrink-0 text-foreground/60">{t(referenceKindKey(messageRefKind(r)))}</span>
+        return (
+          <li key={`r${i}`} className={chip} data-chat-sent-ref={r.kind}>
+            {kind}
+            {href ? (
+              <ShellLink href={href} className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={label} onClick={(event) => plainClick(event) && props.onFollow?.()} data-chat-sent-ref-link="">
+                {label}
+              </ShellLink>
+            ) : (
+              <span className="min-w-0 truncate" title={label}>
+                {label}
+              </span>
+            )}
+          </li>
+        )
+      })}
+      {files.map((f) => (
+        <li key={f.id} className={chip} data-chat-sent-file="">
+          <span className="shrink-0 text-foreground/60">{t('specs.agent.chat.refs.kind.file')}</span>
+          {props.orgId ? (
+            <a href={attachmentFileHref(props.orgId, message.chatId, f)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={f.name} data-chat-sent-file-link="">
+              {f.name}
+            </a>
+          ) : (
+            <span className="min-w-0 truncate" title={f.name}>
+              {f.name}
+            </span>
+          )}
+          <span className="shrink-0 text-foreground/60">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void; tall?: boolean }) {
@@ -239,7 +376,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
     // GRN-2: answers to a card show above, in the card; here only what was sent
     const answers = message.answers
     return (
-      <li className="flex flex-col gap-0.5 self-end rounded-md bg-accent/10 px-2 py-1.5" data-chat-message="person" {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}>
+      <li className="flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md bg-accent/10 px-2 py-1.5" data-chat-message="person" {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}>
         <span className="sr-only">{t('specs.agent.chat.you')}</span>
         <p className="whitespace-pre-wrap break-words text-label-sm">
           {!answers
@@ -250,6 +387,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
                 ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
                 : t('specs.agent.chat.questions.sentNote')}
         </p>
+        <SentChips message={message} props={props} />
       </li>
     )
   }
@@ -313,7 +451,33 @@ export function AskAgentView(props: AskAgentViewProps) {
   const streaming = streamingAnswer(state.messages)
   const chars = [...state.draft].length
   const tooLong = chars > AGENT_CHAT_LIMITS.messageChars
-  const canSend = !state.busy && !streaming && state.draft.trim().length > 0 && !tooLong
+  // AGT-4.3: the files go once they are ready; an item the platform said is gone is removed first
+  const waiting = filesBusy(state.files)
+  const gone = state.references.some((r) => r.gone)
+  const canSend = !state.busy && !streaming && state.draft.trim().length > 0 && !tooLong && !waiting && !gone
+  // AGT-4.3: files dropped anywhere on the chat (not only on the box): a drop beside it would open the file instead
+  const [dropping, setDropping] = useState(false)
+  const takesFiles = !!props.onAddFiles && props.filesOn !== false && !props.setup
+  const withFiles = (e: DragEvent) => takesFiles && Array.from(e.dataTransfer?.types ?? []).includes('Files')
+  const drop = {
+    onDragOver: (e: DragEvent) => {
+      if (!withFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      if (!dropping) setDropping(true)
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+      setDropping(false)
+    },
+    onDrop: (e: DragEvent) => {
+      setDropping(false)
+      if (!withFiles(e)) return
+      e.preventDefault()
+      const files = Array.from(e.dataTransfer.files)
+      if (files.length > 0) props.onAddFiles?.(files)
+    },
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (canSend) props.onSend()
@@ -325,9 +489,9 @@ export function AskAgentView(props: AskAgentViewProps) {
   const questionId = `${id}-question`
   const hintId = `${id}-hint`
   const split = props.layout === 'split'
-  const chat = <ChatBody props={props} streaming={streaming} open={open} canSend={canSend} chars={chars} tooLong={tooLong} submit={submit} ids={{ questionId, hintId }} />
+  const chat = <ChatBody props={props} streaming={streaming} open={open} canSend={canSend} chars={chars} tooLong={tooLong} waiting={waiting} gone={gone} dropping={dropping} submit={submit} ids={{ questionId, hintId }} />
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'}>
+    <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
       <h2 id={headingId} className="text-label-lg font-semibold">
         {t('specs.agent.chat.title')}
       </h2>
@@ -352,19 +516,42 @@ export function AskAgentView(props: AskAgentViewProps) {
 }
 
 /** The open chat: its setup card or problem, its title and Delete, its messages, Cancel, the chip and the question box. */
-function ChatBody({ props, streaming, open, canSend, chars, tooLong, submit, ids }: {
+function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, gone, dropping, submit, ids }: {
   props: AskAgentViewProps
   streaming: AgentChatMessage | null
   open: AgentChat | null
   canSend: boolean
   chars: number
   tooLong: boolean
+  waiting: boolean
+  gone: boolean
+  dropping: boolean
   submit(e: FormEvent): void
   ids: { questionId: string; hintId: string }
 }) {
   const { t } = useTranslation()
   const { state } = props
   const { questionId, hintId } = ids
+  const fileInput = useRef<HTMLInputElement>(null)
+  const refsOn = !!props.onOpenPicker && props.referencesOn !== false
+  const filesOn = !!props.onAddFiles && props.filesOn !== false
+  // AGT-4.3: `@` typed where a word starts opens the picker; an address such as ana@example.com does not
+  const onQuestion = (value: string, caret: number | null) => {
+    const before = state.draft
+    props.onDraft(value)
+    const at = (caret ?? value.length) - 1
+    if (!refsOn || value.length !== before.length + 1 || value[at] !== '@') return
+    if (value.slice(0, at) + value.slice(at + 1) !== before) return
+    if (startsMention(value.slice(0, at).split('\n').pop() ?? '')) props.onOpenPicker?.(at)
+  }
+  // a pasted screenshot is attached; pasted text (which may come with a picture of itself) is text
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!filesOn) return
+    const files = Array.from(e.clipboardData?.files ?? [])
+    if (files.length === 0 || e.clipboardData.getData('text/plain') !== '') return
+    e.preventDefault()
+    props.onAddFiles?.(files)
+  }
   return (
     <>
       {props.setup}
@@ -423,31 +610,76 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, submit, ids
       {props.changes}
       {!props.setup && props.chip}
       {!props.setup && (
-        <form className="flex flex-col gap-1.5" onSubmit={submit} data-chat-form="">
+        <form
+          className={`flex flex-col gap-1.5 rounded-md ${dropping ? 'outline-dashed outline-2 outline-offset-4 outline-accent' : ''}`}
+          onSubmit={submit}
+          data-chat-form=""
+          {...(dropping ? { 'data-chat-dropping': '' } : {})}
+        >
           <label htmlFor={questionId} className="text-label-sm font-medium">
             {t('specs.agent.chat.questionLabel')}
           </label>
+          <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
           <textarea
             ref={props.questionRef}
             id={questionId}
             rows={3}
             value={state.draft}
-            onChange={(e) => props.onDraft(e.target.value)}
+            onChange={(e) => onQuestion(e.target.value, e.target.selectionStart)}
+            onPaste={onPaste}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
             }}
-            placeholder={t('specs.agent.chat.questionPlaceholder')}
+            placeholder={t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
             aria-describedby={hintId}
             aria-invalid={tooLong ? true : undefined}
             className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
             data-chat-question=""
           />
+          <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
+            {state.notices.map((n, i) => (
+              <p key={i} data-chat-notice={n.key}>
+                {t(n.key, n.values)}
+              </p>
+            ))}
+          </div>
           <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`}>
             {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
+            {waiting && <> {t('specs.agent.chat.files.wait')}</>}
+            {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
           </p>
-          <PrimaryButton type="submit" className="h-7 self-start px-2 text-label-sm" disabled={!canSend} data-chat-send="">
-            {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
-          </PrimaryButton>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
+              {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
+            </PrimaryButton>
+            {refsOn && (
+              <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={() => props.onOpenPicker?.(null)} data-chat-mention="">
+                {t('specs.agent.chat.refs.add')}
+              </SecondaryButton>
+            )}
+            {filesOn && (
+              <>
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => fileInput.current?.click()} data-chat-attach="">
+                  {t('specs.agent.chat.files.attach')}
+                </SecondaryButton>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  accept={KNOWLEDGE_ACCEPT}
+                  hidden
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? [])
+                    // the same file can be picked again after its chip was removed
+                    e.target.value = ''
+                    if (files.length > 0) props.onAddFiles?.(files)
+                  }}
+                  data-chat-file-input=""
+                />
+              </>
+            )}
+          </div>
         </form>
       )}
     </>
@@ -472,6 +704,45 @@ export interface AskAgentProps {
   layout?: AskAgentViewProps['layout']
   /** EDT-1.2: where the open chat's Agent changes box reads and decides; without it, no box. */
   changes?: AgentChangesSource
+  /** AGT-4.3: where the `@` picker searches and whose members it offers; without it, no `@` and no files. */
+  pick?: PickSource
+}
+
+export interface PickSource {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  projectId: string
+}
+
+/** AGT-4.3: what the chat's `@` offers: what a question can point at (not a design component). */
+export const CHAT_PICK_KINDS: readonly MentionTargetKind[] = ['document', 'work_item', 'knowledge', 'feedback', 'theme']
+
+/** Sets a ref of either kind (the drawer's callback, a test's object). */
+function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === 'function') ref(value)
+  else if (ref) (ref as { current: T | null }).current = value
+}
+
+/** AGT-4.3: the project's members the picker offers, read when it first opens (the first 100, by name). */
+function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson[] | null {
+  const [people, setPeople] = useState<MentionPerson[] | null>(null)
+  useEffect(() => {
+    if (!wanted || !pick || people !== null) return
+    let stale = false
+    pick.client.call('specs.members.list', { params: { orgId: pick.orgId, projectId: pick.projectId }, query: { limit: 100 } }).then(
+      (page) => {
+        if (!stale) setPeople(page.items.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
+      },
+      () => {
+        // the items can still be picked
+        if (!stale) setPeople([])
+      },
+    )
+    return () => {
+      stale = true
+    }
+  }, [pick, wanted, people])
+  return people
 }
 
 export interface AgentChangesSource {
@@ -500,9 +771,36 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
+  // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
+  const referencesOn = useFlag('specs.agent_chat_references', pick?.orgId ?? null) && !!pick
+  const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
+  const [picking, setPicking] = useState<{ at: number | null } | null>(null)
+  const people = usePeople(pick, picking !== null)
+  const question = useRef<HTMLTextAreaElement | null>(null)
+  const boxRef = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      question.current = node
+      setRef(questionRef, node)
+    },
+    [questionRef],
+  )
+  const closePicker = (chosen: boolean) => {
+    const at = picking?.at ?? null
+    setPicking(null)
+    // an item chosen takes the place of the typed `@`; Escape leaves it as typed
+    const draft = store.snapshot().draft
+    const caret = chosen && at !== null && draft[at] === '@' ? at : null
+    if (caret !== null) store.setDraft(draft.slice(0, caret) + draft.slice(caret + 1))
+    setTimeout(() => {
+      const el = question.current
+      if (!el || !el.isConnected) return
+      el.focus()
+      if (caret !== null) el.setSelectionRange(caret, caret)
+    }, 0)
+  }
   const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
@@ -520,6 +818,27 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     ) : null
   return (
     <>
+      {picking && pick && (
+        <MentionPickerDialog
+          orgId={pick.orgId}
+          projectId={pick.projectId}
+          documentId={null}
+          client={pick.client}
+          kinds={CHAT_PICK_KINDS}
+          people={people}
+          title={t('specs.agent.chat.refs.pickerTitle')}
+          onChoose={(target, heading) => {
+            const ref = refOfTarget(target, heading)
+            if (ref) store.addReferences([ref])
+            closePicker(true)
+          }}
+          onChoosePerson={(person) => {
+            store.addReferences([refOfMember(person)])
+            closePicker(true)
+          }}
+          onClose={() => closePicker(false)}
+        />
+      )}
       {confirming && copy && (
         <ConfirmDialog
           name="agent-chat-proposal"
@@ -559,8 +878,15 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         chip={chip}
         changes={box}
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
-        {...(questionRef ? { questionRef } : {})}
+        questionRef={boxRef}
         {...(layout ? { layout } : {})}
+        {...(pick ? { orgId: pick.orgId } : {})}
+        referencesOn={referencesOn}
+        filesOn={filesOn}
+        onOpenPicker={(at) => setPicking({ at })}
+        onRemoveReference={store.removeReference}
+        onAddFiles={(files) => void store.addFiles(files, sendOptions?.())}
+        onRemoveFile={(key) => void store.removeFile(key)}
       />
     </>
   )

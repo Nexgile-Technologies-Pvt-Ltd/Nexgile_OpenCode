@@ -13,7 +13,8 @@
  *   (it is found by its slug, so renaming the heading breaks the link; the link stays listed as a backlink).
  * - **The picker** (`mentionTargets`): what `@` offers for a query: the project's documents, work items (by key or
  *   title), knowledge files (the project's and the organisation's), feedback items and themes, by title, at most
- *   `MENTION_LIMITS.targetsPerKind` of each; and what `#` offers (DOC-3): the names of the component registry.
+ *   `MENTION_LIMITS.targetsPerKind` of each; and what `#` offers (DOC-3): the names of the component registry. An
+ *   item comes with its row's id (`itemId`, AGT-4.3), which Ask the agent's `@` sends as a reference.
  *
  * A component mention (DOC-3) is stored with its name's key (NFC, lower case) as its ref, so `#billingservice` and
  * `#BillingService` name the same component; its chip says the defining document's title and the block's kind.
@@ -288,21 +289,21 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
   const keyed = async (kind: 'work_item' | 'feedback' | 'theme') => {
     const rows =
       kind === 'work_item'
-        ? await tx.named('specs.mentions.targets.work_items')<{ number: number; title: string; status: string }>`
-            select number, title, status from work_items
+        ? await tx.named('specs.mentions.targets.work_items')<{ id: string; number: number; title: string; status: string }>`
+            select id, number, title, status from work_items
             where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
             order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
         : kind === 'feedback'
-          ? await tx.named('specs.mentions.targets.feedback')<{ number: number; title: string; status: string }>`
-              select number, title, status from feedback_items
+          ? await tx.named('specs.mentions.targets.feedback')<{ id: string; number: number; title: string; status: string }>`
+              select id, number, title, status from feedback_items
               where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
               order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
-          : await tx.named('specs.mentions.targets.themes')<{ number: number; title: string; status: string }>`
-              select number, title, status from feedback_themes
+          : await tx.named('specs.mentions.targets.themes')<{ id: string; number: number; title: string; status: string }>`
+              select id, number, title, status from feedback_themes
               where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
               order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
     const prefixOf = kind === 'work_item' ? project.key : kind === 'feedback' ? 'FB' : 'THM'
-    for (const r of rows) out.push(item(kind, `${prefixOf}-${r.number}`, r.title, r.status))
+    for (const r of rows) out.push(item(kind, `${prefixOf}-${r.number}`, r.title, r.status, r.id))
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
@@ -310,7 +311,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       select id, name, status from knowledge_files
       where org_id = ${tx.orgId} and (project_id = ${projectId} or project_id is null) and status <> 'deleted' and name ilike ${like}
       order by (name ilike ${prefix}) desc, (project_id is null), length(name), id limit ${take}`
-    for (const r of rows) out.push(item('knowledge', r.id, r.name, r.status))
+    for (const r of rows) out.push(item('knowledge', r.id, r.name, r.status, r.id))
   }
   if (want.has('feedback')) await keyed('feedback')
   if (want.has('theme')) await keyed('theme')
@@ -331,6 +332,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
   return out
 }
 
-function item(kind: ItemMentionKind, ref: string, title: string, status: string): MentionTarget {
-  return { kind, ref, documentId: null, documentKind: null, documentName: null, specSlug: null, specTitle: null, title, status, path: null }
+/** An item `@` offers; `itemId` (AGT-4.3) is the row's id, which Ask the agent's references name (none for a component). */
+function item(kind: ItemMentionKind, ref: string, title: string, status: string, itemId: string | null = null): MentionTarget {
+  return { kind, ref, documentId: null, documentKind: null, documentName: null, specSlug: null, specTitle: null, title, status, path: null, itemId }
 }

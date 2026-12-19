@@ -23,6 +23,26 @@ export function chatProblem(error: unknown): AgentProblem {
   return agentProblem(error)
 }
 
+/**
+ * AGT-4.3: the sentence of a refused question: an item it points at or a file it carries that the platform refused
+ * (`details.reason`), or a kill switch of references or files; otherwise as `chatProblem`.
+ */
+export function sendProblem(error: unknown): AgentProblem {
+  if (isHandledBySession(error)) return chatProblem(error)
+  const code = codeOf(error)
+  const reason = detailString(error, 'reason')
+  if (code === 'not_found' && reason === 'reference_not_found') return { key: 'specs.agent.chat.errors.referenceGone' }
+  if (code === 'not_found' && reason === 'attachment_not_found') return { key: 'specs.agent.chat.errors.attachmentGone' }
+  if (code === 'conflict' && reason === 'attachment_not_ready') return { key: 'specs.agent.chat.errors.attachmentNotReady' }
+  if (code === 'conflict' && reason === 'attachment_sent') return { key: 'specs.agent.chat.errors.attachmentSent' }
+  if (code === 'feature_disabled') {
+    const flag = detailString(error, 'flag')
+    if (flag === 'specs.agent_chat_references') return { key: 'specs.agent.chat.errors.referencesDisabled' }
+    if (flag === 'specs.agent_chat_attachments') return { key: 'specs.agent.chat.errors.attachmentsDisabled' }
+  }
+  return chatProblem(error)
+}
+
 /** AGT-2.4: opening a chat (a link to it, the Agent page's `?chat=<id>`): 404 is a chat deleted, or someone else's. */
 export function openProblem(error: unknown): AgentProblem {
   if (!isHandledBySession(error) && (codeOf(error) === 'not_found' || statusOf(error) === 404) && detailString(error, 'reason') !== 'context_not_found') return { key: 'specs.agent.chat.errors.chatGone' }

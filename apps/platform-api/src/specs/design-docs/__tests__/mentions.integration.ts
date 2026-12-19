@@ -290,6 +290,19 @@ describe('the picker', () => {
     expect((percent.body as MentionTargetList).items).toEqual([])
     const steering = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=house&kind=document`)
     expect((steering.body as MentionTargetList).items.map((i) => [i.documentId, i.path])).toEqual([[m.steeringId, '.nexgile/steering/rules.md']])
+    // AGT-4.3: each item comes with its row's id, which Ask the agent's references name; a document has none
+    const idOf = (rows: unknown) => (rows as Array<{ id: string }>)[0]?.id
+    const itemRow = idOf(await w.t.admin`select id from work_items where project_id = ${m.projectId} and title = 'Checkout button'`)
+    const fbRow = idOf(await w.t.admin`select id from feedback_items where project_id = ${m.projectId} and title = 'Checkout is slow'`)
+    const thmRow = idOf(await w.t.admin`select id from feedback_themes where project_id = ${m.projectId} and title = 'Checkout speed'`)
+    expect([itemRow, fbRow, thmRow].every(Boolean)).toBe(true)
+    expect(items.map((i) => [i.kind, i.itemId ?? null])).toEqual([
+      ...docs.map(() => ['document', null]),
+      ['work_item', itemRow],
+      ['knowledge', file],
+      ['feedback', fbRow],
+      ['theme', thmRow],
+    ])
   })
 
   test('another organisation gets 404 on every mention route; a bad query is 400', async () => {

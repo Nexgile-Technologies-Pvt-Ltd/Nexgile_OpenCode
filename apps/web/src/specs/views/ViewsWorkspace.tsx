@@ -33,6 +33,8 @@ import { CheckAgainstCode } from '../agent/CheckPanel'
 import { ExportCsvButton, ExportCsvProblem, useCsvExport, type ExportClient } from './ExportCsv'
 import { BoardView } from './BoardView'
 import { BulkBar } from './BulkBar'
+import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
+import { refOfItem } from '../agent/chat/references'
 import type { CellActions, ItemChange, TableLookups } from './cells'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
 import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS, foldedColumns } from './model/board-model'
@@ -571,6 +573,19 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             return ok
           }}
           onClear={() => setSelection(NO_SELECTION)}
+          {...(project && addToChatShown(org.orgId)
+            ? {
+                // AGT-4.3: the selected items go into Ask the agent's question box, as the table orders them
+                onAddToChat: () => {
+                  const byId = new Map(baseRows.flatMap((r) => (r.kind === 'item' ? [[r.item.id, r.item] as const] : [])))
+                  const refs = selectedIds.flatMap((id) => {
+                    const item = byId.get(id)
+                    return item ? [refOfItem('workItem', { id: item.id, key: item.key, title: item.title ?? '' })] : []
+                  })
+                  addToChat({ orgId: org.orgId, projectId: project.id }, refs)
+                },
+              }
+            : {})}
         />
       )}
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}

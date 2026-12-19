@@ -7,6 +7,9 @@
  * SAG-09 adds the **Ask the agent** tab on every document. Since AGT-1 the chat is in the agent drawer
  * (`chat/AgentDrawer.tsx`), beside every page of the project: the tab and the toolbar's **Ask the agent** open it.
  *
+ * AGT-4.3 adds **Add to chat** in the selection menu, for everyone with a role on the project in every mode: the selected
+ * passage (up to the chat's 64 KB) goes into the drawer's question box as a chip, and the drawer opens.
+ *
  * SAG-08 adds **Analyze requirements** in the toolbar of a spec's requirements and bugfix documents, with its own
  * Analyze tab (`AnalyzePanel.tsx`); **Check against code** is on the project's work item list (`CheckPanel.tsx`).
  *
@@ -21,12 +24,14 @@ import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, t
 import { AgentJobPanel } from './AgentJobPanel'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
-import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, targetBody } from './model'
+import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, selectionText, targetBody } from './model'
 import { agentMayStart } from './readiness'
 import { agentJobStoreFor, resetAgentJobStores } from './store'
 import { CHAT_PANEL_ID } from './chat/AskAgentPanel'
 import { AgentDrawerTab } from './chat/AgentDrawer'
-import { openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
+import { addToChat, addToChatShown } from './chat/add-to-chat'
+import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
+import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
 
 const deps = { client: platform }
@@ -77,6 +82,19 @@ function askWith(ctx: SpecDocumentContext, quote: ReturnType<typeof selectionQuo
   store.compose({ selection: quote.selection })
 }
 
+/**
+ * AGT-4.3: Add to chat: the selected passage as a chip of the drawer's question box (its document's title when the
+ * drawer knows it: the editor names its document to the drawer).
+ */
+function addSelectionToChat(ctx: SpecDocumentContext): void {
+  const editor = ctx.editor
+  if (!editor || editor.isDestroyed || !ctx.selection || ctx.selection.from === ctx.selection.to) return
+  const target = agentDrawerSnapshot().target
+  const title = target && target.context.kind === 'document' && target.context.documentId === ctx.documentId ? target.label : null
+  const ref = refOfPassage(ctx.documentId, title, selectionText(editor.state.doc, ctx.selection))
+  if (ref) addToChat(ctx, [ref])
+}
+
 /** SAG-08: Analyze requirements runs the checks at once and the agent after them; the Analyze tab shows both. */
 function analyze(ctx: SpecDocumentContext): void {
   if (!analyzeActionShown(ctx)) return
@@ -89,6 +107,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
     registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
     registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
+    // AGT-4.3: for everyone with a role on the project, in every mode (not on a document only shared with the person)
+    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
     registerSpecSidePanel({

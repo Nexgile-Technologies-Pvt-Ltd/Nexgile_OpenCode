@@ -65,9 +65,11 @@ export interface BulkBarProps {
   /** Resolves whether it was saved (the draft is then cleared). */
   onApply(set: BulkSet): Promise<boolean>
   onClear(): void
+  /** AGT-4.3: Add to chat: the selected items go into Ask the agent's question box (shown when given). */
+  onAddToChat?(): void
 }
 
-export function BulkBar({ count, busy, people, phases, statuses: given, onApply, onClear }: BulkBarProps) {
+export function BulkBar({ count, busy, people, phases, statuses: given, onApply, onClear, onAddToChat }: BulkBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const [d, setD] = useState<BulkDraft>(EMPTY_BULK)
@@ -144,6 +146,7 @@ export function BulkBar({ count, busy, people, phases, statuses: given, onApply,
         <div className="flex gap-2">
           <PrimaryButton type="submit" disabled={!set || tooMany || busy} data-bulk-apply="">{busy ? t('specs.views.bulk.applying') : t('specs.views.bulk.apply', { count })}</PrimaryButton>
           <SecondaryButton onClick={onClear} disabled={busy} data-bulk-clear="">{t('specs.views.bulk.clearSelection')}</SecondaryButton>
+          {onAddToChat && <SecondaryButton onClick={onAddToChat} data-bulk-add-to-chat="">{t('specs.agent.chat.addToChat')}</SecondaryButton>}
         </div>
       </form>
     </section>

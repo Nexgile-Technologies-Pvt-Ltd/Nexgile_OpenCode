@@ -12,6 +12,9 @@
  * `#` and a letter (DOC-3), where a mention can start and while the project's registry or this document has a
  * component or model, opens the same picker for the registry's names (the letter is its first query): the choice
  * replaces the `#` and the letter with `[#Name](…/design/components/Name)`. `#12` and `# ` (a heading) never open it.
+ *
+ * AGT-4.3: Ask the agent's box opens the same dialog for its `@` (`MentionPickerDialog` with `kinds`, without
+ * components, and `people`: the project's members, matched by name as the person types).
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,7 +25,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { N } from '@nexgile/spec-editor'
-import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget } from '@nexgile/platform-client'
+import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
@@ -204,21 +207,48 @@ export function typedComponentName(doc: ProseMirrorNode, at: number): string {
 /** How long typing settles before the project is searched. */
 export const MENTION_SEARCH_DEBOUNCE_MS = 150
 
-type Row = { type: 'target'; target: MentionTarget } | { type: 'heading'; heading: PickedHeading | null }
+/** AGT-4.3: a member of the project the picker offers (Ask the agent's `@`). */
+export interface MentionPerson {
+  userId: string
+  name: string
+}
+
+/** How many members match at most, as for each kind of item. */
+export const MENTION_PEOPLE_MAX = MENTION_LIMITS.targetsPerKind
+
+/** The members whose name holds the query (letter case and accents aside), the ones it starts first. */
+export function matchPeople(people: readonly MentionPerson[], query: string): MentionPerson[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}+/gu, '').toLocaleLowerCase()
+  const q = fold(query.trim())
+  if (!q) return []
+  const hits = people.filter((p) => fold(p.name).includes(q))
+  const starts = (p: MentionPerson) => (fold(p.name).startsWith(q) || fold(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
+  return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, MENTION_PEOPLE_MAX)
+}
+
+type Row = { type: 'target'; target: MentionTarget } | { type: 'heading'; heading: PickedHeading | null } | { type: 'person'; person: MentionPerson }
 
 export interface MentionPickerProps {
   orgId: string
   projectId: string
-  documentId: string
+  /** The document the mention goes in (it is not offered); null: none (Ask the agent's box). */
+  documentId: string | null
   /** `component`: `#`'s picker of the registry's names (DOC-3), searched from `initialQuery`. */
   mode?: MentionMode
   initialQuery?: string
   client?: Pick<SpecsClient, 'call'>
+  /** AGT-4.3: only these kinds of what the search finds (Ask the agent: not components). */
+  kinds?: readonly MentionTargetKind[]
+  /** AGT-4.3: the project's members, offered after the items (null while they load). */
+  people?: readonly MentionPerson[] | null
+  onChoosePerson?(person: MentionPerson): void
+  /** AGT-4.3: the dialog's title, instead of "Mention". */
+  title?: string
   onChoose(target: MentionTarget, heading: PickedHeading | null): void
   onClose(): void
 }
 
-export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', client = platform, onChoose, onClose }: MentionPickerProps) {
+export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', client = platform, kinds, people, onChoosePerson, title: titleOverride, onChoose, onClose }: MentionPickerProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -230,6 +260,8 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   const [errorKey, setErrorKey] = useState<string | null>(null)
   /** A chosen document: its headings are offered next. */
   const [chosen, setChosen] = useState<{ target: MentionTarget; headings: PickedHeading[] | null } | null>(null)
+  // the kinds by value: a caller's new array of the same kinds searches nothing again
+  const kindsKey = kinds ? kinds.join(',') : null
 
   useEffect(() => {
     const dialog = ref.current
@@ -254,7 +286,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         if (stale) return
         const order = (k: MentionTarget['kind']) => MENTION_TARGET_KINDS.indexOf(k)
         // a document does not mention itself; a component it defines may be named in it
-        setTargets(found.items.filter(i => i.kind === 'component' || i.documentId !== documentId).sort((a, b) => order(a.kind) - order(b.kind)))
+        setTargets(found.items.filter(i => (i.kind === 'component' || documentId === null || i.documentId !== documentId) && (kindsKey === null || kindsKey.split(',').includes(i.kind))).sort((a, b) => order(a.kind) - order(b.kind)))
         setActive(0)
         setState('ready')
         setErrorKey(null)
@@ -268,7 +300,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       stale = true
       clearTimeout(timer)
     }
-  }, [client, chosen, components, documentId, orgId, projectId, q])
+  }, [client, chosen, components, documentId, orgId, projectId, q, kindsKey])
 
   const chooseDocument = async (target: MentionTarget) => {
     setChosen({ target, headings: null })
@@ -282,11 +314,16 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     }
   }
 
-  const rows: Row[] = chosen ? [{ type: 'heading', heading: null }, ...(chosen.headings ?? []).map(heading => ({ type: 'heading' as const, heading }))] : targets.map(target => ({ type: 'target' as const, target }))
+  // AGT-4.3: members match as the person types, after the items the search found
+  const matched = !chosen && !components && people && q.trim() ? matchPeople(people, q) : []
+  const rows: Row[] = chosen
+    ? [{ type: 'heading', heading: null }, ...(chosen.headings ?? []).map(heading => ({ type: 'heading' as const, heading }))]
+    : [...targets.map(target => ({ type: 'target' as const, target })), ...matched.map(person => ({ type: 'person' as const, person }))]
 
   const choose = (row: Row | undefined) => {
     if (!row) return
     if (row.type === 'heading') return onChoose(chosen!.target, row.heading)
+    if (row.type === 'person') return onChoosePerson?.(row.person)
     if (row.target.kind === 'document') return void chooseDocument(row.target)
     onChoose(row.target, null)
   }
@@ -300,14 +337,14 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     event.preventDefault()
   }
 
-  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: chosen.target.title }) : components ? t('specs.mentions.picker.componentTitle') : t('specs.mentions.picker.title')
+  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: chosen.target.title }) : components ? t('specs.mentions.picker.componentTitle') : (titleOverride ?? t('specs.mentions.picker.title'))
   const listId = `${id}-list`
   const status =
     state === 'error' && errorKey
       ? t(errorKey)
       : chosen && chosen.headings === null
         ? t('specs.mentions.picker.loadingHeadings')
-        : !chosen && state === 'ready' && targets.length === 0
+        : !chosen && state === 'ready' && targets.length === 0 && matched.length === 0
           ? t('specs.mentions.picker.none')
           : !chosen && state === 'idle'
             ? t(components ? 'specs.mentions.picker.typeComponent' : 'specs.mentions.picker.typeToSearch')
@@ -344,6 +381,24 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         <ul id={listId} role="listbox" aria-label={title} className="max-h-80 overflow-y-auto" data-mention-results={chosen ? 'headings' : state}>
           {rows.map((row, i) => {
             const previous = rows[i - 1]
+            if (row.type === 'person') {
+              const startsPeople = previous?.type !== 'person'
+              return (
+                <li
+                  key={`p:${row.person.userId}`}
+                  id={`${id}-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => choose(row)}
+                  className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
+                  data-mention-choice="member"
+                >
+                  {startsPeople && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group="member">{t('specs.mentions.kind.member')}</span>}
+                  <span className="text-label-sm font-medium">{row.person.name}</span>
+                </li>
+              )
+            }
             const kind = row.type === 'target' ? row.target.kind : null
             const startsGroup = kind !== null && (previous?.type !== 'target' || previous.target.kind !== kind)
             const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : row.target.kind === 'document' ? row.target.specTitle ? `${row.target.specTitle}: ${row.target.title}` : row.target.title : row.target.title

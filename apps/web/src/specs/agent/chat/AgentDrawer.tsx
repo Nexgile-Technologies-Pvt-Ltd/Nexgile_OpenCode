@@ -218,11 +218,15 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return
     if (!(e.target instanceof Node) || !aside.current?.contains(e.target)) return
+    // the keydown comes before the dialog's own cancel event: an open dialog's Escape is the dialog's (AGT-4.3's @ picker)
+    if (e.target instanceof Element && e.target.closest('dialog[open]') !== null) return
     e.preventDefault()
     closeAgentDrawer()
   }, [])
 
   const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
+  // AGT-4.3: the @ picker searches the project, and files are attached to its chats
+  const pick = useMemo(() => ({ client, orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   const removed = chip === null && s.removed !== null ? shown : null
 
   return (
@@ -262,6 +266,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           chip={<ContextChip chip={chip} removed={removed} />}
           questionRef={questionRef}
           changes={changes}
+          pick={pick}
           {...(onCiteHere ? { onCiteHere } : {})}
         />
       </div>

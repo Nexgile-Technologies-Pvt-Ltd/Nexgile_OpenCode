@@ -21,6 +21,8 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { canCancel } from '../agent/model'
+import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
+import { refOfItem } from '../agent/chat/references'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -81,6 +83,8 @@ export interface FeedbackInboxViewProps {
   onBulk(change: BulkChange): void
   onNewFeedback(): void
   onSuggest(): void
+  /** AGT-4.3: Add to chat on a row: the item goes into Ask the agent's question box (shown when given). */
+  onAddToChat?(item: FeedbackSummary, from: Element): void
 }
 
 function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'onFilters'>) {
@@ -215,6 +219,17 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                   </td>
                   <td className="max-w-md py-2 pr-3">
                     <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="break-words underline-offset-2 hover:underline" data-feedback-title="">{item.title}</ShellLink>
+                    {props.onAddToChat && (
+                      <button
+                        type="button"
+                        onClick={(event) => props.onAddToChat?.(item, event.currentTarget)}
+                        aria-label={t('specs.agent.chat.addToChatItem', { key: item.key })}
+                        className="ml-2 whitespace-nowrap rounded px-1 text-label-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        data-feedback-add-to-chat={item.key}
+                      >
+                        {t('specs.agent.chat.addToChat')}
+                      </button>
+                    )}
                   </td>
                   <td className="py-2 pr-3">{t(SOURCE_KEYS[item.source])}</td>
                   <td className="py-2 pr-3"><StatusBadge status={item.status} /></td>
@@ -396,6 +411,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         }}
         onMore={() => void more()}
         onRetry={() => void load(filters)}
+        {...(addToChatShown(org.orgId) ? { onAddToChat: (item: FeedbackSummary, from: Element) => void addToChat({ orgId: org.orgId, projectId: project.id }, [refOfItem('feedbackItem', item)], { from }) } : {})}
         onToggle={(id, on) => setSelected((current) => {
           const next = new Set(current)
           if (on) next.add(id)

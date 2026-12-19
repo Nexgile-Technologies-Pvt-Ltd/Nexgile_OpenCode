@@ -58,10 +58,12 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   // EDT-1.2: the open chat's Agent changes box
   const changes = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
+  // AGT-4.3: the @ picker and the files
+  const pick = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
       <div data-project-ask="">
-        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} />
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} />
       </div>
     </ProjectFrame>
   )

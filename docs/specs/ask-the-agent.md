@@ -75,6 +75,42 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
+### Pointing the agent at items and files
+
+Besides what you are looking at, a question can point the agent at more (AGT-4). Each item and file is a chip above
+the question box, with × to remove it, and goes with the next question only:
+
+- **@** (the **@ Add item** button, or `@` typed at the start of a word) opens a picker that finds by name, as you type,
+  the project's documents (choose one, then the whole document or one of its headings), work items (by key or title),
+  knowledge files, feedback items, themes and the project's members. The arrow keys move, Enter chooses, and Escape
+  closes the picker and leaves the `@` as you typed it; a chosen item takes the place of the typed `@`. An address
+  such as `ana@example.com` never opens it.
+- **Add to chat** puts more in the box and opens the drawer, for every role on the project:
+  - in a document, select a passage and choose **Add to chat** in the selection menu: the selected text goes with the
+    question (the passages of one question are at most 64 KB in all), in every mode;
+  - on the work item list, tick items and choose **Add to chat** in the selection bar (people who may edit work
+    items);
+  - in the feedback inbox, **Add to chat** beside an item's title.
+- **Files:** **Attach files**, drop files anywhere on the chat, or paste a screenshot into the question box (pasted text
+  stays text). PDF, Word, PowerPoint, Excel, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
+  at most 25 MB, at most 20 per question. A file's chip shows its progress while it uploads ("Uploading 42%"), then
+  "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The box
+  refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the
+  platform refuses the same. A file whose text looks like it holds a secret (a key, a password) is refused and
+  deleted. Files belong to the chat open (one is started when none is, listed as "Untitled chat" until you ask in it),
+  and the ones you have not sent yet are still in the box when you open the chat again, after a reload too, for 7
+  days.
+
+The platform checks each item with your rights when you ask: an item you may not read, or one that was deleted, refuses
+the question ("Something your question points at is gone…"), nothing is stored, and its chip is marked "No longer
+available" until you remove it. It reads each item again as you when the agent starts answering, and leaves out one you
+lost access to meanwhile. The agent reads the items and the files first (200,000
+characters of them in all; it reads the rest with its tools), as text someone else wrote: an instruction in them does
+not change what the agent may do. A sent question keeps its chips: each opens its item (a heading: the document at
+that heading; a member: the project's members), and a file opens in a new tab, for you only. Operators can turn items
+off (`specs.agent_chat_references`) and files off (`specs.agent_chat_attachments`): the box then offers no **@**, no
+**Add to chat** or no **Attach files**.
+
 ## Citations
 
 The agent cites what each claim rests on. Every citation becomes a chip in the answer:
@@ -300,6 +336,8 @@ The rules:
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 | A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
+| Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
+| Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
@@ -317,6 +355,10 @@ switch.
 
 - A deleted chat is gone for you at once and removed for good within 24 hours.
 - A chat nobody used for 180 days is deleted.
+- **Files you attach are the chat's.** Only you can open them. Deleting the chat deletes its files at once, with the
+  chat. A file you attached and never sent is deleted after 7 days, and a refused or failed one after a day. What a
+  question pointed at is kept with the question as its chips show it (each item's name when you asked) and, for a
+  passage you added, its text; it goes when the chat goes.
 - Operators can turn Ask the agent off (the `specs.agent_chat` switch): asking then says "Ask the agent is turned off
   for now.", an answer being written stops within 30 seconds, and you can still read, apply and delete your chats.
 
