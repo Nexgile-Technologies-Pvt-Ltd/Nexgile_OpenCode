@@ -137,6 +137,9 @@
   "knowledge_files": {
     "optional": true
   },
+  "knowledge_folders": {
+    "optional": true
+  },
   "knowledge_links": {
     "optional": true
   },
