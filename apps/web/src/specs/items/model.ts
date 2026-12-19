@@ -135,6 +135,16 @@ const statusWord = (value: unknown, t: (key: string) => string): string =>
   typeof value === 'string' && value in STATUS_KEYS ? t(STATUS_KEYS[value as WorkItemStatus]) : text(value)
 
 /**
+ * WI-4: the history as shown. A change between statuses of a project's own writes the category's row (`status`) and
+ * the statuses' row (`customStatus`) at the same time: the latter says it, with the names, so the former is left out.
+ */
+export function shownEvents<E extends Pick<WorkItemEvent, 'field' | 'at' | 'source' | 'actorUserId' | 'old' | 'new'>>(events: readonly E[]): E[] {
+  const at = (e: E) => `${e.at}|${e.source}|${e.actorUserId ?? ''}`
+  const named = new Set(events.filter((e) => e.field === 'customStatus' && e.old && e.new).map(at))
+  return events.filter((e) => e.field !== 'status' || !named.has(at(e)))
+}
+
+/**
  * One history entry as words: who (or what) changed which field from what to what. Description sections are recorded
  * without their text, so they say only that they changed; people are named by the page (`person`).
  */
@@ -147,6 +157,16 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       return { key: 'specs.workItems.history.copiedFrom', values: { key: text(event.old) } }
     case 'status':
       return { key: 'specs.workItems.history.changed', values: { field, from: statusWord(event.old, t), to: statusWord(event.new, t) } }
+    case 'customStatus': {
+      // WI-4: a status of the project's own, by its name when the change was made
+      const name = (v: unknown) => (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string' ? (v as { name: string }).name : '')
+      const statusField = t(FIELD_KEYS.status as string)
+      const from = name(event.old)
+      const to = name(event.new)
+      if (!from) return { key: 'specs.workItems.history.set', values: { field: statusField, to } }
+      if (!to) return { key: 'specs.workItems.history.cleared', values: { field: statusField } }
+      return { key: 'specs.workItems.history.changed', values: { field: statusField, from, to } }
+    }
     case 'priority':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(PRIORITY_KEYS[event.old as WorkItemPriority] ?? String(event.old)), to: t(PRIORITY_KEYS[event.new as WorkItemPriority] ?? String(event.new)) } }
     case 'type':

@@ -11,6 +11,7 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { useProjectStatuses } from '../items/use-statuses'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
@@ -64,14 +65,15 @@ export function usePhases(client: SpecsClient, orgId: string, projectId: string)
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const people = useProjectPeople(client, org.orgId, project.id)
   const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
+  const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
-    () => ({ people, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map() }),
-    [people, phases, specs.items],
+    () => ({ people, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
+    [people, phases, specs.items, statuses],
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" full={kind !== 'table'}>
-      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} kind={kind} phases={phases} />
+      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} />
     </ProjectFrame>
   )
 }

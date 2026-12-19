@@ -102,6 +102,9 @@ export interface WorkItemRow {
   specId: string | null
   title: string
   status: WorkItemStatus
+  /** WI-4: the item's own status and its name (null in a project without its own statuses). */
+  statusId?: string | null
+  statusName?: string | null
   priority: WorkItemPriority
   type: WorkItemType
   assigneeId: string | null
@@ -121,6 +124,8 @@ export interface WorkItemRow {
   blockedBy: string | null
   blockedSource: 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'system' | null
   canceledFrom: WorkItemStatus | null
+  /** WI-4: the status a canceled item had (restore puts it back when it is still of that category). */
+  canceledFromStatusId?: string | null
   /** The task line (`taskId`), with what the sync keeps about it (tasks-doc.ts); the API shows the line only. */
   taskRef: StoredTaskRef | null
   orderKey: string | null
@@ -134,6 +139,7 @@ export interface WorkItemRow {
 
 const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.id, w.org_id as "orgId", w.number, w.project_id as "projectId", p.key as "projectKey", w.spec_id as "specId", w.title, w.status,
+  w.status_id as "statusId", st.name as "statusName", w.canceled_from_status_id as "canceledFromStatusId",
   w.priority, w.type, w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
   (w.assignee_user_id is not null and not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.assignee_user_id)) as "assigneeFormer",
   w.parent_id as "parentId", wp.number as "parentNumber", w.phase_id as "phaseId", w.start_date::text as "startDate", w.due_date::text as "dueDate",
@@ -148,7 +154,8 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
 const ITEM_FROM = (tx: OrgTx) => tx.fragment`
   work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
   left join users ua on ua.id = w.assignee_user_id
-  left join work_items wp on wp.id = w.parent_id and wp.org_id = w.org_id`
+  left join work_items wp on wp.id = w.parent_id and wp.org_id = w.org_id
+  left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id`
 
 /** One item by id (any state), or null; `forUpdate` locks its row first. */
 export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<WorkItemRow | null> {
@@ -186,6 +193,8 @@ export function itemJson(r: WorkItemRow): WorkItem {
     specId: r.specId,
     title: r.title,
     status: r.status,
+    statusId: r.statusId ?? null,
+    statusName: r.statusId ? (r.statusName ?? null) : null,
     priority: r.priority,
     type: r.type,
     assigneeId: r.assigneeId,
@@ -219,21 +228,25 @@ export interface DependencyView {
   key: string
   title: string
   status: WorkItemStatus
+  /** WI-4: the other item's own status name (null: its category's built-in name). */
+  statusName?: string | null
   origin: WorkItemDependencyOrigin
 }
 
 /** The items `itemId` waits for, and those waiting for it, in key order. */
 export async function dependenciesOf(tx: OrgTx, itemId: string): Promise<{ waitsFor: DependencyView[]; blocks: DependencyView[] }> {
-  const rows = await tx.named('specs.work_items.dependencies')<{ dir: 'waits' | 'blocks'; id: string; projectKey: string; number: number; title: string; status: WorkItemStatus; origin: WorkItemDependencyOrigin }>`
-    select 'waits' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, d.origin
+  const rows = await tx.named('specs.work_items.dependencies')<{ dir: 'waits' | 'blocks'; id: string; projectKey: string; number: number; title: string; status: WorkItemStatus; statusName: string | null; origin: WorkItemDependencyOrigin }>`
+    select 'waits' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, st.name as "statusName", d.origin
     from work_item_dependencies d join work_items o on o.id = d.waits_for_id and o.org_id = d.org_id join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    left join spec_work_item_statuses st on st.id = o.status_id and st.org_id = o.org_id
     where d.org_id = ${tx.orgId} and d.item_id = ${itemId}
     union all
-    select 'blocks' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, d.origin
+    select 'blocks' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, st.name as "statusName", d.origin
     from work_item_dependencies d join work_items o on o.id = d.item_id and o.org_id = d.org_id join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    left join spec_work_item_statuses st on st.id = o.status_id and st.org_id = o.org_id
     where d.org_id = ${tx.orgId} and d.waits_for_id = ${itemId}
     order by number`
-  const view = (r: (typeof rows)[number]): DependencyView => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status, origin: r.origin })
+  const view = (r: (typeof rows)[number]): DependencyView => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status, statusName: r.statusName, origin: r.origin })
   return { waitsFor: rows.filter((r) => r.dir === 'waits').map(view), blocks: rows.filter((r) => r.dir === 'blocks').map(view) }
 }
 
@@ -283,13 +296,14 @@ export function linkJson(l: LinkRow): WorkItemLink {
   return { ...base, kind: 'thread', ref: { workspaceId: r.workspaceId, threadId: r.threadId, url: r.url ?? null } }
 }
 
-export async function childrenOf(tx: OrgTx, itemId: string): Promise<Array<{ id: string; key: string; title: string; status: WorkItemStatus }>> {
-  const rows = await tx.named('specs.work_items.children')<{ id: string; projectKey: string; number: number; title: string; status: WorkItemStatus }>`
-    select c.id, p.key as "projectKey", c.number, c.title, c.status
+export async function childrenOf(tx: OrgTx, itemId: string): Promise<Array<{ id: string; key: string; title: string; status: WorkItemStatus; statusName: string | null }>> {
+  const rows = await tx.named('specs.work_items.children')<{ id: string; projectKey: string; number: number; title: string; status: WorkItemStatus; statusName: string | null }>`
+    select c.id, p.key as "projectKey", c.number, c.title, c.status, st.name as "statusName"
     from work_items c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
+    left join spec_work_item_statuses st on st.id = c.status_id and st.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.parent_id = ${itemId}
     order by c.number limit 1000`
-  return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status }))
+  return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status, statusName: r.statusName }))
 }
 
 /** What the brief and the page say about the item's spec: its name, folder and documents. */

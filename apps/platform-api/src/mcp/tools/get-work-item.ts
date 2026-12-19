@@ -14,6 +14,7 @@ import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { statusWord } from './list-work-items.ts'
 import { authorizeAction, findOne, findVisibleItem, inOrg, itemUrl, organisationsOf, requireScope } from './lookup.ts'
 
 /** The item's own acceptance lines, then each linked criterion as `<id>: <text>` (the id alone when its text is gone). */
@@ -42,6 +43,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
     key,
     title: row.title,
     status: row.status,
+    statusName: row.statusName ?? statusWord(row.status),
     priority: row.priority,
     type: row.type,
     assignee: row.assigneeId ? { id: row.assigneeId, name: row.assigneeName ? row.assigneeName.slice(0, 200) : null } : null,
@@ -51,7 +53,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
     dueDate: row.dueDate,
     brief: detail.brief ?? '',
     acceptance: acceptanceOf(row.acceptance, detail.criteria ?? []),
-    dependencies: (detail.waitsFor ?? []).map((d) => ({ key: d.key, title: d.title, status: d.status })),
+    dependencies: (detail.waitsFor ?? []).map((d) => ({ key: d.key, title: d.title, status: d.status, statusName: d.statusName ?? statusWord(d.status) })),
     links: (detail.links ?? []).map((l) =>
       l.kind === 'pull_request'
         ? { kind: l.kind, url: l.ref.url, state: l.ref.state ?? null, title: l.ref.title ?? null }

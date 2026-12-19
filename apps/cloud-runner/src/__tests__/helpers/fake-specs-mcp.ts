@@ -19,7 +19,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { parsePullRequestUrl } from '@nexgile/platform-client'
+import { parsePullRequestUrl, WORK_ITEM_STATUS_NAMES } from '@nexgile/platform-client'
 import { isSpecsMcpToolName, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOLS, type SpecsMcpErrorCode, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 
 export interface FakeSpecsDocument {
@@ -130,6 +130,8 @@ export async function startFakeSpecsMcp(spec: FakeSpecsItem): Promise<FakeSpecsM
     key: state.key,
     title: spec.title,
     status: state.status,
+    // WI-4: the status's name (a project without its own statuses: the built-in one)
+    statusName: WORK_ITEM_STATUS_NAMES[state.status],
     priority: 'medium',
     type: 'feature',
     assignee: state.assignee,
@@ -182,7 +184,7 @@ export async function startFakeSpecsMcp(spec: FakeSpecsItem): Promise<FakeSpecsM
           if (input.note) state.comments.push({ id: randomUUID(), body: input.note })
           state.version++
         }
-        return { key: state.key, status: state.status, assignee: state.assignee, version: state.version }
+        return { key: state.key, status: state.status, statusName: WORK_ITEM_STATUS_NAMES[state.status], assignee: state.assignee, version: state.version }
       }
       case 'link_pull_request': {
         sameItem(input.item)

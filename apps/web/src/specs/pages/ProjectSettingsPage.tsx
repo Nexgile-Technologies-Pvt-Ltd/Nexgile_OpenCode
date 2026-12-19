@@ -15,6 +15,7 @@
  * - Feedback form (Editors and above, who triage feedback): SAG-05's `feedback/FeedbackFormSettings.tsx`.
  * - Templates (everyone who can see the project; editing with `project.manage`, and the organisation's templates for
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
+ * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -37,6 +38,7 @@ import { DriftSettings } from '../drift/DriftSettings'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
 import { TemplatesSettings } from '../templates/TemplatesSettings'
+import { StatusesSettings } from '../items/StatusesSettings'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
@@ -58,6 +60,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'drift-checks': 'specs.project.settings.driftChecks',
   'feedback-form': 'specs.project.settings.feedbackForm',
   templates: 'specs.project.settings.templates',
+  statuses: 'specs.project.settings.statuses',
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -110,6 +113,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

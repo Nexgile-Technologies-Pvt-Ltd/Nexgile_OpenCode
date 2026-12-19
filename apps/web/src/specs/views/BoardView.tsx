@@ -51,6 +51,7 @@ import {
 import type { Lanes } from './model/query-url'
 import { NONE, type Section } from './model/sections'
 import type { MoveTarget } from './model/table-store'
+import { isStatusId, statusChoices } from '../items/statuses'
 
 export interface BoardViewProps {
   label: string
@@ -75,7 +76,8 @@ export function useColumnName(field: BoardField): (c: Pick<BoardColumn, 'value' 
   return (c) => {
     if (field === 'assignee' || field === 'phase') return valueName(t, field, c)
     if (c.value === null) return ''
-    if (field === 'status') return t(STATUS_KEYS[c.value as keyof typeof STATUS_KEYS])
+    // WI-4: a column of the project's own status carries its name
+    if (field === 'status') return isStatusId(c.value) ? (c.name ?? '') : t(STATUS_KEYS[c.value as keyof typeof STATUS_KEYS])
     if (field === 'priority') return t(PRIORITY_KEYS[c.value as keyof typeof PRIORITY_KEYS])
     return t(ITEM_TYPE_KEYS[c.value as keyof typeof ITEM_TYPE_KEYS])
   }
@@ -109,7 +111,9 @@ export function BoardView(props: BoardViewProps) {
   const id = useId()
   const { field, lanes, sections, lookups } = props
   const nameOf = useColumnName(field)
-  const columns = useMemo(() => boardColumns(field, sections, lookups.phases), [field, sections, lookups.phases])
+  const statusList = lookups.statuses
+  const statuses = useMemo(() => statusChoices(statusList, t, { order: 'board' }), [statusList, t])
+  const columns = useMemo(() => boardColumns(field, sections, lookups.phases, statuses), [field, sections, lookups.phases, statuses])
   const allItems = useMemo(() => sections.flatMap((s) => (s.collapsed ? [] : s.items)), [sections])
   const laneList = useMemo<Lane[]>(() => (lanes ? lanesOf(allItems, lanes, { phases: lookups.phases, specs: lookups.specs }) : [{ id: NONE, value: null, name: null }]), [allItems, lanes, lookups.phases, lookups.specs])
   const laneName = (lane: Lane): string => (lanes ? valueName(t, lanes, lane) : '')
@@ -141,14 +145,14 @@ export function BoardView(props: BoardViewProps) {
 
   const target = (column: BoardColumn, index: number): MoveTarget => ({ sectionId: column.id, value: column.value, name: column.name, index })
   const send = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>) => {
-    props.onMove(item, to, change, shownOf(change, { assigneeName: field === 'assignee' ? (lookups.people.find((p) => p.userId === to.value)?.displayName ?? null) : null }))
+    props.onMove(item, to, change, shownOf(change, { assigneeName: field === 'assignee' ? (lookups.people.find((p) => p.userId === to.value)?.displayName ?? null) : null, status: statuses.find((s) => s.value === to.value) ?? null }))
   }
   /** A move to a column (asks first where it must), or a new place in the same column. */
   const request = (item: WorkItemListItem, column: BoardColumn, index: number) => {
     const from = columnOf(item.id)
     const across = from?.id !== column.id
     const change = across ? fieldChange(field, column.value) : {}
-    const needs = across ? dropNeeds(field, column.value) : null
+    const needs = across ? dropNeeds(field, column.value, statuses) : null
     if (needs) {
       setReason('')
       setPending({ item, to: target(column, index), change, needs })

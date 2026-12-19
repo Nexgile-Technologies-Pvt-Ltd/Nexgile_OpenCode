@@ -5,6 +5,7 @@
  * item that changed back in its place without reading the whole list again.
  */
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type WorkItemListItem, type WorkItemSortKey } from '@nexgile/platform-client'
+import { statusRank } from '../../items/statuses'
 
 type Value = string | number | null
 
@@ -33,7 +34,8 @@ export function sortValue(item: WorkItemListItem, key: WorkItemSortKey): Value {
     case 'title':
       return item.title === undefined ? null : item.title.toLowerCase()
     case 'status':
-      return item.status === undefined ? null : WORK_ITEM_STATUSES.indexOf(item.status)
+      // the server's order (WI-4): the category, then the status's place in the project's list
+      return item.status === undefined ? null : statusRank({ status: item.status, statusId: item.statusId ?? null })
     case 'priority':
       return item.priority === undefined ? null : WORK_ITEM_PRIORITIES.indexOf(item.priority)
     case 'assignee':

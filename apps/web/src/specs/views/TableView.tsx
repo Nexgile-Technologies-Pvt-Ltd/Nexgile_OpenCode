@@ -23,6 +23,7 @@ import { ariaSort, clampWidth, COLUMNS, type ColumnChoice, type TableColumnId } 
 import { cellId, clampPos, moveCell, parseCellId, withRow, type GridPos, type GridRowKind } from './model/grid-nav'
 import { NONE, type ProjectRow, type Row, type Section } from './model/sections'
 import type { Selection } from './model/selection'
+import { isStatusId } from '../items/statuses'
 
 /** Height of every row (items, groups, "more"): fixed, so the windowing knows where each row is. */
 export const ROW_HEIGHT = 40
@@ -62,7 +63,8 @@ export function groupName(groupBy: WorkItemGroupField | null, section: Pick<Sect
   const v = section.value
   switch (groupBy) {
     case 'status':
-      return v ? t(STATUS_KEYS[v as WorkItemStatus] ?? v) : ''
+      // WI-4: a status of the project's own is named by the group; a category by its words
+      return !v ? '' : isStatusId(v) ? (section.name ?? '') : t(STATUS_KEYS[v as WorkItemStatus] ?? v)
     case 'priority':
       return v ? t(PRIORITY_KEYS[v as WorkItemPriority] ?? v) : ''
     case 'type':

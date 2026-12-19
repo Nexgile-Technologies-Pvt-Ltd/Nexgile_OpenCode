@@ -33,6 +33,7 @@ import {
   SPECS_SHARE_LIMITS,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
+  WORK_ITEM_STATUS_LIMITS,
   VERSION_LIMITS,
   VIEW_LIMITS,
   WORK_ITEM_EXPORT_LIMITS,
@@ -717,6 +718,14 @@ function specsArea(c: PlatformConfig): LimitArea {
       },
       { what: 'Context picker results (`context-targets`)', key: 'request', limit: num(WORK_ITEM_LIMITS.contextTargetsPage), window: '—', over: 'the first ones by name; the search narrows them', owner: 'WI-3' },
       { what: 'Work item labels', key: 'spec project', limit: num(WORK_ITEM_LIMITS.labelsPerProject), window: '—', over: reached('labels_per_project'), owner: 'SPC-10' },
+      {
+        what: 'Work item statuses of a project (its own list)',
+        key: 'spec project',
+        limit: `${num(WORK_ITEM_STATUS_LIMITS.statusesPerProject)} statuses (at least one per category), a name of ${num(WORK_ITEM_STATUS_LIMITS.nameChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'WI-4',
+      },
       {
         what: 'One work item',
         key: 'work item',

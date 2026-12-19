@@ -54,7 +54,8 @@ import { applyServerChange, startCollab, type CollabService } from '../src/specs
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { connectRepository } from '../src/specs/store.ts'
 import { commentJson, eventJson, findItem, listComments, listEvents, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
-import { addLink, updateWorkItem } from '../src/specs/work-items/service.ts'
+import { addLink, createWorkItem, deleteWorkItem, updateWorkItem } from '../src/specs/work-items/service.ts'
+import { replaceStatuses, resetStatuses } from '../src/specs/work-items/statuses.ts'
 import { addContext } from '../src/specs/work-items/context.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -403,6 +404,38 @@ describe('changing work items', () => {
       const stale = await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_review', expectedVersion: 1 })
       expect(codeOf(stale)).toBe('version_conflict')
     })
+  })
+
+  test('WI-4: with In review renamed QA, update_work_item_status in_review puts the item in QA; list and get name it', async () => {
+    const ctx = { audit: f.ctx.audit, now: Date.now }
+    const owner = { ...f.people.owner, source: 'person' as const }
+    const statuses = (['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const).map((category) => ({
+      name: { backlog: 'Backlog', ready: 'Ready', blocked: 'Blocked', in_progress: 'In progress', in_review: 'QA', done: 'Done', canceled: 'Canceled' }[category],
+      category,
+      ...(category === 'backlog' ? { isDefault: true } : {}),
+    }))
+    await f.inA((tx) => replaceStatuses(tx, ctx, owner, f.project.id, { statuses }), P.owner.userId)
+    const made = await f.inA((tx) => createWorkItem(tx, ctx, owner, f.project.id, { title: 'WI-4 review me', status: 'in_progress', assigneeId: P.dana.userId }), P.owner.userId)
+    const key = `${f.project.key}-${made.number}`
+    try {
+      await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+        const res = await call(c, 'update_work_item_status', { item: key, status: 'in_review' })
+        expect(res.isError).toBeUndefined()
+        expect(res.structuredContent).toMatchObject({ key, status: 'in_review', statusName: 'QA' })
+        expect(res.content[0]?.text).toContain("is QA (in review)")
+        const got = await call(c, 'get_work_item', { item: key })
+        expect(got.structuredContent).toMatchObject({ key, status: 'in_review', statusName: 'QA' })
+        expect(got.structuredContent.brief).toContain('Status: QA (in review)')
+        const listed = await call(c, 'list_work_items', { status: ['in_review'] })
+        expect(listed.structuredContent.items.find((i: { key: string }) => i.key === key)).toMatchObject({ status: 'in_review', statusName: 'QA' })
+        expect(listed.content[0]?.text).toContain(`**${key}** WI-4 review me (QA (in review)`)
+      })
+      const row = await f.inA((tx) => readItem(tx, made.id), P.owner.userId)
+      expect(row).toMatchObject({ status: 'in_review', statusName: 'QA' })
+    } finally {
+      await f.inA((tx) => deleteWorkItem(tx, ctx, owner, made.id), P.owner.userId)
+      await f.inA((tx) => resetStatuses(tx, ctx, owner, f.project.id), P.owner.userId)
+    }
   })
 
   test('NEX-4 blocked with a note sets the reason and notifies the assignee once; without a note blocked_reason_required', async () => {

@@ -24,6 +24,7 @@ import { buildBrief } from './brief.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
+import { listStatuses, replaceStatuses, resetStatuses } from './statuses.ts'
 import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
@@ -295,6 +296,37 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         traceProject(ctx, params.projectId)
         const reader = await contextReader(tx, actorOf(ctx).userId, params.projectId)
         return { items: await contextTargets(tx, reader, params.projectId, query) }
+      },
+    },
+
+    // WI-4: the project's own statuses (everyone who can view the project reads them; its admins change them)
+    'specs.workItemStatuses.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return listStatuses(orgScope(ctx).tx, params.projectId)
+      },
+    },
+
+    'specs.workItemStatuses.replace': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        return replaceStatuses(orgScope(ctx).tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
+      },
+    },
+
+    'specs.workItemStatuses.reset': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return resetStatuses(orgScope(ctx).tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId)
       },
     },
 

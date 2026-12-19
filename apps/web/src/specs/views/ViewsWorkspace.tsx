@@ -35,7 +35,7 @@ import { BoardView } from './BoardView'
 import { BulkBar } from './BulkBar'
 import type { CellActions, ItemChange, TableLookups } from './cells'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
-import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS } from './model/board-model'
+import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS, foldedColumns } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
 import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice } from './model/columns'
 import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, viewSearch, type ViewKind, type ViewState } from './model/query-url'
@@ -48,6 +48,7 @@ import { PhasesDialog } from './PhasesDialog'
 import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { TableView, type TableRow } from './TableView'
 import { ViewsBar } from './ViewsBar'
+import { isStatusId, statusChange, statusChoices } from '../items/statuses'
 
 /** How often "My work" reads its rows again (and on focus). */
 export const MY_WORK_REFRESH_MS = 60_000
@@ -91,6 +92,8 @@ export interface ViewsWorkspaceProps {
   lookups: TableLookups
   /** Phases changed (an event): read them again. */
   onPhasesChanged?(): void
+  /** WI-4: the project's statuses changed (an event): read them again. */
+  onStatusesChanged?(): void
   /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
   subscribe?: typeof subscribeProjectEvents
   /** The address's query when the page opened (tests; the browser's own otherwise). */
@@ -172,6 +175,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const [refused, setRefused] = useState<string[]>(first.refused)
   const [columns, setColumns] = useState<ColumnChoice[]>(() => fallbackColumns.map((c) => ({ id: c, width: COLUMNS[c].width })))
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(kind === 'board' ? BOARD_FOLDED[boardField(first.state.group)] : []))
+  // WI-4: the project's statuses as choices (the built-in ones until read, and on "My work")
+  const statusList = myWork ? null : (lookups.statuses ?? null)
+  const { t: tr } = useTranslation()
+  const statusChoiceList = useMemo(() => statusChoices(statusList, tr, { order: 'board' }), [statusList, tr])
+  const bulkStatuses = useMemo(() => statusChoices(statusList, tr, { canceled: false }), [statusList, tr])
   const [outdatedId, setOutdatedId] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection>(NO_SELECTION)
   const setState = useCallback((next: ViewState) => {
@@ -310,14 +318,26 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const tableFields = useMemo(() => fieldsFor(columns.map((c) => c.id), state.sort), [columns, state.sort])
   const boardFields = useMemo(() => [...new Set([...CARD_FIELDS, ...(lanes === 'spec' ? (['specId'] as const) : [])])], [lanes])
   const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : state.group
+  // a project's own statuses are the board's columns and the table's status groups: those wait until they are read
+  const statusesUnread = !myWork && lookups.statuses === null && (kind === 'board' ? field === 'status' : kind === 'table' && group === 'status')
+  const waiting = !!pending || statusesUnread
   const dates = kind === 'roadmap' ? windowFilter(roadWindow, state.filters.dates) : null
   // a board's columns field changed: its own folded columns
   const lastField = useRef(field)
   useEffect(() => {
     if (kind !== 'board' || lastField.current === field) return
     lastField.current = field
-    setCollapsed(new Set(BOARD_FOLDED[field]))
-  }, [kind, field])
+    setCollapsed(new Set(foldedColumns(field, statusChoiceList)))
+  }, [kind, field, statusChoiceList])
+  // WI-4: the columns of a project's own Done and Canceled statuses start folded, once each (read after the page opened)
+  const foldedOwn = useRef(new Set<string>())
+  useEffect(() => {
+    if (kind !== 'board' || field !== 'status') return
+    const fresh = foldedColumns('status', statusChoiceList).filter((v) => !foldedOwn.current.has(v) && isStatusId(v))
+    if (fresh.length === 0) return
+    for (const v of fresh) foldedOwn.current.add(v)
+    setCollapsed((was) => new Set([...was, ...fresh]))
+  }, [kind, field, statusChoiceList])
   useEffect(() => {
     if (pending) return
     if (kind === 'board') store.setQuery({ filters: state.filters, sort: ['order'], group, fields: boardFields }, collapsed)
@@ -336,8 +356,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   // ── live updates ────────────────────────────────────────────────────────────
   const [paused, setPaused] = useState(false)
-  const latest = useRef({ stores, onPhasesChanged: props.onPhasesChanged })
-  latest.current = { stores, onPhasesChanged: props.onPhasesChanged }
+  const latest = useRef({ stores, onPhasesChanged: props.onPhasesChanged, onStatusesChanged: props.onStatusesChanged })
+  latest.current = { stores, onPhasesChanged: props.onPhasesChanged, onStatusesChanged: props.onStatusesChanged }
   const projectId = project?.id ?? null
   useEffect(() => {
     if (!projectId) return
@@ -358,6 +378,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         const what = eventKind(event)
         if (what === 'item') batcher.item(event.objectId)
         else if (what === 'phase') batcher.phase()
+        else if (what === 'statuses') {
+          // WI-4: names, columns and groups changed: the list and every row are read again
+          latest.current.onStatusesChanged?.()
+          batcher.reload()
+        }
       },
       props.subscribe ?? subscribeProjectEvents,
       (status) => {
@@ -382,6 +407,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   // ── edits ───────────────────────────────────────────────────────────────────
   const [blocking, setBlocking] = useState<WorkItemListItem | null>(null)
+  // WI-4: the Blocked status of the project's own that was picked (the category's first without one)
+  const [blockingStatus, setBlockingStatus] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const actions: CellActions = {
     orgSlug: org.slug,
@@ -389,8 +416,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     editable: !canEdit ? new Set() : myWork ? MY_WORK_EDITS : ALL_EDITS,
     saving: snap.saving,
     onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>) => void store.edit(item.id, change, shown),
-    onBlock: (item: WorkItemListItem) => {
+    onBlock: (item: WorkItemListItem, statusId?: string) => {
       setReason('')
+      setBlockingStatus(statusId ?? null)
       setBlocking(item)
     },
   }
@@ -519,6 +547,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
         kind={kind}
         {...(contextTargets ? { contextTargets } : {})}
+        statuses={myWork ? null : (lookups.statuses ?? null)}
       />
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (
@@ -535,6 +564,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           busy={snap.bulkBusy}
           people={lookups.people}
           phases={lookups.phases}
+          statuses={bulkStatuses}
           onApply={async (set) => {
             const ok = await store.bulk(selectedIds, set)
             if (ok) setSelection(NO_SELECTION)
@@ -543,15 +573,15 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onClear={() => setSelection(NO_SELECTION)}
         />
       )}
-      {(snap.status === 'loading' || pending) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
-      {snap.status === 'error' && !pending && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
+      {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
+      {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
-      {empty && !pending && (
+      {empty && !waiting && (
         <p className="rounded-lg border border-dashed border-border p-6 text-label-sm text-foreground/70" data-work-items-empty="">
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}
-      {kind === 'table' && snap.status === 'ready' && !pending && !empty && (
+      {kind === 'table' && snap.status === 'ready' && !waiting && !empty && (
         <TableView
           label={title}
           columns={columns}
@@ -574,7 +604,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           {...(props.initialRect ? { initialRect: props.initialRect } : {})}
         />
       )}
-      {kind === 'board' && snap.status === 'ready' && !pending && !empty && (
+      {kind === 'board' && snap.status === 'ready' && !waiting && !empty && (
         <BoardView
           label={title}
           orgSlug={org.slug}
@@ -590,7 +620,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onMove={onMove}
         />
       )}
-      {kind === 'roadmap' && !pending && snap.status !== 'error' && (
+      {kind === 'roadmap' && !waiting && snap.status !== 'error' && (
         <div aria-busy={snap.status === 'loading' || undefined} data-roadmap-loading={snap.status === 'loading' ? '' : undefined}>
           <RoadmapView
             label={title}
@@ -625,7 +655,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onSubmit={() => {
             const why = reason.trim()
             if (!why) return
-            void store.edit(blocking.id, { status: 'blocked', blockedReason: why }, { status: 'blocked', blockedReason: why })
+            const own = blockingStatus ? statusChoiceList.find((s) => s.value === blockingStatus) : undefined
+            if (own) {
+              const { change, shown } = statusChange(own)
+              void store.edit(blocking.id, { ...change, blockedReason: why }, { ...shown, blockedReason: why })
+            } else void store.edit(blocking.id, { status: 'blocked', blockedReason: why }, { status: 'blocked', statusId: null, statusName: null, blockedReason: why })
             setBlocking(null)
           }}
           actions={

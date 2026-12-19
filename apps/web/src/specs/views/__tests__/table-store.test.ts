@@ -97,6 +97,28 @@ describe('reading', () => {
     expect(keys(store, NONE)).toEqual(['NEX-3', 'NEX-4', 'NEX-5'])
   })
 
+  test('WI-4: a fold made while the first pages are read is kept when they arrive (a project\'s own Done column folds once its statuses are read)', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    const { client } = fakeClient((c) => {
+      if (c.id === 'specs.workItems.groups') return { groupBy: 'status', total: 1, truncated: false, groups: [{ value: 's-qa', name: null, count: 1 }, { value: 's-done', name: null, count: 0 }] }
+      return held.then(() => ({ items: [item(1, { status: 'in_review', statusId: 's-qa' })], nextCursor: null }))
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    const query: TableQuery = { ...Q, group: 'status' }
+    store.setQuery(query, new Set(['done', 'canceled']))
+    await flush()
+    // the statuses arrive while the first page is read: their Done column folds
+    store.setQuery(query, new Set(['done', 'canceled', 's-done']))
+    release()
+    await flush()
+    await flush()
+    expect(store.getSnapshot().sections.map((s) => [s.id, s.collapsed, s.items.length])).toEqual([
+      ['s-qa', false, 1],
+      ['s-done', true, 0],
+    ])
+  })
+
   test("WI-5: a relative phase filter sends the viewer's time zone with the counts and each page", async () => {
     const tz = viewerTimeZone()
     const { client, calls } = fakeClient((c) => (c.id === 'specs.workItems.groups' ? { groupBy: 'status', total: 1, truncated: false, groups: [{ value: 'ready', name: null, count: 1 }] } : { items: [item(1)], nextCursor: null }))

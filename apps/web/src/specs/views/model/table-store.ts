@@ -224,9 +224,13 @@ export class TableStore {
       const pages = await Promise.all(first.map((s) => this.list(q, s, null)))
       if (mine !== this.round) return
       const read = new Map(first.map((s, i) => [s.id, pages[i]!]))
+      // the folded sections as they are now: a fold or an opening while the pages were read is kept (WI-4's columns of
+      // a project's own Done and Canceled fold once the statuses are read, which can be during this read)
+      const folded = this.collapsed
       sections = sections.map((s) => {
         const page = read.get(s.id)
-        return page ? withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s)) : s
+        const now = s.collapsed === folded.has(s.id) ? s : { ...s, collapsed: folded.has(s.id) }
+        return page ? withPage(now, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, now)) : now
       })
       this.set({ status: 'ready', error: null, sections, total, truncated })
       if (this.opts.readAll) await this.readRest(mine)

@@ -17,7 +17,8 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { findItem, itemJson, keyOf, readItem, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
-import { cancelWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from './service.ts'
+import { cancelWorkItem, resolveStatus, updateWorkItem, type WorkItemActor, type WorkItemsContext } from './service.ts'
+import { statusOfProject } from './statuses.ts'
 
 /** A new key longer than this spreads the project's keys first (the column holds 64). */
 export const ORDER_KEY_SPREAD_AT = 48
@@ -75,6 +76,8 @@ export async function bulkUpdateWorkItems(
   }
 
   const set = body.set
+  // WI-4: a status of the project's own, checked once (Canceled needs one item at a time: its task line's sub-tasks)
+  if (set.statusId !== undefined) await resolveStatus(tx, projectId, set, 'body.set', { canceled: false })
   const fields = new Set<string>()
   let changed = 0
   const rows: WorkItemRow[] = []
@@ -83,6 +86,7 @@ export async function bulkUpdateWorkItems(
       const row = (await readItem(tx, l.id)) as WorkItemRow
       const patch: Parameters<typeof updateWorkItem>[4] = { version: l.version }
       if (set.status !== undefined) patch.status = set.status
+      if (set.statusId !== undefined) patch.statusId = set.statusId
       if (set.blockedReason !== undefined) patch.blockedReason = set.blockedReason
       if (set.assignee !== undefined) patch.assigneeId = set.assignee
       if (set.priority !== undefined) patch.priority = set.priority
@@ -98,7 +102,8 @@ export async function bulkUpdateWorkItems(
       const after = await updateWorkItem(tx, c, actor, l.id, patch)
       if (after.version !== row.version) {
         changed++
-        for (const k of Object.keys(set)) fields.add(k)
+        // WI-4: a status of the project's own is a status change in the audit row
+        for (const k of Object.keys(set)) fields.add(k === 'statusId' ? 'status' : k)
       }
       rows.push(after)
     } catch (err) {
@@ -222,9 +227,13 @@ export async function moveWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkIt
     }
   }
 
-  const status: WorkItemStatus | undefined = body.status
+  // WI-4: a column of the project's own statuses; one deleted meanwhile leaves the item where it was
+  const column = body.statusId !== undefined ? await statusOfProject(tx, row.projectId, body.statusId) : null
+  if (body.statusId !== undefined && !column) throw new ApiError('conflict', 'This status was deleted; the item stays where it was.', { details: { reason: 'status_gone' } })
+  const status: WorkItemStatus | undefined = column ? column.category : body.status
   const group = {
     ...(status !== undefined && status !== 'canceled' ? { status } : {}),
+    ...(column && column.category !== 'canceled' ? { statusId: column.id } : {}),
     ...(body.blockedReason !== undefined ? { blockedReason: body.blockedReason } : {}),
     ...(body.priority !== undefined ? { priority: body.priority } : {}),
     ...(body.type !== undefined ? { type: body.type } : {}),
@@ -232,7 +241,8 @@ export async function moveWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkIt
     ...(body.phaseId !== undefined ? { phaseId: body.phaseId } : {}),
   }
   let current = row
-  if (status === 'canceled' && row.status !== 'canceled') current = await cancelWorkItem(tx, c, actor, row.id, body.version, { children: body.children === true })
+  if (status === 'canceled' && row.status !== 'canceled') current = await cancelWorkItem(tx, c, actor, row.id, body.version, { children: body.children === true, ...(column ? { statusId: column.id } : {}) })
+  else if (status === 'canceled' && column && row.statusId !== column.id) current = await updateWorkItem(tx, c, actor, row.id, { version: body.version, statusId: column.id })
   else if (Object.keys(group).length > 0) current = await updateWorkItem(tx, c, actor, row.id, { version: body.version, ...group })
 
   if (key !== null && key !== current.orderKey) {

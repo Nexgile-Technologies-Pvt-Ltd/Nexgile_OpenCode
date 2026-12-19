@@ -1942,6 +1942,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.addContext': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey }, body: { kind: 'document', targetId: i.documentId } })),
   'specs.workItems.removeContext': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.contextLinkId } })),
   'specs.workItems.contextTargets': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { kind: 'document' } })),
+  // WI-4: A's project's own statuses, read, replaced or reset by B's members: 404
+  'specs.workItemStatuses.list': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId } })),
+  'specs.workItemStatuses.replace': workItemFixture((i, ctx) => ({
+    params: { orgId: A(ctx), projectId: i.projectId },
+    body: {
+      statuses: (['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const).map((category, n) => ({ name: `B ${category}`, category, ...(n === 0 ? { isDefault: true } : {}) })),
+    },
+  })),
+  'specs.workItemStatuses.reset': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId } })),
   'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),

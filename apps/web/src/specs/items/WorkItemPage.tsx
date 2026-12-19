@@ -28,7 +28,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { externalUrlHost, type SpecProjectDetail, type SpecProjectMember, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus } from '@nexgile/platform-client'
+import { externalUrlHost, type SpecProjectDetail, type SpecProjectMember, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -54,8 +54,11 @@ import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { useAgentContext } from '../agent/chat/drawer-state'
+import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
+import { useProjectStatuses } from './use-statuses'
 import {
   historyWords,
+  shownEvents,
   ITEM_TYPE_KEYS,
   itemRights,
   parseAcceptance,
@@ -107,6 +110,8 @@ export interface WorkItemViewProps {
   attachments?: ReactNode
   /** WI-3: the Context section (documents, knowledge files, feedback and themes), shown before the links. */
   context?: ReactNode
+  /** WI-4: the project's statuses (its own, or the built-in ones while it has none or until they are read). */
+  statuses?: WorkItemStatusList | null
 }
 
 const field = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm disabled:opacity-70'
@@ -153,21 +158,21 @@ function TextSave({ id, value, disabled, onSave, ...rest }: { id: string; value:
   )
 }
 
-function StatusBadge({ status }: { status: WorkItemStatus }) {
+function StatusBadge({ status, name = null }: { status: WorkItemStatus; name?: string | null }) {
   const { t } = useTranslation()
   return (
     <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-label-sm" data-item-status={status}>
-      {t(STATUS_KEYS[status])}
+      <span {...nameProps(statusLabel(t, { status, statusName: name }), 40)} />
     </span>
   )
 }
 
-function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: string; item: { key: string; title: string; status: WorkItemStatus } }) {
+function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: string; item: { key: string; title: string; status: WorkItemStatus; statusName?: string | null } }) {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
       <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="font-mono text-label-sm underline-offset-2 hover:underline" data-item-ref={item.key}>{item.key}</ShellLink>
       <span className="min-w-0 break-words" {...nameProps(item.title, 120)} />
-      <StatusBadge status={item.status} />
+      <StatusBadge status={item.status} name={item.statusName ?? null} />
     </span>
   )
 }
@@ -259,6 +264,9 @@ export function WorkItemView(props: WorkItemViewProps) {
   const canceled = item.status === 'canceled'
   const edit = rights.edit && !canceled
   const [blocking, setBlocking] = useState(false)
+  // WI-4: the Blocked status of the project's own that was picked (null: the category's first, or a built-in one)
+  const [blockingId, setBlockingId] = useState<string | null>(null)
+  const statusOptions = useMemo(() => statusChoices(props.statuses, t, { canceled: false }), [props.statuses, t])
   const [reason, setReason] = useState(item.blockedReason ?? '')
   const [dependency, setDependency] = useState('')
   const [prUrl, setPrUrl] = useState('')
@@ -274,19 +282,21 @@ export function WorkItemView(props: WorkItemViewProps) {
   const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
   const linkUrlOk = externalUrlHost(linkUrl.trim()) !== null
 
-  const setStatus = (status: WorkItemStatus) => {
-    if (status === item.status) return
-    if (status === 'blocked') {
+  const setStatus = (value: string) => {
+    const choice = statusOptions.find(c => c.value === value)
+    if (!choice || value === statusValue(item, statusOptions)) return
+    if (choice.category === 'blocked' && item.status !== 'blocked') {
+      setBlockingId(choice.id)
       setBlocking(true)
       return
     }
     setBlocking(false)
-    props.onChange({ status })
+    props.onChange(statusChange(choice).change)
   }
   const submitReason = (event: FormEvent) => {
     event.preventDefault()
     if (!reason.trim()) return
-    props.onChange({ status: 'blocked', blockedReason: reason.trim() })
+    props.onChange({ ...(blockingId ? { statusId: blockingId } : { status: 'blocked' as const }), blockedReason: reason.trim() })
     setBlocking(false)
   }
 
@@ -322,10 +332,17 @@ export function WorkItemView(props: WorkItemViewProps) {
         </Row>
         <Row id={id('status')} name={t('specs.workItems.field.status')}>
           {canceled ? (
-            <span id={id('status')}><StatusBadge status="canceled" /></span>
+            <span id={id('status')}><StatusBadge status="canceled" name={item.statusName ?? null} /></span>
           ) : (
-            <select id={id('status')} className={field} value={blocking ? 'blocked' : item.status} disabled={!edit || saving} onChange={event => setStatus(event.target.value as WorkItemStatus)} data-item-field="status">
-              {PICKABLE_STATUSES.map(status => <option key={status} value={status}>{t(STATUS_KEYS[status])}</option>)}
+            <select
+              id={id('status')}
+              className={field}
+              value={blocking ? (blockingId ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
+              disabled={!edit || saving}
+              onChange={event => setStatus(event.target.value)}
+              data-item-field="status"
+            >
+              {statusOptions.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           )}
         </Row>
@@ -563,7 +580,7 @@ export function WorkItemView(props: WorkItemViewProps) {
       <section aria-labelledby={id('history-h')} className="flex flex-col gap-2" data-item-history="">
         <h2 id={id('history-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.history')}</h2>
         <ol className="flex flex-col gap-1 text-label-sm">
-          {events.map(event => {
+          {shownEvents(events).map(event => {
             const words = historyWords(event, t, person)
             const pr = githubSourceRef(event)
             const source = sourceWords(event)
@@ -647,7 +664,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
 
   // WI-3: the Context section reads its links again when this changes
   const [contextTick, setContextTick] = useState(0)
+  // WI-4: the project's statuses (read again with everything else: a rename shows at once)
+  const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const refreshAll = () => {
+    reloadStatuses()
     void load()
     setContextTick(n => n + 1)
     void eventList.refresh()
@@ -773,6 +793,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         <WorkItemView
           orgSlug={org.slug}
           project={project}
+          statuses={statuses}
           item={item}
           events={events.items}
           comments={comments.items}

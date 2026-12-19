@@ -47,6 +47,34 @@ Agents and other programs (automations, MCP clients, API tokens) may set In prog
 Blocked item back to In progress. Done from a program needs a merged pull request linked to the item. Canceled,
 Backlog and Ready are for people.
 
+### Your project's own statuses
+
+A project starts with the seven statuses above. Its owners and admins can give it statuses of its own under
+**Settings → Statuses**: rename one ("In review" becomes "QA"), add one to a category ("Ready for release" next to QA),
+change the order within a category, remove one, and choose the status new items start in (one of Backlog or Ready).
+Everyone else in the project sees the list read-only.
+
+- **Each status belongs to one of the seven categories**, and every rule follows the category: a status of category
+  Blocked asks for a reason, Done from an agent still needs a merged pull request, the board folds the statuses of
+  Done and Canceled, and `tasks.md` ticks the box of every Done status.
+- **Agents and other programs keep using the seven categories.** An agent that sets In review puts the item in the
+  first status of that category (QA above). Their answers name the status ("QA (in review)").
+- **The board, the table, the filters and the bulk bar use the names.** The board has one column per status, grouping
+  by status makes one group per status, the Status filter lists them, and sorting by status follows the categories,
+  then the order you set.
+- **Removing a status** moves its items to the first status left in its category; the screen says how many items move
+  and where before you save. A category always keeps at least one status, and the default cannot be removed.
+- **Limits.** At most 20 statuses, names of 1 to 40 characters (an emoji counts as one), and no two with the same name
+  (ignoring case).
+- **Saving** sends the whole list. If someone else changed the statuses since you opened the tab, nothing is saved and
+  the tab shows the list as it is now.
+- **Reset to built-in** goes back to the seven statuses; every item keeps its category.
+- When a project first gets its own statuses, its items stay in the status they were in, even if you add a new one
+  above it.
+
+Each change of a status is in the item's **History** by name ("changed Status from QA to Ready for release"). Changes
+to the list itself are in the organisation's audit log (with counts, never the names).
+
 **Claims.** When an agent starts an unassigned item (In progress), the item is assigned to the person the agent works
 for. An agent cannot start an item assigned to someone else unless it asks to take it over and its person may edit the
 item; the previous assignee is then told. People can always change the assignee.
@@ -166,7 +194,7 @@ changes within 5 minutes give one notification.
 
 ## Limits
 
-20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 50 Context links an item, 500 labels a project and 20 an item; titles of 1 to 300
+20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 50 Context links an item, 500 labels a project and 20 an item, 20 statuses a project; titles of 1 to 300
 characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
 who leaves the organisation stays shown as "Former member" until someone changes the assignee.

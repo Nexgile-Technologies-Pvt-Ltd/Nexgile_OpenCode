@@ -12,7 +12,7 @@ export const LIVE_SETTLE_MS = 500
 /** The most items read again by id at once (one filter's values); past it, the rows are read again. */
 export const LIVE_MAX_IDS = WORK_ITEM_QUERY_LIMITS.valuesPerFilter
 
-/** A batch of changes: the items named, whether phases changed, and whether to read everything again. */
+/** A batch of changes: the items named, whether phases changed, and whether to read everything again (also when the project's statuses changed, WI-4). */
 export interface LiveBatch {
   items: ReadonlySet<string>
   phases: boolean
@@ -21,9 +21,11 @@ export interface LiveBatch {
 }
 
 /** What an event of the project stream is to the views. */
-export function eventKind(event: { type: string; objectType: string }): 'item' | 'phase' | null {
+export function eventKind(event: { type: string; objectType: string }): 'item' | 'phase' | 'statuses' | null {
   if (event.objectType === 'work_item') return 'item'
   if (event.objectType === 'phase' || event.type === 'phase.changed') return 'phase'
+  // WI-4: the project's own statuses changed: names, columns and groups, so everything is read again
+  if (event.objectType === 'work_item_statuses') return 'statuses'
   // a bulk edit's own entry names the project; each item has its own event too
   return null
 }

@@ -2,7 +2,8 @@
  * The board (SPC-11 step 4), apart from React: which columns it draws for a field, the swimlanes of the cards read,
  * where a card lands when it is dropped or moved with "Move to…", and the body of the `move` call.
  *
- * - Columns: by status (the default, all seven statuses even when empty; Done and Canceled folded until opened), or by
+ * - Columns: by status (the default, all seven statuses even when empty, or one per status of a project's own, WI-4;
+ *   Done and Canceled folded until opened), or by
  *   priority, type, phase (the project's phases in their order, then "No phase") or assignee (the people with items,
  *   then "Unassigned"). Each column is a section of the store (`sections.ts`): 50 cards, more as it scrolls.
  * - Order: the cards of a column are in the project's own order (`order_key`); a drop between two cards sends them as
@@ -19,6 +20,7 @@ import {
   type WorkItemListItem,
   type WorkItemQueryField,
 } from '@nexgile/platform-client'
+import { isStatusId, type StatusChoice } from '../../items/statuses'
 import type { Lanes } from './query-url'
 import { NONE, type Section } from './sections'
 
@@ -57,8 +59,18 @@ interface Named {
   name: string
 }
 
-/** The board's columns for a field, in order, each with its section where one was read. */
-export function boardColumns(field: BoardField, sections: readonly Section[], phases: readonly Named[]): BoardColumn[] {
+/** The columns folded until opened: the statuses of category Done and Canceled (WI-4: each of a project's own). */
+export function foldedColumns(field: BoardField, statuses: readonly StatusChoice[] = []): string[] {
+  if (field !== 'status') return [...BOARD_FOLDED[field]]
+  const own = statuses.filter((s) => s.id !== null && (s.category === 'done' || s.category === 'canceled')).map((s) => s.value)
+  return [...BOARD_FOLDED.status, ...own]
+}
+
+/**
+ * The board's columns for a field, in order, each with its section where one was read. By status: one per status of
+ * the project's own when it has them (`statuses` with ids, WI-4), the seven categories otherwise.
+ */
+export function boardColumns(field: BoardField, sections: readonly Section[], phases: readonly Named[], statuses: readonly StatusChoice[] = []): BoardColumn[] {
   const byId = new Map(sections.map((s) => [s.id, s]))
   const column = (value: string | null, name: string | null): BoardColumn => {
     const id = value ?? NONE
@@ -66,8 +78,10 @@ export function boardColumns(field: BoardField, sections: readonly Section[], ph
     return { id, value, name: section?.name ?? name, count: section?.count ?? section?.items.length ?? 0, section }
   }
   switch (field) {
-    case 'status':
-      return WORK_ITEM_STATUSES.map((s) => column(s, null))
+    case 'status': {
+      const own = statuses.filter((s) => s.id !== null)
+      return own.length > 0 ? own.map((s) => column(s.value, s.label)) : WORK_ITEM_STATUSES.map((s) => column(s, null))
+    }
     case 'priority':
       return WORK_ITEM_PRIORITIES.map((p) => column(p, null))
     case 'type':
@@ -85,7 +99,7 @@ export function boardColumns(field: BoardField, sections: readonly Section[], ph
 export function fieldChange(field: BoardField, value: string | null): Partial<MoveWorkItemBody> {
   switch (field) {
     case 'status':
-      return { status: value as MoveWorkItemBody['status'] }
+      return isStatusId(value) ? { statusId: value } : { status: (value ?? undefined) as MoveWorkItemBody['status'] }
     case 'priority':
       return { priority: value as MoveWorkItemBody['priority'] }
     case 'type':
@@ -101,7 +115,8 @@ export function fieldChange(field: BoardField, value: string | null): Partial<Mo
 export function valueOf(item: WorkItemListItem, field: BoardField | Lanes): string | null {
   switch (field) {
     case 'status':
-      return item.status ?? null
+      // WI-4: a project's own status (its column), else the category
+      return item.statusId ?? item.status ?? null
     case 'priority':
       return item.priority ?? null
     case 'type':
@@ -116,9 +131,15 @@ export function valueOf(item: WorkItemListItem, field: BoardField | Lanes): stri
 }
 
 /** What the card shows of a move at once (before the answer). */
-export function shownOf(change: Partial<MoveWorkItemBody>, names: { assigneeName?: string | null } = {}): Partial<WorkItemListItem> {
+export function shownOf(change: Partial<MoveWorkItemBody>, names: { assigneeName?: string | null; status?: StatusChoice | null } = {}): Partial<WorkItemListItem> {
   const out: Partial<WorkItemListItem> = {}
+  // a category (a project without its own statuses: no name to show)
   if (change.status !== undefined) out.status = change.status
+  if (change.statusId !== undefined && names.status) {
+    out.status = names.status.category
+    out.statusId = change.statusId
+    out.statusName = names.status.label
+  }
   if (change.blockedReason !== undefined) out.blockedReason = change.blockedReason
   if (change.priority !== undefined) out.priority = change.priority
   if (change.type !== undefined) out.type = change.type
@@ -130,11 +151,15 @@ export function shownOf(change: Partial<MoveWorkItemBody>, names: { assigneeName
   return out
 }
 
-/** A drop needs a word first: Blocked asks why, Canceled asks to confirm (its task line leaves tasks.md). */
-export function dropNeeds(field: BoardField, value: string | null): 'reason' | 'confirm' | null {
+/**
+ * A drop needs a word first: Blocked asks why, Canceled asks to confirm (its task line leaves tasks.md). A column of
+ * a project's own status goes by its category (`statuses`).
+ */
+export function dropNeeds(field: BoardField, value: string | null, statuses: readonly StatusChoice[] = []): 'reason' | 'confirm' | null {
   if (field !== 'status') return null
-  if (value === 'blocked') return 'reason'
-  if (value === 'canceled') return 'confirm'
+  const category = isStatusId(value) ? statuses.find((s) => s.value === value)?.category : value
+  if (category === 'blocked') return 'reason'
+  if (category === 'canceled') return 'confirm'
   return null
 }
 

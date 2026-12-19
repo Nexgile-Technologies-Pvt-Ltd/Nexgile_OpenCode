@@ -61,10 +61,17 @@ export interface BriefInput {
   waitsFor: readonly DependencyView[]
 }
 
+/** WI-4: a status as the brief says it: the project's own name, with the category when the name is another one. */
+function statusWords(status: WorkItem['status'], name: string | null | undefined): string {
+  const word = STATUS_WORDS[status] ?? status
+  const own = name ? oneLine(name) : null
+  return own && own !== word ? `${own} (${word.toLowerCase()})` : word
+}
+
 /** The built-in sections, as Markdown. */
 export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): string {
   const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
-  const facts = [`Status: ${STATUS_WORDS[item.status] ?? item.status}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
+  const facts = [`Status: ${statusWords(item.status, item.statusName)}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
   if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer || !item.assigneeName ? 'Former member' : oneLine(item.assigneeName)}`)
   out.push(facts.join(' · '))
   if (item.status === 'blocked' && item.blockedReason) out.push('', `Blocked: ${oneLine(item.blockedReason)}`)
@@ -88,7 +95,7 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
 
   if (waitsFor.length > 0) {
     out.push('', '## Waits for', '')
-    for (const d of waitsFor) out.push(`- ${d.key} ${oneLine(d.title)} (${STATUS_WORDS[d.status] ?? d.status})`)
+    for (const d of waitsFor) out.push(`- ${d.key} ${oneLine(d.title)} (${statusWords(d.status, d.statusName)})`)
   }
   return out.join('\n')
 }

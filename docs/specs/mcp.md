@@ -119,14 +119,15 @@ of all of them, and answers `forbidden` when named.
 Read. Work items, most recently changed first: by default those assigned to the person that are not Done or Canceled,
 in every project they can open. Input: `organisation`, `project`, `assignee` (`me`, the default, `unassigned` or
 `anyone`), `status` (a list of statuses), `spec` (slug or id), `limit` (1 to 100, default 50), `cursor` (the
-`nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `priority`, `type`,
+`nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
+name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
 `assignee`, `spec`, `url` and `updatedAt`. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`.
 
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional: its fields, the Markdown `brief` (what to do, the
 criteria, the spec, the dependencies), `acceptance` (the item's own acceptance lines, then the texts of the
-requirement criteria it covers), `dependencies` with their status, `links` (pull requests with their state, cloud
+requirement criteria it covers), `dependencies` with their status (and `statusName`), `links` (pull requests with their state, cloud
 threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
 files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
 by its `id`, a file with `read_knowledge_file`), the `spec` with its documents' ids and revisions and its repository,
@@ -249,8 +250,10 @@ Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `ex
   assignee and the item's creator are told.
 - `done` only when a linked pull request is merged; otherwise `needs_person`.
 
-A `note` with another status is added as a comment. The answer is the item's `key`, `status`, `assignee` and `version`;
-setting the status it already has changes nothing. Errors: `not_found`, `ambiguous_item`, `forbidden`, `needs_person`,
+A `note` with another status is added as a comment. The answer is the item's `key`, `status`, `statusName`, `assignee`
+and `version`; setting the status it already has changes nothing. `status` is always one of the seven categories: in a
+project with statuses of its own (WI-4), it puts the item in the category's first status (`in_review` in a project that
+renamed In review to QA puts it in QA), and an item already in a status of that category stays where it is. Errors: `not_found`, `ambiguous_item`, `forbidden`, `needs_person`,
 `assigned_to_other`, `run_active`, `blocked_reason_required`, `version_conflict`, `secret_found`, `request_id_reused`.
 
 ### `link_pull_request`

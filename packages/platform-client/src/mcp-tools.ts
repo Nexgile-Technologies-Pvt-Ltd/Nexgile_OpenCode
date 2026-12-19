@@ -532,6 +532,8 @@ const WorkItemSummary = z.strictObject({
   key: ItemKey,
   title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
   status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the status's name: the project's own (`status` is its category), or the category's name. */
+  statusName: z.string().max(160),
   priority: z.enum(WORK_ITEM_PRIORITIES),
   type: z.enum(WORK_ITEM_TYPES),
   assignee: Person.nullable(),
@@ -545,7 +547,7 @@ const ListWorkItemsOutput = z.strictObject({
   nextCursor: z.string().max(512).nullable(),
 })
 
-const ItemRefOut = z.strictObject({ key: ItemKey, title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4), status: z.enum(WORK_ITEM_STATUSES) })
+const ItemRefOut = z.strictObject({ key: ItemKey, title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4), status: z.enum(WORK_ITEM_STATUSES), statusName: z.string().max(160) })
 
 const GetWorkItemOutput = z.strictObject({
   organisation: z.string().max(40),
@@ -554,6 +556,8 @@ const GetWorkItemOutput = z.strictObject({
   key: ItemKey,
   title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
   status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the status's name: the project's own (`status` is its category), or the category's name. */
+  statusName: z.string().max(160),
   priority: z.enum(WORK_ITEM_PRIORITIES),
   type: z.enum(WORK_ITEM_TYPES),
   assignee: Person.nullable(),
@@ -682,6 +686,8 @@ const ViewKnowledgeImageOutput = z.strictObject({
 const UpdateWorkItemStatusOutput = z.strictObject({
   key: ItemKey,
   status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the status's name: the project's own (`status` is its category), or the category's name. */
+  statusName: z.string().max(160),
   assignee: Person.nullable(),
   version: z.number().int().min(1),
 })

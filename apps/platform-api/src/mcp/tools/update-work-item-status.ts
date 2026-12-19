@@ -13,7 +13,7 @@ import { keyOf, readItem } from '../../specs/work-items/records.ts'
 import { addComment, updateWorkItem } from '../../specs/work-items/service.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
-import { statusWord } from './list-work-items.ts'
+import { statusText, statusWord } from './list-work-items.ts'
 import { authorizeAction, findOne, findVisibleItem, inOrg, organisationsOf } from './lookup.ts'
 import { changeActorOf, workItemsContextOf } from './services.ts'
 
@@ -42,9 +42,10 @@ export const updateWorkItemStatusTool = defineSpecsTool('update_work_item_status
   const result = {
     key: keyOf(after),
     status: after.status,
+    statusName: after.statusName ?? statusWord(after.status),
     assignee: after.assigneeId ? { id: after.assigneeId, name: after.assigneeName ? after.assigneeName.slice(0, 200) : null } : null,
     version: after.version,
   }
   const who = result.assignee ? `, assigned to ${result.assignee.name ?? 'someone'}` : ''
-  return { result, text: `**${result.key}** is ${statusWord(result.status)}${who} (version ${result.version}).` }
+  return { result, text: `**${result.key}** is ${statusText(result)}${who} (version ${result.version}).` }
 })

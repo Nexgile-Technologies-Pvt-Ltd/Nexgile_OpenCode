@@ -36,6 +36,7 @@ import { viewableProjectCondition } from '../authz.ts'
 import { resolvePhaseFilter } from './phase-filters.ts'
 import { itemJson, linkJson, readItemsByIds, type LinkRow } from './records.ts'
 import { isUuid, uuidArray } from './rules.ts'
+import { customStatuses } from './statuses.ts'
 
 /** Whose items a query reads: one project, or every project the viewer can view ("My work"). */
 export interface QueryScope {
@@ -103,6 +104,7 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
     cond = tx.fragment`${cond} and ${piece}`
   }
   if (f.status) and(tx.fragment`w.status = any(${enumArray(f.status, WORK_ITEM_STATUSES)}::text[])`)
+  if (f.statusId) and(tx.fragment`w.status_id = any(${uuidArray(f.statusId)}::uuid[])`)
   if (f.priority) and(tx.fragment`w.priority = any(${enumArray(f.priority, WORK_ITEM_PRIORITIES)}::text[])`)
   if (f.type) and(tx.fragment`w.type = any(${enumArray(f.type, WORK_ITEM_TYPES)}::text[])`)
   if (f.assignee) {
@@ -215,8 +217,12 @@ function partsOf(tx: OrgTx, key: WorkItemSortKey, desc: boolean, oneProject: boo
       ]
     case 'title':
       return [{ expr: () => tx.fragment`(lower(w.title) collate "C")`, text: () => tx.fragment`lower(w.title)`, bind: text, nullable: false, desc }]
-    case 'status':
-      return [{ expr: () => tx.fragment`array_position(${`{${WORK_ITEM_STATUSES.join(',')}}`}::text[], w.status)`, text: () => tx.fragment`array_position(${`{${WORK_ITEM_STATUSES.join(',')}}`}::text[], w.status)::text`, bind: int, nullable: false, desc }]
+    case 'status': {
+      // WI-4: by category, then the status's place in its project's list (a project without its own statuses: 0)
+      const rank = () =>
+        tx.fragment`(array_position(${`{${WORK_ITEM_STATUSES.join(',')}}`}::text[], w.status) * 100 + coalesce((select st.position from spec_work_item_statuses st where st.id = w.status_id and st.org_id = w.org_id), 0))`
+      return [{ expr: rank, text: () => tx.fragment`${rank()}::text`, bind: int, nullable: false, desc }]
+    }
     case 'priority':
       return [{ expr: () => tx.fragment`array_position(${`{${WORK_ITEM_PRIORITIES.join(',')}}`}::text[], w.priority)`, text: () => tx.fragment`array_position(${`{${WORK_ITEM_PRIORITIES.join(',')}}`}::text[], w.priority)::text`, bind: int, nullable: false, desc }]
     case 'assignee':
@@ -314,6 +320,12 @@ export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pul
   const out: Record<string, unknown> = {}
   for (const k of WORK_ITEM_ALWAYS_FIELDS) out[k] = item[k]
   for (const k of fields) if ((item as Record<string, unknown>)[k] !== undefined) out[k] = (item as Record<string, unknown>)[k]
+  // WI-4: the status's column carries the item's own status with its category (a project without its own statuses
+  // answers as before: an item there has none)
+  if (fields.includes('status') && item.statusId) {
+    out.statusId = item.statusId
+    out.statusName = item.statusName ?? null
+  }
   return out as WorkItemListItem
 }
 
@@ -392,6 +404,19 @@ export async function queryGroups(tx: OrgTx, scope: QueryScope, filters: WorkIte
   }
   switch (groupBy) {
     case 'status': {
+      // WI-4: a project with its own statuses has a group for each, in its order (an item without one counts in its
+      // category's first; the trigger and the list's changes leave none)
+      const own = scope.projectId ? await customStatuses(tx, scope.projectId) : []
+      if (own.length > 0) {
+        const rows = await tx.named('specs.work_items.groups_own')<{ statusId: string | null; status: WorkItemStatus; count: number }>`
+          select w.status_id as "statusId", w.status, count(*)::int as count from ${from} where ${where} group by w.status_id, w.status`
+        const counts = new Map<string, number>()
+        for (const r of rows) {
+          const id = r.statusId && own.some((s) => s.id === r.statusId) ? r.statusId : own.find((s) => s.category === r.status)?.id
+          if (id) counts.set(id, (counts.get(id) ?? 0) + r.count)
+        }
+        return { groupBy, total, groups: own.map((s) => ({ value: s.id, name: s.name, count: counts.get(s.id) ?? 0 })), truncated: false }
+      }
       const rows = await tx.named('specs.work_items.groups')<{ value: string; count: number }>`select w.status as value, count(*)::int as count from ${from} where ${where} group by w.status`
       return { groupBy, total, groups: fixed(WORK_ITEM_STATUSES, rows), truncated: false }
     }

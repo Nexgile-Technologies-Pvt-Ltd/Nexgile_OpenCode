@@ -25,6 +25,7 @@ import {
   type WorkItemContextTargetKind,
   type WorkItemGroupField,
   type WorkItemRelativePhase,
+  type WorkItemStatusList,
 } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ContextPicker, type ContextTargetSearch } from '../items/ContextPicker'
@@ -33,6 +34,7 @@ import { ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, STATUS_KEYS } from '../item
 import { BOARD_FIELDS, boardField, LANE_KEYS, type BoardField } from './model/board-model'
 import { COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
 import { withFilter, type Lanes, type ViewFilters, type ViewKind, type ViewState } from './model/query-url'
+import { statusChoices } from '../items/statuses'
 
 const GROUP_KEYS: Readonly<Record<WorkItemGroupField, string>> = {
   status: 'specs.workItems.field.status',
@@ -222,9 +224,11 @@ export interface FiltersBarProps {
   kind?: ViewKind
   /** WI-3: the project's Context targets ("Linked to"); absent on "My work". */
   contextTargets?: ContextTargetsSource
+  /** WI-4: the project's statuses; with its own, the status filter lists them (by id). */
+  statuses?: WorkItemStatusList | null
 }
 
-export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets }: FiltersBarProps) {
+export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets, statuses }: FiltersBarProps) {
   const { t } = useTranslation()
   const f = state.filters
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
@@ -234,7 +238,13 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
   return (
     <div className="flex flex-col gap-2" data-views-filters="">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.workItems.list.filters')}>
-        <ChoiceMenu name="status" label={t('specs.workItems.field.status')} choices={WORK_ITEM_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))} selected={f.status ?? []} onChange={(v) => set('status', v as ViewFilters['status'])} />
+        {statuses?.custom && !myWork ? (
+          // WI-4: the project's own statuses (a saved view's categories stay in `status`, shown as its own filter)
+          <ChoiceMenu name="statusId" label={t('specs.workItems.field.status')} choices={statusChoices(statuses, t, { order: 'board' }).map((s) => ({ value: s.value, label: s.label }))} selected={f.statusId ?? []} onChange={(v) => set('statusId', v as ViewFilters['statusId'])} />
+        ) : null}
+        {!(statuses?.custom && !myWork) || (f.status?.length ?? 0) > 0 ? (
+          <ChoiceMenu name="status" label={statuses?.custom && !myWork ? t('specs.views.filters.statusCategory') : t('specs.workItems.field.status')} choices={WORK_ITEM_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))} selected={f.status ?? []} onChange={(v) => set('status', v as ViewFilters['status'])} />
+        ) : null}
         <ChoiceMenu name="priority" label={t('specs.workItems.field.priority')} choices={WORK_ITEM_PRIORITIES.map((p) => ({ value: p, label: t(PRIORITY_KEYS[p]) }))} selected={f.priority ?? []} onChange={(v) => set('priority', v as ViewFilters['priority'])} />
         <ChoiceMenu name="type" label={t('specs.workItems.field.type')} choices={WORK_ITEM_TYPES.map((x) => ({ value: x, label: t(ITEM_TYPE_KEYS[x]) }))} selected={f.type ?? []} onChange={(v) => set('type', v as ViewFilters['type'])} />
         {!myWork && (

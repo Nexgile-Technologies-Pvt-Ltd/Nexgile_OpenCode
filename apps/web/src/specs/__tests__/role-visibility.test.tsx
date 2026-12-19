@@ -38,13 +38,13 @@ describe('project roles', () => {
     expect(SPECS_ROLES.filter(r => projectAllows(rights(r), 'project.view'))).toEqual([...SPECS_ROLES])
   })
 
-  test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks and Templates (read-only); Feedback form from Editor up', () => {
+  test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks, Templates and Statuses (read-only); Feedback form from Editor up', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual({
-      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates'],
-      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates'],
-      editor: ['members', 'drift-checks', 'feedback-form', 'templates'],
-      commenter: ['members', 'drift-checks', 'templates'],
-      viewer: ['members', 'drift-checks', 'templates'],
+      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses'],
+      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses'],
+      editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'statuses'],
+      commenter: ['members', 'drift-checks', 'templates', 'statuses'],
+      viewer: ['members', 'drift-checks', 'templates', 'statuses'],
     })
   })
 

@@ -27,6 +27,8 @@ import {
 /** The filters the address may hold, in the order it writes them (`id` is the live updates' own, never in a link). */
 export const URL_FILTER_KEYS = [
   'status',
+  // WI-4: a project's own statuses, by id
+  'statusId',
   'priority',
   'type',
   'assignee',

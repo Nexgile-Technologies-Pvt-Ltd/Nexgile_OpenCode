@@ -85,7 +85,7 @@ its filters keep (a phase filter relative to today in your time zone), in its so
 order. Everyone who can see the project can export it, Viewers too.
 
 - The first row holds the columns' names as the table shows them. Values are the table's words: a status, priority or
-  type by its name, the assignee's name ("Former member" for someone who left), a phase's or spec's name, labels and
+  type by its name (a status of the project's own, such as "QA", by the name it was given), the assignee's name ("Former member" for someone who left), a phase's or spec's name, labels and
   pull requests (`owner/repo#12`) separated by commas, dates as `2027-03-14`, and the last change as a UTC time
   (`2027-03-14T09:30:00.000Z`). A cell is empty where the item has no value. Group rows are not in the file: it is the
   flat list in the view's sort.
@@ -100,7 +100,7 @@ order. Everyone who can see the project can export it, Viewers too.
 ## Groups
 
 The board's columns and the table's group rows count the items the filters keep by status, priority or type (always
-in the same order, empty groups too), or by assignee, phase or label (by name, with "Unassigned", "No phase" or "No
+in the same order, empty groups too; by status, one group per status of the project's own when it has them, WI-4), or by assignee, phase or label (by name, with "Unassigned", "No phase" or "No
 label" last). An item with two labels counts in both label groups and once in the total. At most 1,000 people, phases or
 labels are counted (the ones with most items); the answer says when more had items.
 
@@ -159,7 +159,8 @@ and the time zone is not part of it. A relative value can be combined with phase
 Select up to 200 items of a project and set their status, assignee, priority, phase or due date, or add and remove
 labels. Either every item changes or none does: if someone changed one of them since you loaded the list, nothing is
 changed and you are told which item. Each item shows the change in its own history, and the project's activity shows
-one entry for the whole edit. Blocked needs a reason, as for one item.
+one entry for the whole edit. Blocked needs a reason, as for one item. In a project with statuses of its own the
+status menu lists them by name ([work-items.md](work-items.md#your-projects-own-statuses)).
 
 ## Moving cards
 
@@ -176,8 +177,9 @@ to its column and place and **Your change was not saved** offers **Try again**.
 
 The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in columns, with the table's filters.
 
-- **Columns by** status (the default: the seven statuses, Done and Canceled folded until you open them), priority, type,
-  assignee or phase. Each column's header shows its count; ▾ folds a column and ▸ opens it again.
+- **Columns by** status (the default: the seven statuses, or one column per status of the project's own, in the order
+  of the categories and then the order set under **Settings → Statuses**; those of Done and Canceled folded until you
+  open them), priority, type, assignee or phase. Each column's header shows its count; ▾ folds a column and ▸ opens it again.
 - **Swimlanes** by assignee, spec or phase split each column into rows. A card moves between the columns of its own
   lane (a move changes one field); to change the lane's field too, change the item itself.
 - A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is

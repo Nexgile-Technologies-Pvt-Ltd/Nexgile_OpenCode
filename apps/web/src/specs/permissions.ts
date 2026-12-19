@@ -47,6 +47,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (project.myRole && FEEDBACK_TRIAGERS.includes(project.myRole)) tabs.push('feedback-form')
   // DOC-5: every member reads the templates; project.manage edits them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('templates')
+  // WI-4: every member reads the work item statuses; project.manage changes them (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('statuses')
   return tabs
 }
 

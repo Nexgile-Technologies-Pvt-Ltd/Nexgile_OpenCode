@@ -19,6 +19,8 @@ export interface McpItemRow {
   projectKey: string
   title: string
   status: WorkItemStatus
+  /** WI-4: the item's own status name (null: its category's). */
+  statusName: string | null
   priority: WorkItemPriority
   type: WorkItemType
   assigneeId: string | null
@@ -49,7 +51,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
   const after = decodeCursor(f.cursor)
   const assignee = f.assignee && f.assignee !== 'none' ? f.assignee : null
   return tx.named('mcp.work_items.list')<McpItemRow>`
-    select w.id, w.number, p.key as "projectKey", w.title, w.status, w.priority, w.type,
+    select w.id, w.number, p.key as "projectKey", w.title, w.status, st.name as "statusName", w.priority, w.type,
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us
@@ -58,6 +60,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     left join users ua on ua.id = w.assignee_user_id
     left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+    left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
     where w.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
       and s.deleted_at is null
       and (${f.projectId ?? null}::uuid is null or w.project_id = ${f.projectId ?? null}::uuid)

@@ -8,11 +8,12 @@
 import { formatDateTime } from '../../format'
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { ITEM_TYPE_KEYS, parseLabels, PICKABLE_STATUSES, PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS } from '../items/model'
+import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
 import { specPath, workItemPath } from '../paths'
 import type { CellEdit, TableColumnId } from './model/columns'
 
@@ -25,6 +26,8 @@ export interface TableLookups {
   phases: ReadonlyArray<{ id: string; name: string; startDate?: string | null; targetDate?: string | null }>
   specs: ReadonlyMap<string, { slug: string; name: string }>
   projects: ReadonlyMap<string, { key: string; name: string }>
+  /** WI-4: the project's statuses (its own, or the built-in ones); null until read, and in "My work". */
+  statuses?: WorkItemStatusList | null
 }
 
 export const NO_LOOKUPS: TableLookups = { people: [], phases: [], specs: new Map(), projects: new Map() }
@@ -38,7 +41,8 @@ export interface CellActions {
   saving: ReadonlySet<string>
   onEdit(item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>): void
   /** Blocked was picked: the page asks for the reason. */
-  onBlock(item: WorkItemListItem): void
+  /** Blocked asks why first; `statusId` is the Blocked status of the project's own that was picked (WI-4). */
+  onBlock(item: WorkItemListItem, statusId?: string): void
 }
 
 export const CellActionsContext = createContext<CellActions>({ orgSlug: '', lookups: NO_LOOKUPS, editable: new Set(), saving: new Set(), onEdit: () => {}, onBlock: () => {} })
@@ -117,23 +121,30 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
     case 'status': {
       const status = item.status
       if (!status) return null
-      if (!can('status') || status === 'canceled') return <span title={item.blockedReason ?? undefined}>{t(STATUS_KEYS[status])}</span>
+      const words = statusLabel(t, { status, statusName: item.statusName ?? null })
+      if (!can('status') || status === 'canceled') return <span title={item.blockedReason ?? undefined} data-cell-status={item.statusId ?? status}>{words}</span>
+      // WI-4: the project's own statuses (Canceled keeps its own button), or the built-in ones
+      const choices = statusChoices(a.lookups.statuses, t, { canceled: false })
       return (
         <select
           tabIndex={-1}
           className={CONTROL}
-          value={status}
+          value={statusValue({ status, statusId: item.statusId ?? null }, choices)}
           disabled={busy}
           aria-label={named(t('specs.workItems.field.status'))}
           title={status === 'blocked' ? item.blockedReason ?? undefined : undefined}
           data-cell-edit="status"
           onChange={(event) => {
-            const next = event.target.value as WorkItemStatus
-            if (next === 'blocked') a.onBlock(item)
-            else a.onEdit(item, { status: next }, { status: next, blockedReason: null })
+            const choice = choices.find((c) => c.value === event.target.value)
+            if (!choice) return
+            if (choice.category === 'blocked') a.onBlock(item, choice.id ?? undefined)
+            else {
+              const { change, shown } = statusChange(choice)
+              a.onEdit(item, change, { ...shown, blockedReason: null })
+            }
           }}
         >
-          {PICKABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+          {choices.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
       )
     }

@@ -12,6 +12,7 @@ import { PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
 import { prStateOf, waitingOn } from './model/board-model'
+import { statusLabel } from '../items/statuses'
 
 export interface BoardCardProps {
   item: WorkItemListItem
@@ -84,7 +85,8 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo }
       }}
       // the pointer's drag only: the keyboard uses Move to…, so the card itself is not a control (it holds a link and a button)
       {...(movable ? drag.listeners : {})}
-      aria-label={t('specs.views.board.cardLabel', { key: item.key, status: item.status ? t(STATUS_KEYS[item.status]) : '' })}
+      // WI-4: the name of a project's own status comes with `status` (`statusName`)
+      aria-label={t('specs.views.board.cardLabel', { key: item.key, status: item.status ? statusLabel(t, { ...item, status: item.status }) : '' })}
       aria-busy={saving || undefined}
       className={`flex touch-none flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 shadow-elev-1 ${movable ? 'cursor-grab' : ''} ${dragging ? 'opacity-40' : ''}`}
       data-board-card={item.key}

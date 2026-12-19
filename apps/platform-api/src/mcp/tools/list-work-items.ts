@@ -26,6 +26,12 @@ const STATUS_WORDS: Readonly<Record<WorkItemStatus, string>> = {
 
 export const statusWord = (s: WorkItemStatus): string => STATUS_WORDS[s]
 
+/** WI-4: an item's status in an answer's text: its own name, with the category when the name is another one. */
+export function statusText(item: { status: WorkItemStatus; statusName: string }): string {
+  const word = statusWord(item.status)
+  return item.statusName === word ? word : `${item.statusName} (${word.toLowerCase()})`
+}
+
 export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -65,6 +71,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       key,
       title: r.title,
       status: r.status,
+      statusName: r.statusName ?? statusWord(r.status),
       priority: r.priority,
       type: r.type,
       assignee: r.assigneeId ? { id: r.assigneeId, name: r.assigneeName ? r.assigneeName.slice(0, 200) : null } : null,
@@ -73,7 +80,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       updatedAt: r.updatedAt.toISOString(),
     }
   })
-  const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusWord(i.status)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'})`)
+  const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'})`)
   const head = items.length === 0 ? 'No work items match.' : `${items.length} work item${items.length === 1 ? '' : 's'}, newest change first:`
   const more = page.nextCursor ? '\n\nMore items follow: call again with `cursor`.' : ''
   return { result: { items, nextCursor: page.nextCursor }, text: `${[head, ...lines].join('\n')}${more}` }

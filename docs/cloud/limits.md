@@ -401,6 +401,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItemStatuses.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.workItemStatuses.replace` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.workItemStatuses.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.workItems.addContext` (POST /api/v1/orgs/:orgId/work-items/:key/context) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addDependency` (POST /api/v1/orgs/:orgId/work-items/:key/dependencies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addLink` (POST /api/v1/orgs/:orgId/work-items/:key/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -794,6 +797,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Context links of a work item (documents, knowledge files, feedback and themes together; links to deleted ones do not count) | work item | 50 | — | 422 `limit_reached` (`details.limit`: `context_links_per_item`) | WI-3 |
 | Context picker results (`context-targets`) | request | 20 | — | the first ones by name; the search narrows them | WI-3 |
 | Work item labels | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `labels_per_project`) | SPC-10 |
+| Work item statuses of a project (its own list) | spec project | 20 statuses (at least one per category), a name of 40 characters | — | 400 `validation_failed` | WI-4 |
 | One work item | work item | title 300 characters, each description section 16 KiB, 100 acceptance lines, 20 labels, Blocked reason 2,000 characters | — | 400 `validation_failed` | SPC-10 |
 | Work item comments | work item | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_item`) | SPC-10 |
 | One work item query (list, groups, "My work") | request | 200 items a page (25 by default), 50 values a filter, 2 sort keys, a cursor of 2,048 characters | — | 400 `validation_failed` | SPC-11 |

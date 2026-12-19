@@ -51,6 +51,7 @@ import { STATUS_KEYS } from '../items/model'
 import { roadmapBar, type BarPart, type RoadmapBarProps } from './RoadmapBar'
 import { MoreCards } from './BoardColumn'
 import { valueName } from './BoardView'
+import { statusLabel } from '../items/statuses'
 
 export const LABEL_PX = 168
 export const AXIS_PX = 44
@@ -468,7 +469,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       const key = `${start}|${end}`
       let words = spans.get(key)
       if (words === undefined) {
-        words = t('specs.views.roadmap.barLabel', { key: item.key, title: item.title ?? '', status: item.status ? t(STATUS_KEYS[item.status]) : '', start, end })
+        words = t('specs.views.roadmap.barLabel', { key: item.key, title: item.title ?? '', status: item.status ? statusLabel(t, { status: item.status, statusName: item.statusName ?? null }) : '', start, end })
         spans.set(key, words)
       }
       return words

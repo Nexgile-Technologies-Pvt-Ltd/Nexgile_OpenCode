@@ -1064,6 +1064,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `POST /work-items/:key/context` `{ kind: 'document' \| 'knowledge_file' \| 'feedback_item' \| 'theme', targetId, heading? }`, `DELETE …/context/:linkId` | `specs.workItems.addContext` (201, or 200 with the same link already there; `Idempotency-Key`; 422 `limit_reached` `context_links_per_item`; 403 `feature_disabled` for a knowledge file while `specs.knowledge` is off), `.removeContext` (204) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/context-targets?kind=&q=` or `?id=` | `specs.workItems.contextTargets` → `{ items }` (at most 20 a kind; one document by id comes with its headings) | `specs.project.view` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-item-statuses` (WI-4) | `specs.workItemStatuses.list` → `{ projectId, custom, revision, items }` | `specs.project.view` |
+| `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
 | `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked }` | `specs.workItem.write` |
 
@@ -1113,6 +1115,26 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   keep items with a live link.
 - **Comments.** Markdown of at most 4,000 characters, 200 an item, 30 a minute per person (SPC-05's limits); a body
   that looks like a credential is 422 `secret_in_comment` naming the rule, and nothing is stored.
+- **Statuses of a project's own** (WI-4, `statuses.ts`, migration `0099_work_item_statuses.sql`). A project has the
+  seven built-in statuses until an admin replaces them (`spec_work_item_statuses`): each status belongs to one of the
+  seven categories, and `work_items.status` stays the category, so every rule (Blocked's reason, `statusRefusal`, claims,
+  pull request sync, `tasks.md`, the views' Done) reads it unchanged. `work_items.status_id` names the item's status;
+  the trigger `work_items_status_id` keeps it a status of the item's project and category, or sets the category's first
+  (lowest `position`) when it is null or not one, so a writer that only sets `status` (programs, sync, an older
+  release) lands in the first status of the category. Items answer `statusId` and `statusName` (null for a project
+  without its own statuses); creates, updates, moves and bulk edits take `statusId` (400 for another project's, for a
+  `status` that is not its category, and for a Canceled one where Cancel has its own route). The PUT replaces the
+  whole list in order: at least one status per category, at most 20, names of 1 to 40 characters unique ignoring case,
+  exactly one default (Backlog or Ready) for new items; a status keeps its category; one left out is deleted and its
+  items move to the first status left in its category without a new version; with `revision`, a list changed meanwhile
+  is 409 `version_conflict` (`details.current`), and an id deleted meanwhile is 409 `conflict` `status_gone`. In a
+  project's first list, a new status marked `builtin` keeps its category's items wherever it is placed. A project
+  advisory lock orders replaces. Cancel keeps `canceled_from_status_id` so restore brings the same status back. The
+  status sort is the category's place times 100 plus the status's place; `groupBy=status` groups by status id, and the
+  filter `statusId` takes ids. History field `customStatus` (`{ id, name }` before and after) beside `status`. Audit and
+  activity `specs.work_item_statuses.updated|reset` (counts, never names); the project event stream carries them with
+  object type `work_item_statuses`. MCP answers name the status (`statusName`), and a category a program sets puts the
+  item in its first status.
 - **History** (`work_item_events`): one row per field changed, with the source (`person`, a program, `tasks_md`,
   `github` or `system`) and the person; description sections are recorded without their text.
 - **Activity and audit.** `specs.work_item.created|updated|canceled|restored|deleted|linked|unlinked|commented` with the
@@ -1146,8 +1168,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
 - **Limits.** 20,000 items a project, 50 dependencies, 50 links and 50 Context links an item, 500 labels a project and 20 an item (422
-  `limit_reached`, `details.limit`); titles 1 to 300 characters, each description section 16 KB (400); the routes'
-  own rules ([limits.md](../../docs/cloud/limits.md)).
+  `limit_reached`, `details.limit`); titles 1 to 300 characters, each description section 16 KB (400); 20 statuses a
+  project with names of 40 characters (400); the routes' own rules ([limits.md](../../docs/cloud/limits.md)).
 
 Metrics: `specs_work_items{status}` (a gauge the worker samples every minute through
 `db.system('specs.work_items.count')`, summed over every project), `specs_work_items_sync_seconds`,
@@ -1162,7 +1184,7 @@ Metrics: `specs_work_items{status}` (a gauge the worker samples every minute thr
 Both use `withLiveDocuments` (`standalone.ts`): this process's co-editing service, or one started for the call.
 
 Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief,status-mapping,generate,sync,claims}.test.ts`,
-`work-items.integration.ts` and `fixtures.integration.ts`, `test/seed-spec-work-items.integration.ts`; the role
+`work-items.integration.ts`, `statuses.integration.ts` (WI-4) and `fixtures.integration.ts`, `test/seed-spec-work-items.integration.ts`; the role
 matrix of every route is in `src/specs/__tests__/api.integration.ts`.
 
 ## Work item views

@@ -25,6 +25,9 @@
  * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/context-targets       specs.workItems.contextTargets    specs.project.view
  * GET    /api/v1/orgs/:orgId/work-items/:key/events                         specs.workItems.events            specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses    specs.workItemStatuses.list       specs.project.view
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses    specs.workItemStatuses.replace    specs.project.manage
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses    specs.workItemStatuses.reset      specs.project.manage
  * GET    /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comments          specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comment           specs.document.comment
  * POST   /api/v1/orgs/:orgId/specs/:specId/work-items/generate              specs.workItems.generate          specs.workItem.write
@@ -32,6 +35,13 @@
  * WI-3: an item's **Context** links it to items of its own project that explain it: documents (a heading of one, or
  * all of it), knowledge files (SAG-02's `knowledge_links`), feedback items and themes, at most 50 together. The list
  * shows only what the reader may read; the views filter by them (`linked`, `linkedTo`).
+ *
+ * WI-4: a project may name its own **statuses**, each in one of the seven categories (`WORK_ITEM_STATUSES`), at most 20:
+ * rename the built-in ones, add more within a category, reorder them, choose the one new items start in. An item's
+ * `status` stays its category, which every rule reads (programs' statuses, Done after a merge, `tasks.md`, pull
+ * request sync); `statusId` and `statusName` are its own status. Setting a category (`status`) puts the item in the
+ * category's first status; `statusId` sets one status. A project that never customised its statuses answers the seven
+ * built-in ones with `id: null`, and its items `statusId: null`.
  *
  * SPC-11's views query the list (and "My work") with `WorkItemQuery`: filters, one or two sort keys, the columns to
  * return and cursor pages of up to 200 items; the groups route counts the same filters by a field; bulk edit and move
@@ -50,6 +60,25 @@ import { TimeZone } from './workspaces.ts'
 /** Statuses, in the order of the board (SPC-11). */
 export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number]
+/** WI-4: the built-in name of each category (a project that never customised its statuses shows these, translated). */
+export const WORK_ITEM_STATUS_NAMES: Readonly<Record<WorkItemStatus, string>> = {
+  backlog: 'Backlog',
+  ready: 'Ready',
+  blocked: 'Blocked',
+  in_progress: 'In progress',
+  in_review: 'In review',
+  done: 'Done',
+  canceled: 'Canceled',
+}
+/** WI-4: the categories new items may start in (a project's default status is in one of them). */
+export const WORK_ITEM_DEFAULT_CATEGORIES = ['backlog', 'ready'] as const satisfies readonly WorkItemStatus[]
+/** WI-4: a project's own statuses. */
+export const WORK_ITEM_STATUS_LIMITS = {
+  /** Statuses a project may have, the seven categories' first ones included. */
+  statusesPerProject: 20,
+  /** Characters of a status name. */
+  nameChars: 40,
+} as const
 export const WORK_ITEM_PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
 export type WorkItemPriority = (typeof WORK_ITEM_PRIORITIES)[number]
 export const WORK_ITEM_TYPES = ['feature', 'bug', 'chore', 'test', 'docs'] as const
@@ -245,7 +274,12 @@ export const WorkItem = z.strictObject({
   projectId: Id,
   specId: Id.nullable(),
   title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
+  /** The category every rule reads; in a project with its own statuses, `statusId` and `statusName` name the status. */
   status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the item's status in a project that customised its statuses; null in one that did not (always answered). */
+  statusId: Id.nullable().optional(),
+  /** WI-4: that status's name (null: the category's built-in name, translated by the reader). */
+  statusName: z.string().max(WORK_ITEM_STATUS_LIMITS.nameChars * 4).nullable().optional(),
   priority: z.enum(WORK_ITEM_PRIORITIES),
   type: z.enum(WORK_ITEM_TYPES),
   assigneeId: Id.nullable(),
@@ -282,6 +316,8 @@ export const WorkItemRefView = z.strictObject({
   key: WorkItemKey,
   title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4),
   status: z.enum(WORK_ITEM_STATUSES),
+  /** WI-4: the other item's own status name (null: the category's built-in name). */
+  statusName: z.string().max(WORK_ITEM_STATUS_LIMITS.nameChars * 4).nullable().optional(),
 })
 export const WorkItemDependency = WorkItemRefView.extend({ origin: z.enum(WORK_ITEM_DEPENDENCY_ORIGINS) })
 export type WorkItemDependency = z.infer<typeof WorkItemDependency>
@@ -455,7 +491,8 @@ export function cursorShape(sort: readonly string[] | undefined): Array<{ key: W
 const CURSOR_VALUE: Record<WorkItemSortKey, { test: (v: string) => boolean; nullable: boolean }> = {
   key: { test: (v) => /^[A-Z][A-Z0-9]{1,5}$|^[1-9][0-9]{0,8}$/.test(v), nullable: false },
   title: { test: (v) => v.length <= WORK_ITEM_LIMITS.titleChars * 4, nullable: false },
-  status: { test: (v) => /^[1-9]$/.test(v), nullable: false },
+  // WI-4: the category's place times 100 plus the status's position (`1`..`7` from before it still read)
+  status: { test: (v) => /^[1-9][0-9]{0,3}$/.test(v), nullable: false },
   priority: { test: (v) => /^[1-9]$/.test(v), nullable: false },
   assignee: { test: (v) => v.length <= 400, nullable: true },
   due_date: { test: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v), nullable: true },
@@ -588,6 +625,8 @@ const SortValue = z
 /** The filters, the sort and the columns of a query: what the URL, a saved view and the API share. */
 export const workItemFilterShape = {
   status: valuesOf(z.enum(WORK_ITEM_STATUSES), 'statuses').optional(),
+  /** WI-4: a project's own statuses, by id (any of them); with `status` too, an item must match both. */
+  statusId: valuesOf(Id, 'statuses').optional(),
   priority: valuesOf(z.enum(WORK_ITEM_PRIORITIES), 'priorities').optional(),
   type: valuesOf(z.enum(WORK_ITEM_TYPES), 'types').optional(),
   /** `me`, `none` (unassigned) or people's ids. */
@@ -723,7 +762,10 @@ export const WorkItemGroupsQuery = z.strictObject({
 })
 export type WorkItemGroupsQuery = z.input<typeof WorkItemGroupsQuery>
 
-/** One group: the field's value (null: unassigned, no phase, no label), its name where it has one, and the count. */
+/**
+ * One group: the field's value (null: unassigned, no phase, no label), its name where it has one, and the count. By
+ * status in a project with its own statuses (WI-4): each status's id and name, in the project's order.
+ */
 export const WorkItemGroup = z.strictObject({
   value: z.string().max(200).nullable(),
   name: z.string().max(200).nullable(),
@@ -756,6 +798,8 @@ export const BulkUpdateWorkItemsBody = z.strictObject({
   set: z
     .strictObject({
       status: z.enum(WORK_ITEM_STATUSES).exclude(['canceled']).optional(),
+      /** WI-4: one of the project's own statuses (not one of category Canceled; `status`, if given too, its category). */
+      statusId: Id.optional(),
       blockedReason: BlockedReason.optional(),
       assignee: Id.nullable().optional(),
       priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
@@ -786,6 +830,8 @@ export const MoveWorkItemBody = z
     before: WorkItemRef.optional(),
     after: WorkItemRef.optional(),
     status: z.enum(WORK_ITEM_STATUSES).optional(),
+    /** WI-4: a column of a board grouped by a project's own statuses. */
+    statusId: Id.optional(),
     blockedReason: BlockedReason.optional(),
     children: z.boolean().optional(),
     priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
@@ -793,7 +839,7 @@ export const MoveWorkItemBody = z
     assigneeId: Id.nullable().optional(),
     phaseId: Id.nullable().optional(),
   })
-  .refine((b) => ['status', 'priority', 'type', 'assigneeId', 'phaseId'].filter((k) => (b as Record<string, unknown>)[k] !== undefined).length <= 1, {
+  .refine((b) => ['status', 'statusId', 'priority', 'type', 'assigneeId', 'phaseId'].filter((k) => (b as Record<string, unknown>)[k] !== undefined).length <= 1, {
     message: 'must change at most one grouped field',
   })
 export type MoveWorkItemBody = z.infer<typeof MoveWorkItemBody>
@@ -823,7 +869,10 @@ const fields = {
 export const CreateWorkItemBody = z.strictObject({
   title: fields.title,
   specId: Id.nullable().optional(),
+  /** Without `status` or `statusId`: the project's default status (WI-4), Backlog in a project without its own. */
   status: z.enum(WORK_ITEM_STATUSES).exclude(['canceled']).optional(),
+  /** WI-4: one of the project's own statuses (not one of category Canceled; `status`, if given too, its category). */
+  statusId: Id.optional(),
   priority: fields.priority.optional(),
   type: fields.type.optional(),
   assigneeId: fields.assigneeId.optional(),
@@ -844,6 +893,8 @@ export const UpdateWorkItemBody = z
     version: z.number().int().min(1),
     title: fields.title.optional(),
     status: fields.status.optional(),
+    /** WI-4: one of the project's own statuses (its category becomes `status`; `status`, if given too, must be it). */
+    statusId: Id.optional(),
     priority: fields.priority.optional(),
     type: fields.type.optional(),
     assigneeId: fields.assigneeId.optional(),
@@ -1012,6 +1063,97 @@ export type WorkItemContextTarget = z.infer<typeof WorkItemContextTarget>
 
 export const WorkItemContextTargets = z.strictObject({ items: z.array(WorkItemContextTarget).max(WORK_ITEM_QUERY_LIMITS.valuesPerFilter) })
 export type WorkItemContextTargets = z.infer<typeof WorkItemContextTargets>
+
+// ---- WI-4: a project's own statuses ----
+
+/**
+ * One status of a project: its id (null for a built-in status of a project that never customised its statuses), its
+ * name, its category, its place in the project's list, whether new items start in it, and how many items it holds.
+ */
+export const WorkItemStatusEntry = z.strictObject({
+  id: Id.nullable(),
+  name: z.string().max(WORK_ITEM_STATUS_LIMITS.nameChars * 4),
+  category: z.enum(WORK_ITEM_STATUSES),
+  position: z.number().int().min(0),
+  isDefault: z.boolean(),
+  itemCount: z.number().int().min(0),
+})
+export type WorkItemStatusEntry = z.infer<typeof WorkItemStatusEntry>
+
+/**
+ * `GET …/work-item-statuses`: the project's statuses by category (the board's order), then position. `custom` is
+ * false for a project that never customised them (the seven built-in ones, `id: null`). `revision` changes with every
+ * change of the list; `PUT` may name the one it read.
+ */
+export const WorkItemStatusList = z.strictObject({
+  projectId: Id,
+  custom: z.boolean(),
+  revision: z.string().max(64),
+  items: z.array(WorkItemStatusEntry).max(WORK_ITEM_STATUS_LIMITS.statusesPerProject),
+})
+export type WorkItemStatusList = z.infer<typeof WorkItemStatusList>
+
+const StatusName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(WORK_ITEM_STATUS_LIMITS.nameChars)
+  .regex(ONE_LINE, { message: 'must not contain control characters' })
+
+/**
+ * `PUT …/work-item-statuses`: the whole list, in order. An entry with `id` keeps that status (and its items) under a
+ * new name or place; one without is new; a status left out is deleted, its items moving to the first status left in
+ * its category. At least one status per category, at most 20, names unique ignoring case, exactly one default (in
+ * category Backlog or Ready). A status keeps its category. With `revision`, 409 `version_conflict` when the list
+ * changed since it was read.
+ */
+export const ReplaceWorkItemStatusesBody = z
+  .strictObject({
+    revision: z.string().min(1).max(64).optional(),
+    statuses: z
+      .array(
+        z.strictObject({
+          id: Id.optional(),
+          name: StatusName,
+          category: z.enum(WORK_ITEM_STATUSES),
+          isDefault: z.boolean().optional(),
+          /**
+           * A new status that stands for its category's built-in one (a project's first list of its own): the items
+           * of the category stay in it, wherever it is placed. Without one, they take the category's first status.
+           * At most one per category, never with `id`; ignored once the project has statuses of its own.
+           */
+          builtin: z.literal(true).optional(),
+        }),
+      )
+      .min(WORK_ITEM_STATUSES.length)
+      .max(WORK_ITEM_STATUS_LIMITS.statusesPerProject),
+  })
+  .superRefine((b, ctx) => {
+    const names = new Map<string, number>()
+    const ids = new Set<string>()
+    b.statuses.forEach((st, i) => {
+      const lower = st.name.toLowerCase()
+      if (names.has(lower)) ctx.addIssue({ code: 'custom', path: ['statuses', i, 'name'], message: 'must not repeat another status name' })
+      names.set(lower, i)
+      if (st.id !== undefined) {
+        if (ids.has(st.id.toLowerCase())) ctx.addIssue({ code: 'custom', path: ['statuses', i, 'id'], message: 'must not name a status twice' })
+        ids.add(st.id.toLowerCase())
+        if (st.builtin) ctx.addIssue({ code: 'custom', path: ['statuses', i, 'builtin'], message: 'must not be given with id' })
+      }
+      if (st.builtin && b.statuses.some((other, j) => j < i && other.builtin && other.category === st.category)) {
+        ctx.addIssue({ code: 'custom', path: ['statuses', i, 'builtin'], message: 'must be given to at most one status of a category' })
+      }
+    })
+    for (const category of WORK_ITEM_STATUSES) {
+      if (!b.statuses.some((st) => st.category === category)) ctx.addIssue({ code: 'custom', path: ['statuses'], message: `must keep at least one status of category ${category}` })
+    }
+    const defaults = b.statuses.map((st, i) => ({ st, i })).filter((d) => d.st.isDefault === true)
+    if (defaults.length !== 1) ctx.addIssue({ code: 'custom', path: ['statuses'], message: 'must mark exactly one status as the default' })
+    for (const d of defaults) {
+      if (!(WORK_ITEM_DEFAULT_CATEGORIES as readonly string[]).includes(d.st.category)) ctx.addIssue({ code: 'custom', path: ['statuses', d.i, 'isDefault'], message: 'must be a status of category backlog or ready' })
+    }
+  })
+export type ReplaceWorkItemStatusesBody = z.input<typeof ReplaceWorkItemStatusesBody>
 
 /** One change in an item's history. */
 export const WorkItemEvent = z.strictObject({
@@ -1261,6 +1403,34 @@ export const SPECS_WORK_ITEM_ROUTES = {
     params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItemStatuses.list': defineRoute({
+    id: 'specs.workItemStatuses.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses',
+    params: ProjectParams,
+    response: WorkItemStatusList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItemStatuses.replace': defineRoute({
+    id: 'specs.workItemStatuses.replace',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses',
+    params: ProjectParams,
+    body: ReplaceWorkItemStatusesBody,
+    response: WorkItemStatusList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItemStatuses.reset': defineRoute({
+    id: 'specs.workItemStatuses.reset',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses',
+    params: ProjectParams,
+    response: WorkItemStatusList,
     auth: 'session',
     scope: 'org',
   }),

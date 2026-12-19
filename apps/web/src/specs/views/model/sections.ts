@@ -11,6 +11,7 @@
 import type { WorkItemGroup, WorkItemGroupField, WorkItemListItem, WorkItemViewQuery } from '@nexgile/platform-client'
 import { placeOf } from './order'
 import type { ViewFilters } from './query-url'
+import { isStatusId } from '../../items/statuses'
 
 export interface Section {
   /** `''` when the table is not grouped; else the group's value, or `NONE` for no assignee, phase or label. */
@@ -54,7 +55,8 @@ export function groupFilter(groupBy: WorkItemGroupField, section: Pick<Section, 
   const v = section.value
   switch (groupBy) {
     case 'status':
-      return v ? { status: [v as never] } : {}
+      // WI-4: a group of a project's own statuses is one status id
+      return !v ? {} : isStatusId(v) ? { statusId: [v] } : { status: [v as never] }
     case 'priority':
       return v ? { priority: [v as never] } : {}
     case 'type':
@@ -88,7 +90,7 @@ export function memberOf(item: WorkItemListItem, groupBy: WorkItemGroupField | n
     case null:
       return true
     case 'status':
-      return item.status === v
+      return isStatusId(v) ? item.statusId === v : item.status === v
     case 'priority':
       return item.priority === v
     case 'type':

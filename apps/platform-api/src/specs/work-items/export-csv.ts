@@ -128,7 +128,8 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
     case 'title':
       return item.title ?? null
     case 'status':
-      return item.status ? words(STATUS_KEYS[item.status]) : null
+      // WI-4: a status of the project's own by its name (formula-safe like every cell), else the category's words
+      return item.status ? (item.statusName ?? words(STATUS_KEYS[item.status])) : null
     case 'priority':
       return item.priority ? words(PRIORITY_KEYS[item.priority]) : null
     case 'type':

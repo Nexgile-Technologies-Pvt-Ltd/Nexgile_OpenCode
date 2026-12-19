@@ -366,6 +366,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
+              "statusName": {
+                "maxLength": 160,
+                "type": "string",
+              },
               "title": {
                 "maxLength": 1200,
                 "type": "string",
@@ -395,6 +399,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "key",
               "title",
               "status",
+              "statusName",
               "priority",
               "type",
               "assignee",
@@ -643,6 +648,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
+              "statusName": {
+                "maxLength": 160,
+                "type": "string",
+              },
               "title": {
                 "maxLength": 1200,
                 "type": "string",
@@ -652,6 +661,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "key",
               "title",
               "status",
+              "statusName",
             ],
             "type": "object",
           },
@@ -914,6 +924,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           ],
           "type": "string",
         },
+        "statusName": {
+          "maxLength": 160,
+          "type": "string",
+        },
         "title": {
           "maxLength": 1200,
           "type": "string",
@@ -945,6 +959,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "key",
         "title",
         "status",
+        "statusName",
         "priority",
         "type",
         "assignee",
@@ -2862,6 +2877,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           ],
           "type": "string",
         },
+        "statusName": {
+          "maxLength": 160,
+          "type": "string",
+        },
         "version": {
           "maximum": 9007199254740991,
           "minimum": 1,
@@ -2871,6 +2890,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "required": [
         "key",
         "status",
+        "statusName",
         "assignee",
         "version",
       ],

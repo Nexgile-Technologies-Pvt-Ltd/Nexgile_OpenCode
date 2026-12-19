@@ -573,6 +573,18 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/context/${s.contextLinkId}`),
   },
   'specs.workItems.contextTargets': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/context-targets?kind=document&q=design`) },
+  // WI-4: a project's own statuses (each run on a fresh project: a replace leaves them customised, a reset not)
+  'specs.workItemStatuses.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-item-statuses`) },
+  'specs.workItemStatuses.replace': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: {},
+    call: (s, who) =>
+      api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/work-item-statuses`, {
+        statuses: (['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const).map((category, i) => ({ name: category === 'in_review' ? 'QA' : `Step ${i}`, category, ...(i === 0 ? { isDefault: true } : {}) })),
+      }),
+  },
+  'specs.workItemStatuses.reset': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/work-item-statuses`) },
   'specs.workItems.events': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/events`) },
   'specs.workItems.comments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/comments`) },
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },

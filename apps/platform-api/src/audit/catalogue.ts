@@ -1538,6 +1538,30 @@ export const AUDIT_ACTIONS = {
     description: 'A phase was deleted; `items` work items moved to "No phase".',
     sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', items: 12 },
   },
+  // WI-4: a project's own work item statuses (never their names)
+  'specs.work_item_statuses.updated': {
+    targetType: 'work_item_statuses',
+    details: z.strictObject({
+      project_id: Uuid,
+      statuses: z.number().int().min(7).max(20),
+      added: Count,
+      renamed: Count,
+      reordered: Count,
+      removed: Count,
+      itemsMoved: Count,
+      defaultCategory: z.enum(['backlog', 'ready']),
+      first: z.boolean(),
+    }),
+    description:
+      "A project's work item statuses were replaced: how many it has now, how many were added, renamed, moved or removed, how many items moved to another status of their category with a removed one, the default's category, and whether the project customised them for the first time.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', statuses: 8, added: 1, renamed: 1, reordered: 0, removed: 0, itemsMoved: 0, defaultCategory: 'backlog', first: true },
+  },
+  'specs.work_item_statuses.reset': {
+    targetType: 'work_item_statuses',
+    details: z.strictObject({ project_id: Uuid, removed: Count, items: Count }),
+    description: "A project's work item statuses went back to the seven built-in ones: how many of its own were removed, and how many items had one (each keeps its category).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', removed: 9, items: 140 },
+  },
   // SPC-12: pull requests that follow work items (links and status moves are SPC-10's verbs, with source github).
   'specs.pr_sync.settings_changed': {
     targetType: 'spec_project',

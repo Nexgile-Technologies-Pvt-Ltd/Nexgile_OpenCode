@@ -430,6 +430,14 @@ The base tables:
   concurrently, on `(org_id, source_ref->>'agentChatId', document_id)` of `spec_suggestions` and on
   `(org_id, source_ref->>'agentChatId')` of `spec_comments`, both `where source = 'agent'`: an Ask the agent chat's
   suggestions and comments across documents (its Agent changes box). Expand only.
+- `0099_work_item_statuses.sql` (WI-4) adds `spec_work_item_statuses`: a spec project's own work item statuses, each
+  with its category (one of the seven built-in statuses), a name of 1 to 40 characters unique per project ignoring
+  case, its place (0 to 99) and at most one default (category Backlog or Ready). It adds `work_items.status_id` and
+  `canceled_from_status_id`, each with a composite foreign key `(org_id, project_id, …)` that sets the column null when
+  the status is deleted, and the trigger `work_items_status_id` (function with a fixed `search_path`, revoked from
+  public) that keeps `status_id` a status of the item's project and category, or the category's first when none is
+  given. A project without rows keeps the built-in statuses and `status_id` null. Everything goes with its project.
+  RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

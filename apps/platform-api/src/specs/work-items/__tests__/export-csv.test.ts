@@ -90,6 +90,13 @@ describe('workItemsCsv', () => {
     expect((['feature', 'bug', 'chore', 'test', 'docs'] as const).map((t) => exportValue('type', item(1, { type: t }), NAMES, englishWords))).toEqual(['Feature', 'Bug', 'Chore', 'Test', 'Docs'])
   })
 
+  test("WI-4: a status of the project's own is written by its name, formula-safe; without one, the category's words", () => {
+    expect(exportValue('status', item(1, { status: 'in_review', statusId: '00000000-0000-4000-8000-000000000b01', statusName: 'QA' }), NAMES, englishWords)).toBe('QA')
+    expect(exportValue('status', item(1, { status: 'in_review', statusName: null }), NAMES, englishWords)).toBe('In review')
+    const csv = workItemsCsv(['key', 'status'], [item(1, { status: 'ready', statusName: '=HYPERLINK("x")' })], NAMES)
+    expect(csv).toContain(`'=HYPERLINK(""x"")`)
+  })
+
   test('a former member, a phase or spec not known (deleted) and an unassigned item', () => {
     expect(exportValue('assignee', item(1, { assigneeId: 'u1', assigneeName: 'Gone', assigneeFormer: true }), NAMES, englishWords)).toBe('Former member')
     expect(exportValue('assignee', item(1, { assigneeId: 'u1', assigneeName: null }), NAMES, englishWords)).toBe('Former member')

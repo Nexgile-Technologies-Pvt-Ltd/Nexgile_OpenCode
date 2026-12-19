@@ -9,6 +9,7 @@ import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriori
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { parseLabels, PICKABLE_STATUSES, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { BULK_MAX } from './model/selection'
+import { isStatusId, statusChoices, type StatusChoice } from '../items/statuses'
 
 type BulkSet = BulkUpdateWorkItemsBody['set']
 
@@ -31,12 +32,16 @@ export interface BulkDraft {
 export const EMPTY_BULK: BulkDraft = { status: KEEP, reason: '', assignee: KEEP, priority: KEEP, phase: KEEP, labelsAdd: '', labelsRemove: '', due: '', clearDue: false }
 
 /** What a bulk edit sends for a draft (null when it changes nothing, or Blocked has no reason). */
-export function bulkSetOf(d: BulkDraft): BulkSet | null {
+export function bulkSetOf(d: BulkDraft, statuses: readonly StatusChoice[] = []): BulkSet | null {
   const set: Record<string, unknown> = {}
   if (d.status !== KEEP) {
-    if (d.status === 'blocked' && !d.reason.trim()) return null
-    set.status = d.status
-    if (d.status === 'blocked') set.blockedReason = d.reason.trim()
+    // WI-4: a status of the project's own (by id) goes by its category's rules
+    const category = isStatusId(d.status) ? statuses.find((s) => s.value === d.status)?.category : d.status
+    if (!category) return null
+    if (category === 'blocked' && !d.reason.trim()) return null
+    if (isStatusId(d.status)) set.statusId = d.status
+    else set.status = d.status
+    if (category === 'blocked') set.blockedReason = d.reason.trim()
   }
   if (d.assignee !== KEEP) set.assignee = d.assignee === NOBODY ? null : d.assignee
   if (d.priority !== KEEP) set.priority = d.priority
@@ -55,16 +60,20 @@ export interface BulkBarProps {
   busy: boolean
   people: ReadonlyArray<{ userId: string; displayName: string | null }>
   phases: ReadonlyArray<{ id: string; name: string }>
+  /** WI-4: the statuses to set (the project's own, or the built-in ones); Canceled is not among them. */
+  statuses?: readonly StatusChoice[]
   /** Resolves whether it was saved (the draft is then cleared). */
   onApply(set: BulkSet): Promise<boolean>
   onClear(): void
 }
 
-export function BulkBar({ count, busy, people, phases, onApply, onClear }: BulkBarProps) {
+export function BulkBar({ count, busy, people, phases, statuses: given, onApply, onClear }: BulkBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const [d, setD] = useState<BulkDraft>(EMPTY_BULK)
-  const set = bulkSetOf(d)
+  const statuses = given ?? statusChoices(null, t, { canceled: false })
+  const set = bulkSetOf(d, statuses)
+  const blocked = (isStatusId(d.status) ? statuses.find((s) => s.value === d.status)?.category : d.status) === 'blocked'
   const tooMany = count > BULK_MAX
   const field = (key: keyof BulkDraft) => ({ id: `${id}-${key}`, value: d[key] as string, onChange: (e: { target: { value: string } }) => setD({ ...d, [key]: e.target.value }) })
   const label = (key: keyof BulkDraft, words: string) => <label htmlFor={`${id}-${key}`} className="font-medium">{words}</label>
@@ -84,10 +93,10 @@ export function BulkBar({ count, busy, people, phases, onApply, onClear }: BulkB
           {label('status', t('specs.workItems.field.status'))}
           <select className={SELECT} {...field('status')} data-bulk-field="status">
             <option value={KEEP}>{t('specs.views.bulk.keep')}</option>
-            {PICKABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s as WorkItemStatus])}</option>)}
+            {statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
         </div>
-        {d.status === 'blocked' && (
+        {blocked && (
           <div className="flex flex-col gap-1">
             {label('reason', t('specs.workItems.field.blockedReason'))}
             <input className={`${SELECT} w-56`} {...field('reason')} required data-bulk-field="reason" />
