@@ -231,6 +231,25 @@ export function isThreadSession(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.has(sessionId);
 }
 
+// GRN-2: sessions whose turns nobody watches mid-turn besides threads (Ask the agent's chat turns, which ask the
+// person with the Specs tool `ask_questions` and end): the app's own question tools are not offered to them, or a call
+// would wait for nobody and name-clash with the Specs tool.
+const unwatchedSessions = new Set<string>();
+
+/** Marks a session (not a thread) as one nobody watches mid-turn, or clears the mark. */
+export function setSessionUnwatched(sessionId: string, unwatched: boolean): void {
+  if (unwatched) unwatchedSessions.add(sessionId);
+  else unwatchedSessions.delete(sessionId);
+}
+
+/**
+ * Whether nobody watches the session mid-turn: a project's thread (#346) or a session marked with
+ * `setSessionUnwatched` (GRN-2). Such a session is not offered `ask_followup_question` and `ask_questions`.
+ */
+export function isUnwatchedSession(sessionId: string | undefined): boolean {
+  return isThreadSession(sessionId) || (!!sessionId && unwatchedSessions.has(sessionId));
+}
+
 // MSH-07: the sessions started by new_task / new_parallel_tasks, and how each hands its result
 // back (`attempt_completion`). Kept apart from the per-agent callbacks like the thread reports: the
 // tool list reads it before the child's first turn, and it outlives an agent restart.

@@ -232,9 +232,13 @@ export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
  */
 export const SPEC_AGENT_CHAT_ASK_TOOL = 'ask_questions';
 
-/** True for the chat's `ask_questions` as the session names it (`mcp__<slug>__ask_questions`). */
-export function isSpecAgentChatAskTool(toolName: unknown): boolean {
-  return typeof toolName === 'string' && toolName.endsWith(`__${SPEC_AGENT_CHAT_ASK_TOOL}`);
+/**
+ * True for the chat's `ask_questions` as the session names it: `mcp__<slug>__ask_questions` of the chat's own Specs
+ * source (`slug`; null: the session has none). Never the app's own `mcp__session__ask_questions`, which the chat's
+ * session is not offered (it would wait for nobody).
+ */
+export function isSpecAgentChatAskTool(toolName: unknown, slug: string | null): boolean {
+  return slug !== null && toolName === `mcp__${slug}__${SPEC_AGENT_CHAT_ASK_TOOL}`;
 }
 
 /**

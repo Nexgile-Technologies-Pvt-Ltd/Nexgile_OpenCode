@@ -33,6 +33,7 @@
 import { execFile } from 'child_process'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
+import { setSessionUnwatched } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
@@ -171,6 +172,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     if (kept.idle) clearTimeout(kept.idle)
     kept.idle = null
     if (chats.get(kept.chatId) === kept) chats.delete(kept.chatId)
+    setSessionUnwatched(kept.sessionId, false)
     try {
       await sessions.deleteSession(kept.sessionId)
     } catch (err) {
@@ -265,6 +267,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         if (slug) await removeSource(root, slug).catch(() => {})
         throw err
       }
+      // GRN-2: nobody watches the turn: the app's own question tools are not offered (the Specs ask_questions is)
+      setSessionUnwatched(session.id, true)
       kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, idle: null, running: null }
       chats.set(req.chatId, kept)
     }
@@ -320,7 +324,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } else if (e.type === 'tool_start') {
         toolCalls++
         paragraph = true
-      } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName) && e.isError !== true) {
+      } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
       }

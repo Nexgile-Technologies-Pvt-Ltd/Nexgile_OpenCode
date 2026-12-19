@@ -27,6 +27,8 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  setSessionUnwatched,
+  isUnwatchedSession,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,

@@ -22,6 +22,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
+import { isUnwatchedSession } from '@nexgile/shared/agent'
 import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -464,7 +465,7 @@ describe('specs:agentChatSend', () => {
 
   it('goes on after an ask_questions call that failed, and ends done with the card even when nothing was written before it', async () => {
     const failedCall = ids()
-    const slug = specAgentChatSourceSlug(failedCall.chatId)
+    const silent = ids()
     const h = harness((t) => {
       setTimeout(() => {
         if (t.message === PROMPT) {
@@ -474,13 +475,13 @@ describe('specs:agentChatSend', () => {
           t.finish('Which database?')
           return
         }
-        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false })
+        // the chat's own source's tool (another chat's source would not end this turn)
+        t.activity({ type: 'tool_result', toolName: `mcp__${specAgentChatSourceSlug(silent.chatId)}__ask_questions`, isError: false })
       }, 5)
     })
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(failedCall, { idleMs: SHORT_IDLE }))
     expect(await h.ended(failedCall.messageId)).toMatchObject({ kind: 'done', text: 'Which database?' })
     expect(h.canceled).toEqual([])
-    const silent = ids()
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(silent, { prompt: 'card only', idleMs: SHORT_IDLE }))
     expect(await h.ended(silent.messageId)).toMatchObject({ kind: 'done', text: '' })
     expect(h.canceled).toEqual(['s2'])
@@ -502,9 +503,27 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
-  it('knows the card by its exact name under any source', () => {
-    expect(isSpecAgentChatAskTool('mcp__specs-chat-0123456789ab__ask_questions')).toBe(true)
-    for (const name of ['ask_questions', 'mcp__x__ask_questions_now', 'mcp__x__xask_questions', 'mcp__x__ask_question', null, 42]) expect(isSpecAgentChatAskTool(name)).toBe(false)
+  it("knows the card by its exact name under the chat's own source, never the app's own ask_questions", () => {
+    const slug = 'specs-chat-0123456789ab'
+    expect(isSpecAgentChatAskTool(`mcp__${slug}__ask_questions`, slug)).toBe(true)
+    for (const name of ['ask_questions', 'mcp__session__ask_questions', 'mcp__specs-chat-ffffffffffff__ask_questions', `mcp__${slug}__ask_questions_now`, `mcp__${slug}__xask_questions`, `mcp__${slug}__ask_question`, null, 42]) {
+      expect(isSpecAgentChatAskTool(name, slug)).toBe(false)
+    }
+    // a session without the Specs tools asks nothing
+    expect(isSpecAgentChatAskTool(`mcp__${slug}__ask_questions`, null)).toBe(false)
+  })
+
+  it("marks the chat's session as one nobody watches (the app's own question tools are not offered), and clears it when the session goes", async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('Done.'), 5) })
+    const { sessionId } = (await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))) as SpecAgentChatStart
+    expect(isUnwatchedSession(sessionId)).toBe(true)
+    expect((await h.ended(id.messageId)).kind).toBe('done')
+    expect(isUnwatchedSession(sessionId)).toBe(true)
+    // idle: the session goes, and its mark with it
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toContain(sessionId)
+    expect(isUnwatchedSession(sessionId)).toBe(false)
   })
 
   it('cancels a turn still being set up: no turn runs', async () => {
