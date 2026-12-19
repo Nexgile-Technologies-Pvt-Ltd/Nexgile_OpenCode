@@ -377,9 +377,9 @@ function testCaseEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload
   }
 }
 
-/** TST-3: the project's tests (`/specs/<KEY>/tests`), where its runs are listed; TST-3.3's run page takes over. */
+/** TST-3.3: the run's page (`/specs/<KEY>/tests/runs/<runId>`). */
 export function testRunPath(ctx: RenderContext, data: { projectKey: string; runId: string }): string {
-  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests`
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/runs/${enc(data.runId)}`
 }
 
 /** TST-3: executions of a run the recipient was given (never the run's name). */

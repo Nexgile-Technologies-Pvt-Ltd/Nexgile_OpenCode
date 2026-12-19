@@ -1,0 +1,535 @@
+/**
+ * The execution panel of a run's page (TST-3.3), open at `?execution=<id>`: one case of the run as the run copied it
+ * (title, preconditions and steps: a later edit of the case does not change it, and the panel says "The case changed
+ * since" with a link to the case as it is now), its tester, its result and comment, and its evidence.
+ *
+ * - **Pass** saves at once. **Fail**, **Blocked**, **Skipped** and **Invalid** open **Add result**: a comment (required),
+ *   evidence (`useItemAttachments`, target `test_execution`: **Attach file**, a file dropped on the form, or a
+ *   screenshot pasted into it), and **Save result**, which waits until every upload has finished. **Cancel** deletes the
+ *   files added in the form.
+ * - After a result the panel moves to the next Untested execution of the same tester (`nextUntestedId`), or back to the
+ *   run when there is none.
+ * - A recorded execution has a result menu while the run is in progress: another result (Pass saves at once, the others
+ *   open **Add result** with the comment), or **Untested**, which asks first and names what it clears (the result, the
+ *   comment and the evidence).
+ * - The run's owner and project admins change the tester. Who may record (`mayRecord`) and assign (`mayAssign`) comes
+ *   from the API; a viewer sees the same panel without a control.
+ * - A change made meanwhile (409 `version_conflict`) reads the execution again and keeps the form; a run that ended
+ *   meanwhile (409 `run_completed`) reads it again without the controls.
+ */
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { nameProps } from '../../shell/display'
+import { CommentMarkdown } from '../comments/markdown'
+import { ShellLink, SkeletonRows } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
+import { testCasePath } from '../paths'
+import { testsProblem, type TestsProblem } from './errors'
+import { faultOf } from './model'
+import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
+import { COMMENTED_RESULTS, RESULT_KEYS, resultFaults } from './runs-model'
+
+type People = readonly { userId: string; displayName: string | null }[]
+
+/** A result recorded: what the page says and where it goes next. */
+export interface Recorded {
+  key: string
+  result: TestResult
+  nextId: string | null
+  testerName: string | null
+}
+
+export interface AddResultFormProps {
+  execution: Pick<TestExecution, 'caseKey'>
+  result: Exclude<TestResult, 'untested'>
+  comment: string
+  busy: boolean
+  problem: TestsProblem | null
+  evidence: Pick<ItemAttachmentsState, 'view' | 'uploading' | 'pick'>
+  onResult(result: Exclude<TestResult, 'untested'>): void
+  onComment(comment: string): void
+  onSubmit(): void
+  onCancel(): void
+}
+
+/** **Add result**: the result, its comment, the evidence (drop and paste too) and Save, which waits for the uploads. */
+export function AddResultForm(props: AddResultFormProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [touched, setTouched] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  // The button that opened the form is gone: the comment, which the result needs, takes the focus
+  const commentRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    commentRef.current?.focus()
+  }, [])
+  const faults = [...(touched ? resultFaults(props.result, props.comment) : []), ...(props.problem?.faults ?? [])]
+  const commentFault = faultOf(faults, 'comment')
+  const waiting = props.evidence.uploading > 0
+  const needsComment = props.result !== 'pass'
+  const hasFiles = (types: readonly string[] | DOMStringList) => Array.from(types as ArrayLike<string>).includes('Files')
+  return (
+    <form
+      className={`flex flex-col gap-3 rounded-md border p-3 ${dragging ? 'border-accent bg-accent/5' : 'border-border'}`}
+      aria-labelledby={`${id}-h`}
+      noValidate
+      data-add-result=""
+      onSubmit={(event) => {
+        event.preventDefault()
+        setTouched(true)
+        if (props.busy || waiting || resultFaults(props.result, props.comment).length > 0) return
+        props.onSubmit()
+      }}
+      onDragOver={(event) => {
+        if (!hasFiles(event.dataTransfer.types)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={(event) => {
+        if (!hasFiles(event.dataTransfer.types)) return
+        event.preventDefault()
+        setDragging(false)
+        const files = Array.from(event.dataTransfer.files)
+        if (files.length > 0) props.evidence.pick(files)
+      }}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData.files)
+        if (files.length === 0) return
+        event.preventDefault()
+        props.evidence.pick(files)
+      }}
+    >
+      <h3 id={`${id}-h`} className="text-label font-semibold">{t('specs.tests.execution.addResultFor', { key: props.execution.caseKey })}</h3>
+      <fieldset className="flex flex-col gap-1">
+        <legend className={`${LABEL} mb-1`}>{t('specs.tests.execution.result')}</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {(['pass', ...COMMENTED_RESULTS] as const).map((r) => (
+            <label key={r} className="inline-flex items-center gap-1.5 text-label-sm">
+              <input type="radio" name={`${id}-result`} value={r} checked={props.result === r} disabled={props.busy} onChange={() => props.onResult(r)} data-add-result-pick={r} />
+              {t(RESULT_KEYS[r])}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-comment`} className={LABEL}>{needsComment ? t('specs.tests.execution.commentRequired') : t('specs.tests.execution.commentOptional')}</label>
+        <textarea
+          ref={commentRef}
+          id={`${id}-comment`}
+          className={`${AREA} min-h-24 ${commentFault ? 'border-destructive' : ''}`}
+          value={props.comment}
+          disabled={props.busy}
+          required={needsComment}
+          maxLength={TEST_RUN_LIMITS.commentChars + 100}
+          aria-invalid={commentFault ? true : undefined}
+          aria-describedby={[`${id}-comment-hint`, commentFault ? `${id}-comment-fault` : null].filter(Boolean).join(' ')}
+          onChange={(event) => props.onComment(event.target.value)}
+          data-add-result-comment=""
+        />
+        <p id={`${id}-comment-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.execution.commentHint', { max: TEST_RUN_LIMITS.commentChars })}</p>
+        <FieldFault id={`${id}-comment-fault`} fault={commentFault} />
+      </div>
+      <ItemAttachmentsView {...props.evidence.view} canWrite={!props.busy} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" />
+      <p className="text-label-sm text-foreground/70" data-add-result-drop="">{t('specs.tests.execution.dropHint', { max: ATTACHMENT_LIMITS.perTestExecution })}</p>
+      {waiting && <p className="text-label-sm" role="status" data-add-result-waiting="">{t('specs.tests.execution.waitForUploads', { count: props.evidence.uploading })}</p>}
+      {(props.problem?.faults ?? []).filter((f) => f.field !== 'comment').map((f) => (
+        <p key={f.field} role="alert" className="text-label-sm text-destructive" data-add-result-fault={f.field}>{t(f.key, f.values)}</p>
+      ))}
+      <TestsProblemNotice problem={props.problem && !props.problem.faults ? props.problem : null} />
+      <div className="flex flex-wrap gap-2">
+        <PrimaryButton type="submit" disabled={props.busy || waiting} aria-disabled={props.busy || waiting} data-add-result-save="">
+          {props.busy ? t('specs.tests.execution.saving') : t('specs.tests.execution.saveResult')}
+        </PrimaryButton>
+        <SecondaryButton onClick={props.onCancel} disabled={props.busy} data-add-result-cancel="">{t('specs.project.cancel')}</SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
+export interface ExecutionViewProps {
+  orgSlug: string
+  projectKey: string
+  answer: TestExecutionAnswer
+  people: People
+  now: number
+  busy: boolean
+  problem: TestsProblem | null
+  /** The Add result form, when open. */
+  form: ReactNode
+  /** The evidence section when the form is closed. */
+  evidence: ReactNode
+  /** The note above the panel ("Saved TC-1: Pass. Next: TC-2"). */
+  flash?: ReactNode
+  headingRef?: Ref<HTMLHeadingElement>
+  onClose(): void
+  onPass(): void
+  onOpenForm(result: Exclude<TestResult, 'untested' | 'pass'>): void
+  onChangeResult(result: TestResult): void
+  onTester(testerId: string | null): void
+}
+
+export function ExecutionView(props: ExecutionViewProps) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const { answer, people } = props
+  const e = answer.execution
+  const locale = i18n.language || 'en'
+  const number = Number(/^TC-(\d+)$/.exec(e.caseKey)?.[1] ?? 0)
+  const inProgress = e.runStatus !== 'completed'
+  const recorded = e.result !== 'untested'
+  const record = answer.mayRecord
+  const testerKnown = !e.tester || people.some((p) => p.userId === e.tester!.id)
+  const [menu, setMenu] = useState('')
+  return (
+    <article className="flex flex-col gap-4" aria-labelledby={`${id}-h`} data-execution={e.caseKey} data-execution-id={e.id} data-execution-version={e.version} data-execution-result={e.result} aria-busy={props.busy}>
+      <div>
+        <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onClose} data-execution-close="">{t('specs.tests.execution.back')}</SecondaryButton>
+      </div>
+      {props.flash}
+      <h2 id={`${id}-h`} ref={props.headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-baseline gap-2 text-label-lg font-semibold outline-none">
+        <span className="font-mono">{e.caseKey}</span>
+        <span className="min-w-0 break-words" data-execution-title="" {...nameProps(e.caseTitle, 300)} />
+      </h2>
+      {e.caseDeleted ? (
+        <Notice tone="info"><span data-execution-case-deleted="">{t('specs.tests.execution.caseDeleted')}</span></Notice>
+      ) : e.caseChanged ? (
+        <Notice tone="info">
+          <span data-execution-case-changed="">
+            {t('specs.tests.execution.caseChanged')}{' '}
+            {number > 0 && <ShellLink href={testCasePath(props.orgSlug, props.projectKey, number)} className="underline underline-offset-2">{t('specs.tests.execution.openCase', { key: e.caseKey })}</ShellLink>}
+          </span>
+        </Notice>
+      ) : null}
+      {!inProgress && <Notice tone="info"><span data-execution-locked="">{t('specs.tests.execution.locked')}</span></Notice>}
+      {props.problem && !props.form && (
+        <div data-execution-problem={props.problem.conflict ? 'conflict' : 'failed'}>
+          <TestsProblemNotice problem={props.problem} />
+        </div>
+      )}
+
+      <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-label-sm max-sm:grid-cols-1">
+        <dt className="font-medium text-foreground/70">{t('specs.tests.execution.result')}</dt>
+        <dd className="flex flex-wrap items-center gap-2" data-execution-result-line="">
+          <ResultBadge result={e.result} />
+          {recorded && e.recordedBy && (
+            <span className="text-foreground/70">
+              {t('specs.tests.execution.recordedBy', { name: e.recordedBy.name ?? t('specs.tests.assignee.former'), when: relativeTime(e.finishedAt ?? '', props.now, locale) ?? '' })}
+            </span>
+          )}
+        </dd>
+        <dt className="font-medium text-foreground/70"><label htmlFor={`${id}-tester`}>{t('specs.tests.execution.tester')}</label></dt>
+        <dd>
+          {answer.mayAssign && inProgress ? (
+            <select id={`${id}-tester`} className={`${FIELD} max-w-64`} value={e.tester?.id ?? ''} disabled={props.busy} onChange={(event) => props.onTester(event.target.value || null)} data-execution-tester="">
+              <option value="">{t('specs.tests.run.noTester')}</option>
+              {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+              {!testerKnown && <option value={e.tester!.id}>{e.tester!.name ?? t('specs.tests.assignee.former')}</option>}
+            </select>
+          ) : (
+            <span id={`${id}-tester`} data-execution-tester-name="">{e.tester ? <span {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noTester')}</span>
+          )}
+        </dd>
+      </dl>
+
+      {record && !props.form && (
+        <div className="flex flex-col gap-2" data-execution-controls="">
+          {!recorded ? (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.tests.execution.recordLabel')}>
+              <PrimaryButton onClick={props.onPass} disabled={props.busy} data-record="pass">{t('specs.tests.execution.pass')}</PrimaryButton>
+              {COMMENTED_RESULTS.map((r) => (
+                <SecondaryButton key={r} onClick={() => props.onOpenForm(r)} disabled={props.busy} data-record={r}>{t(RESULT_KEYS[r])}</SecondaryButton>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${id}-change`} className={LABEL}>{t('specs.tests.execution.changeResult')}</label>
+              <select
+                id={`${id}-change`}
+                className={`${FIELD} max-w-64`}
+                value={menu}
+                disabled={props.busy}
+                aria-describedby={`${id}-change-hint`}
+                onChange={(event) => {
+                  const next = event.target.value as TestResult | ''
+                  setMenu('')
+                  if (next) props.onChangeResult(next)
+                }}
+                data-execution-change=""
+              >
+                <option value="">{t('specs.tests.execution.changeChoose')}</option>
+                {(['pass', ...COMMENTED_RESULTS, 'untested'] as const).map((r) => (
+                  <option key={r} value={r}>{r === e.result ? t('specs.tests.execution.changeSame', { result: t(RESULT_KEYS[r]) }) : t(RESULT_KEYS[r])}</option>
+                ))}
+              </select>
+              <p id={`${id}-change-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.execution.changeHint')}</p>
+            </div>
+          )}
+        </div>
+      )}
+      {props.form}
+
+      {e.comment && (
+        <section aria-labelledby={`${id}-comment-h`} className="flex flex-col gap-1" data-execution-comment="">
+          <h3 id={`${id}-comment-h`} className="text-label font-semibold">{t('specs.tests.execution.comment')}</h3>
+          <CommentMarkdown body={e.comment} mentionLabel={(name) => name} />
+        </section>
+      )}
+      {!props.form && props.evidence}
+
+      {e.casePreconditions && (
+        <section aria-labelledby={`${id}-pre-h`} className="flex flex-col gap-1" data-execution-preconditions="">
+          <h3 id={`${id}-pre-h`} className="text-label font-semibold">{t('specs.tests.field.preconditions')}</h3>
+          <CommentMarkdown body={e.casePreconditions} mentionLabel={(name) => name} />
+        </section>
+      )}
+      <section aria-labelledby={`${id}-steps-h`} className="flex flex-col gap-2" data-execution-steps="">
+        <h3 id={`${id}-steps-h`} className="text-label font-semibold">{t('specs.tests.field.steps')}</h3>
+        <ol className="flex flex-col gap-2">
+          {e.caseSteps.map((step, index) => (
+            <li key={index} className="grid gap-2 rounded-md border border-border p-3 md:grid-cols-[2rem_1fr_1fr]" data-execution-step={index + 1}>
+              <span className="font-mono text-label-sm text-foreground/70" aria-hidden="true">{index + 1}.</span>
+              <div className="min-w-0 break-words">
+                <p className="sr-only">{t('specs.tests.steps.number', { n: index + 1 })}</p>
+                <p className="text-label-sm font-medium text-foreground/70">{t('specs.tests.steps.action')}</p>
+                <CommentMarkdown body={step.action} mentionLabel={(name) => name} />
+              </div>
+              <div className="min-w-0 break-words">
+                <p className="text-label-sm font-medium text-foreground/70">{t('specs.tests.steps.expected')}</p>
+                <CommentMarkdown body={step.expected} mentionLabel={(name) => name} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </article>
+  )
+}
+
+interface FormState {
+  result: Exclude<TestResult, 'untested'>
+  comment: string
+  /** Evidence ids added before the form opened (Cancel deletes only the ones added since). */
+  before: string[]
+}
+
+/**
+ * The panel with its reads and saves. `onRecorded` is told of each result (the page reads the run again and moves on);
+ * `onChanged` of any other change (a tester, a reset), so the page reads the run and its table again.
+ */
+export function ExecutionPanel({
+  orgId,
+  projectId,
+  orgSlug,
+  projectKey,
+  executionId,
+  client,
+  people,
+  flash,
+  onClose,
+  onRecorded,
+  onChanged,
+  onGone,
+}: {
+  orgId: string
+  projectId: string
+  orgSlug: string
+  projectKey: string
+  executionId: string
+  client: SpecsClient
+  people: People
+  flash?: ReactNode
+  onClose(): void
+  onRecorded(recorded: Recorded): void
+  onChanged(): void
+  onGone(): void
+}) {
+  const { t } = useTranslation()
+  const [answer, setAnswer] = useState<TestExecutionAnswer | null>(null)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [loadProblem, setLoadProblem] = useState<TestsProblem | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<TestsProblem | null>(null)
+  const [form, setForm] = useState<FormState | null>(null)
+  const [resetting, setResetting] = useState(false)
+  const opened = useRef(new Date().toISOString())
+  const sending = useRef(false)
+  const alive = useRef(true)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const evidence = useItemAttachments({ orgId, projectId, itemId: executionId, itemKey: executionId, client, targetType: 'test_execution' })
+
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const next = await client.call('specs.testExecutions.get', { params: { orgId, executionId } })
+      if (!alive.current) return null
+      setAnswer(next)
+      setStatus('ready')
+      setLoadProblem(null)
+      return next
+    } catch (error) {
+      if (!alive.current) return null
+      const p = testsProblem(error)
+      if (p.gone) onGone()
+      else {
+        setLoadProblem(p)
+        setStatus((s) => (s === 'ready' ? s : 'error'))
+      }
+      return null
+    }
+  }, [client, executionId, onGone, orgId])
+
+  useEffect(() => {
+    void load().then((first) => {
+      // the panel takes the focus when it opens, so a keyboard or a screen reader is where the case is
+      if (first) requestAnimationFrame(() => heading.current?.focus({ preventScroll: false }))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const send = async (body: { result?: TestResult; comment?: string; testerId?: string | null }): Promise<boolean> => {
+    if (!answer || sending.current) return false
+    sending.current = true
+    setBusy(true)
+    setProblem(null)
+    const e = answer.execution
+    try {
+      const first = body.result !== undefined && body.result !== 'untested' && e.result === 'untested'
+      const next = await client.call('specs.testExecutions.update', {
+        params: { orgId, executionId },
+        body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
+      })
+      if (!alive.current) return true
+      setAnswer(next)
+      if (body.result !== undefined && body.result !== 'untested') {
+        onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null })
+      } else onChanged()
+      return true
+    } catch (error) {
+      if (!alive.current) return false
+      const p = testsProblem(error)
+      if (p.gone) {
+        onGone()
+        return false
+      }
+      setProblem(p.conflict ? { ...p, key: 'specs.tests.errors.executionConflict' } : p)
+      // the execution as it is now: a change made meanwhile, or a run that ended
+      if (p.conflict || p.runCompleted) {
+        await load()
+        onChanged()
+      }
+      return false
+    } finally {
+      sending.current = false
+      if (alive.current) setBusy(false)
+    }
+  }
+
+  if (status === 'loading') return <SkeletonRows rows={5} label={t('specs.tests.execution.loading')} />
+  if (status === 'error' || !answer) {
+    return (
+      <div className="flex flex-col items-start gap-2" data-execution-load-failed="">
+        <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onClose} data-execution-close="">{t('specs.tests.execution.back')}</SecondaryButton>
+        <TestsProblemNotice problem={loadProblem} />
+        <SecondaryButton onClick={() => void load()}>{t('specs.project.retry')}</SecondaryButton>
+      </div>
+    )
+  }
+
+  const e = answer.execution
+  const evidenceCount = evidence.view.items?.length ?? 0
+  const closeForm = () => {
+    if (!form) return
+    const discard = evidence.added().filter((x) => !form.before.includes(x))
+    setForm(null)
+    setProblem(null)
+    if (discard.length > 0) void evidence.discard(discard)
+  }
+  const openForm = (result: Exclude<TestResult, 'untested'>) => {
+    setProblem(null)
+    setForm({ result, comment: e.comment, before: evidence.added() })
+  }
+
+  return (
+    <>
+      <ExecutionView
+        orgSlug={orgSlug}
+        projectKey={projectKey}
+        answer={answer}
+        people={people}
+        now={Date.now()}
+        busy={busy}
+        problem={problem}
+        flash={flash}
+        headingRef={heading}
+        form={
+          form && answer.mayRecord ? (
+            <AddResultForm
+              execution={e}
+              result={form.result}
+              comment={form.comment}
+              busy={busy}
+              problem={problem}
+              evidence={evidence}
+              onResult={(result) => setForm((f) => (f ? { ...f, result } : f))}
+              onComment={(comment) => setForm((f) => (f ? { ...f, comment } : f))}
+              onSubmit={() => {
+                void send({ result: form.result, comment: form.comment.trim() }).then((ok) => {
+                  if (ok && alive.current) setForm(null)
+                })
+              }}
+              onCancel={closeForm}
+            />
+          ) : null
+        }
+        evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" />}
+        onClose={onClose}
+        onPass={() => void send({ result: 'pass' })}
+        onOpenForm={openForm}
+        onChangeResult={(result) => {
+          if (result === 'untested') setResetting(true)
+          else if (result === 'pass' && e.result !== 'pass') void send({ result: 'pass' })
+          else openForm(result)
+        }}
+        onTester={(testerId) => void send({ testerId })}
+      />
+      {resetting && (
+        <ConfirmDialog
+          name="reset-execution"
+          title={t('specs.tests.execution.resetTitle', { key: e.caseKey })}
+          description={
+            <>
+              <p data-reset-clears="">{t('specs.tests.execution.resetClears', { result: t(RESULT_KEYS[e.result]), count: evidenceCount })}</p>
+              {e.comment && <p>{t('specs.tests.execution.resetComment')}</p>}
+              <p>{t('specs.tests.execution.resetFinal')}</p>
+            </>
+          }
+          confirmLabel={t('specs.tests.execution.resetConfirm')}
+          busyLabel={t('specs.tests.execution.resetting')}
+          danger
+          describe={(error) => testsProblem(error)}
+          onClose={() => setResetting(false)}
+          onConfirm={async () => {
+            const ok = await send({ result: 'untested' })
+            setResetting(false)
+            if (ok) evidence.view.onReload()
+          }}
+        />
+      )}
+    </>
+  )
+}

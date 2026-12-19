@@ -15,9 +15,20 @@
  *   change made meanwhile answers 409, the page keeps the person's change and "Reload and apply my change again" saves
  *   it over the other; a case deleted meanwhile turns the page into not found. With `specs.tests` off for the
  *   organisation the tab is gone and the list says Tests are off; on again, it is back.
+ * - Test runs (TST-3.3): **Select all** takes the five Active cases and says it skipped the Draft one (a Deprecated
+ *   case is not offered), and a double click makes one run of five Untested executions. Pass moves to the tester's next
+ *   Untested execution; Fail is refused without a comment and saved with one and a screenshot; Untested asks first,
+ *   naming what it clears, and clears the comment and the evidence. Editing a case after the run started leaves the
+ *   copied steps and says the case changed. Two executions go to another tester at once. A Viewer reads the run and its
+ *   evidence without a control; another organisation gets not found; an editor who is not the run's owner may not end
+ *   it (403). **End run** names the counts, locks the run (a later change answers 409 `run_completed`), and the CSV
+ *   holds every execution although the page was filtered, with a formula comment as text. The case's page lists the
+ *   run. At 320 px the actions are in the "…" menu and nothing scrolls sideways; axe on each page; with `specs.tests`
+ *   off the runs list says Tests are off.
  */
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
+import { readFile } from 'node:fs/promises'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
@@ -44,6 +55,8 @@ const REQUIREMENTS = `# Requirements: ${SPEC_NAME}
 
 const testsUrl = (team: SpecsTeam, key: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests${search}`
 const caseUrl = (team: SpecsTeam, key: string, n: number) => `${specsPaths.project(team.orgSlug, key)}/tests/cases/${n}`
+const runsUrl = (team: SpecsTeam, key: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/runs${search}`
+const runUrl = (team: SpecsTeam, key: string, runId: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/runs/${runId}${search}`
 const row = (page: Page, key: string) => page.locator(`[data-case-row="${key}"]`)
 const rows = (page: Page) => page.locator('[data-case-row]')
 
@@ -387,4 +400,279 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   }, { timeout: 30_000, message: 'the list is back' }).toBe(1)
   await expect(row(page, 'TC-1')).toBeVisible()
   await expect(page.locator('[data-project-tab="tests"]')).toBeVisible()
+})
+
+/** A 1×1 PNG: a screenshot as the evidence check reads it (by its bytes). */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+/** A downloaded CSV's rows after its byte order mark, each split into cells as a spreadsheet reads them (CRLF rows). */
+function csvRowsOf(file: string): string[][] {
+  expect(file.startsWith('\uFEFF')).toBe(true)
+  const text = file.slice(1)
+  const out: string[][] = []
+  let cells: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cell += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') {
+      cells.push(cell)
+      cell = ''
+    } else if (ch === '\r' && text[i + 1] === '\n') {
+      cells.push(cell)
+      out.push(cells)
+      cells = []
+      cell = ''
+      i++
+    } else cell += ch
+  }
+  return out
+}
+
+test('test runs: Select all skips Draft, the next-untested flow, Fail with a screenshot, a confirmed reset, End run locks, the CSV holds every execution; a Viewer reads, another organisation gets not found; 320 px', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.slow()
+  // the runs list's 403 feature_disabled while Tests are off, which the page answers
+  consoleGuard.allow(/\/test-runs/)
+  const OTHER = 'member@acme.test'
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: OTHER, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [OTHER]: 'editor', [VIEWER]: 'viewer' }, 'TR')
+  const key = target.project.key
+  const active: TestCase[] = []
+  for (const title of ['Sign in', 'Pay by card', 'Pay by voucher', 'Keep the cart', 'Sign out']) active.push(await newCase(team, target, { title, status: 'active' }))
+  await newCase(team, target, { title: 'Draft: dark theme' })
+  await newCase(team, target, { title: 'Old checkout', status: 'deprecated' })
+  const editor = team.people[EDITOR]!.page
+  const editorId = userIdOf(team, EDITOR)
+
+  // the empty list
+  await editor.goto(runsUrl(team, key))
+  await expect(editor.locator('[data-runs-empty]')).toBeVisible()
+  await expectNoSeriousViolations(editor)
+
+  // the dialog checks before sending anything; Select all skips the Draft case, a Deprecated one is not offered
+  let creates = 0
+  editor.on('request', (r) => {
+    if (r.method() === 'POST' && /\/test-runs$/.test(new URL(r.url()).pathname)) creates++
+  })
+  await editor.locator('[data-new-run-open]').click()
+  const dialog = editor.locator('[data-settings-dialog="new-test-run"]')
+  await expect(dialog.locator('[data-picker-case]')).toHaveCount(6)
+  await expect(dialog.locator('[data-picker-tick="TC-6"]')).toBeDisabled()
+  await expect(dialog.locator('[data-picker-case="TC-7"]')).toHaveCount(0)
+  await dialog.locator('[data-create-run]').click()
+  await expect(dialog.locator('[data-run-check]')).toHaveText(en('specs.tests.runs.new.fixFields'))
+  expect(creates).toBe(0)
+  await dialog.locator('[data-picker-select-all]').click()
+  await expect(dialog.locator('[data-picker-note]')).toHaveAttribute('data-picker-note', '1')
+  await expect(dialog.locator('[data-picker-note]')).toHaveText(`${en('specs.tests.picker.allNote_other', { count: 5 })} ${en('specs.tests.picker.skippedDraft_one')}`)
+  await expect(dialog.locator('[data-picker-selected]')).toHaveAttribute('data-picker-selected', '5')
+  await dialog.locator('[data-run-name-input]').fill('Release 2.4 smoke')
+  await dialog.locator('[data-run-environment-input]').fill('staging, build 2.4.1 — 测试 🌙')
+  await dialog.locator('[data-run-tester-input]').selectOption(editorId)
+  await expectNoSeriousViolations(editor)
+  await dialog.locator('[data-create-run]').dblclick()
+  await expect(editor.locator('[data-run-created="0"]')).toBeVisible()
+  expect(creates).toBe(1)
+  const runId = new URL(editor.url()).pathname.split('/').pop()!
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
+  await expect(editor.locator('[data-run-counts]').first()).toHaveAttribute('data-run-counts', '0/5')
+  const made = await clientOf(team).call('specs.testRuns.executions', { params: { orgId: team.orgId, runId }, query: { limit: 100, groupBy: 'none' } })
+  expect(made.items.map((x) => [x.caseKey, x.result, x.tester?.id])).toEqual(active.map((c) => [c.key, 'untested', editorId]))
+  await expectNoSeriousViolations(editor)
+
+  // Start run, then Pass moves to the tester's next Untested execution
+  await editor.locator('[data-run-action="start"]').click()
+  await expect(editor.locator('[data-run-started-notice]')).toBeVisible()
+  await editor.locator('[data-execution-open="TC-1"]').click()
+  await expect(editor.locator('[data-execution="TC-1"]')).toBeVisible()
+  await expect(editor).toHaveURL(/[?&]execution=/)
+  await expectNoSeriousViolations(editor)
+  await editor.locator('[data-record="pass"]').click()
+  await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
+  await expect(editor.locator('[data-run-recorded="TC-1"]')).toContainText(en('specs.tests.execution.next', { key: 'TC-2' }))
+
+  // Fail: refused without a comment (nothing sent), saved with one and a screenshot, then the next one
+  let patches = 0
+  editor.on('request', (r) => {
+    if (r.method() === 'PATCH' && /\/test-executions\//.test(new URL(r.url()).pathname)) patches++
+  })
+  await editor.locator('[data-record="fail"]').click()
+  const form = editor.locator('[data-add-result]')
+  await expect(form.locator('[data-add-result-pick="fail"]')).toBeChecked()
+  await form.locator('[data-add-result-save]').click()
+  await expect(form.locator('[data-case-fault="comment"]')).toBeVisible()
+  expect(patches).toBe(0)
+  await expect(clientOf(team, team.people[EDITOR]!).call('specs.testExecutions.update', { params: { orgId: team.orgId, executionId: made.items[1]!.id }, body: { version: made.items[1]!.version, result: 'fail' } })).rejects.toMatchObject({ status: 422, code: 'comment_required' })
+  await form.locator('[data-add-result-comment]').fill('=HYPERLINK("http://evil.test","open") the card form stays blank')
+  await form.locator('[data-item-attach-input]').setInputFiles({ name: 'failure.png', mimeType: 'image/png', buffer: PNG })
+  await expect(form.locator('[data-item-attachment]')).toHaveCount(1, { timeout: 30_000 })
+  await expectNoSeriousViolations(editor)
+  await form.locator('[data-add-result-save]').click()
+  await expect(editor.locator('[data-execution="TC-3"]')).toBeVisible()
+  await expect(editor.locator('[data-run-recorded="TC-2"]')).toBeVisible()
+
+  // Blocked with a log file, then back to Untested: it asks first and names what it clears; Escape keeps it
+  await editor.locator('[data-record="blocked"]').click()
+  await form.locator('[data-add-result-comment]').fill('Waiting for the test device')
+  await form.locator('[data-item-attach-input]').setInputFiles({ name: 'device.log', mimeType: 'text/plain', buffer: Buffer.from('device=offline\n') })
+  await expect(form.locator('[data-item-attachment]')).toHaveCount(1, { timeout: 30_000 })
+  await form.locator('[data-add-result-save]').click()
+  await expect(editor.locator('[data-execution="TC-4"]')).toBeVisible()
+  await editor.goBack()
+  await expect(editor.locator('[data-execution]')).toHaveCount(0)
+  await editor.locator('[data-execution-open="TC-3"]').click()
+  const tc3 = editor.locator('[data-execution="TC-3"]')
+  await expect(tc3).toHaveAttribute('data-execution-result', 'blocked')
+  await expect(tc3.locator('[data-item-attachment]')).toHaveCount(1)
+  await tc3.locator('[data-execution-change]').selectOption('untested')
+  const reset = editor.locator('[data-settings-dialog="reset-execution"]')
+  await expect(reset.locator('[data-reset-clears]')).toContainText(en('specs.tests.execution.resetClears_one', { result: en('specs.tests.result.blocked'), count: 1 }))
+  await expectNoSeriousViolations(editor)
+  await editor.keyboard.press('Escape')
+  await expect(reset).toHaveCount(0)
+  await expect(tc3).toHaveAttribute('data-execution-result', 'blocked')
+  await tc3.locator('[data-execution-change]').selectOption('untested')
+  await reset.getByRole('button', { name: en('specs.tests.execution.resetConfirm') }).click()
+  await expect(tc3).toHaveAttribute('data-execution-result', 'untested')
+  await expect(tc3.locator('[data-item-attachment]')).toHaveCount(0)
+  await expect(tc3.locator('[data-execution-comment]')).toHaveCount(0)
+  const tc3Id = made.items[2]!.id
+  const cleared = await clientOf(team).call('specs.testExecutions.get', { params: { orgId: team.orgId, executionId: tc3Id } })
+  expect([cleared.execution.result, cleared.execution.comment]).toEqual(['untested', ''])
+  expect((await clientOf(team).call('specs.testExecutions.attachments', { params: { orgId: team.orgId, executionId: tc3Id } })).items).toEqual([])
+  // the panel stands in place of the table: back to it
+  await editor.locator('[data-execution-close]').click()
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
+
+  // the case changes after the run started: the execution keeps its copy and says so
+  const tc4 = active[3]!
+  await clientOf(team).call('specs.testCases.update', { params: { orgId: team.orgId, caseId: tc4.id }, body: { version: tc4.version, steps: [{ action: 'A new step', expected: 'Something else' }, { action: 'Two', expected: 'Three' }] } })
+  await editor.locator('[data-execution-open="TC-4"]').click()
+  const tc4Panel = editor.locator('[data-execution="TC-4"]')
+  await expect(tc4Panel.locator('[data-execution-case-changed]')).toBeVisible()
+  await expect(tc4Panel.locator('[data-execution-step]')).toHaveCount(1)
+  await expect(tc4Panel.locator('[data-execution-steps]')).toContainText('Open the page')
+  await tc4Panel.locator('[data-execution-close]').click()
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
+
+  // two executions to another tester at once
+  await editor.locator('[data-execution-tick="TC-4"]').check()
+  await editor.locator('[data-execution-tick="TC-5"]').check()
+  await editor.locator('[data-run-assign-tester]').selectOption(userIdOf(team, OTHER))
+  await editor.locator('[data-run-assign-apply]').click()
+  await expect(editor.locator('[data-run-assigned="2"]')).toBeVisible()
+
+  // a Viewer reads the run and the evidence without a control; another organisation gets not found
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(runUrl(team, key, runId))
+  await expect(viewer.locator('[data-execution-row]')).toHaveCount(5)
+  await expect(viewer.locator('[data-execution-tick], [data-run-assign], [data-new-run-open]')).toHaveCount(0)
+  expect(await viewer.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['export'])
+  await viewer.locator('[data-execution-open="TC-2"]').click()
+  const seen = viewer.locator('[data-execution="TC-2"]')
+  await expect(seen.locator('[data-execution-comment]')).toContainText('HYPERLINK')
+  await expect(seen.locator('[data-item-attachment-link]')).toHaveText('failure.png')
+  await expect(seen.locator('[data-record], [data-execution-change], [data-execution-controls], [data-item-attach]')).toHaveCount(0)
+  await expectNoSeriousViolations(viewer)
+  const outsiderContext = await browser.newContext()
+  try {
+    const outsider = await outsiderContext.newPage()
+    await signInAs(outsider, OUTSIDER)
+    await outsider.goto(runUrl(team, key, runId))
+    await expect(outsider.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
+    await expect(outsider.locator('[data-test-run]')).toHaveCount(0)
+  } finally {
+    await outsiderContext.close()
+  }
+
+  // an editor who is not the run's owner may record but not end it
+  const other = team.people[OTHER]!.page
+  await other.goto(runUrl(team, key, runId))
+  await expect(other.locator('[data-execution-row]')).toHaveCount(5)
+  expect(await other.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['edit', 'export'])
+  await expect(clientOf(team, team.people[OTHER]!).call('specs.testRuns.end', { params: { orgId: team.orgId, runId } })).rejects.toMatchObject({ status: 403 })
+
+  // End run by its owner: the counts first, then the run is locked
+  await editor.locator('[data-run-action="end"]').click()
+  const end = editor.locator('[data-settings-dialog="end-test-run"]')
+  await expect(end.locator('[data-end-counts]')).toContainText('(of 5)')
+  await expect(end.locator('[data-end-untested]')).toHaveText(en('specs.tests.run.endUntested_other', { count: 3 }))
+  await expectNoSeriousViolations(editor)
+  await end.getByRole('button', { name: en('specs.tests.run.endConfirm') }).click()
+  await expect(editor.locator('[data-run-ended-notice]')).toBeVisible()
+  await expect(editor.locator('[data-run-status="completed"]').first()).toBeVisible()
+  expect(await editor.locator('[data-run-action]').evaluateAll((els) => els.map((x) => x.getAttribute('data-run-action')))).toEqual(['export'])
+  await expect(editor.locator('[data-execution-tick]')).toHaveCount(0)
+  const late = await clientOf(team).call('specs.testExecutions.get', { params: { orgId: team.orgId, executionId: tc3Id } })
+  await expect(clientOf(team, team.people[EDITOR]!).call('specs.testExecutions.update', { params: { orgId: team.orgId, executionId: tc3Id }, body: { version: late.execution.version, result: 'pass' } })).rejects.toMatchObject({ status: 409, code: 'run_completed' })
+
+  // the CSV holds every execution although the page shows the passed one only; the formula arrives as text
+  await editor.goto(runUrl(team, key, runId, '?result=pass'))
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(1)
+  const download = editor.waitForEvent('download')
+  await editor.locator('[data-run-action="export"]').click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/\.csv$/)
+  const csv = csvRowsOf(await readFile((await file.path())!, 'utf8'))
+  expect(csv.map((r) => r[0])).toEqual(['Case', 'TC-1', 'TC-2', 'TC-3', 'TC-4', 'TC-5'])
+  expect(csv.map((r) => r[3])).toEqual(['Result', 'Pass', 'Fail', 'Untested', 'Untested', 'Untested'])
+  expect(csv[2]![5]).toBe(`'=HYPERLINK("http://evil.test","open") the card form stays blank`)
+
+  // the case's page lists the run with its result, and leads to the execution
+  await openCase(editor, team, key, 2)
+  await expect(editor.locator('[data-case-run]')).toHaveCount(1)
+  await expect(editor.locator('[data-case-run] [data-result="fail"]')).toBeVisible()
+  await editor.locator('[data-case-run-link]').click()
+  await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
+
+  // 320 px: the actions in the "…" menu, nothing scrolls sideways
+  await editor.setViewportSize({ width: 320, height: 800 })
+  await editor.goto(runUrl(team, key, runId))
+  await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
+  await expect(editor.locator('[data-run-actions]')).toBeHidden()
+  await editor.locator('[data-run-menu] summary').click()
+  await expect(editor.locator('[data-run-menu-action="export"]')).toBeVisible()
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await editor.locator('[data-run-menu] summary').click()
+  await editor.locator('[data-execution-open="TC-2"]').click()
+  await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(editor)
+  await editor.goto(runsUrl(team, key))
+  await expect(editor.locator('[data-run-row]')).toHaveCount(1)
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(editor)
+
+  // the runs list's filters live in the address
+  await editor.setViewportSize({ width: 1280, height: 900 })
+  await editor.locator('[data-runs-filter="status"]').selectOption('draft')
+  await expect(editor.locator('[data-run-row]')).toHaveCount(0)
+  await expect(editor).toHaveURL(/[?&]status=draft/)
+  await editor.locator('[data-runs-filter="status"]').selectOption('completed')
+  await expect(editor.locator('[data-run-row]')).toHaveCount(1)
+
+  // with Tests off for this organisation the runs list says so
+  await page.goto(runsUrl(team, key))
+  await expect(page.locator('[data-run-row]')).toHaveCount(1)
+  await setFlag('specs.tests', '--deny-org', team.orgSlug)
+  try {
+    await expect.poll(async () => {
+      await page.goto(runsUrl(team, key))
+      await page.locator('[data-run-row], [data-tests-problem]').first().waitFor()
+      return (await page.locator('[data-tests-problem]').count()) > 0 ? await page.locator('[data-tests-problem]').getAttribute('data-tests-problem') : null
+    }, { timeout: 30_000, message: 'the runs list says Tests are off' }).toBe('specs.tests.errors.disabled')
+  } finally {
+    await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
+  }
 })

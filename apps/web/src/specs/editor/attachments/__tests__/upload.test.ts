@@ -26,6 +26,7 @@ const OBJ = '66666666-6666-4666-8666-666666666666'
 
 const docTarget: UploadTarget = { orgId: ORG, projectId: PROJECT, targetType: 'document', targetId: DOC }
 const itemTarget: UploadTarget = { orgId: ORG, projectId: PROJECT, targetType: 'work_item', targetId: ITEM }
+const evidenceTarget: UploadTarget = { orgId: ORG, projectId: PROJECT, targetType: 'test_execution', targetId: ITEM }
 
 function file(name: string, size: number, type?: string): UploadFile {
   return { name, size, ...(type !== undefined ? { type } : {}), slice: () => new Blob([new Uint8Array(size)]) }
@@ -164,6 +165,24 @@ describe('uploadAttachment', () => {
     expect(w.calls.filter((c) => c.route === 'specs.attachments.create')).toHaveLength(2)
   })
 
+  test("TST-3.3: an execution's evidence takes MP4 and WebM up to the video limit; a prototype, and a video anywhere but a document, never", async () => {
+    const w = world()
+    expect((await failure(uploadAttachment(w.deps, evidenceTarget, file('page.html', 10, 'text/html')))).reason).toBe('typeNotAllowed')
+    expect((await failure(uploadAttachment(w.deps, itemTarget, file('rec.webm', 10, 'video/webm')))).reason).toBe('typeNotAllowed')
+    expect((await failure(uploadAttachment(w.deps, evidenceTarget, file('rec.webm', ATTACHMENT_LIMITS.maxVideoBytes + 1, 'video/webm')))).reason).toBe('tooLarge')
+    expect(w.calls).toEqual([])
+    await uploadAttachment(w.deps, evidenceTarget, file('rec.webm', ATTACHMENT_LIMITS.maxVideoBytes, 'video/webm'))
+    // a phone's recording the browser gives no type: the name says MP4
+    await uploadAttachment(w.deps, evidenceTarget, file('phone.mp4', 10, ''))
+    await uploadAttachment(w.deps, evidenceTarget, file('shot.png', 10, 'image/png'))
+    const bodies = w.calls.filter((c) => c.route === 'specs.attachments.create').map((c) => (c.input as { body: { targetType: string; contentType: string } }).body)
+    expect(bodies.map((b) => [b.targetType, b.contentType])).toEqual([
+      ['test_execution', 'video/webm'],
+      ['test_execution', 'video/mp4'],
+      ['test_execution', 'image/png'],
+    ])
+  })
+
   test('the content type comes from the name when the browser gives none (a .log is text)', async () => {
     const w = world()
     await uploadAttachment(w.deps, itemTarget, file('server.log', 10, ''))
@@ -208,6 +227,8 @@ describe('uploadAttachment', () => {
       [apiError(429, 'rate_limited', { retryAfterSeconds: 120 }), 'rateLimited'],
       [apiError(403, 'forbidden'), 'noAccess'],
       [apiError(404, 'not_found'), 'noAccess'],
+      // TST-3.3: the run ended while the evidence was being added
+      [apiError(409, 'run_completed'), 'runCompleted'],
       [apiError(500, 'internal'), 'uploadFailed'],
     ]
     for (const [error, reason] of cases) {

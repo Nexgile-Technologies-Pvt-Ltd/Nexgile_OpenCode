@@ -43,6 +43,7 @@ export type AttachmentFailure =
   | 'rateLimited'
   | 'noAccess'
   | 'stillChecking'
+  | 'runCompleted'
   | 'uploadFailed'
   | 'cancelled'
 
@@ -72,6 +73,7 @@ const FAILURE_KEYS: Record<AttachmentFailure, string> = {
   rateLimited: 'specs.editor.attachments.rateLimited',
   noAccess: 'specs.editor.attachments.noAccess',
   stillChecking: 'specs.editor.attachments.stillChecking',
+  runCompleted: 'specs.editor.attachments.runCompleted',
   uploadFailed: 'specs.editor.attachments.uploadFailed',
   cancelled: 'specs.editor.attachments.cancelled',
 }
@@ -124,6 +126,9 @@ export function attachmentFailure(error: unknown, signal?: AbortSignal): Attachm
       return new AttachmentUploadError('limitReached', detail)
     case 'rate_limited':
       return new AttachmentUploadError('rateLimited', detail)
+    case 'run_completed':
+      // TST-3.2: evidence of a run that ended meanwhile (its results are locked)
+      return new AttachmentUploadError('runCompleted', detail)
     case 'forbidden':
     case 'not_found':
       return new AttachmentUploadError('noAccess', detail)
@@ -212,7 +217,9 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
   const contentType = attachmentContentType(file.name, file.type ?? '')
   // refused here, before any byte is read (the server would answer the same)
   if (options.embedOnly && !isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
-  if (target.targetType === 'document' ? !isDocumentAttachmentType(contentType) : isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
+  // a document takes prototypes and videos, an execution's evidence videos (TST-3.2), any other target neither
+  const refused = target.targetType === 'document' ? !isDocumentAttachmentType(contentType) : target.targetType === 'test_execution' ? contentType === ATTACHMENT_HTML_TYPE : isAttachmentEmbedType(contentType)
+  if (refused) throw new AttachmentUploadError('typeNotAllowed')
   if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
   if (file.size === 0) throw new AttachmentUploadError('typeNotAllowed')
   const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))

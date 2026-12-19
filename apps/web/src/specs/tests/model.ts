@@ -238,9 +238,14 @@ const RULE_KEYS: Readonly<Record<TestFieldProblem['rule'], string>> = {
   max_items: 'specs.tests.errors.tooManySteps',
 }
 
+/** The API's problems of a check (`checkTestCaseFields`, `checkTestRunFields`), each as a sentence (an i18n key and its values). */
+export function faultsOfProblems(problems: readonly TestFieldProblem[]): CaseFault[] {
+  return problems.map((p) => ({ field: p.field.replace(/^body\./, ''), key: RULE_KEYS[p.rule], ...(p.max !== undefined ? { values: { max: p.max } } : {}) }))
+}
+
 /** The API's check of the fields given, each problem as a sentence (an i18n key and its values). */
 export function caseFaults(fields: { title?: string; description?: string; preconditions?: string; steps?: readonly TestStep[] }): CaseFault[] {
-  return checkTestCaseFields(fields).map((p) => ({ field: p.field.replace(/^body\./, ''), key: RULE_KEYS[p.rule], ...(p.max !== undefined ? { values: { max: p.max } } : {}) }))
+  return faultsOfProblems(checkTestCaseFields(fields))
 }
 
 /** The fault of one field, with an API answer's `details` (422 `invalid_test_case`) as a fault too. */
@@ -248,7 +253,15 @@ export function faultOf(faults: readonly CaseFault[], field: string): CaseFault 
   return faults.find((f) => f.field === field)
 }
 
-/** A 422 `invalid_test_case` (or 400 `validation_failed`) answer's problems as faults, or [] for any other failure. */
+const OTHER_RULE_KEYS: Readonly<Record<string, string>> = {
+  not_in_project: 'specs.tests.errors.notInProject',
+  not_a_writer: 'specs.tests.errors.notAWriter',
+  // TST-3: a case named twice in a run's testers, a comment sent with Untested
+  not_in_run: 'specs.tests.errors.notInRun',
+  untested: 'specs.tests.errors.untestedComment',
+}
+
+/** A 422 `invalid_test_case` or `invalid_test_run` (or 400 `validation_failed`) answer's problems as faults, or [] for any other failure. */
 export function faultsOfError(error: unknown): CaseFault[] {
   const details = (error as { details?: unknown; code?: string } | null)?.details as { field?: unknown; rule?: unknown; max?: unknown; problems?: unknown } | undefined
   if (!details || typeof details !== 'object') return []
@@ -258,7 +271,9 @@ export function faultsOfError(error: unknown): CaseFault[] {
     const field = (p as { field?: unknown }).field
     const rule = (p as { rule?: unknown }).rule
     if (typeof field !== 'string' || typeof rule !== 'string') continue
-    const key = (RULE_KEYS as Record<string, string>)[rule] ?? (rule === 'not_in_project' ? 'specs.tests.errors.notInProject' : rule === 'not_a_writer' ? 'specs.tests.errors.notAWriter' : 'specs.tests.errors.invalid')
+    // a run's tester or owner (TST-3) who may not write tests, as a case's default assignee
+    const runPerson = rule === 'not_a_writer' && /^body\.(testerId|testers|ownerId)/.test(field)
+    const key = runPerson ? 'specs.tests.errors.testerNotAWriter' : ((RULE_KEYS as Record<string, string>)[rule] ?? OTHER_RULE_KEYS[rule] ?? 'specs.tests.errors.invalid')
     const max = (p as { max?: unknown }).max
     out.push({ field: field.replace(/^body\./, ''), key, ...(typeof max === 'number' ? { values: { max } } : {}) })
   }

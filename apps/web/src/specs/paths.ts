@@ -42,6 +42,8 @@
  *   '<KEY>/automations/runs/<runId>'     a run of an automation (SAG-04)
  *   '<KEY>/tests'                        the project's test cases (TST-1), with the list's filters in `?…`
  *   '<KEY>/tests/cases/<n>'              a test case, `TC-<n>` (TST-1)
+ *   '<KEY>/tests/runs'                   the project's test runs (TST-3), with the list's filters in `?…`
+ *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -110,6 +112,9 @@ export type SpecsRoute =
   /** TST-1: the project's test cases, and one case by its number (`TC-12` is 12). */
   | { page: 'tests'; key: string }
   | { page: 'testCase'; key: string; number: number }
+  /** TST-3: the project's test runs, and one run by its id. */
+  | { page: 'testRuns'; key: string }
+  | { page: 'testRun'; key: string; runId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -154,6 +159,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TEST_CASE_NUMBER = /^[1-9][0-9]{0,8}$/
 
 export function isAutomationId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** A test run's id (a UUID, TST-3). */
+export function isTestRunId(value: string): boolean {
   return UUID.test(value)
 }
 
@@ -220,6 +230,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'tests') {
     if (third === undefined) return { page: 'tests', key }
+    if (third === 'runs') {
+      if (fourth === undefined) return { page: 'testRuns', key }
+      return UUID.test(fourth) ? { page: 'testRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
@@ -392,6 +406,16 @@ export function testsPath(orgSlug: string, key: string, search = ''): string {
 /** A test case, by its number (`TC-12` is 12): the address the API's search results and emails use too. */
 export function testCasePath(orgSlug: string, key: string, number: number): string {
   return `${testsPath(orgSlug, key)}/cases/${number}`
+}
+
+/** The project's test runs (TST-3), with the list's filters when given (`?status=in_progress`, `tests/runs-model.ts`). */
+export function testRunsPath(orgSlug: string, key: string, search = ''): string {
+  return `${testsPath(orgSlug, key)}/runs${search}`
+}
+
+/** A test run, by its id, with the table's filters and the open execution when given (`?execution=<id>`). */
+export function testRunPath(orgSlug: string, key: string, runId: string, search = ''): string {
+  return `${testRunsPath(orgSlug, key)}/${enc(runId)}${search}`
 }
 
 /** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */

@@ -105,6 +105,10 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
   can be added; a file already there can still be downloaded by its link.
 - The list is `GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments`; uploads use the create route above
   with `targetType: "test_execution"`.
+- In the web app (TST-3.3) the files are added in **Add result** of the execution panel, with the button, by
+  dropping them on the form or by pasting a screenshot; the list says how many of the 10 are used and turns the
+  button off at the limit. **Save** waits for the uploads, and **Cancel** deletes the files added in the form. The
+  panel shows the files under the result, with their links, to everyone who reads the run.
 
 ## What is refused
 

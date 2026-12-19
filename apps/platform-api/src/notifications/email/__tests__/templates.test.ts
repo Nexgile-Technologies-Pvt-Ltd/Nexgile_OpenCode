@@ -281,10 +281,10 @@ describe('organisation detail', () => {
     expect(assigned.subject).toBe('Dana Owner assigned TC-7 to you')
     expect(assigned.text).toContain('/o/acme/specs/NEX/tests/cases/7')
     expect(renderEmail('specs.test_case.mentioned', SAMPLE_PAYLOADS['specs.test_case.mentioned'], ctxRecording().ctx).subject).toBe('Ben Editor mentioned you on TC-7')
-    // TST-3: the project's key and a link to its tests, never the run's name
+    // TST-3: the project's key and a link to the run's page (TST-3.3), never the run's name
     const run = renderEmail('specs.test_run.assigned', SAMPLE_PAYLOADS['specs.test_run.assigned'], ctxRecording().ctx)
     expect(run.subject).toBe('Dana Owner gave you tests to run in NEX')
-    expect(run.text).toContain('/o/acme/specs/NEX/tests')
+    expect(run.text).toContain('/o/acme/specs/NEX/tests/runs/0195d8a4-6c1e-7a00-8000-0000000000e5')
     expect(renderEmail('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctxRecording().ctx).subject).toBe('Someone gave you tests to run in NEX')
   })
 })

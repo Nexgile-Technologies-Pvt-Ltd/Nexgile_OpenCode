@@ -85,6 +85,52 @@ to everyone with a role on the project while the organisation's Tests are on.
 - Viewers and Commenters see the same page without the controls (Commenters may comment). Admins and Owners
   **Delete** the case after a confirmation; to keep it with its history, set it to **Deprecated** instead.
 - Text from a case (titles, Markdown, comments, label names) is drawn as text and elements, never as HTML.
+- **Runs** lists the case in every run, newest run first, with its result, tester and when it was finished; each one
+  opens the run with this case's execution open (`CaseRuns.tsx`).
+
+**Test runs** (`TestRunsPage.tsx`, `/tests/runs`; the tab's **Cases** and **Runs** links switch between the two lists):
+
+- Each run with its status, owner, environment, completion (tested of total, with a bar) and the count of each
+  result. **Search** by words of the name, and filter by status, owner (**Me** or a member) and when it was made (the
+  last 7, 30 or 90 days); the filters are in the address.
+- **+ Test run** (Editors and up) opens the create dialog: a name (1 to 200 characters), an environment (optional,
+  such as "staging, build 2.4.1") and the cases. The picker lists the Active and Draft cases by number (a Draft case
+  is shown, never ticked; Deprecated ones are not offered), with a search and a filter by label. **Select all** ticks
+  every Active case that matches, up to 500, and says how many Draft cases it skipped. One tester for all, and a
+  tester per ticked case that overrides it, are optional. The fields are checked before anything is sent; a double
+  click makes one run, and the page opens it. A case made Draft or deleted meanwhile is left out and named.
+
+**A run's page** (`TestRunPage.tsx`, `/tests/runs/<run id>`):
+
+- The header shows the status, owner, environment and counts, with the actions the person may take: **Start run**
+  (a Draft run), **End run** (its owner or an admin, while in progress), **Edit run**, **Export CSV** (everyone) and
+  **Delete run** (an admin). Below 768 px they are in the **…** menu.
+- **Edit run** changes the name and environment (and the owner, for the owner or an admin) and adds cases with the
+  same picker; the run's cases show **In the run** and are never removed. If someone changed the run meanwhile, the
+  dialog says so and keeps what you typed; the fields you did not touch take the new values, so saving again does not
+  undo the other change.
+- **End run** asks first, with the counts of each result and how many executions stay Untested; once ended, the run
+  is locked and the page shows only **Export CSV**. **Export CSV** downloads every execution whatever the page's
+  filters, named after the run.
+- The executions by case number, with a search, filters by result and tester, and **Group by** result or tester (in
+  the address, so a reload or a copied link shows the same). The run's owner and admins tick executions and give
+  them to a tester at once.
+- An execution opens in place of the table (`ExecutionPanel.tsx`, `?execution=<id>`; Back closes it) with the case's
+  title, preconditions and steps as copied into the run, and **The case changed since** with a link to the case when
+  it has changed. Its tester (the owner and admins change it), its result, comment and evidence files follow.
+- **Pass** saves at once. **Fail**, **Blocked**, **Skipped** and **Invalid** open **Add result**: the result, a
+  comment (required; Markdown, at most 10,000 characters) and evidence files (screenshots, logs, PDF, MP4 or WebM
+  recordings, at most 10), attached with the button, dropped on the form or pasted. **Save** waits for the uploads;
+  **Cancel** deletes the files added in the form. Once saved, the panel moves to the tester's next Untested execution
+  (or back to the run when none is left) and says so.
+- A recorded execution's result changes from its menu while the run is not Completed. **Untested** asks first and
+  names what it clears: the result, the comment and the evidence files.
+- Who may record: the execution's tester or anyone with `tests.write` on an execution of nobody, and the run's owner
+  and admins on any; the first result recorded on a Draft run starts it. Viewers and Commenters read the run, the
+  results, the comments and the evidence without a control. Someone of another organisation, or without a role on
+  the project, gets the not-found page.
+- Every change carries the version the page read. If someone recorded the same execution meanwhile, the panel shows
+  it as it is now and keeps your result and comment to save again.
 
 ## API
 

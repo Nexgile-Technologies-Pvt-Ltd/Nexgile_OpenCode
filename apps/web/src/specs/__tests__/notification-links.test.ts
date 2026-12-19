@@ -84,9 +84,13 @@ describe('specsNotificationLink', () => {
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: NOTE }), ORG)).toBe(`/o/acme-dev/specs/knowledge/${DOC}?thread=c0ffee-1`)
   })
 
-  test("TST-3.1: a test run's notice opens the project's tests, never a URL of the payload", () => {
+  test("TST-3.3: a test run's notice opens the run, or the project's runs without a usable id; never a URL of the payload", () => {
     const run = { projectId: 'p', projectKey: 'NEX', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', actorName: 'Eddie' }
-    expect(link('specs.test_run.assigned', run)).toBe('/o/acme-dev/specs/NEX/tests')
+    expect(link('specs.test_run.assigned', run)).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0')
+    expect(link('specs.test_run.assigned', { ...run, runId: '01A2273D-97A2-7000-9E62-918F72541CB0' })).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0')
+    expect(link('specs.test_run.assigned', { ...run, runId: '../../evil' })).toBe('/o/acme-dev/specs/NEX/tests/runs')
+    expect(link('specs.test_run.assigned', { ...run, runId: 42 })).toBe('/o/acme-dev/specs/NEX/tests/runs')
+    expect(link('specs.test_run.assigned', { ...run, runId: undefined })).toBe('/o/acme-dev/specs/NEX/tests/runs')
     expect(link('specs.test_run.assigned', { ...run, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 

@@ -3,6 +3,9 @@
  * change again), 422 `invalid_test_case` (the field's sentence, `faultsOfError`), a bulk change that named a case deleted
  * meanwhile (404 with `details.missing`: the keys of those cases), the limits (`limit_reached`), comment refusals, and
  * SPC-16's sentences for everything else (`specsProblem`), including 403 `feature_disabled` while Tests are off.
+ *
+ * Runs (TST-3.3) add 422 `invalid_test_run` (as a case's), `comment_required`, `cases_not_active` (the keys of the
+ * cases that are not Active), 409 `run_completed` and `run_not_in_progress`, and the run's limit of 500 cases.
  */
 import { codeOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -15,12 +18,15 @@ export interface TestsProblem extends SpecsProblem {
   faults?: CaseFault[]
   /** 404 of a bulk change: the cases (ids) that are not there any more. */
   missing?: string[]
+  /** 409 `run_completed`: the run ended meanwhile, so the page reads it again. */
+  runCompleted?: boolean
 }
 
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
   cases_per_project: 'specs.tests.errors.casesPerProject',
   labels_per_project: 'specs.tests.errors.labelsPerProject',
   comments_per_case: 'specs.tests.errors.commentsPerCase',
+  executions_per_run: 'specs.tests.errors.executionsPerRun',
 }
 
 const COMMENT_KEYS: Readonly<Record<string, string>> = {
@@ -41,7 +47,15 @@ function details(error: unknown): Record<string, unknown> {
 export function testsProblem(error: unknown, keys: (id: string) => string | null = () => null): TestsProblem {
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.tests.errors.versionConflict', conflict: true }
-  if (code === 'invalid_test_case' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
+  if (code === 'run_completed') return { key: 'specs.tests.runs.errors.runCompleted', runCompleted: true }
+  if (code === 'run_not_in_progress') return { key: 'specs.tests.errors.runNotInProgress' }
+  if (code === 'comment_required') return { key: 'specs.tests.runs.errors.commentRequired', faults: [{ field: 'comment', key: 'specs.tests.runs.errors.commentRequired' }] }
+  if (code === 'cases_not_active') {
+    const cases = details(error).cases
+    const named = Array.isArray(cases) ? cases.map((c) => (c as { key?: unknown } | null)?.key).filter((k): k is string => typeof k === 'string') : []
+    return { key: 'specs.tests.errors.casesNotActive', values: { keys: named.join(', ') || '—', count: Array.isArray(cases) ? cases.length : 0 } }
+  }
+  if (code === 'invalid_test_case' || code === 'invalid_test_run' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
     const faults = faultsOfError(error)
     const first = faults[0]
     return { key: first?.key ?? 'specs.tests.errors.invalid', ...(first?.values ? { values: first.values } : {}), faults }

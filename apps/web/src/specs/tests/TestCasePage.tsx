@@ -12,8 +12,9 @@
  * - The steps editor adds, reorders and removes steps; it checks them as the API does before saving.
  * - Work items are linked by key (`NEX-12`); criteria with a picker of the project's specs and their criteria, each
  *   with its text. A criterion the spec no longer has shows "Not in the spec any more".
- * - Files: `ItemAttachments` with the target `test_case`. The discussion takes mentions of project members (SPC-05's
- *   `@[Name](user:<id>)`); comments and Markdown are drawn as elements, never as HTML.
+ * - Files: `ItemAttachments` with the target `test_case`; then the case's runs (`CaseRuns`, TST-3.3). The discussion
+ *   takes mentions of project members (SPC-05's `@[Name](user:<id>)`); comments and Markdown are drawn as elements,
+ *   never as HTML.
  * - The history is folded behind **Show logs**. Admins and owners delete the case after a confirmation.
  * - The page reads the case again when SPC-02's project event stream says something changed.
  */
@@ -47,6 +48,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachments } from '../items/ItemAttachments'
+import { CaseRuns } from './CaseRuns'
 import { WithProject } from '../pages/ProjectHomePage'
 import { specPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
@@ -82,6 +84,8 @@ export interface TestCaseViewProps {
   commentProblem?: TestsProblem | null
   /** SPC-17: the Attachments section. */
   attachments?: ReactNode
+  /** The case in every run (TST-3.3). */
+  runs?: ReactNode
   onChange(change: CaseChange): void
   onRetry(): void
   onReloadAndApply(): void
@@ -504,6 +508,7 @@ export function TestCaseView(props: TestCaseViewProps) {
       </section>
 
       {props.attachments}
+      {props.runs}
 
       <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-case-discussion="">
         <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.tests.page.discussion')}</h2>
@@ -756,6 +761,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           commentBusy={commentBusy}
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={tc.id} itemKey={tc.key} canWrite={testsRights(state.allowed).write} client={client} targetType="test_case" />}
+          runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} client={client} />}
           onChange={(change) => void send(change, tc.version)}
           onRetry={() => pending && void send(pending, tc.version)}
           onReloadAndApply={() => {

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testCasePath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -60,6 +60,10 @@ describe('matchSpecsRoute', () => {
     ['NEX/tests', { page: 'tests', key: 'NEX' }],
     ['NEX/tests/cases/1', { page: 'testCase', key: 'NEX', number: 1 }],
     ['NEX/tests/cases/123456789', { page: 'testCase', key: 'NEX', number: 123456789 }],
+    // TST-3.3: the test runs (the filters are the query string) and one run by its id (in lower case)
+    ['NEX/tests/runs', { page: 'testRuns', key: 'NEX' }],
+    ['NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0', { page: 'testRun', key: 'NEX', runId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
+    ['NEX/tests/runs/01A2273D-97A2-7000-9E62-918F72541CB0', { page: 'testRun', key: 'NEX', runId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -80,6 +84,8 @@ describe('matchSpecsRoute', () => {
     'search/', 'search/x', 'Search',
     'NEX/tests/', 'NEX/tests/x', 'NEX/tests/cases', 'NEX/tests/cases/', 'NEX/tests/cases/0', 'NEX/tests/cases/012', 'NEX/tests/cases/1234567890',
     'NEX/tests/cases/-1', 'NEX/tests/cases/1.5', 'NEX/tests/cases/TC-1', 'NEX/tests/cases/1/x', 'NEX/tests/TC-1', 'nex/tests',
+    'NEX/tests/runs/', 'NEX/tests/runs/1', 'NEX/tests/runs/new', 'NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0x', 'NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0/x',
+    'NEX/tests/runs/../cases/1', 'NEX/tests/run/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/tests/runs',
   ])('%p is not found', (rest) => {
     expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
   })
@@ -129,6 +135,11 @@ describe('paths', () => {
     expect(testsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests')
     expect(testsPath('acme-dev', 'NEX', '?criterion=cart%3A2.3')).toBe('/o/acme-dev/specs/NEX/tests?criterion=cart%3A2.3')
     expect(testCasePath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/tests/cases/12')
+    expect(testRunsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/runs')
+    expect(testRunsPath('acme-dev', 'NEX', '?status=in_progress')).toBe('/o/acme-dev/specs/NEX/tests/runs?status=in_progress')
+    expect(testRunPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0')
+    expect(testRunPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0', '?execution=x')).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0?execution=x')
+    expect(testRunPath('acme-dev', 'NEX', 'a/b')).toBe('/o/acme-dev/specs/NEX/tests/runs/a%2Fb')
   })
 
   test("the public feedback form is outside the area, at WEB-01's /f/:orgId/:token, and its parts are encoded", () => {

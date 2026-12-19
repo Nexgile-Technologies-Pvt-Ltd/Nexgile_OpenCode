@@ -11,7 +11,8 @@
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
  * - test case types (TST-1, `specs.test_case.*`): `/o/<slug>/specs/<KEY>/tests/cases/<n>` from the payload's `caseKey`
  *   (`TC-<n>`), or the project's test cases;
- * - test run types (TST-3, `specs.test_run.*`): the project's tests, `/o/<slug>/specs/<KEY>/tests`;
+ * - test run types (TST-3, `specs.test_run.*`): the run, `/o/<slug>/specs/<KEY>/tests/runs/<runId>`, or the project's
+ *   test runs without a usable id;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -24,7 +25,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, knowledgeNotePath, projectPath, specPath, specsHomePath, testCasePath, testsPath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, specPath, specsHomePath, testCasePath, testRunPath, testRunsPath, testsPath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -48,8 +49,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = /^TC-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'caseKey') ?? '')?.[1]
     return number ? testCasePath(org.slug, key, Number(number)) : testsPath(org.slug, key)
   }
-  // TST-3: a run's notices open the project's tests (TST-3.3 adds the run page)
-  if (item.type.startsWith('specs.test_run.')) return testsPath(org.slug, key)
+  // TST-3.3: a run's notices open the run
+  if (item.type.startsWith('specs.test_run.')) {
+    const runId = payloadString(item, 'runId')
+    return runId && isTestRunId(runId) ? testRunPath(org.slug, key, runId.toLowerCase()) : testRunsPath(org.slug, key)
+  }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')

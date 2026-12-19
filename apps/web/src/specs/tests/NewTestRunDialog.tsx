@@ -1,0 +1,223 @@
+/**
+ * **+ Test run** (TST-3.3): a name (required), an environment ("staging, build 2.4.1"), the cases (`CasePicker`: Active
+ * ones; **Select all** leaves out Draft ones and says how many) and who tests them: one tester for every case, and
+ * another for a ticked case when it should go to someone else.
+ *
+ * The fields are checked as the API checks them before anything is sent. Create sends one `Idempotency-Key` per
+ * submission (`Submitter`), so a double press makes one run. A case that stopped being Active since it was ticked is
+ * left out by the API (`skipInactive`) and named on the run's page.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TEST_RUN_LIMITS, type CreateTestRunAnswer, type CreateTestRunBody } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { Submitter } from '../submission'
+import { CasePicker } from './CasePicker'
+import { testsProblem, type TestsProblem } from './errors'
+import { faultOf, type CaseFault } from './model'
+import { FIELD, FieldFault, LABEL, TestsProblemNotice } from './parts'
+import { runFaults } from './runs-model'
+
+export interface RunValues {
+  name: string
+  environment: string
+  /** '' for nobody. */
+  tester: string
+  /** Ticked cases: id → key. */
+  cases: Map<string, string>
+  /** A ticked case's own tester: '' (nobody) or an id; absent: the one for every case. */
+  testers: Map<string, string>
+}
+
+export function emptyRun(): RunValues {
+  return { name: '', environment: '', tester: '', cases: new Map(), testers: new Map() }
+}
+
+/** The create route's body of the dialog's values. */
+export function createRunBody(v: RunValues): CreateTestRunBody {
+  const caseIds = [...v.cases.keys()]
+  const testers = caseIds.filter((id) => v.testers.has(id)).map((caseId) => ({ caseId, testerId: v.testers.get(caseId) || null }))
+  return {
+    name: v.name.trim(),
+    ...(v.environment.trim() ? { environment: v.environment.trim() } : {}),
+    caseIds,
+    skipInactive: true,
+    ...(v.tester ? { testerId: v.tester } : {}),
+    ...(testers.length > 0 ? { testers } : {}),
+  }
+}
+
+export function checkRun(v: RunValues): CaseFault[] {
+  const faults = runFaults({ name: v.name, environment: v.environment })
+  if (v.cases.size > TEST_RUN_LIMITS.executionsPerRun) faults.push({ field: 'cases', key: 'specs.tests.errors.executionsPerRun', values: { max: TEST_RUN_LIMITS.executionsPerRun } })
+  return faults
+}
+
+type People = readonly { userId: string; displayName: string | null }[]
+
+/** The name and environment fields (shared with **Edit run**). */
+export function RunFields({ values, faults, busy, onChange }: { values: Pick<RunValues, 'name' | 'environment'>; faults: readonly CaseFault[]; busy: boolean; onChange(next: { name: string; environment: string }): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const nameFault = faultOf(faults, 'name')
+  const environmentFault = faultOf(faults, 'environment')
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-name`} className={LABEL}>{t('specs.tests.run.name')}</label>
+        <input
+          id={`${id}-name`}
+          autoFocus
+          autoComplete="off"
+          className={`${FIELD} h-9 ${nameFault ? 'border-destructive' : ''}`}
+          value={values.name}
+          disabled={busy}
+          maxLength={TEST_RUN_LIMITS.nameChars + 50}
+          aria-invalid={nameFault ? true : undefined}
+          aria-describedby={nameFault ? `${id}-name-fault` : undefined}
+          onChange={(event) => onChange({ name: event.target.value, environment: values.environment })}
+          data-run-name-input=""
+        />
+        <FieldFault id={`${id}-name-fault`} fault={nameFault} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-environment`} className={LABEL}>{t('specs.tests.run.environment')}</label>
+        <input
+          id={`${id}-environment`}
+          autoComplete="off"
+          className={`${FIELD} h-9 ${environmentFault ? 'border-destructive' : ''}`}
+          value={values.environment}
+          disabled={busy}
+          maxLength={TEST_RUN_LIMITS.environmentChars + 50}
+          placeholder={t('specs.tests.run.environmentHint')}
+          aria-invalid={environmentFault ? true : undefined}
+          aria-describedby={environmentFault ? `${id}-environment-fault` : undefined}
+          onChange={(event) => onChange({ name: values.name, environment: event.target.value })}
+          data-run-environment-input=""
+        />
+        <FieldFault id={`${id}-environment-fault`} fault={environmentFault} />
+      </div>
+    </div>
+  )
+}
+
+export interface NewTestRunDialogProps {
+  orgId: string
+  projectId: string
+  client: SpecsClient
+  /** Members who may test (editors and up). */
+  people: People
+  onClose(): void
+  onCreated(answer: CreateTestRunAnswer): void
+}
+
+export function NewTestRunDialog({ orgId, projectId, client, people, onClose, onCreated }: NewTestRunDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [values, setValues] = useState<RunValues>(emptyRun)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<TestsProblem | null>(null)
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  const submitter = useMemo(
+    () => new Submitter<CreateTestRunBody, CreateTestRunAnswer>((body, idempotencyKey) => client.call('specs.testRuns.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
+    [client, orgId, projectId],
+  )
+  const faults = [...(touched ? checkRun(values) : []), ...(problem?.faults ?? [])]
+  const casesFault = faultOf(faults, 'cases')
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (checkRun(values).length > 0) {
+      setProblem(null)
+      return
+    }
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit(createRunBody(values))
+    if (!open.current) return
+    setBusy(false)
+    if (outcome.kind === 'done') onCreated(outcome.value)
+    else if (outcome.kind === 'failed') setProblem(testsProblem(outcome.error))
+  }
+
+  return (
+    <SettingsDialog
+      name="new-test-run"
+      title={t('specs.tests.runs.new.title')}
+      busy={busy}
+      wide="xl"
+      onClose={onClose}
+      onSubmit={(event) => void submit(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-run="">
+            {busy ? t('specs.tests.runs.new.creating') : t('specs.tests.runs.new.create', { count: values.cases.size })}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <RunFields values={values} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-tester`} className={LABEL}>{t('specs.tests.runs.new.tester')}</label>
+        <select id={`${id}-tester`} className={`${FIELD} max-w-64`} value={values.tester} disabled={busy} onChange={(event) => setValues((v) => ({ ...v, tester: event.target.value }))} aria-describedby={`${id}-tester-hint`} data-run-tester-input="">
+          <option value="">{t('specs.tests.run.noTester')}</option>
+          {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+        </select>
+        <p id={`${id}-tester-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.runs.new.testerHint')}</p>
+      </div>
+      <CasePicker
+        orgId={orgId}
+        projectId={projectId}
+        client={client}
+        selected={values.cases}
+        busy={busy}
+        onSelected={(cases) => setValues((v) => ({ ...v, cases, testers: new Map([...v.testers].filter(([caseId]) => cases.has(caseId))) }))}
+        rowExtra={(c) => (
+          <div className="flex flex-wrap items-center gap-2 pl-6">
+            <label htmlFor={`${id}-tester-${c.id}`} className="text-label-sm text-foreground/70">{t('specs.tests.runs.new.caseTester', { key: c.key })}</label>
+            <select
+              id={`${id}-tester-${c.id}`}
+              className={`${FIELD} h-7 max-w-56`}
+              value={values.testers.has(c.id) ? `p:${values.testers.get(c.id)}` : 'same'}
+              disabled={busy}
+              onChange={(event) => {
+                const picked = event.target.value
+                setValues((v) => {
+                  const testers = new Map(v.testers)
+                  if (picked === 'same') testers.delete(c.id)
+                  else testers.set(c.id, picked.slice(2))
+                  return { ...v, testers }
+                })
+              }}
+              data-run-case-tester={c.key}
+            >
+              <option value="same">{t('specs.tests.runs.new.sameTester')}</option>
+              <option value="p:">{t('specs.tests.run.noTester')}</option>
+              {people.map((p) => <option key={p.userId} value={`p:${p.userId}`}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+            </select>
+          </div>
+        )}
+      />
+      {casesFault && <FieldFault id={`${id}-cases-fault`} fault={casesFault} />}
+      {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'cases'].includes(f.field)).map((f) => (
+        <p key={f.field} role="alert" className="text-label-sm text-destructive" data-run-fault={f.field}>{t(f.key, f.values)}</p>
+      ))}
+      {touched && checkRun(values).length > 0 && (
+        <p role="alert" className="text-label-sm text-destructive" data-run-check="">{t('specs.tests.runs.new.fixFields')}</p>
+      )}
+      <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
+    </SettingsDialog>
+  )
+}

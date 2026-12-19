@@ -1,24 +1,29 @@
 /**
- * Pieces the Tests pages share (TST-1.2): the sub-tabs (**Test cases**; TST-3 adds **Test runs**), a case's status
- * badge, its labels, the steps editor of the create dialog and the case page, and a case's problem notice.
+ * Pieces the Tests pages share (TST-1.2): the sub-tabs (**Test cases** and, TST-3.3, **Test runs**), a case's status
+ * badge, its labels, the steps editor of the create dialog and the case page, and a case's problem notice; a run's
+ * status, a result and a run's counts (TST-3.3).
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_LIMITS, type TestCaseStatus, type WorkItemLabel } from '@nexgile/platform-client'
+import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { testsPath } from '../paths'
+import { testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
 import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
+import { completion, countedResults, RESULT_KEYS, RUN_STATUS_KEYS } from './runs-model'
 
 export const FIELD = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 export const AREA = 'min-h-20 w-full rounded-md border border-border bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 export const LABEL = 'text-label-sm font-medium'
 
 /** The Tests tab's sub-tabs. */
-export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | null }) {
+export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | null }) {
   const { t } = useTranslation()
-  const links = [{ id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey) }]
+  const links = [
+    { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey) },
+    { id: 'runs' as const, label: t('specs.tests.nav.runs'), href: testRunsPath(orgSlug, projectKey) },
+  ]
   return (
     <nav aria-label={t('specs.tests.nav.label')} data-tests-nav="">
       <ul className="flex gap-1">
@@ -43,6 +48,54 @@ export function CaseStatusBadge({ status }: { status: TestCaseStatus }) {
   const { t } = useTranslation()
   const tone = status === 'active' ? 'border-accent/50 bg-accent/10' : status === 'deprecated' ? 'border-border text-foreground/70 line-through decoration-foreground/40' : 'border-border bg-foreground/[0.04]'
   return <span className={`inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${tone}`} data-case-status={status}>{t(STATUS_KEYS[status])}</span>
+}
+
+export function RunStatusBadge({ status }: { status: TestRunStatus }) {
+  const { t } = useTranslation()
+  const tone = status === 'in_progress' ? 'border-accent/50 bg-accent/10' : status === 'completed' ? 'border-border bg-foreground/[0.06]' : 'border-dashed border-border'
+  return <span className={`inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${tone}`} data-run-status={status}>{t(RUN_STATUS_KEYS[status])}</span>
+}
+
+/** A result in words, with a mark that does not rely on colour alone (✓, ✕, ■, ↷, ⊘, ○). */
+const RESULT_MARKS: Readonly<Record<TestResult, string>> = { pass: '✓', fail: '✕', blocked: '■', skipped: '↷', invalid: '⊘', untested: '○' }
+const RESULT_TONES: Readonly<Record<TestResult, string>> = {
+  pass: 'border-success/50 bg-success/10',
+  fail: 'border-destructive/50 bg-destructive/10',
+  blocked: 'border-warning/50 bg-warning/10',
+  skipped: 'border-border bg-foreground/[0.04]',
+  invalid: 'border-border bg-foreground/[0.04]',
+  untested: 'border-dashed border-border',
+}
+
+export function ResultBadge({ result }: { result: TestResult }) {
+  const { t } = useTranslation()
+  return (
+    <span className={`inline-flex w-fit shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-label-sm ${RESULT_TONES[result]}`} data-result={result}>
+      <span aria-hidden="true">{RESULT_MARKS[result]}</span>
+      {t(RESULT_KEYS[result])}
+    </span>
+  )
+}
+
+/** A run's progress (tested of all, with a bar) and its results with a count each. */
+export function RunCounts({ counts, compact = false }: { counts: TestResultCounts; compact?: boolean }) {
+  const { t } = useTranslation()
+  const done = completion(counts)
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${compact ? '' : 'max-w-md'}`} data-run-counts={`${done.tested}/${done.total}`}>
+      <p className="text-label-sm" data-run-completion={done.percent}>{t('specs.tests.run.completion', { tested: done.tested, total: done.total, percent: done.percent })}</p>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/[0.08]" aria-hidden="true">
+        <div className="h-full bg-accent-solid" style={{ width: `${done.percent}%` }} />
+      </div>
+      {counts.total > 0 && (
+        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-label-sm text-foreground/70" aria-label={t('specs.tests.run.countsLabel')}>
+          {countedResults(counts).map(({ result, count }) => (
+            <li key={result} data-run-count={result}>{t('specs.tests.run.count', { result: t(RESULT_KEYS[result]), count })}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 /** A case's labels as plain-text chips (a name is never markup). */
