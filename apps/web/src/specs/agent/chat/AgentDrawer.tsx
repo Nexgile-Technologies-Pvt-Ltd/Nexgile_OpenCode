@@ -12,6 +12,7 @@
  *   768 px it is a full-screen sheet. Its width (320 to 720 px, by dragging its edge or with the arrow keys on it) and
  *   whether it is open are kept per browser.
  * - Not on the project's own Agent page, which shows the same chats in full.
+ * - AGT-3.2: above the question box, the skills of the page's categories (a work item's, a requirements document's…).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +37,8 @@ import {
   type AgentTarget,
 } from './drawer-state'
 import { chatStoreFor, type ChatClient } from './store'
+import { contextSkillCategories } from './skill-menu'
+import type { SkillCategoryName } from '@nexgile/platform-client'
 
 /** The drawer's element id (the Agent button's `aria-controls`). */
 export const AGENT_DRAWER_ID = 'spec-agent-drawer'
@@ -186,6 +189,13 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     }),
     [client, project.orgId, project.projectId],
   )
+  // AGT-3.2: the skills the page suggests, from what the person looks at (its own, or what its target implies)
+  const looking = s.target ?? s.frame
+  const categoriesKey = (looking?.skills ?? contextSkillCategories(looking?.context)).join(',')
+  const skills = useMemo(
+    () => ({ client, orgId: project.orgId, projectId: project.projectId, categories: categoriesKey ? (categoriesKey.split(',') as SkillCategoryName[]) : [] }),
+    [client, project.orgId, project.projectId, categoriesKey],
+  )
   const aside = useRef<HTMLElement>(null)
   const question = useRef<HTMLTextAreaElement | null>(null)
   // the setup card can take the question box's place while it has the focus (the agent's readiness arrives after the
@@ -267,6 +277,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           questionRef={questionRef}
           changes={changes}
           pick={pick}
+          skills={skills}
           {...(onCiteHere ? { onCiteHere } : {})}
         />
       </div>

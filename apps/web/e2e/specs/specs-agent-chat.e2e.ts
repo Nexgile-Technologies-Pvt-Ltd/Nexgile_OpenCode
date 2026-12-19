@@ -968,3 +968,106 @@ async function stateOf(team: SpecsTeam, target: EditorSpec, documentId: string, 
   const doc = await client.call('specs.document.get', { params: { orgId: team.orgId, documentId } })
   return { members, status: item.status, lock: doc.lock, text: await storedMarkdown(team, documentId), pending: (await pending(team, documentId)).length }
 }
+
+/** AGT-3: the project's review skill (its instructions carry a mark the model's request is checked for) and a work item skill. */
+const SKILL_MARK = 'SKILL-REVIEW-MARK-7Q'
+const REVIEW_SKILL = ['# Review requirements', '', `Check that each requirement has an acceptance criterion. ${SKILL_MARK}`, ''].join('\n')
+const SKILL_QUESTION = 'Check the lockout requirement.'
+const SKILL_FREE_QUESTION = 'Review this requirements document'
+
+test.describe('AGT-3: skills with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('"/" picks the review skill by keyboard and its instructions reach the model; asked without one, the agent reads it with read_skill; each answer says "Used skill"; the chips follow the page', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    let projectKey = ''
+    let chosenBody = ''
+    let readSkill: string | undefined
+    let readResult = ''
+    const model = await scriptedModel(body => {
+      const text = lastUserText(body)
+      if (text.includes(SKILL_QUESTION)) {
+        chosenBody = JSON.stringify(body?.messages ?? [])
+        return { content: 'Reviewed with the skill: requirement 2 has its criterion.' }
+      }
+      if (!JSON.stringify(body?.messages ?? []).includes(SKILL_FREE_QUESTION)) return undefined
+      readSkill ??= offeredToolName(body, /read_skill$/)
+      if (lastMessageRole(body) === 'tool') {
+        readResult = toolResultTexts(body).join('\n')
+        return { content: 'I followed the review skill: every requirement has a criterion.' }
+      }
+      if (lastMessageRole(body) === 'user' && readSkill) return { toolCalls: [{ name: readSkill, arguments: { project: projectKey, skill: 'review-requirements' } }] }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'SK')
+    projectKey = target.project.key
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+    const client = clientOf(team)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'review-requirements', title: 'Review requirements', description: 'Use it to review a requirements document.', category: 'requirements', markdown: `---\nname: review-requirements\ndescription: Use it to review a requirements document.\ncategory: requirements\n---\n\n${REVIEW_SKILL}` } }, { idempotencyKey: randomUUID() })
+    await client.call('specs.projectDocs.create', { params, body: { kind: 'skill', name: 'split-into-work-items', title: 'Split into work items', description: 'Use it to split a design into work items.', category: 'work_items' } }, { idempotencyKey: randomUUID() })
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    // a requirements document suggests the requirements skills, not the work item ones
+    await expect(chat(ana).locator('[data-chat-skill-suggestion="review-requirements"]')).toBeVisible()
+    await expect(chat(ana).locator('[data-chat-skill-suggestion="split-into-work-items"]')).toHaveCount(0)
+
+    // "/" opens the menu; Escape closes it and not the drawer
+    await box.click()
+    await box.pressSequentially('/')
+    const menu = chat(ana).locator('[data-chat-skill-menu]')
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('[data-chat-skill-option="split-into-work-items"]')).toBeVisible()
+    await expectNoSeriousViolations(ana, { include: '[data-agent-drawer]' })
+    await box.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
+    // the list scrolls, so Tab reaches it; Escape there brings the focus back to the box with the menu closed
+    await box.press('Backspace')
+    await box.pressSequentially('/')
+    await box.press('Tab')
+    await expect(menu).toBeFocused()
+    await ana.keyboard.press('Escape')
+    await expect(box).toBeFocused()
+    await expect(menu).toHaveCount(0)
+    await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
+    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box
+    await box.pressSequentially('rev')
+    await expect(menu.locator('[role="option"]')).toHaveCount(1)
+    await box.press('ArrowDown')
+    await box.press('Enter')
+    await expect(menu).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-skill="review-requirements"]')).toBeVisible()
+    await expect(box).toHaveValue('')
+    await box.pressSequentially(SKILL_QUESTION)
+    await chat(ana).locator('[data-chat-send]').click()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+    await expect(chat(ana).locator('[data-chat-message="person"]').last().locator('[data-chat-message-skill]')).toContainText('Review requirements')
+    // the skill went with that question only, and its instructions were in the model's request
+    await expect(chat(ana).locator('[data-chat-skill]')).toHaveCount(0)
+    expect(chosenBody).toContain('<skill name=\\"review-requirements\\"')
+    expect(chosenBody).toContain(SKILL_MARK)
+
+    // with no skill chosen, the agent finds the review skill in its list and reads it
+    await ask(ana, SKILL_FREE_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(readSkill, 'read_skill is offered to the chat').toBeTruthy()
+    expect(readResult).toContain(SKILL_MARK)
+    await expect(answer(ana).locator('[data-answer-skills]')).toHaveText(en('specs.agent.chat.skills.used', { count: 1, titles: 'Review requirements' }))
+
+    // the work item table suggests the work item skills
+    await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
+    if ((await ana.locator('[data-agent-drawer]').count()) === 0) await ana.locator('[data-agent-drawer-toggle]').click()
+    await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="split-into-work-items"]')).toBeVisible()
+    await expect(ana.locator('[data-agent-drawer] [data-chat-skill-suggestion="review-requirements"]')).toHaveCount(0)
+    console.log(`[agt-3] chosen skill in the request: ${chosenBody.includes(SKILL_MARK)}; read_skill offered as ${readSkill}`)
+  })
+})

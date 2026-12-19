@@ -15,7 +15,10 @@ export function chatProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
   const code = codeOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CHAT_CODES)[number]].i18nKey }
+  // AGT-3.2: skills turned off, or the skill chosen gone (deleted, or no longer theirs to read)
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_chat_skills') return { key: 'specs.agent.chat.errors.skillsOff' }
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.featureDisabled' }
+  if (code === 'not_found' && detailString(error, 'reason') === 'skill_not_found') return { key: 'specs.agent.chat.errors.skillGone' }
   // AGT-1: what the question was about (the drawer's chip) was deleted meanwhile, or the person lost access to it
   if (code === 'not_found' && detailString(error, 'reason') === 'context_not_found') return { key: 'specs.agent.chat.errors.contextGone' }
   // the organisation's agent cost of the day, shared with agent jobs

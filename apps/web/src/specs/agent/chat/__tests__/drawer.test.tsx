@@ -314,6 +314,15 @@ describe("the editor's target", () => {
     expect(empty.context).toEqual({ kind: 'document', documentId: DOC })
   })
 
+  test("AGT-3.2: the editor declares its document's skills (a requirements document's, a design's); without a kind, none", () => {
+    const editor = fakeEditor('# Title\n\nText.\n', (d) => at(d, 'Text'))
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'requirements', editor, selection: null }, { current: editor }).skills).toEqual(['requirements'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'design', editor, selection: null }, { current: editor }).skills).toEqual(['design'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'tasks', editor, selection: null }, { current: editor }).skills).toEqual(['work_items'])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', kind: 'steering', editor, selection: null }, { current: editor }).skills).toEqual([])
+    expect(editorAgentTarget({ documentId: DOC, title: 'Doc', editor, selection: null }, { current: editor }).skills).toBeUndefined()
+  })
+
   test("the chip's quote: one line, at most 80 characters, never half an emoji", () => {
     expect(chipQuote('  two\n lines  ')).toBe('two lines')
     const long = 'a'.repeat(79) + '😀tail'

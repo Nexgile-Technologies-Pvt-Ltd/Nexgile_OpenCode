@@ -211,6 +211,40 @@ describe('asking', () => {
     expect(chatTitleOf('\u0007')).toBe('')
   })
 
+  test('AGT-3.2: a chosen skill goes with the next question only; a refused one stays with its sentence', async () => {
+    const skill = { id: OTHER, name: 'review-requirements', title: 'Review requirements', description: null, category: 'requirements' as const, builtin: false }
+    const bodies: unknown[] = []
+    let refuse: { status: number; code: string; details?: Record<string, unknown> } | null = { status: 404, code: 'not_found', details: { reason: 'skill_not_found' } }
+    const { store } = setup({
+      'specs.agentChats.create': () => ({ chat: chat({ title: '' }) }),
+      'specs.agentChats.send': (input) => {
+        bodies.push(input.body)
+        return refuse ?? { messageId: A, question: question('Review it'), answer: message() }
+      },
+    })
+    store.chooseSkill(skill)
+    store.setDraft('Review it')
+    expect(await store.send()).toBe(false)
+    expect(store.snapshot().skill).toEqual(skill)
+    expect(store.snapshot().draft).toBe('Review it')
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.skillGone')
+    refuse = { status: 403, code: 'feature_disabled', details: { flag: 'specs.agent_chat_skills' } }
+    expect(await store.send()).toBe(false)
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.skillsOff')
+    // choosing again clears the sentence
+    store.chooseSkill(skill)
+    expect(store.snapshot().problem).toBeNull()
+    refuse = null
+    expect(await store.send()).toBe(true)
+    expect(store.snapshot().skill).toBeNull()
+    expect(bodies).toEqual([
+      { text: 'Review it', skillId: OTHER },
+      { text: 'Review it', skillId: OTHER },
+      { text: 'Review it', skillId: OTHER },
+    ])
+    store.stop()
+  })
+
   test('a refused question keeps the draft and shows its sentence', async () => {
     const { store } = setup({ 'specs.agentChats.create': () => ({ status: 409, code: 'chat_full', details: { max: 200 } }) })
     store.setDraft('One more?')

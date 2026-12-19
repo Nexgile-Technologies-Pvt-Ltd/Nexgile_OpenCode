@@ -162,6 +162,10 @@ no category, or one the app does not know, is listed under General.
 | Feedback | `feedback` | sorts or answers feedback |
 | Tests | `tests` | plans or writes tests |
 
+In Ask the agent, the drawer suggests up to four skills of the categories that fit the page or document you look at,
+above the question box, and `/` in the box lists them all by category
+([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
+
 ## What a skill holds
 
 ```markdown

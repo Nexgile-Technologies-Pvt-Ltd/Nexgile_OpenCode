@@ -15,7 +15,7 @@
  * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import type { AgentChatCitation, AgentChatContextPage, AgentChatMessageContext } from '@nexgile/platform-client'
+import type { AgentChatCitation, AgentChatContextPage, AgentChatMessageContext, SkillCategoryName } from '@nexgile/platform-client'
 
 /** The project whose agent the drawer talks to. */
 export interface AgentProject {
@@ -38,6 +38,8 @@ export interface AgentTarget {
   contextNow?: () => AgentChatMessageContext
   /** The editor's: a doc citation of the document open moves the editor to its heading instead of leaving the page. */
   onCiteHere?: (citation: Extract<AgentChatCitation, { kind: 'doc' }>) => boolean
+  /** AGT-3.2: the skill categories the page suggests above the box (absent: what its context implies). */
+  skills?: readonly SkillCategoryName[]
 }
 
 export interface AgentDrawerState {

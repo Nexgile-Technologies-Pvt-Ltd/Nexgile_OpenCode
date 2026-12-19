@@ -14,6 +14,8 @@
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
  *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
+ * - AGT-3.2: `chooseSkill(skill)` sets the skill the next question carries (`skillId`); a sent question clears it, a
+ *   refused one keeps it with the problem (`skill_not_found`: the skill is gone or no longer theirs).
  * - GRN-2: `answer(answers)` sends the answers to the Questions card of the chat's last answer, or its skip, as the
  *   person's next message (the server writes its text); a card answered meanwhile (another tab) answers 409
  *   `questions_closed`, and the chat is read again so that the card shows what was sent. The chat list's `needsInput`
@@ -40,6 +42,7 @@ import { noteAgentRefusal } from '../readiness'
 import { applyProblem, chatProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
+import type { ChatSkill } from './skill-menu'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -101,6 +104,8 @@ export interface ChatState {
   busy: boolean
   /** The question box. */
   draft: string
+  /** AGT-3.2: the skill the next question carries (the "/" menu or a suggested skill), until it is sent. */
+  skill: ChatSkill | null
   problem: AgentProblem | null
   /** AGT-4.3: what the next question points the agent at (the `@` picker, Add to chat). */
   references: DraftReference[]
@@ -134,6 +139,8 @@ export interface ChatStore {
   load(): Promise<void>
   open(chatId: string | null): Promise<void>
   setDraft(text: string): void
+  /** AGT-3.2: the skill the next question carries (null: none). */
+  chooseSkill(skill: ChatSkill | null): void
   send(opts?: SendOptions): Promise<boolean>
   /** GRN-2: the answers to the open Questions card, or its skip. */
   answer(answers: CardAnswers): Promise<boolean>
@@ -233,7 +240,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
   const listeners = new Set<() => void>()
-  let state: ChatState = { chats: undefined, chatId: null, messages: [], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [] }
+  let state: ChatState = { chats: undefined, chatId: null, messages: [], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
   // AGT-4.3: each chat's files in the box (the page may switch chats while one uploads)
@@ -582,6 +589,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ draft: text })
     },
 
+    chooseSkill(skill) {
+      set({ skill, problem: null })
+    },
+
     async send(opts = {}) {
       const text = state.draft
       if (state.busy || stopped || !text.trim() || streamingAnswer(state.messages)) return false
@@ -590,6 +601,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ busy: true, problem: null })
       let chatId = state.chatId
       const refs = state.references
+      const skill = state.skill
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -599,6 +611,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           ...(opts.context !== undefined ? { context: opts.context } : {}),
           ...(refs.length > 0 ? { references: refs.map((r) => r.ref) } : {}),
           ...(ready.length > 0 ? { attachmentIds: ready.map((f) => f.attachmentId!) } : {}),
+          ...(skill ? { skillId: skill.id } : {}),
         }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
@@ -608,7 +621,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           chatId,
           filesOf(chatId).filter((f) => !taken.has(f.key) && f.status !== 'refused' && f.status !== 'failed'),
         )
-        set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [] })
+        // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next
+        set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
         added(chatId, sent, chatTitleOf(text))
         return true
       } catch (error) {

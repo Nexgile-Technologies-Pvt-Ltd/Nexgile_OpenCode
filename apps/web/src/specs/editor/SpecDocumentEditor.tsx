@@ -208,7 +208,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(projectEvents ? { projectEvents: true } : {}),
   }
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
-  useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, editor, selection })
+  useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
   // the document (synced, or its offline copy), so the first run never competes with opening it

@@ -20,10 +20,13 @@
  * **Add to chat** (`add-to-chat.ts`), and files (**Attach files**, dropped anywhere on the chat, or pasted), each with
  * its progress and ×. What the box refuses it says in a sentence (`aria-live`). A sent question shows its chips, each
  * opening its item (a file: its download).
+ * AGT-3.2: skills (`SkillPicker.tsx`): "/" in the question box opens the project's skills, the page's suggested skills
+ * stand above it, the chosen one goes with the next question, and a question and an answer name their skills ("Used
+ * skill: …"). Hidden while `specs.agent_chat_skills` is off.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatCitation, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -49,6 +52,8 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { QuestionBox, type SkillOffer } from './SkillPicker'
+import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -97,6 +102,9 @@ export interface AskAgentViewProps {
   /** AGT-4.3: the kill switches' answers; off, the box offers no `@` or no files. */
   referencesOn?: boolean
   filesOn?: boolean
+  /** AGT-3.2: the project's skills for the "/" menu and the page's suggestions; absent while skills are off. */
+  skills?: SkillOffer | null
+  onChooseSkill?(skill: ChatSkill | null): void
 }
 
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
@@ -388,6 +396,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
                 : t('specs.agent.chat.questions.sentNote')}
         </p>
         <SentChips message={message} props={props} />
+        {message.skills && message.skills.length > 0 && (
+          <p className="text-label-sm text-foreground/70" data-chat-message-skill="">
+            {t('specs.agent.chat.skills.chosen')} {skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ')}
+          </p>
+        )}
       </li>
     )
   }
@@ -412,6 +425,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {note && (
         <p className="text-label-sm text-foreground/70" data-answer-tools-note="">
           {t(note)}
+        </p>
+      )}
+      {!streaming && message.skills && message.skills.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-answer-skills="">
+          {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
         </p>
       )}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
@@ -478,7 +496,7 @@ export function AskAgentView(props: AskAgentViewProps) {
       if (files.length > 0) props.onAddFiles?.(files)
     },
   }
-  const submit = (e: FormEvent) => {
+  const submit = (e: SyntheticEvent) => {
     e.preventDefault()
     if (canSend) props.onSend()
   }
@@ -526,7 +544,7 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
   waiting: boolean
   gone: boolean
   dropping: boolean
-  submit(e: FormEvent): void
+  submit(e: SyntheticEvent): void
   ids: { questionId: string; hintId: string }
 }) {
   const { t } = useTranslation()
@@ -552,6 +570,8 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
     e.preventDefault()
     props.onAddFiles?.(files)
   }
+  const onChooseSkill = props.onChooseSkill
+  const offer: SkillOffer | null = onChooseSkill ? (props.skills ?? null) : null
   return (
     <>
       {props.setup}
@@ -620,21 +640,19 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {t('specs.agent.chat.questionLabel')}
           </label>
           <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
-          <textarea
-            ref={props.questionRef}
+          <QuestionBox
             id={questionId}
-            rows={3}
+            hintId={hintId}
             value={state.draft}
-            onChange={(e) => onQuestion(e.target.value, e.target.selectionStart)}
+            onDraft={onQuestion}
             onPaste={onPaste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
-            }}
+            onSubmit={submit}
             placeholder={t(refsOn ? 'specs.agent.chat.questionPlaceholderRefs' : 'specs.agent.chat.questionPlaceholder')}
-            aria-describedby={hintId}
-            aria-invalid={tooLong ? true : undefined}
-            className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
-            data-chat-question=""
+            tooLong={tooLong}
+            offer={offer}
+            chosen={state.skill}
+            {...(onChooseSkill ? { onChoose: onChooseSkill } : {})}
+            {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
           <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
@@ -647,6 +665,7 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
             {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
+            {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
@@ -706,6 +725,8 @@ export interface AskAgentProps {
   changes?: AgentChangesSource
   /** AGT-4.3: where the `@` picker searches and whose members it offers; without it, no `@` and no files. */
   pick?: PickSource
+  /** AGT-3.2: where the project's skills are read, and the categories the page suggests. */
+  skills?: AgentSkillsSource
 }
 
 export interface PickSource {
@@ -745,6 +766,28 @@ function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson
   return people
 }
 
+export interface AgentSkillsSource {
+  client: SkillsClient
+  orgId: string
+  projectId: string
+  categories?: readonly SkillCategoryName[]
+}
+
+const NO_CATEGORIES: readonly SkillCategoryName[] = []
+
+/** AGT-3.2: the project's skills while `specs.agent_chat_skills` is on (null otherwise). */
+function useSkillOffer(s: AgentSkillsSource | undefined): AskAgentViewProps['skills'] {
+  const on = useFlag('specs.agent_chat_skills', s?.orgId ?? null)
+  const client = s?.client
+  const orgId = s?.orgId
+  const projectId = s?.projectId
+  const source = useMemo(() => (client && orgId && projectId && on ? skillsSourceFor(client, orgId, projectId) : null), [client, orgId, projectId, on])
+  const state = useSkills(source)
+  const categories = s?.categories ?? NO_CATEGORIES
+  const load = useCallback((opts?: { force?: boolean }) => void source?.load(opts), [source])
+  return useMemo(() => (source ? { state, categories, load } : null), [source, state, categories, load])
+}
+
 export interface AgentChangesSource {
   client: ChangesClient
   orgId: string
@@ -771,7 +814,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
@@ -801,6 +844,13 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       if (caret !== null) el.setSelectionRange(caret, caret)
     }, 0)
   }
+  const offer = useSkillOffer(skills)
+  // a send refused because its skill is gone: the menu reads the list again at once instead of after a minute
+  const skillGone = state.problem?.key === 'specs.agent.chat.errors.skillGone'
+  const loadSkills = offer?.load
+  useEffect(() => {
+    if (skillGone) loadSkills?.({ force: true })
+  }, [skillGone, loadSkills])
   const { setup, setupDone } = useSetupCard(readiness)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
@@ -887,6 +937,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onRemoveReference={store.removeReference}
         onAddFiles={(files) => void store.addFiles(files, sendOptions?.())}
         onRemoveFile={(key) => void store.removeFile(key)}
+        skills={offer}
+        onChooseSkill={store.chooseSkill}
       />
     </>
   )

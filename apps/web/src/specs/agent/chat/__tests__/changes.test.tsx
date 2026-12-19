@@ -331,7 +331,7 @@ describe('in the chat', () => {
   test('the box stands above the chip and the question box; the last answer\'s id and status read the counts again', () => {
     const html = render(
       createElement(AskAgentView, {
-        state: { chats: [], chatId: CHAT, messages: [], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [] },
+        state: { chats: [], chatId: CHAT, messages: [], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] },
         place,
         locale: 'en',
         confirmingDelete: null,

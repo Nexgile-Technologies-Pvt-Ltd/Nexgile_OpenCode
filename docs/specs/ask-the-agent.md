@@ -286,9 +286,8 @@ A project's [skills](skills.md) are instructions its team wrote for a kind of wo
 document, how to split a design into work items. Ask the agent uses them in two ways (AGT-3):
 
 - **A skill you choose.** A question can carry one skill of the chat's project. The agent gets the skill's
-  instructions with your question, in a section of their own, and follows them for that question. Choosing a skill
-  in the question box (the "/" menu, and the skills each page suggests above the box) is AGT-3.2 (#648); until then a
-  client chooses one with `skillId` on the send route
+  instructions with your question, in a section of their own, and follows them for that question. You choose it in
+  the question box (below); a client of the API sends `skillId` with the question
   ([platform-api README](../../apps/platform-api/README.md#ask-the-agent)).
 - **A skill the agent picks.** Each answer's instructions list the project's skills you may read: each one's name,
   title and description, those with a description first, at most 50 (with a note when there are more). When your
@@ -296,8 +295,33 @@ document, how to split a design into work items. Ask the agent uses them in two 
 - **What an answer records.** An answer keeps the skills that reached the agent: the skill you chose, then each skill
   the agent read, in the order they were first used, at most 20 (`skills` on the message: id, name, title, and `deleted` once a skill was deleted
   since). Your question keeps the skill you chose. Later questions of the chat remind the agent which skill an earlier
-  question chose, by name. These records are what "Used skill: <name>" on an answer (AGT-3.2) shows, and they are in
-  your personal export (`skillIds`).
+  question chose, by name. An ended answer shows them as "Used skill: <title>" ("Used skills: …" for more, "(deleted)"
+  after a deleted one), and they are in your personal export (`skillIds`).
+
+### Choosing a skill in the question box
+
+- **The "/" menu.** Type `/` at the start of the box or after a space: a menu of the project's skills opens above
+  the box, grouped by category (General, Knowledge, Requirements, Design, Work items, Feedback, Tests), each with its
+  title, `/name`, "Built in" for a copy of a built-in skill, and its description. The letters after the `/` narrow it:
+  skills whose name or title starts with them come first, then those with a word that starts with them, then those
+  that contain them. A `/` inside a word or an address (`https://…`) opens nothing.
+- **Keys.** The arrow keys move through the menu (it wraps; Home and End go to the ends) and Enter chooses; a click
+  chooses too. Escape closes the menu only, and the drawer stays open; it opens again once you type or move the
+  caret. Tab reaches the list itself, where the same keys work and Escape brings you back to the box. A screen reader
+  hears how many skills match and which one is active.
+- **What choosing does.** The `/…` you typed leaves the box, and the skill shows above it ("Skill: <title>") with a ×
+  to remove it. One skill per question: choosing another replaces it. It goes with the next question you send and
+  is then cleared; a refused question keeps it, so you can send again or remove it.
+- **Suggested skills.** Above the box, the drawer suggests up to four skills of the categories that fit what you
+  look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
+  design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
+  work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge
+  page, Knowledge; the Specs page, Requirements and Design. Other pages and the Agent page suggest none. Pressing a
+  suggestion chooses it; pressing it again removes it.
+- **When it goes wrong.** While the list is read the menu says so; if it cannot be read, it says so and `/` tries
+  again. The list is read again after a minute. A skill deleted after you chose it is refused when you send ("The
+  skill you chose is gone…"), and the menu then reads the list again. With skills turned off the box has no menu,
+  no suggestions and no hint, and a question already carrying a skill is refused until you remove it.
 
 The rules:
 

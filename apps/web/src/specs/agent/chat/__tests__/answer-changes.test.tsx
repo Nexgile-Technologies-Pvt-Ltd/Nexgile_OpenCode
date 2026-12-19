@@ -130,7 +130,7 @@ const answer = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
 const view = (message: AgentChatMessage) =>
   render(
     createElement(AskAgentView, {
-      state: { chats: [chat], chatId: CHAT, messages: [message], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [] },
+      state: { chats: [chat], chatId: CHAT, messages: [message], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] },
       place,
       locale: 'en',
       confirmingDelete: null,

@@ -10,6 +10,8 @@ import { AGENT_CHAT_LIMITS, type AgentChat, type AgentChatMessage, type AgentCha
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, liveWords, type AskAgentViewProps } from '../AskAgentPanel'
 import type { ChatState } from '../store'
+import { filterSkills, type ChatSkill, type SkillsState } from '../skill-menu'
+import { SkillMenuList } from '../SkillPicker'
 
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
@@ -39,7 +41,7 @@ const question: AgentChatMessage = answer({ id: '01a2273d-97a2-7000-9e62-0000000
 const view = (state: Partial<ChatState> = {}, over: Partial<AskAgentViewProps> = {}) =>
   render(
     createElement(AskAgentView, {
-      state: { chats: [chat], chatId: CHAT, messages: [question, answer()], opening: false, busy: false, draft: '', problem: null, references: [], files: [], notices: [], ...state },
+      state: { chats: [chat], chatId: CHAT, messages: [question, answer()], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [], ...state },
       place,
       locale: 'en',
       confirmingDelete: null,
@@ -365,5 +367,83 @@ describe('AGT-4.3: the box’s chips and files', () => {
     expect(textOf(html)).toContain('Requirements: “The account locks”')
     expect(html).toMatch(new RegExp(`href="/api/v1/orgs/${ID(1)}/agent-chats/${CHAT}/attachments/${ID(5)}/file"[^>]*target="_blank"[^>]*rel="noopener noreferrer"`))
     expect(textOf(html)).toContain('10.0 MB')
+  })
+})
+
+describe('AGT-3.2: skills', () => {
+  const S = (n: number, name: string, title: string, category: ChatSkill['category'], over: Partial<ChatSkill> = {}): ChatSkill => ({ id: `01a2273d-97a2-7000-9e62-0000000005${String(n).padStart(2, '0')}`, name, title, description: null, category, builtin: false, ...over })
+  const review = S(1, 'review-requirements', 'Review requirements', 'requirements', { description: 'Check that each requirement has a criterion.' })
+  const rules = S(2, 'requirements-writing-rules', 'Requirements writing rules', 'requirements', { builtin: true })
+  const design = S(3, 'review-design', 'Review design', 'design')
+  const ready: SkillsState = { status: 'ready', skills: [review, rules, design] }
+  const offer = (over: Partial<NonNullable<AskAgentViewProps['skills']>> = {}): Partial<AskAgentViewProps> => ({ skills: { state: ready, categories: ['requirements'], load: () => {}, ...over }, onChooseSkill: () => {} })
+
+  test("the page's skills above the box, the chosen one with its ×, and the hint; nothing of it while skills are off", () => {
+    const html = view({ draft: 'Review it' }, offer())
+    expect(html).toMatch(/role="group" aria-labelledby="[^"]+" data-chat-skill-suggestions=""/)
+    expect(html).toContain('data-chat-skill-suggestion="requirements-writing-rules"')
+    expect(html).toContain('data-chat-skill-suggestion="review-requirements"')
+    // only the page's categories
+    expect(html).not.toContain('data-chat-skill-suggestion="review-design"')
+    expect(html).toContain('aria-pressed="false"')
+    expect(html).toContain('aria-autocomplete="list"')
+    expect(textOf(html)).toContain('Type / to choose a skill.')
+    expect(html).not.toContain('data-chat-skill=')
+    const chosen = view({ draft: 'Review it', skill: review }, offer())
+    expect(chosen).toMatch(/data-chat-skill="review-requirements"/)
+    expect(textOf(chosen)).toContain('Skill: Review requirements')
+    expect(chosen).toContain('aria-label="Remove the skill Review requirements"')
+    expect(chosen).toMatch(/aria-pressed="true"[^>]*data-chat-skill-suggestion="review-requirements"/)
+    // a page that suggests none, and skills off
+    expect(view({}, offer({ categories: [] }))).not.toContain('data-chat-skill-suggestions')
+    const off = view({ draft: 'Review it' })
+    for (const bit of ['data-chat-skill', 'aria-autocomplete', 'data-chat-skill-hint']) expect(off).not.toContain(bit)
+    // skills turned off after one was chosen: no menu, suggestions or hint, but the chosen one stays with its ×, so
+    // the person can remove what the send is refused for
+    const offChosen = view({ draft: 'Review it', skill: review }, { skills: null, onChooseSkill: () => {} })
+    expect(offChosen).toMatch(/data-chat-skill="review-requirements"/)
+    expect(offChosen).toContain('aria-label="Remove the skill Review requirements"')
+    for (const bit of ['data-chat-skill-suggestions', 'aria-autocomplete', 'data-chat-skill-hint']) expect(offChosen).not.toContain(bit)
+  })
+
+  test('a question names the skill it chose; an ended answer the skills it used, a deleted one marked; a streaming one none yet', () => {
+    const skills = [
+      { id: review.id, name: review.name, title: review.title, deleted: false },
+      { id: design.id, name: 'gone', title: 'Gone soon', deleted: true },
+    ]
+    const asked = { ...question, skills: [skills[0]!] }
+    const html = view({ messages: [asked, answer({ skills })] })
+    expect(html).toMatch(/data-chat-message-skill="">Skill: Review requirements<\/p>/)
+    expect(html).toMatch(/data-answer-skills="">Used skills: Review requirements, Gone soon \(deleted\)<\/p>/)
+    expect(view({ messages: [asked, answer({ skills: [skills[0]!] })] })).toMatch(/data-answer-skills="">Used skill: Review requirements<\/p>/)
+    expect(view({ messages: [asked, answer({ skills, status: 'streaming', finishedAt: null })] })).not.toContain('data-answer-skills')
+    expect(view()).not.toMatch(/data-chat-message-skill|data-answer-skills/)
+  })
+
+  test('the menu: groups by category with their names, the active option selected, built-in and descriptions; its states', () => {
+    const menu = (state: SkillsState, query = '', active = 0) => render(createElement(SkillMenuList, { id: 'm', state, groups: filterSkills(state.skills, query), active, query, onPick: () => {} }))
+    const html = menu(ready)
+    expect(html).toMatch(/role="listbox" aria-label="Skills"/)
+    // the list scrolls, so Tab reaches it (axe: scrollable-region-focusable); it names its own active option
+    expect(html).toMatch(/id="m" role="listbox" aria-label="Skills" tabindex="0" aria-activedescendant="m-o0"[^>]*data-chat-skill-menu=""/)
+    expect(menu(ready, '', 2)).toMatch(/aria-activedescendant="m-o2"/)
+    expect(html).toMatch(/role="group" aria-labelledby="m-requirements"/)
+    expect(textOf(html)).toContain('Requirements')
+    expect(textOf(html)).toContain('Design')
+    // the first option is active, by its id
+    expect(html).toMatch(/id="m-o0" role="option" aria-selected="true"/)
+    expect(html).toMatch(/id="m-o1" role="option" aria-selected="false"/)
+    expect(textOf(html)).toContain('Built in')
+    expect(textOf(html)).toContain('Check that each requirement has a criterion.')
+    expect(textOf(html)).toContain('/review-requirements')
+    expect(menu(ready, 'design', 0)).not.toContain('data-chat-skill-option="review-requirements"')
+    expect(textOf(menu(ready, 'zzz'))).toContain('No skill matches “zzz”.')
+    // a status is no list and takes no focus
+    expect(menu(ready, 'zzz')).not.toMatch(/role="listbox"|tabindex|aria-activedescendant/)
+    expect(textOf(menu({ status: 'loading', skills: [] }))).toContain('Reading the skills…')
+    expect(textOf(menu({ status: 'failed', skills: [] }))).toContain('The skills could not be read. Type / again to try once more.')
+    expect(textOf(menu({ status: 'ready', skills: [] }))).toContain('There are no skills here yet. Add them on the Skills page.')
+    // a list read before stays while it is read again
+    expect(menu({ status: 'loading', skills: [review] })).toContain('data-chat-skill-option="review-requirements"')
   })
 })
