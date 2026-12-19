@@ -13,6 +13,7 @@
  *                                        settings for Admins and Owners
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
  *                                        installs
+ *   'shared/<documentId>'                a document shared with the person (EDT-7), opened without its project
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5)
@@ -65,6 +66,8 @@ export type SpecsRoute =
   /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
   | { page: 'skillsLibrary' }
   | { page: 'librarySkill'; skillId: string }
+  /** A document shared with the person (EDT-7), by its id (a UUID). */
+  | { page: 'sharedDocument'; documentId: string }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -123,6 +126,8 @@ const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
 /** The Skills Library's part of the address (SAG-03); a project key is upper case, so it can never be one. */
 const SKILLS_LIBRARY_SEGMENT = 'skills-library'
+/** A shared document's part of the address (EDT-7); lower case, so never a project key either. */
+const SHARED_SEGMENT = 'shared'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -145,6 +150,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
   }
+  if (first === SHARED_SEGMENT) return second !== undefined && third === undefined && UUID.test(second) ? { page: 'sharedDocument', documentId: second.toLowerCase() } : NOT_FOUND
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
@@ -220,6 +226,12 @@ export function skillsLibraryPath(orgSlug: string): string {
 /** A skill of the organisation's Skills Library (SAG-03). */
 export function librarySkillPath(orgSlug: string, skillId: string): string {
   return `${skillsLibraryPath(orgSlug)}/${enc(skillId)}`
+}
+
+/** A document shared with the person (EDT-7), with a comment thread open when given (SPC-05's `?thread=`). */
+export function sharedDocumentPath(orgSlug: string, documentId: string, threadId?: string | null): string {
+  const base = `${specsHomePath(orgSlug)}/${SHARED_SEGMENT}/${enc(documentId)}`
+  return threadId ? `${base}?thread=${enc(threadId)}` : base
 }
 
 export function myWorkPath(orgSlug: string): string {

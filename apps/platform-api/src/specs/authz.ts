@@ -15,6 +15,12 @@
  * - SPJ-2: an organisation owner or admin may also archive any project (`project.delete`, a project owner's right),
  *   and the `spec_project_any` resolver answers for a project whether it is archived or not, so the restore route
  *   is checked the same way (the actions of the role the person has on it) and can say that a project is not archived.
+ * - A document shared with the person (EDT-7, `spec_document_shares`) adds the document actions of the share's role
+ *   (`viewer` or `commenter`; an organisation `viewer` is capped at `viewer`) to what their project role gives, for
+ *   the objects that name it as `sharedDocumentId`: the `spec_document_shared` type (the routes of the document's
+ *   own content: its text, its live editing, its comments, suggestions and versions) and the comment, suggestion,
+ *   version and attachment types of that document. Never for `spec_document` itself, so routes that read across
+ *   documents (links, checks, knowledge) stay with the project role, and never a project action.
  * - Non-person sources (an agent, an automation, an MCP client, an API token) act as their person, and their
  *   scopes can only narrow the actions.
  * - A document whose `lock` is `approved` refuses `document.edit` to everyone (SPC-07).
@@ -23,7 +29,7 @@
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
 import type { OrgTx } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, type OrgRole, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
+import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { decide, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { roleAllows } from '../authz/policy.ts'
@@ -121,6 +127,31 @@ export function specsActionsOf(role: SpecsRole, orgRole: OrgRole | null): SpecsA
   return actions
 }
 
+/** The roles a document can be shared with (EDT-7), highest first: the client's list (schemas/specs-shares.ts). */
+export { SPECS_SHARE_ROLES }
+export type { SpecsShareRole }
+
+/** What a share can give: the document actions of a Commenter at most, never a project action. */
+export const DOCUMENT_SHARE_ACTIONS: readonly SpecsAction[] = ['document.read', 'document.comment', 'document.suggest']
+
+export function isSpecsShareRole(value: unknown): value is SpecsShareRole {
+  return typeof value === 'string' && (SPECS_SHARE_ROLES as readonly string[]).includes(value)
+}
+
+/**
+ * The role a share gives a person with organisation role `orgRole` (EDT-7): none outside the organisation, at most
+ * `viewer` for the organisation's view-only role, as `combineRoles` caps a project role.
+ */
+export function shareRoleOf(orgRole: OrgRole | null, shareRole: SpecsShareRole | null): SpecsShareRole | null {
+  if (!orgRole || !shareRole) return null
+  return orgRole === 'viewer' ? 'viewer' : shareRole
+}
+
+/** The actions a share of `role` gives on its document, sorted. */
+export function actionsOfShareRole(role: SpecsShareRole): SpecsAction[] {
+  return actionsOfSpecsRole(role).filter((a) => DOCUMENT_SHARE_ACTIONS.includes(a))
+}
+
 /** The higher of two roles (null counts as no role). */
 export function higherRole(a: SpecsRole | null, b: SpecsRole | null): SpecsRole | null {
   if (!a) return b
@@ -184,11 +215,40 @@ export async function effectiveAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId
   return { role: combineRoles(row.orgRole, row.projectRole, project.visibility), orgRole: row.orgRole }
 }
 
+/**
+ * `effectiveAccess`, and the role a share of `documentId` gives the person (EDT-7, `shareRoleOf`), in one read: what
+ * a resolver of an object of that document needs. `shareRole` is null without a share, or outside the organisation.
+ */
+export async function effectiveDocumentAccess(
+  tx: OrgTx,
+  actor: Pick<SpecsActor, 'userId'>,
+  project: SpecsProjectRef,
+  documentId: string,
+): Promise<{ role: SpecsRole | null; orgRole: OrgRole | null; shareRole: SpecsShareRole | null }> {
+  if (tx.orgId !== project.orgId) throw new Error('effectiveDocumentAccess: the transaction is for another organisation')
+  const rows = await tx.named('specs.authz.role_shared')<{ orgRole: OrgRole; projectRole: SpecsRole | null; shareRole: SpecsShareRole | null }>`
+    select m.role as "orgRole", pm.role as "projectRole", ds.role as "shareRole"
+    from memberships m
+    join organizations o on o.id = m.org_id
+    left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
+    left join spec_document_shares ds on ds.org_id = m.org_id and ds.document_id = ${documentId} and ds.project_id = ${project.id} and ds.user_id = m.user_id
+    where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
+  const row = rows[0]
+  if (!row) return { role: null, orgRole: null, shareRole: null }
+  return { role: combineRoles(row.orgRole, row.projectRole, project.visibility), orgRole: row.orgRole, shareRole: shareRoleOf(row.orgRole, row.shareRole) }
+}
+
 /** What a resolver needs to know about the object an id names. */
 export interface SpecsTargetInfo {
   projectId: string
   /** A document whose `lock` is `approved` (SPC-07): nobody may edit it. */
   locked?: boolean
+  /**
+   * The document whose shares (EDT-7) count for this object: set by the resolvers of a document's own content (the
+   * `spec_document_shared` type, and its comments, suggestions, versions and attachments). Absent: the project role
+   * alone decides.
+   */
+  sharedDocumentId?: string
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -214,19 +274,36 @@ export async function findAnyProject(tx: OrgTx, projectId: string): Promise<Spec
   return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility } : null
 }
 
+type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null>
+
+/**
+ * The specs actions a person has on an object (`info`): their project role's (with SPJ-2's `project.delete` of an
+ * organisation owner or admin), and a share's of `info.sharedDocumentId` (EDT-7). Null when they have neither (or the
+ * project is not there for `findProject`): the object answers 404.
+ */
+async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, findProject: FindProject = findLiveProject): Promise<SpecsAction[] | null> {
+  const project = await findProject(tx, info.projectId)
+  if (!project) return null
+  const { role, orgRole, shareRole } = info.sharedDocumentId
+    ? await effectiveDocumentAccess(tx, { userId }, project, info.sharedDocumentId)
+    : { ...(await effectiveAccess(tx, { userId }, project)), shareRole: null }
+  if (!role && !shareRole) return null
+  const actions = new Set<SpecsAction>(role ? specsActionsOf(role, orgRole) : [])
+  if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
+  if (info.locked) actions.delete('document.edit')
+  return [...actions].sort()
+}
+
 /** The actions `principal` has on the object `find` locates, or null (404) when there is none or no role on it. */
-async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null> = findLiveProject): Promise<ReadonlySet<Action> | null> {
+async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: FindProject = findLiveProject): Promise<ReadonlySet<Action> | null> {
   if (!info) return null
   const userId = memberIdOf(principal)
   if (!userId) return null
-  const project = await findProject(tx, info.projectId)
-  if (!project) return null
-  const { role, orgRole } = await effectiveAccess(tx, { userId }, project)
-  if (!role) return null
+  const allowed = await specsActionsOn(tx, userId, info, findProject)
+  if (!allowed) return null
   const scopes = scopesOf(principal)
   const actions = new Set<Action>()
-  for (const a of specsActionsOf(role, orgRole)) {
-    if (info.locked && a === 'document.edit') continue
+  for (const a of allowed) {
     const name = specsAction(a)
     if (scopes && !scopes.includes(name)) continue
     actions.add(name)
@@ -272,8 +349,9 @@ export function registerSpecsResolver(
 }
 
 /**
- * The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document; and
- * SPJ-2's project archived or not (`POST …/spec-projects/:projectId/restore`).
+ * The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document;
+ * SPJ-2's project archived or not (`POST …/spec-projects/:projectId/restore`); and EDT-7's `spec_document_shared`, the
+ * same document where a share of it counts too (the routes of its own content).
  */
 export function specsCoreResolvers(): ResourceGrantResolver[] {
   return [
@@ -293,6 +371,10 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
       return rows[0] ? { projectId: rows[0].projectId } : null
     }),
     specsResolver('spec_document', findDocumentTarget),
+    specsResolver('spec_document_shared', async (tx, id) => {
+      const target = await findDocumentTarget(tx, id)
+      return target ? { ...target, sharedDocumentId: id } : null
+    }),
   ]
 }
 
@@ -319,14 +401,27 @@ export async function mayEditDocument(tx: OrgTx, actor: Pick<SpecsActor, 'userId
 /**
  * A person's access to a live document now (SPC-02 step 10, the rights check of open connections): `write` with
  * `specs.document.edit`, `read` with `specs.document.read` only, `none` without either (no role on its project, an
- * archived project, a deleted document or spec).
+ * archived project, a deleted document or spec). With `shares`, a share of the document counts too (EDT-7: the live
+ * editing of a shared document, and who may be mentioned in its comments).
  */
-export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string): Promise<'write' | 'read' | 'none'> {
+export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string, opts: { shares?: boolean } = {}): Promise<'write' | 'read' | 'none'> {
   if (!UUID.test(documentId)) return 'none'
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
-  const actions = await resolveActions(tx, principal, await findDocumentTarget(tx, documentId))
+  const target = await findDocumentTarget(tx, documentId)
+  const actions = await resolveActions(tx, principal, target && opts.shares ? { ...target, sharedDocumentId: documentId } : target)
   if (!actions?.has(specsAction('document.read'))) return 'none'
   return actions.has(specsAction('document.edit')) ? 'write' : 'read'
+}
+
+/**
+ * The specs actions a person has on a live document, a share of it counted (EDT-7): the `allowed` of a shared
+ * document's answer. Empty when they have none (the document or its project is gone, or no role and no share).
+ */
+export async function documentActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, documentId: string): Promise<SpecsAction[]> {
+  if (!UUID.test(documentId)) return []
+  const target = await findDocumentTarget(tx, documentId)
+  const actions = target ? await specsActionsOn(tx, actor.userId, { ...target, sharedDocumentId: documentId }) : null
+  return (actions ?? []).filter((a) => !actor.scopes || actor.scopes.includes(specsAction(a)))
 }
 
 /** Register the resolvers of this issue in `registry` (each type once; a registry that has them is left as it is). */
@@ -354,6 +449,8 @@ export interface SpecsTarget {
   projectId: string
   specId?: string
   documentId?: string
+  /** With `documentId`: a share of the document counts too (EDT-7, the `spec_document_shared` type). */
+  shared?: boolean
 }
 
 /**
@@ -370,7 +467,7 @@ export async function authorizeSpecs(
   via: ResourceGrantRegistry | Pick<Authorizer, 'check'> = defaultResourceGrants,
 ): Promise<void> {
   const resource: ResourceRef = target.documentId
-    ? { type: 'spec_document', id: target.documentId, orgId: tx.orgId }
+    ? { type: target.shared ? 'spec_document_shared' : 'spec_document', id: target.documentId, orgId: tx.orgId }
     : target.specId
       ? { type: 'spec', id: target.specId, orgId: tx.orgId }
       : { type: 'spec_project', id: target.projectId, orgId: tx.orgId }

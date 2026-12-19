@@ -4,7 +4,8 @@
  * newest activity first. "New project" for people allowed `specs.project.create` (organisation owners, admins and
  * editors); the view-only role is told to ask an admin. The list is read again on window focus and every 30 s, so a
  * project someone added the person to shows without a reload. The header links to My work, Connect a coding agent and
- * the organisation's Skills Library (SAG-03).
+ * the organisation's Skills Library (SAG-03). Below the projects, "Shared with me" (EDT-7): documents of other
+ * projects shared with the person.
  *
  * SPJ-2: under **Archived**, the archived projects the person may restore (a project's owner, an organisation's owners
  * and admins: only what `GET …/archived-spec-projects` returns for them), newest archived first, each with the date it
@@ -14,7 +15,7 @@
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -99,6 +100,7 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
     </section>
   )
 }
+import { SharedWithMe } from '../shares/SharedWithMe'
 
 export interface SpecsHomeViewProps {
   orgSlug: string
@@ -112,6 +114,8 @@ export interface SpecsHomeViewProps {
   /** SPJ-2: what the last archive or restore did, in a polite live region. */
   notice?: string | null
   noticeRef?: Ref<HTMLDivElement>
+  /** EDT-7's "Shared with me", under the projects. */
+  shared?: ReactNode
 }
 
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
@@ -145,7 +149,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, shared }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -200,6 +204,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ul>
         </section>
       )}
+      {shared}
       {archived && <ArchivedProjects {...archived} />}
     </div>
   )
@@ -278,6 +283,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       archived={{ snapshot: archived.snapshot, restoringId, problem, onRestore: item => void restore(item) }}
       notice={notice}
       noticeRef={noticeRef}
+      shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )
 }

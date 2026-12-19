@@ -51,6 +51,8 @@ import '../approvals'
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
+// EDT-7: Share in the document toolbar
+import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code
 import '../design-docs'
 

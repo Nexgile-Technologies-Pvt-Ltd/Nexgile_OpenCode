@@ -50,10 +50,14 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
 
 const people = new Map<string, Promise<MentionCandidate[]>>()
 
-/** The project's members as people to mention (read once per project for the page's life). */
-export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string): readonly MentionCandidate[] {
+/** The project's members as people to mention (read once per project for the page's life); none without a project. */
+export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string | null): readonly MentionCandidate[] {
   const [list, setList] = useState<readonly MentionCandidate[]>([])
   useEffect(() => {
+    if (projectId === null) {
+      setList([])
+      return
+    }
     let alive = true
     const key = `${orgId}:${projectId}`
     let pending = people.get(key)

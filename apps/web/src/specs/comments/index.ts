@@ -19,11 +19,13 @@ if (typeof window !== 'undefined') {
     titleKey: 'specs.comments.panel.title',
     component: ({ ctx }) => createElement(CommentsPanel, { ctx, deps }),
     visible: () => true,
+    shared: true,
   })
   const removeAction = registerSpecDocumentAction({
     id: 'comments.new',
     labelKey: 'specs.comments.new.action',
     placement: 'selection',
+    shared: true,
     visible: (ctx) => ctx.allowed.includes('document.comment'),
     run: (ctx) => commentOnSelection(ctx.editor, commentStoreFor(platform, ctx.orgId, ctx.documentId), ctx.kind),
   })

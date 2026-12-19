@@ -121,6 +121,36 @@ Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `
 (every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
 tenant-isolation and contract suites.
 
+## Document shares
+
+`src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it
+(EDT-7), as Commenter or Viewer; [docs/specs/roles.md](../../docs/specs/roles.md#sharing-one-document) says what a share
+gives. Table `spec_document_shares` (migration `packages/db/migrations/0094_spec_document_shares.sql`; one row per
+document and person, forced row-level security, deleted with the document, the project or the person's account).
+
+The routes that read one document's content take the resource `spec_document_shared` (`sharedDocumentResource` in
+`src/specs/http.ts`), whose resolver adds the share's actions to the person's project role on that document only:
+`specs.document.get` and `.markdown`, `specs.collab.ticket` (always `read` for a share), `specs.comments.listThreads`
+and `.createThread`, `specs.suggestions.list` and `.create`, `specs.versions.list` and `.compare`; the comment, thread,
+suggestion, version and attachment resolvers count the share of their document the same way. Every other route keeps
+`spec_document` or the project, so nothing across documents opens. `collab/rights.ts` counts shares when a room checks
+its connections again, and each share change calls `notifyRightsChanged`.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-shares.ts`, all under
+`/api/v1/orgs/:orgId`, session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/shares` | `specs.shares.list` | `specs.members.manage` |
+| `PUT /documents/:documentId/shares/:userId` (`{ role }`) | `specs.shares.put` | `specs.members.manage`; 422 `not_org_member`, 422 `limit_reached` (`shares_per_document`, 100) |
+| `DELETE /documents/:documentId/shares/:userId` | `specs.shares.remove` (204) | `specs.members.manage`; 404 when there is no share |
+| `GET /shared-documents` | `specs.shares.mine` | `org.read` (the caller's shares, newest first, paged) |
+| `GET /shared-documents/:documentId` | `specs.shares.mineGet` | `specs.document.read` with a share; 404 without one. Answers `allowed` |
+
+Activity and audit: `specs.document.shared`, `specs.document.share_changed`, `specs.document.unshared` (target the
+person; ids and roles only). Tests: `src/specs/__tests__/shares.integration.ts`, the matrix in
+`src/specs/__tests__/api.integration.ts`, and `apps/web/e2e/specs/specs-share.e2e.ts`.
+
 ## Collaboration
 
 `src/specs/collab/` is live co-editing of spec documents (SPC-02): a Yjs document per open document, synced over a

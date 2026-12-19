@@ -15,6 +15,8 @@
  * - A project's product and steering documents (SPC-08, `specId` null) use the same editor: their limit is 256 KB,
  *   their front matter changes only through the Front matter panel, and a long `always` or `fileMatch` document says
  *   how much of it reaches a chat (`SteeringPromptNotice`).
+ * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
+ *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
  */
 import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
@@ -43,6 +45,7 @@ import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
+import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
@@ -82,13 +85,15 @@ export interface SpecDocumentEditorProps {
    * project's `allowed` again, so the modes follow the new role and not only the socket's read-only.
    */
   onRightsChanged?: () => void
+  /** EDT-7: the document is shared with this person (see the header). */
+  shared?: boolean
 }
 
 /** The largest selection handed to actions as text. */
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, onRightsChanged, shared = false } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -185,6 +190,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     allowed,
     mode,
     locked: facts.locked,
+    ...(shared ? { shared: true } : {}),
   }
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
@@ -194,7 +200,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useEffect(() => {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
-  useSpecChecks(checkedEditor === editor ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+  // a shared document is not checked: the checks read its spec and project (EDT-7)
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
 
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
@@ -242,7 +249,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             </Notice>
           </div>
         )}
-        <RestoreNotice client={platform} orgId={orgId} projectId={projectId} documentId={documentInfo.id} userId={user.id} />
+        <RestoreNotice client={platform} orgId={orgId} projectId={shared ? null : projectId} documentId={documentInfo.id} userId={user.id} />
         {view.kind !== 'live' && (
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
@@ -254,7 +261,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
-        {orgSlug && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
+        {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
         {collab.provider && collab.doc ? (
           <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
           <LiveEditor
@@ -282,7 +289,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         <InsertEarsHost documentId={documentInfo.id} editor={editor} />
-        <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />
+        {!shared && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
+        {!shared && <ShareDialogHost orgId={orgId} documentId={documentInfo.id} title={documentInfo.title} />}
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
@@ -483,8 +491,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   const allowedKey = ctx.allowed.join(',')
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
-  }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, editor, kind, t])
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.shared ? null : ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared, editor, kind, t])
 
   // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
   useEffect(() => {

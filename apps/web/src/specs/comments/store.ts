@@ -37,8 +37,12 @@ export interface CommentStore {
   /** A sentence (an i18n key) the panel shows once, such as why a selection cannot be commented on. */
   notice(): string | null
   setNotice(key: string | null): void
-  /** Reads again on `comment.changed` events of this document while anyone watches; returns the function that stops it. */
-  watch(projectId: string): () => void
+  /**
+   * Reads again on `comment.changed` events of this document while anyone watches; returns the function that stops it.
+   * With no project (a document shared with the person, EDT-7, whose project's events answer 404) it reads again every
+   * `SHARED_POLL_MS` instead.
+   */
+  watch(projectId: string | null): () => void
   subscribe(listener: () => void): () => void
   /** Changes on every change of the store. */
   version(): number
@@ -50,6 +54,8 @@ export interface CommentStore {
 const PAGE = 500
 /** Events are settled this long before the threads are read again. */
 const SETTLE_MS = 150
+/** How often a shared document's threads are read again (EDT-7: no project events). */
+export const SHARED_POLL_MS = 30_000
 
 export interface CommentStoreOptions {
   client: Pick<PlatformClient, 'call'>
@@ -162,7 +168,12 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     },
     watch(projectId) {
       watchers++
-      if (watchers === 1 && (options.subscribe !== undefined || typeof (globalThis as { EventSource?: unknown }).EventSource === 'function')) {
+      if (watchers === 1 && projectId === null) {
+        const poll = setInterval(() => {
+          if (isLoaded) void refresh()
+        }, SHARED_POLL_MS)
+        stream = { close: () => clearInterval(poll) }
+      } else if (watchers === 1 && projectId !== null && (options.subscribe !== undefined || typeof (globalThis as { EventSource?: unknown }).EventSource === 'function')) {
         stream = subscribeEvents(orgId, projectId, (e: ProjectEvent) => {
           if (e.type !== 'comment.changed' || (e.documentId !== undefined && e.documentId !== documentId)) return
           if (timer) return

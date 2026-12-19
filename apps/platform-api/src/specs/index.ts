@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -17,6 +17,7 @@ import type {
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
+  SPECS_SHARE_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
@@ -45,6 +46,7 @@ import { projectDocHandlers } from './project-docs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
+import { shareHandlers } from './shares.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
@@ -73,7 +75,8 @@ export function specsHandlers(
     typeof SPECS_VIEW_ROUTES &
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
-    typeof SPECS_TEMPLATE_ROUTES
+    typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_SHARE_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -100,6 +103,7 @@ export function specsHandlers(
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...templateHandlers(deps),
+    ...shareHandlers(deps),
   })
 }
 

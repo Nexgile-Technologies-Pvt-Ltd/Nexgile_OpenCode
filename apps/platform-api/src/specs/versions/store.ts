@@ -47,17 +47,17 @@ export interface VersionsEnv {
 
 // ── resolver ────────────────────────────────────────────────────────────────
 
-/** `spec_document_version` → its document's project; null for another organisation's or a deleted document's. */
+/** `spec_document_version` → its document's project; null for another organisation's or a deleted document's. A share of the document counts (EDT-7). */
 export function registerVersionResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
   if (registry.get('spec_document_version')) return
   registry.register(
     specsResolver('spec_document_version', async (tx, id) => {
-      const rows = await tx.named('specs.authz.version')<{ projectId: string; deleted: boolean }>`
-        select v.project_id as "projectId", (d.deleted_at is not null or s.deleted_at is not null) as deleted
+      const rows = await tx.named('specs.authz.version')<{ projectId: string; documentId: string; deleted: boolean }>`
+        select v.project_id as "projectId", v.document_id as "documentId", (d.deleted_at is not null or s.deleted_at is not null) as deleted
         from spec_document_versions v join spec_documents d on d.id = v.document_id and d.org_id = v.org_id left join specs s on s.id = d.spec_id
         where v.id = ${id} and v.org_id = ${tx.orgId}`
       const row = rows[0]
-      return row && !row.deleted ? { projectId: row.projectId } : null
+      return row && !row.deleted ? { projectId: row.projectId, sharedDocumentId: row.documentId } : null
     }),
   )
 }

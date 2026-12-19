@@ -157,7 +157,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const store = useMemo(() => deps.store ?? commentStoreFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.store])
   useSyncExternalStore(store.subscribe, store.version, store.version)
   const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
-  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.projectId)
+  // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned)
+  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.shared ? null : ctx.projectId)
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
@@ -236,6 +237,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         now,
         canComment: ctx.allowed.includes('document.comment'),
         canModerate: ctx.allowed.includes('comment.moderate'),
+        // SPC-17's uploads are the project's: not on a document shared with the person (EDT-7)
+        canAttach: ctx.shared !== true,
         placed: placed.has(selected.id),
         people,
         drafts,

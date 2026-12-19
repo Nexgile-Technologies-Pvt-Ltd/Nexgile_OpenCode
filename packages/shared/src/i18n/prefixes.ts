@@ -241,6 +241,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   prs: 'specs',
   repo: 'specs',
   search: 'specs',
+  // EDT-7: sharing one document with someone outside its project
+  shares: 'specs',
   suggestions: 'specs',
   versions: 'specs',
   views: 'specs',

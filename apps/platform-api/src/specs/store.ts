@@ -57,6 +57,8 @@ export type SpecsLimitName =
   | 'design_documents_per_project'
   // DOC-5: a template's Markdown (`MAX_TEMPLATE_BYTES`)
   | 'template_bytes'
+  // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
+  | 'shares_per_document'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void

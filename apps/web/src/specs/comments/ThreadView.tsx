@@ -35,6 +35,8 @@ export interface ThreadViewProps {
   error: string | null
   copied: boolean
   mac?: boolean
+  /** Files may be attached to a reply (SPC-17); not on a document shared with the person (EDT-7). True when absent. */
+  canAttach?: boolean
   /** Posts the reply, then attaches `files` to it (SPC-17). */
   onReply(body: string, reopen: boolean, files: File[]): Promise<boolean>
   onEdit(commentId: string, body: string): Promise<boolean>
@@ -193,7 +195,7 @@ export function ThreadView(props: ThreadViewProps) {
               return ok
             }}
           />
-          <AttachPicker files={files} disabled={props.busy} onChange={setFiles} />
+          {props.canAttach !== false && <AttachPicker files={files} disabled={props.busy} onChange={setFiles} />}
           {resolved && canStatus && (
             <label className="flex items-center gap-1.5 text-label-sm">
               <input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} data-comment-reply-reopen="" />

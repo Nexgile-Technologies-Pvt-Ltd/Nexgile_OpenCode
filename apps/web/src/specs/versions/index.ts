@@ -19,6 +19,7 @@ if (typeof window !== 'undefined') {
     order: 120,
     component: ({ ctx }) => createElement(HistoryPanel, { ctx, deps }),
     visible: () => true,
+    shared: true,
   })
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

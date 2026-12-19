@@ -23,7 +23,7 @@ The Specs product uses these groups:
 | Source | Groups |
 |---|---|
 | Binding layout (#367) | `specs.collab.*`, `specs.workItems.*`, `specs.review.*` |
-| SPC epic | `specs.project.*`, `specs.members.*`, `specs.editor.*`, `specs.suggestions.*`, `specs.comments.*`, `specs.versions.*`, `specs.approvals.*`, `specs.productDocs.*`, `specs.designDocs.*`, `specs.views.*`, `specs.prs.*`, `specs.repo.*`, `specs.search.*` |
+| SPC epic | `specs.project.*`, `specs.members.*`, `specs.editor.*`, `specs.suggestions.*`, `specs.comments.*`, `specs.versions.*`, `specs.approvals.*`, `specs.productDocs.*`, `specs.designDocs.*`, `specs.views.*`, `specs.prs.*`, `specs.repo.*`, `specs.search.*`; EDT-7's `specs.shares.*` |
 | SAG epic | `specs.agent.*`, `specs.knowledge.*`, `specs.skillsLibrary.*`, `specs.automations.*`, `specs.feedback.*`, `specs.drift.*`, `specs.codeIndex.*` |
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
 | DOC epic (#614) | `specs.mentions.*` |

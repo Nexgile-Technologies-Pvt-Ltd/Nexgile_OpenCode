@@ -84,7 +84,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } 
 import { specsResolver } from './authz.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { actorOf, documentResource, OWN_AUDIT, READS, traceProject, WRITES } from './http.ts'
+import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
@@ -122,18 +122,18 @@ export function registerLockedDecisionCheck(check: LockedDecisionCheck): () => v
   }
 }
 
-/** The `spec_suggestion` resolver: a suggestion's project (null for one whose document or spec is deleted). */
+/** The `spec_suggestion` resolver: a suggestion's project (null for one whose document or spec is deleted); a share of its document counts (EDT-7). */
 export function registerSuggestionResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
   if (registry.get('spec_suggestion')) return
   registry.register(
     specsResolver('spec_suggestion', async (tx, id) => {
-      const rows = await tx.named('specs.authz.suggestion')<{ projectId: string; deleted: boolean }>`
-        select s.project_id as "projectId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
+      const rows = await tx.named('specs.authz.suggestion')<{ projectId: string; documentId: string; deleted: boolean }>`
+        select s.project_id as "projectId", s.document_id as "documentId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
         from spec_suggestions s join spec_documents d on d.id = s.document_id and d.org_id = s.org_id
         left join specs sp on sp.id = d.spec_id
         where s.id = ${id} and s.org_id = ${tx.orgId}`
       const row = rows[0]
-      return row && !row.deleted ? { projectId: row.projectId } : null
+      return row && !row.deleted ? { projectId: row.projectId, sharedDocumentId: row.documentId } : null
     }),
   )
 }
@@ -1179,7 +1179,7 @@ export function suggestionHandlers(deps: AppDeps): Handlers<R> {
   const env = () => suggestionsEnv(deps)
   return {
     'specs.suggestions.create': {
-      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
       rateLimit: SUGGESTION_CREATES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1201,7 +1201,7 @@ export function suggestionHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.suggestions.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {

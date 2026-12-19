@@ -35,10 +35,12 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
 
   useEffect(() => {
     store.start()
+    // EDT-7: a document shared with the person has no project events for them (404); the list is read when opened
+    if (ctx.shared) return
     return onProjectEvent(ctx.orgId, ctx.projectId, (event) => {
       if (event.documentId === ctx.documentId) store.refreshSoon()
     })
-  }, [store, ctx.orgId, ctx.projectId, ctx.documentId])
+  }, [store, ctx.orgId, ctx.projectId, ctx.documentId, ctx.shared])
 
   const groups = historyGroups(snapshot.items, { namedOnly: snapshot.namedOnly })
 

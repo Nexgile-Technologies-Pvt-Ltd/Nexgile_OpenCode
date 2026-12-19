@@ -61,3 +61,26 @@ Actions marked with an issue number belong to routes that issue adds; SPC-01 add
 Archiving a project (`project.delete`) is a project owner's right, and also every organisation owner's and admin's
 (SPJ-2), although their project role is Admin. Whoever may archive a project may restore it within 30 days, from
 **Archived** on the Specs home, which lists only the archived projects the person may restore.
+
+## Sharing one document
+
+A project's Owners and Admins (`members.manage`) can share one document with a member of the organisation whose
+project role does not cover it (EDT-7): **Share** in the document's toolbar, or
+`PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
+person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
+
+- A share gives **Commenter** or **Viewer** on that document only: its text and Markdown, its live editing
+  (read-only), its comments, suggestions (Commenter), versions and images. It counts with the person's project role,
+  if any: the higher of the two on that document.
+- It never gives anything on the project: the project, its members, its other documents, its activity and events,
+  and the reads across documents (links and backlinks, checks, knowledge links) answer 404 as before. Accepting or
+  rejecting a suggestion, resolving others' comments and editing take a project role.
+- An organisation **viewer** counts as **Viewer** whatever the share says, as on a project. Only members of the
+  organisation can be given a share (422 `not_org_member`), and someone who leaves the organisation loses it.
+- A document is shared with at most 100 people (422 `limit_reached`, `shares_per_document`).
+- Shared people are not project members: they cannot be mentioned in a comment (422 `mention_not_member`) and get no
+  notifications of the project. They cannot attach files to a comment, which take the project's storage.
+- Taking a share back (`DELETE …/shares/:userId`, or **Remove** in the dialog) closes the person's open document within
+  a few seconds (the live connection closes with 4403). A deleted spec hides its shared documents until it is
+  restored; an archived project ends them. Sharing, a role change and taking a share back are in the project's
+  activity and the audit log (`specs.document.shared`, `specs.document.share_changed`, `specs.document.unshared`).

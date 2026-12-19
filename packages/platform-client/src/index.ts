@@ -30,6 +30,7 @@
  * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
+ * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
@@ -100,5 +101,6 @@ export * from './schemas/specs-attachments.ts'
 export * from './schemas/specs-knowledge.ts'
 export * from './skills-library.ts'
 export * from './schemas/specs-search.ts'
+export * from './schemas/specs-shares.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

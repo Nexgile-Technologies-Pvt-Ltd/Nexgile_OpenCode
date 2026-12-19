@@ -134,6 +134,7 @@ describe('bun run db:migrate', () => {
       'spec_document_link_checks',
       'spec_document_links',
       'spec_document_mentions',
+      'spec_document_shares',
       'spec_document_snapshots',
       'spec_document_updates',
       'spec_document_versions',

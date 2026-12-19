@@ -57,6 +57,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
+  // EDT-7: one document shared with someone outside the project
+  'specs.document.shared': 'specs.project.activity.documentShared',
+  'specs.document.share_changed': 'specs.project.activity.documentShareChanged',
+  'specs.document.unshared': 'specs.project.activity.documentUnshared',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -93,10 +97,10 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
   const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined
   if (aboutDocument && docKey) values.document = t(docKey)
-  const role = entry.verb === 'specs.member.role_changed' ? entry.data.to : entry.data.role
+  const role = entry.verb === 'specs.member.role_changed' || entry.verb === 'specs.document.share_changed' ? entry.data.to : entry.data.role
   if (isRole(role)) values.role = t(ROLE_KEYS[role])
   const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
+  if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   return { key, values }

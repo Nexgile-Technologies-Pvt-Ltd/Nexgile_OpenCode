@@ -11,7 +11,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { actorOf, documentResource, projectResource } from '../http.ts'
+import { actorOf, projectResource, sharedDocumentResource } from '../http.ts'
 import { ProjectEventStreams } from './events.ts'
 import { issueTicket } from './tickets.ts'
 
@@ -30,7 +30,7 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
   deps.lifecycle.onShutdown('specs.events', () => streams.close())
   return {
     'specs.collab.ticket': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: TICKETS,
       audit: { none: 'a ticket is a 60-second credential; the socket logs specs.collab.upgrade and the edits are stored with their author' },
       async handle(ctx, { params }) {

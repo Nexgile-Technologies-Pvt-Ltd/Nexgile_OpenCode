@@ -26,6 +26,6 @@ function download(ctx: SpecDocumentContext): void {
 }
 
 if (typeof window !== 'undefined') {
-  const remove = registerSpecDocumentAction({ id: DOWNLOAD_ACTION_ID, labelKey: 'specs.repo.download.document', placement: 'toolbar', visible: () => true, run: download })
+  const remove = registerSpecDocumentAction({ id: DOWNLOAD_ACTION_ID, labelKey: 'specs.repo.download.document', placement: 'toolbar', shared: true, visible: () => true, run: download })
   if (import.meta.hot) import.meta.hot.dispose(remove)
 }

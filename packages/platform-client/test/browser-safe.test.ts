@@ -117,21 +117,26 @@
  * DOC-5: the document templates' eight routes and their schemas (the 19 template types, a summary, a template with its
  * built-in text), which the project settings' Templates tab calls, take the own code past 288 KB minified (292,876
  * before them, 295,535 with them; gzip 72,095 and 72,600, measured on Linux, a hundred bytes under 71 KB; 297,604 and
- * 73,024 once DOC-4's mentions landed beside them). The budgets are now 292 KB and 72 KB.
+ * 73,024 once DOC-4's mentions landed beside them). The budgets were then 292 KB and 72 KB.
  *
  * EDT-3: the prototypes and videos of a document (their types, per-type limits, `attachmentMaxBytes` and the `…/html`
  * route with its schema), which the editor's uploads and embeds use, add 961 bytes minified and 363 gzip (298,290 and
- * 73,207 on Linux before them, 299,251 and 73,570 with them), 243 bytes past 292 KB. The minified budget is now 293 KB.
+ * 73,207 on Linux before them, 299,251 and 73,570 with them), 243 bytes past 292 KB. The minified budget was then 293 KB.
  *
  * WI-3: a work item's Context (its four routes, the link, target and heading schemas, the `linked` and `linkedTo`
  * filters), which the item page's Context section and the views' filters call, add 3,104 bytes minified and 646 gzip
- * (299,251 and 73,570 on Linux before them, 302,355 and 74,216 with them), past 293 KB and 72 KB. The budgets are now
- * 297 KB and 73 KB.
+ * (299,251 and 73,570 on Linux before them, 302,355 and 74,216 with them), past 293 KB and 72 KB. The budgets were
+ * then 297 KB and 73 KB.
  *
  * AGT-1: Ask the agent's typed context (a document with its heading, a work item, a feedback item, a theme, a knowledge
  * file or a list page, on the chat and on each question with the passage the person selected) and its work item
  * citation, which the chat panel sends and reads, add 1,049 bytes minified and 370 gzip (302,355 and 74,216 on Linux
  * before them, 303,404 and 74,586 with them), within 297 KB and 73 KB.
+ *
+ * EDT-7: the five routes of one document's shares and their schemas (a share, the list, the person's Shared with me
+ * page), which the Share dialog, the Specs home and the shared document page call, take the own code past 297 KB
+ * minified and 73 KB gzip (303,404 and 74,586 on Linux before them, 305,393 and 75,003 with them). The budgets are now
+ * 300 KB and 74 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -147,7 +152,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 297 * 1024, gzipBytes: 73 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 300 * 1024, gzipBytes: 74 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

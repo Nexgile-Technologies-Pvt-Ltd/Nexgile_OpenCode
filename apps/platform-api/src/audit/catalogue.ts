@@ -92,6 +92,7 @@ const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
 /** SPC-01: spec project roles and visibility. */
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
+const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const ProjectDocKind = z.enum(['product', 'steering'])
@@ -1124,6 +1125,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, previous_size_bytes: Count }),
     description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
+  },
+  // EDT-7: one document shared with a member of the organisation outside its project role (the target is that person).
+  'specs.document.shared': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, role: SpecShareRole }),
+    description: 'A document was shared with a member of the organisation, as Viewer or Commenter on that document only.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'commenter' },
+  },
+  'specs.document.share_changed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, from: SpecShareRole, to: SpecShareRole }),
+    description: "The role of a person's share of a document changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', from: 'commenter', to: 'viewer' },
+  },
+  'specs.document.unshared': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, role: SpecShareRole }),
+    description: "A person's share of a document was taken back (their role when it was); their open session of it closes.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'viewer' },
   },
 
   // SPC-04: tracked suggestions (ids, source, kind and byte counts; never their text).

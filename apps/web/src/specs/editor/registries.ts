@@ -8,6 +8,9 @@
  * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
  *   disabled with "Coming soon".
  * - `showSpecSidePanel`: an action opens its panel's tab (SAG-01's Draft with agent opens the job panel).
+ * - EDT-7: on a document shared with the person (`ctx.shared`), only the panels and actions registered with
+ *   `shared: true` show. They read nothing of the project (its members, its events, its other documents), which
+ *   answers 404 to someone the document is only shared with.
  *
  * Ids are unique: a second registration of an id throws. Each `register…` returns a function that removes it again
  * (tests, hot reload). The page reads the lists through `useSpecRegistry`, so a registration after the page opened
@@ -36,6 +39,11 @@ export interface SpecDocumentContext {
   mode: SpecEditorMode
   /** The document is approved (SPC-07): a decision on a suggestion reopens its phase first. */
   locked?: boolean
+  /**
+   * EDT-7: the document is shared with this person, who has no role in its project (or a smaller one): `allowed` is
+   * what the share gives on this document, and the project's own routes answer 404.
+   */
+  shared?: boolean
 }
 
 export interface SpecSidePanel {
@@ -48,6 +56,8 @@ export interface SpecSidePanel {
   visible(ctx: SpecDocumentContext): boolean
   /** Whether the page's address asks for this tab when the page opens (`location.search`; SAG-06's `?drift=<id>`). */
   openOnLoad?(search: string): boolean
+  /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
+  shared?: boolean
 }
 
 export interface SpecDocumentAction {
@@ -55,6 +65,8 @@ export interface SpecDocumentAction {
   /** The i18n key of the button's name. */
   labelKey: string
   placement: 'toolbar' | 'selection'
+  /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
+  shared?: boolean
   visible(ctx: SpecDocumentContext): boolean
   run(ctx: SpecDocumentContext): void | Promise<void>
 }
@@ -185,9 +197,10 @@ export function useSuggestModeController(): SuggestModeController | null {
 
 /**
  * Whether a panel or action shows in `ctx`: its `visible`, where one that throws hides it and is reported (never a
- * blank page).
+ * blank page). On a shared document (EDT-7) only those registered with `shared: true`.
  */
-export function isShown(item: { id: string; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+export function isShown(item: { id: string; shared?: boolean; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+  if (ctx.shared === true && item.shared !== true) return false
   try {
     return item.visible(ctx) === true
   } catch (error) {

@@ -59,7 +59,7 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { actorOf, documentResource, OWN_AUDIT, READS, traceProject, WRITES } from './http.ts'
+import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a comment change: a person, or a program acting for one, with what to show on its badge. */
@@ -85,32 +85,35 @@ function uuidArray(ids: readonly string[]): string {
 
 // ── resolvers ───────────────────────────────────────────────────────────────
 
-/** `spec_comment_thread` and `spec_comment`: their document's project, null once the document or its spec is deleted. */
+/**
+ * `spec_comment_thread` and `spec_comment`: their document's project, null once the document or its spec is deleted. A
+ * share of the document counts (EDT-7): a person it is shared with as Commenter comments there.
+ */
 export function registerCommentResolvers(registry: ResourceGrantRegistry = defaultResourceGrants): void {
   if (!registry.get('spec_comment_thread')) {
     registry.register(
       specsResolver('spec_comment_thread', async (tx, id) => {
-        const rows = await tx.named('specs.authz.comment_thread')<{ projectId: string; deleted: boolean }>`
-          select t.project_id as "projectId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
+        const rows = await tx.named('specs.authz.comment_thread')<{ projectId: string; documentId: string; deleted: boolean }>`
+          select t.project_id as "projectId", t.document_id as "documentId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
           from spec_comment_threads t join spec_documents d on d.id = t.document_id and d.org_id = t.org_id
           left join specs sp on sp.id = d.spec_id
           where t.id = ${id} and t.org_id = ${tx.orgId}`
         const row = rows[0]
-        return row && !row.deleted ? { projectId: row.projectId } : null
+        return row && !row.deleted ? { projectId: row.projectId, sharedDocumentId: row.documentId } : null
       }),
     )
   }
   if (!registry.get('spec_comment')) {
     registry.register(
       specsResolver('spec_comment', async (tx, id) => {
-        const rows = await tx.named('specs.authz.comment')<{ projectId: string; deleted: boolean }>`
-          select t.project_id as "projectId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
+        const rows = await tx.named('specs.authz.comment')<{ projectId: string; documentId: string; deleted: boolean }>`
+          select t.project_id as "projectId", t.document_id as "documentId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
           from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
           join spec_documents d on d.id = t.document_id and d.org_id = t.org_id
           left join specs sp on sp.id = d.spec_id
           where c.id = ${id} and c.org_id = ${tx.orgId}`
         const row = rows[0]
-        return row && !row.deleted ? { projectId: row.projectId } : null
+        return row && !row.deleted ? { projectId: row.projectId, sharedDocumentId: row.documentId } : null
       }),
     )
   }
@@ -319,7 +322,7 @@ export function checkBody(env: CommentsEnv, body: string, ids: Record<string, st
   return mentions
 }
 
-/** 422 `mention_not_member` when a mentioned person cannot read the document. */
+/** 422 `mention_not_member` when a mentioned person cannot read the document (by their project role: a share, EDT-7, does not count). */
 async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
   const outside: string[] = []
   for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none') outside.push(userId)
@@ -806,7 +809,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
   const env = () => commentsEnv(deps)
   return {
     'specs.comments.listThreads': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -815,7 +818,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.createThread': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {

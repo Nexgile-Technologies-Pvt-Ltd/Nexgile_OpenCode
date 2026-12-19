@@ -1,8 +1,8 @@
 /**
  * Rights changes (SPC-02 step 10). When a member's project role changes or they are removed, a project's
- * visibility changes, a project is archived, a spec is deleted, or SPC-07 locks or unlocks a document, the change's
- * transaction calls `notifyRightsChanged(tx, projectId)`: `NOTIFY spec_collab_rights, '<project_id>'`, delivered
- * when it commits. Every instance listens (service.ts) and, within 2 s, checks the open connections of that
+ * visibility changes, a project is archived, a spec is deleted, SPC-07 locks or unlocks a document, or a document is
+ * shared or unshared (EDT-7), the change's transaction calls `notifyRightsChanged(tx, projectId)`:
+ * `NOTIFY spec_collab_rights, '<project_id>'`, delivered when it commits. Every instance listens (service.ts) and, within 2 s, checks the open connections of that
  * project's rooms again: a person who may no longer read the document is closed with 4403, one who may only read is
  * turned read-only (`role`), an approved document turns every connection read-only (`locked`; updates still
  * queued are refused by the next group commit, which reloads everyone with 4409), a deleted document closes with
@@ -57,7 +57,8 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
         where d.id = ${documentId} and d.org_id = ${tx.orgId}`
       if (!doc || doc.gone) return { gone: true, lock: 'none', access: new Map() }
       const access = new Map<string, 'write' | 'read' | 'none'>()
-      for (const userId of new Set(userIds)) access.set(userId, await documentAccess(tx, { userId }, documentId))
+      // a share of the document counts (EDT-7): removing it closes that person's connection like a lost role
+      for (const userId of new Set(userIds)) access.set(userId, await documentAccess(tx, { userId }, documentId, { shares: true }))
       return { gone: false, lock: doc.lock, access }
     },
     { name: 'specs.collab.rights.check' },

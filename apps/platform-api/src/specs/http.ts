@@ -73,6 +73,8 @@ export const anyProjectResource = (i: Params<'projectId'>): ResourceRef => ({ ty
 export const projectKeyResource = (i: Params<'key'>): ResourceRef => ({ type: 'spec_project_key', id: i.params.key, orgId: i.params.orgId })
 export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec', id: i.params.specId, orgId: i.params.orgId })
 export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })
+/** The document where a share of it counts too (EDT-7): the routes of the document's own content (`specs/authz.ts`). */
+export const sharedDocumentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document_shared', id: i.params.documentId, orgId: i.params.orgId })
 
 const iso = (d: Date) => d.toISOString()
 

@@ -406,6 +406,10 @@ The base tables:
   item, target and heading. Knowledge files stay in `knowledge_links`. RLS forced with `org_isolation`,
   `platform_roles` and `backup_read`; the routes bound the count (50 with the item's knowledge links) under the row
   lock of the item and the knowledge links' advisory lock. Expand only.
+- `0094_spec_document_shares.sql` (EDT-7) adds `spec_document_shares` on the tenant convention with the key
+  `(org_id, document_id, user_id)`: one document shared with one member of the organisation as `viewer` or
+  `commenter`, and who shared it. Rows go with their document, their project and the person's account; `shared_by` is
+  set to null when that person is deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

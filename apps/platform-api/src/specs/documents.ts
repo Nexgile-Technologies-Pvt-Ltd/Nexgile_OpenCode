@@ -11,7 +11,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { actorOf, documentJson, documentResource, READS, traceProject } from './http.ts'
+import { actorOf, documentJson, READS, sharedDocumentResource, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
 import { projectDocumentPath } from './repo-sync/layout.ts'
 
@@ -21,7 +21,7 @@ type DocumentRoutes = 'specs.document.get' | 'specs.document.markdown'
 export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoutes> {
   return {
     'specs.document.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -34,7 +34,7 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
 
     'specs.document.markdown': {
       // A stream route: the decision has its own transaction, and the read opens one as the caller.
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {

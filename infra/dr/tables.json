@@ -300,6 +300,9 @@
   "spec_document_mentions": {
     "optional": true
   },
+  "spec_document_shares": {
+    "optional": true
+  },
   "spec_document_snapshots": {
     "optional": true
   },

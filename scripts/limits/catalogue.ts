@@ -30,6 +30,7 @@ import {
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
   SECRET_VALUE_MAX_BYTES,
+  SPECS_SHARE_LIMITS,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
   VERSION_LIMITS,
@@ -165,6 +166,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.search.*', 'SPC-14'],
+  ['specs.shares.*', 'EDT-7'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
@@ -635,6 +637,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
+      { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       {
         what: 'The Markdown of one product, steering or system design document',
         key: 'document',

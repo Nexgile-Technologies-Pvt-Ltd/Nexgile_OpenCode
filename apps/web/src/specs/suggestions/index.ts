@@ -20,6 +20,7 @@ if (typeof window !== 'undefined') {
     titleKey: 'specs.suggestions.panel.title',
     component: ({ ctx }) => createElement(SuggestionsPanel, { ctx, deps }),
     visible: () => true,
+    shared: true,
     // a drift check's "Review the suggested spec changes" link (SAG-06)
     openOnLoad: (search) => driftFilterOf(search) !== null,
   })

@@ -13,7 +13,8 @@
  * and each comment of SPC-05's thread payload lists its ready attachments (`attachmentsOfComments`).
  *
  * Rights. `authorize()` first resolves the project (the `spec_attachment` resolver: an attachment of a deleted document
- * or spec is gone) with `specs.project.view`, so anyone without a role on it gets 404. Then, by target:
+ * or spec is gone) with `specs.project.view`, so anyone without a role on it gets 404; the read, info and html routes
+ * take `specs.document.read` instead, which a share of the attachment's document also gives (EDT-7). Then, by target:
  * - upload: a document needs `specs.document.suggest` (every role that may edit may suggest, and a suggestion may add an
  *   image to an approved document), and takes images, HTML prototypes and videos (EDT-3); a prototype or a video needs
  *   `specs.document.edit` too (it is added in Editing only, so not by a Commenter, nor to an approved document); a
@@ -210,19 +211,23 @@ export function attachmentsOfComments(tx: OrgTx, commentIds: readonly string[]):
 
 // ── the resolver and the rights ─────────────────────────────────────────────
 
-/** `spec_attachment`: its project, null when it is not there or its document (or the document's spec) is deleted. */
+/**
+ * `spec_attachment`: its project, null when it is not there or its document (or the document's spec) is deleted. A
+ * share of its document counts for a document's or a comment's attachment (EDT-7: the images of a shared document).
+ */
 export function registerAttachmentResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
   if (registry.get('spec_attachment')) return
   registry.register(
     specsResolver('spec_attachment', async (tx, id) => {
-      const rows = await tx.named('specs.authz.attachment')<{ projectId: string; gone: boolean }>`
-        select a.project_id as "projectId", (d.id is not null and (d.deleted_at is not null or s.deleted_at is not null)) as gone
+      const rows = await tx.named('specs.authz.attachment')<{ projectId: string; documentId: string | null; gone: boolean }>`
+        select a.project_id as "projectId", a.document_id as "documentId", (d.id is not null and (d.deleted_at is not null or s.deleted_at is not null)) as gone
         from spec_attachments a
         left join spec_documents d on d.id = a.document_id and d.org_id = a.org_id
         left join specs s on s.id = d.spec_id and s.org_id = d.org_id
         where a.id = ${id} and a.org_id = ${tx.orgId}`
       const row = rows[0]
-      return row && !row.gone ? { projectId: row.projectId } : null
+      if (!row || row.gone) return null
+      return row.documentId ? { projectId: row.projectId, sharedDocumentId: row.documentId } : { projectId: row.projectId }
     }),
   )
 }
@@ -244,7 +249,7 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
 async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: SpecsCheck): Promise<void> {
   const actor = { userId, source: 'person' as const }
   if (a.targetType === 'work_item') await check(tx, actor, 'project.view', { projectId: a.projectId })
-  else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string })
+  else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
 }
 
 /**
@@ -841,8 +846,9 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.attachments.read': {
-      // a redirect decides in the binder's transaction and reads in its own
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      // a redirect decides in the binder's transaction and reads in its own; `specs.document.read`, which every project
+      // role has, so a person a document is shared with (EDT-7) sees its images: `visibleAttachment` checks the target
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       redirectOrigins: storageOrigins,
@@ -866,7 +872,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.attachments.info': {
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -881,8 +887,9 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.attachments.html': {
-      // decides in the binder's transaction, then reads the file outside any transaction
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      // decides in the binder's transaction, then reads the file outside any transaction; `specs.document.read`, as the
+      // file itself is read, so a person a document is shared with (EDT-7) sees its prototypes
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {

@@ -55,7 +55,8 @@ export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | nu
 export interface AttachCommentsOptions {
   client: Pick<PlatformClient, 'call'>
   orgId: string
-  projectId: string
+  /** Null on a document shared with the person (EDT-7): the threads are read again on a timer, not on its events. */
+  projectId: string | null
   documentId: string
   kind: SpecDocumentKind
   /** The project's `allowed`: Ctrl+Alt+M needs `document.comment`. */

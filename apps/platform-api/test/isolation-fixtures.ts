@@ -20,6 +20,7 @@ import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_S
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { putShare } from '../src/specs/shares.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { addContext } from '../src/specs/work-items/context.ts'
 import { createPhase, createView } from '../src/specs/work-items/views.ts'
@@ -346,6 +347,26 @@ function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Re
       const p = await aSpecProject(ctx, opts)
       const input = make(p, ctx)
       return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** EDT-7: A's first document of a new project, shared with A's viewer as Commenter. */
+async function aSharedDocument(ctx: TwoOrgContext): Promise<ASpecProject> {
+  const p = await aSpecProject(ctx)
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const owner = ctx.members.A.owner.userId
+  await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => putShare(tx, sctx, { userId: owner, source: 'person' }, p.documentIds[0] as string, ctx.members.A.viewer.userId, 'commenter'), { userId: owner })
+  return p
+}
+
+/** A fixture of a route that names A's shared document (EDT-7). */
+function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSharedDocument(ctx)
+      const input = make(p, ctx)
+      return { input, ids: p.ids, ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
     },
   }
 }
@@ -1625,6 +1646,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+  // EDT-7: a document shared with one member of A
+  'specs.shares.list': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.shares.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId }, body: { role: 'commenter' } })),
+  'specs.shares.remove': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId } })),
+  'specs.shares.mine': sharedFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
+  'specs.shares.mineGet': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
 
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.

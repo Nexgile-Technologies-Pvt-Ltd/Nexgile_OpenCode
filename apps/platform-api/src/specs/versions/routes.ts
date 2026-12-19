@@ -10,7 +10,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, traceProject, WRITES } from '../http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specResource, traceProject, WRITES } from '../http.ts'
 import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
 import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionFileName, versionResource, type VersionsEnv } from './store.ts'
 
@@ -33,7 +33,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
   const env = () => versionsEnv(deps)
   return {
     'specs.versions.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(_ctx, { params, query }) {
@@ -92,7 +92,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.versions.compare': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {

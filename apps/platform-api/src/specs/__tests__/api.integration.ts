@@ -688,6 +688,25 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
   },
+  // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
+  // member lists the documents shared with them
+  'specs.shares.list': { action: 'members.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/shares`) },
+  'specs.shares.put': {
+    action: 'members.manage',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.documentIds[0]}/shares/${c.members.A.editor.userId}`, { role: 'commenter' }),
+  },
+  'specs.shares.remove': {
+    action: 'members.manage',
+    ok: 204,
+    fresh: {},
+    call: async (s, who) => {
+      await w.t.admin`insert into spec_document_shares (org_id, project_id, document_id, user_id, role) values (${A}, ${s.projectId}, ${s.documentIds[0]}, ${c.members.A.editor.userId}, 'viewer') on conflict do nothing`
+      return api(who, 'DELETE', `${org()}/documents/${s.documentIds[0]}/shares/${c.members.A.editor.userId}`)
+    },
+  },
+  'specs.shares.mine': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/shared-documents`) },
   // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
@@ -839,6 +858,9 @@ describe('the permission matrix over HTTP', () => {
           (id) =>
             id.startsWith('specs.') &&
             id !== 'specs.collab.socket' &&
+            // EDT-7: one document shared with the caller answers 200 to whoever it is shared with (any project role or
+            // none) and 404 to everyone else, so no project role decides it (src/specs/__tests__/shares.integration.ts)
+            id !== 'specs.shares.mineGet' &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),

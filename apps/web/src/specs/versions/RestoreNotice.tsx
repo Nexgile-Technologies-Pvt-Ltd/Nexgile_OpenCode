@@ -14,7 +14,8 @@ import { onProjectEvent, type VersionsClient } from './store'
 export interface RestoreNoticeProps {
   client: VersionsClient
   orgId: string
-  projectId: string
+  /** Null on a document shared with the person (EDT-7): no project events, so no notice. */
+  projectId: string | null
   documentId: string
   userId: string
 }
@@ -27,6 +28,7 @@ export function RestoreNotice({ client, orgId, projectId, documentId, userId }: 
   useEffect(() => {
     let live = true
     setNotice(null)
+    if (projectId === null) return
     const stop = onProjectEvent(orgId, projectId, (event) => {
       if (event.type !== 'document.restored' || event.documentId !== documentId) return
       void (async () => {
