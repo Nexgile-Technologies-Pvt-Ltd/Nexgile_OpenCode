@@ -1218,8 +1218,9 @@ test.describe('AGT-3: skills with runner containers', () => {
     await expect(box).toBeFocused()
     await expect(menu).toHaveCount(0)
     await expect(ana.locator('[data-agent-drawer]')).toBeVisible()
-    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box ("revi": "rev" is also Reverse engineering)
-    await box.pressSequentially('revi')
+    // typing filters; the arrows move and Enter chooses; the "/…" leaves the box ("review-r": "rev" is also Reverse
+    // engineering, and "revi" Review design)
+    await box.pressSequentially('review-r')
     await expect(menu.locator('[role="option"]')).toHaveCount(1)
     await box.press('ArrowDown')
     await box.press('Enter')

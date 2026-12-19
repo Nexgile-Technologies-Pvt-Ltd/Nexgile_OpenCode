@@ -1,6 +1,6 @@
 /**
- * GRN-4.1: what the built-in review skills (**Review requirements**, `builtin/review-requirements`) and the platform
- * agree on about a review comment.
+ * GRN-4.1: what the built-in review skills (**Review requirements**, `builtin/review-requirements`, and GRN-4.2's
+ * **Review design**, `builtin/review-design`) and the platform agree on about a review comment.
  *
  * - A finding is a comment thread whose body starts with its kind's label: `Ambiguity:`, `Gap:`, `Conflict:` or
  *   `Duplicate:` (`reviewLabelOf` also reads it in bold, `**Gap:**`, or followed by a dash).

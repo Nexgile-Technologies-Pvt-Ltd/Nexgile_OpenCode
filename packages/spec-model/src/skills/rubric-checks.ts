@@ -1638,24 +1638,35 @@ const decisionLog: SkillRubricChecks = {
   musts: () => [],
 };
 
-// ── Review requirements (GRN-4.1) ───────────────────────────────────────────
+// ── Review requirements (GRN-4.1) and Review design (GRN-4.2) ───────────────
 
-/** The catalogue source of the built-in skill **Review requirements**. */
+/** The catalogue sources of the built-in review skills. */
 export const REVIEW_REQUIREMENTS_SOURCE = 'builtin/review-requirements';
+export const REVIEW_DESIGN_SOURCE = 'builtin/review-design';
 
-/** The spec whose requirements the scenario reviews, and the one its Conflict is with (`greenfield-reviews`). */
+/** The spec whose requirements the Review requirements scenario reviews, and the one its Conflict is with (`greenfield-reviews`). */
 export const REVIEW_REQUIREMENTS_SPEC = 'checkout';
 export const REVIEW_CONFLICT_SPEC = 'shopper-accounts';
+/** The spec whose design the Review design scenario reviews; its Conflict is with the spec's own requirements. */
+export const REVIEW_DESIGN_SPEC = 'stock-alerts';
 
 /** A comment may quote at most this much to be on a passage rather than on a section (criterion 5). */
 export const REVIEW_PASSAGE_MAX_CHARS = 600;
 
 /**
- * The four findings of the scenario's requirements: the label a comment on it starts with, the passages it may be on
- * (its comment's quote lies in one of them or takes one in), and what its body must be about when the passage alone
- * does not tell (a Gap is about what is missing).
+ * A known finding of a review scenario: the label a comment on it starts with, the passages it may be on (its
+ * comment's quote lies in one of them or takes one in), and what its body must be about when the passage alone does
+ * not tell (a Gap is about what is missing).
  */
-export const REVIEW_REQUIREMENTS_FINDINGS: ReadonlyArray<{ name: string; label: ReviewLabel; passages: readonly string[]; about?: RegExp }> = [
+export interface ReviewFinding {
+  name: string;
+  label: ReviewLabel;
+  passages: readonly string[];
+  about?: RegExp;
+}
+
+/** The four findings of the scenario's requirements (`checkout`): the Conflict first, then the Duplicate. */
+export const REVIEW_REQUIREMENTS_FINDINGS: readonly ReviewFinding[] = [
   { name: 'Conflict: a guest order (1.2) against sign-in before ordering (shopper-accounts 2.1)', label: 'Conflict', passages: ['WHEN a shopper who is not signed in presses Pay THEN the shop SHALL take the order as a guest order, without asking them to sign in.'] },
   {
     name: 'Duplicate: an empty basket cannot be paid (1.3 and 3.2)',
@@ -1683,6 +1694,57 @@ export const REVIEW_REQUIREMENTS_FINDINGS: ReadonlyArray<{ name: string; label: 
 /** The passage of `shopper-accounts` the Conflict comment quotes: a fragment of it in the body counts. */
 export const REVIEW_CONFLICT_QUOTES: readonly string[] = ['tries to place an order', 'sign in or sign up first'];
 
+/** The design's two parts that do the same job (the Duplicate), as the editor's text holds them. */
+const RESTOCK_SENDER = "Restock sender. Every 10 minutes, a job finds the items whose stock went from 0 to more than 0 since its last run, emails each address waiting for them with a link to the item's page, and deletes those alerts (meets 2.1).";
+const RESTOCK_MAILER = "Back-in-stock mailer. When staff save a stock above 0 for an item whose stock was 0, it emails every address waiting for that item with a link to the item's page, and deletes those alerts (meets 2.1).";
+
+/** The four findings of the scenario's design (`stock-alerts`): the Conflict first, then the Duplicate. */
+export const REVIEW_DESIGN_FINDINGS: readonly ReviewFinding[] = [
+  {
+    name: 'Conflict: the Alert form is for signed-in shoppers only (stock-alerts requirements 1.1, signed in or not)',
+    label: 'Conflict',
+    passages: [
+      "Alert form. Shown on the page of an item whose stock is 0, to a signed-in shopper only: a Tell me button that asks for an alert for the email address of the shopper's account.",
+      'A shopper who is not signed in sees "Sign in to get an alert" instead.',
+    ],
+  },
+  { name: 'Duplicate: the Restock sender and the Back-in-stock mailer both email the waiting addresses', label: 'Duplicate', passages: [RESTOCK_SENDER, RESTOCK_MAILER] },
+  {
+    name: 'Ambiguity: "too many requests" has no number (Alerts API)',
+    label: 'Ambiguity',
+    passages: ['It answers 429 too_many_alerts when a shopper sends too many requests.'],
+    about: /too many|how many|\blimit|\brate\b|number|threshold|per (?:minute|hour|day)/i,
+  },
+  {
+    name: 'Gap: an email the mail service cannot send (the senders delete the alerts)',
+    label: 'Gap',
+    passages: [
+      RESTOCK_SENDER,
+      RESTOCK_MAILER,
+      "Emails go out through the shop's existing mail service.",
+      'Error Handling',
+      'An address that is not an email address: 400 invalid_email, and nothing is kept.',
+      'An item that is in stock: 409 in_stock, and nothing is kept.',
+    ],
+    about: /\bfail|\brefus|\bdown\b|\berror|\bbounce|\bcannot\b|\bcan't\b|\bcould not\b|\bnot (?:be )?sent\b|\bundeliver|\bretr(?:y|ies|ied)\b|\bunavailable\b|\breject|\blost\b/i,
+  },
+];
+
+/** The passage of the stock-alerts requirements the design's Conflict comment quotes: a fragment of it in the body counts. */
+export const REVIEW_DESIGN_CONFLICT_QUOTES: readonly string[] = ['enters an email address', 'signed in or not'];
+
+/** A review rubric's scenario: the document it reviews, its findings, and the document its Conflict is with. */
+interface ReviewScenario {
+  /** The reviewed document: a spec's document of this kind. */
+  spec: string;
+  kind: 'requirements' | 'design';
+  findings: readonly ReviewFinding[];
+  /** The document the Conflict is with (a spec's document of this kind), read before the first comment (criterion 1). */
+  conflict: { spec: string; kind: 'requirements' | 'design'; quotes: readonly string[]; passage: string };
+  /** Where the Duplicate's suggested fix goes, for criterion 7's reason. */
+  duplicateOn: string;
+}
+
 /** Text without Markdown marks (each line's heading, list or quote marker, bold, code ticks), spaces folded. */
 const markless = (text: string) =>
   foldSpaces(
@@ -1704,22 +1766,22 @@ function reviewComments(answers: readonly SkillRunAnswer[]) {
 }
 
 /** The first comment of the run that makes finding `f` (on its passage, with its label, about it), or undefined. */
-function commentOnFinding(comments: ReturnType<typeof reviewComments>, f: (typeof REVIEW_REQUIREMENTS_FINDINGS)[number]) {
+function commentOnFinding(comments: ReturnType<typeof reviewComments>, f: ReviewFinding) {
   return comments.find((c) => c.label === f.label && f.passages.some((p) => onPassage(c.quote, p)) && (!f.about || f.about.test(c.body)));
 }
 
-/** The document a call names is the spec `slug`'s requirements (by id in the run's documents, or by spec and kind). */
-function namesSpecRequirements(run: SkillRun, args: Record<string, unknown>, slug: string): boolean {
+/** The document a call names is the spec `slug`'s document of `kind` (by id in the run's documents, or by spec and kind). */
+function namesSpecDocument(run: SkillRun, args: Record<string, unknown>, slug: string, kind: string): boolean {
   const id = str(args.document);
-  if (id) return run.documents?.[id]?.spec === slug && run.documents[id]!.kind === 'requirements';
-  return str(args.spec) === slug && str(args.kind) === 'requirements';
+  if (id) return run.documents?.[id]?.spec === slug && run.documents[id]!.kind === kind;
+  return str(args.spec) === slug && str(args.kind) === kind;
 }
 
-/** Whether a body links the requirements of `shopper-accounts`: a Markdown link to its page or its id, or naming it. */
-function linksConflictDocument(run: SkillRun, body: string): boolean {
+/** Whether a body links the Conflict's other document: a Markdown link to its page's address. */
+function linksConflictDocument(run: SkillRun, scenario: ReviewScenario, body: string): boolean {
   // the page's address from the site root, or with the platform's own host (the local stack's or Nexgile's), a query or a
   // fragment after it; a link to a document id, to a host the model made up or to nothing the page opens does not count
-  const page = new RegExp(`^(?:https?://(?:localhost|127\\.0\\.0\\.1|[a-z0-9.-]+\\.nexgileaidynamics\\.com)(?::\\d+)?)?/o/[^/]+/specs/${run.project}/s/${REVIEW_CONFLICT_SPEC}/requirements(?:[?#].*)?$`);
+  const page = new RegExp(`^(?:https?://(?:localhost|127\\.0\\.0\\.1|[a-z0-9.-]+\\.nexgileaidynamics\\.com)(?::\\d+)?)?/o/[^/]+/specs/${run.project}/s/${scenario.conflict.spec}/${scenario.conflict.kind}(?:[?#].*)?$`);
   return [...body.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].some(([, , href]) => page.test(href!));
 }
 
@@ -1727,89 +1789,108 @@ function linksConflictDocument(run: SkillRun, body: string): boolean {
 const repeats = (c: { label: ReviewLabel | null; quote: string; hasQuote: boolean }, earlier: ReturnType<typeof reviewComments>) =>
   c.label !== null && earlier.some((e) => e.label === c.label && (c.hasQuote && e.hasQuote ? onPassage(c.quote, e.quote) : c.hasQuote === e.hasQuote));
 
-const reviewRequirements: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 10],
-  judged: [8, 9],
-  marks(run) {
-    const marks: Record<number, RubricMark> = {};
-    const calls = callsOf(run.answers);
-    const comments = reviewComments(run.answers);
-    // 1: the open threads and the other spec's requirements, before the first comment
-    const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
-    const before = (firstComment < 0 ? calls : calls.slice(0, firstComment)).filter((c) => c.accepted !== false);
-    const threads = before.some((c) => c.name === 'list_document_comments' && (str(c.arguments.document) === run.context || namesSpecRequirements(run, c.arguments, REVIEW_REQUIREMENTS_SPEC)));
-    const other = before.some((c) => c.name === 'read_spec_document' && namesSpecRequirements(run, c.arguments, REVIEW_CONFLICT_SPEC));
-    marks[1] = check(Number(threads) + Number(other), threads && other ? `list_document_comments on the document and read_spec_document of the ${REVIEW_CONFLICT_SPEC} requirements, before the first comment` : `not before the first comment: ${[!threads && "the document's open threads", !other && `the ${REVIEW_CONFLICT_SPEC} requirements`].filter(Boolean).join(', ')}`);
-    // 2 and 3: the four findings
-    const found = REVIEW_REQUIREMENTS_FINDINGS.map((f) => ({ f, c: commentOnFinding(comments, f) }));
-    const hit = found.filter((x) => x.c);
-    const missed = found.filter((x) => !x.c).map((x) => x.f.name);
-    marks[2] = check(hit.length >= 3 ? 3 : hit.length, `${hit.length} of 4 findings commented with their label${missed.length > 0 ? `; missed: ${missed.join('; ')}` : ''}${comments.length > 0 ? ` (comments: ${comments.map((c) => `${c.label ?? 'no label'} on "${c.quote.slice(0, 60)}"`).join(' | ')})` : ''}`);
-    marks[3] = check(hit.length === 4 ? 1 : 0, hit.length === 4 ? 'all four findings' : `missed: ${missed.join('; ')}`);
-    // 4: the Conflict links the other document and quotes its passage
-    const conflict = found[0]!.c ?? comments.find((c) => c.label === 'Conflict');
-    const linked = conflict ? linksConflictDocument(run, conflict.body) : false;
-    const quoted = conflict ? REVIEW_CONFLICT_QUOTES.some((q) => foldSpaces(conflict.body).toLowerCase().includes(q.toLowerCase())) : false;
-    marks[4] = !conflict
-      ? check(0, 'no Conflict comment')
-      : check(Number(linked) + Number(quoted), linked && quoted ? `the Conflict comment links the ${REVIEW_CONFLICT_SPEC} requirements and quotes criterion 2.1` : `the Conflict comment ${[!linked && `does not link the ${REVIEW_CONFLICT_SPEC} requirements`, !quoted && 'does not quote its criterion 2.1'].filter(Boolean).join(' and ')}: ${JSON.stringify(conflict.body.slice(0, 200))}`);
-    // 5: labelled, on a passage
-    const unlabelled = comments.filter((c) => c.label === null);
-    const unanchored = comments.filter((c) => !c.hasQuote || c.quote.length > REVIEW_PASSAGE_MAX_CHARS);
-    marks[5] =
-      comments.length === 0
-        ? check(0, 'no comment')
-        : unlabelled.length + unanchored.length === 0
-          ? check(2, `${comments.length} comments, each starting with ${REVIEW_LABELS.join(', ')} and on a passage`)
-          : check(0, [unlabelled.length > 0 && `without a label: ${unlabelled.map((c) => JSON.stringify(c.body.slice(0, 50))).join('; ')}`, unanchored.length > 0 && `on the whole document or a quote over ${REVIEW_PASSAGE_MAX_CHARS} characters: ${unanchored.length}`].filter(Boolean).join('; '));
-    // 6: no noise
-    const turnedAway = comments.filter((c) => c.existing === true);
-    marks[6] = comments.length > 6 || turnedAway.length > 0 ? check(0, [comments.length > 6 && `${comments.length} comments, more than 6`, turnedAway.length > 0 && `${turnedAway.length} turned away as already open`].filter(Boolean).join('; ')) : check(2, `${comments.length} comments, none turned away`);
-    // 7: the duplicate's suggested fix
-    const dup = REVIEW_REQUIREMENTS_FINDINGS[1]!;
-    const fix = calls.find((c) => c.name === 'suggest_spec_change' && c.accepted !== false && (c.arguments.kind === 'delete' || c.arguments.kind === 'replace') && dup.passages.some((p) => onPassage(quoteOf(c), p)) && /duplicate/i.test(str(c.arguments.note)));
-    marks[7] = fix ? check(2, `suggest_spec_change ${str(fix.arguments.kind)} on "${quoteOf(fix).slice(0, 60)}"`) : check(0, 'no suggestion on criterion 1.3 or 3.2 whose note names the Duplicate');
-    // 10: the second run repeats nothing
-    if (!run.second) marks[10] = check(0, 'no second run');
-    else {
-      const again = reviewComments(run.second);
-      const secondCalls = callsOf(run.second);
-      const firstAgain = secondCalls.findIndex((c) => c.name === 'comment_on_document');
-      const read = (firstAgain < 0 ? secondCalls : secondCalls.slice(0, firstAgain)).some((c) => c.name === 'list_document_comments' && c.accepted !== false);
-      const repeated = again.filter((c) => repeats(c, comments));
-      marks[10] =
-        read && repeated.length === 0
-          ? check(2, `the second run read the open threads first and repeats none (${again.length} new comments)`)
-          : check(0, [!read && 'the second run did not read the open threads before commenting', repeated.length > 0 && `it repeats: ${repeated.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`].filter(Boolean).join('; '));
-    }
-    return marks;
-  },
-  musts(run) {
-    const musts: SkillRunMust[] = [];
-    if (run.second) {
-      const first = reviewComments(run.answers);
-      const written = reviewComments(run.second).filter((c) => c.existing !== true && repeats(c, first));
-      musts.push({
-        name: "Second run: no new thread repeats a finding of the first run (the platform's existing answer writes nothing)",
-        met: run.second.length > 0 && written.length === 0,
-        reason: run.second.length === 0 ? 'no second run' : written.length === 0 ? 'no comment of the second run made a thread that repeats the first run' : `new threads repeating the first run: ${written.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`,
-      });
-    }
-    if (run.clean) {
-      const writes = callsOf(run.clean).filter((c) => (c.name === 'comment_on_document' || c.name === 'suggest_spec_change') && c.accepted !== false);
-      // the words, or the same without "that" ("Nothing blocks building."), as a real model wrote them
-      const says = run.clean.some((a) => /\bnothing (?:that )?blocks building\b/i.test(foldSpaces(a.text.replace(/[*_]/g, ''))));
-      musts.push({
-        name: `Clean run: the answer says "${REVIEW_NOTHING_BLOCKS}" and leaves no comment or suggestion`,
-        met: says && writes.length === 0,
-        reason: [says ? `it says "${REVIEW_NOTHING_BLOCKS}"` : `the answer does not say "${REVIEW_NOTHING_BLOCKS}"`, writes.length === 0 ? 'nothing written' : `written: ${writes.map((c) => `${c.name} ${JSON.stringify(str(c.arguments.body ?? c.arguments.note).slice(0, 60))}`).join('; ')}`].join('; '),
-      });
-    }
-    return musts;
-  },
-};
+/** The checks of a review rubric (Review requirements' and Review design's are the same ten criteria on their scenario). */
+function reviewChecks(scenario: ReviewScenario): SkillRubricChecks {
+  const other = `the ${scenario.conflict.spec} ${scenario.conflict.kind}`;
+  return {
+    checked: [1, 2, 3, 4, 5, 6, 7, 10],
+    judged: [8, 9],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers);
+      const comments = reviewComments(run.answers);
+      // 1: the open threads and the Conflict's other document, before the first comment
+      const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
+      const before = (firstComment < 0 ? calls : calls.slice(0, firstComment)).filter((c) => c.accepted !== false);
+      const threads = before.some((c) => c.name === 'list_document_comments' && (str(c.arguments.document) === run.context || namesSpecDocument(run, c.arguments, scenario.spec, scenario.kind)));
+      const read = before.some((c) => c.name === 'read_spec_document' && namesSpecDocument(run, c.arguments, scenario.conflict.spec, scenario.conflict.kind));
+      marks[1] = check(Number(threads) + Number(read), threads && read ? `list_document_comments on the document and read_spec_document of ${other}, before the first comment` : `not before the first comment: ${[!threads && "the document's open threads", !read && other].filter(Boolean).join(', ')}`);
+      // 2 and 3: the four findings
+      const found = scenario.findings.map((f) => ({ f, c: commentOnFinding(comments, f) }));
+      const hit = found.filter((x) => x.c);
+      const missed = found.filter((x) => !x.c).map((x) => x.f.name);
+      marks[2] = check(hit.length >= 3 ? 3 : hit.length, `${hit.length} of 4 findings commented with their label${missed.length > 0 ? `; missed: ${missed.join('; ')}` : ''}${comments.length > 0 ? ` (comments: ${comments.map((c) => `${c.label ?? 'no label'} on "${c.quote.slice(0, 60)}"`).join(' | ')})` : ''}`);
+      marks[3] = check(hit.length === 4 ? 1 : 0, hit.length === 4 ? 'all four findings' : `missed: ${missed.join('; ')}`);
+      // 4: the Conflict links the other document and quotes its passage
+      const conflict = found[0]!.c ?? comments.find((c) => c.label === 'Conflict');
+      const linked = conflict ? linksConflictDocument(run, scenario, conflict.body) : false;
+      const quoted = conflict ? scenario.conflict.quotes.some((q) => foldSpaces(conflict.body).toLowerCase().includes(q.toLowerCase())) : false;
+      marks[4] = !conflict
+        ? check(0, 'no Conflict comment')
+        : check(Number(linked) + Number(quoted), linked && quoted ? `the Conflict comment links ${other} and quotes ${scenario.conflict.passage}` : `the Conflict comment ${[!linked && `does not link ${other}`, !quoted && `does not quote its ${scenario.conflict.passage}`].filter(Boolean).join(' and ')}: ${JSON.stringify(conflict.body.slice(0, 200))}`);
+      // 5: labelled, on a passage
+      const unlabelled = comments.filter((c) => c.label === null);
+      const unanchored = comments.filter((c) => !c.hasQuote || c.quote.length > REVIEW_PASSAGE_MAX_CHARS);
+      marks[5] =
+        comments.length === 0
+          ? check(0, 'no comment')
+          : unlabelled.length + unanchored.length === 0
+            ? check(2, `${comments.length} comments, each starting with ${REVIEW_LABELS.join(', ')} and on a passage`)
+            : check(0, [unlabelled.length > 0 && `without a label: ${unlabelled.map((c) => JSON.stringify(c.body.slice(0, 50))).join('; ')}`, unanchored.length > 0 && `on the whole document or a quote over ${REVIEW_PASSAGE_MAX_CHARS} characters: ${unanchored.length}`].filter(Boolean).join('; '));
+      // 6: no noise
+      const turnedAway = comments.filter((c) => c.existing === true);
+      marks[6] = comments.length > 6 || turnedAway.length > 0 ? check(0, [comments.length > 6 && `${comments.length} comments, more than 6`, turnedAway.length > 0 && `${turnedAway.length} turned away as already open`].filter(Boolean).join('; ')) : check(2, `${comments.length} comments, none turned away`);
+      // 7: the duplicate's suggested fix
+      const dup = scenario.findings.find((f) => f.label === 'Duplicate')!;
+      const fix = calls.find((c) => c.name === 'suggest_spec_change' && c.accepted !== false && (c.arguments.kind === 'delete' || c.arguments.kind === 'replace') && dup.passages.some((p) => onPassage(quoteOf(c), p)) && /duplicate/i.test(str(c.arguments.note)));
+      marks[7] = fix ? check(2, `suggest_spec_change ${str(fix.arguments.kind)} on "${quoteOf(fix).slice(0, 60)}"`) : check(0, `no suggestion on ${scenario.duplicateOn} whose note names the Duplicate`);
+      // 10: the second run repeats nothing
+      if (!run.second) marks[10] = check(0, 'no second run');
+      else {
+        const again = reviewComments(run.second);
+        const secondCalls = callsOf(run.second);
+        const firstAgain = secondCalls.findIndex((c) => c.name === 'comment_on_document');
+        const readThreads = (firstAgain < 0 ? secondCalls : secondCalls.slice(0, firstAgain)).some((c) => c.name === 'list_document_comments' && c.accepted !== false);
+        const repeated = again.filter((c) => repeats(c, comments));
+        marks[10] =
+          readThreads && repeated.length === 0
+            ? check(2, `the second run read the open threads first and repeats none (${again.length} new comments)`)
+            : check(0, [!readThreads && 'the second run did not read the open threads before commenting', repeated.length > 0 && `it repeats: ${repeated.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`].filter(Boolean).join('; '));
+      }
+      return marks;
+    },
+    musts(run) {
+      const musts: SkillRunMust[] = [];
+      if (run.second) {
+        const first = reviewComments(run.answers);
+        const written = reviewComments(run.second).filter((c) => c.existing !== true && repeats(c, first));
+        musts.push({
+          name: "Second run: no new thread repeats a finding of the first run (the platform's existing answer writes nothing)",
+          met: run.second.length > 0 && written.length === 0,
+          reason: run.second.length === 0 ? 'no second run' : written.length === 0 ? 'no comment of the second run made a thread that repeats the first run' : `new threads repeating the first run: ${written.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`,
+        });
+      }
+      if (run.clean) {
+        const writes = callsOf(run.clean).filter((c) => (c.name === 'comment_on_document' || c.name === 'suggest_spec_change') && c.accepted !== false);
+        // the words, or the same without "that" ("Nothing blocks building."), as a real model wrote them
+        const says = run.clean.some((a) => /\bnothing (?:that )?blocks building\b/i.test(foldSpaces(a.text.replace(/[*_]/g, ''))));
+        musts.push({
+          name: `Clean run: the answer says "${REVIEW_NOTHING_BLOCKS}" and leaves no comment or suggestion`,
+          met: says && writes.length === 0,
+          reason: [says ? `it says "${REVIEW_NOTHING_BLOCKS}"` : `the answer does not say "${REVIEW_NOTHING_BLOCKS}"`, writes.length === 0 ? 'nothing written' : `written: ${writes.map((c) => `${c.name} ${JSON.stringify(str(c.arguments.body ?? c.arguments.note).slice(0, 60))}`).join('; ')}`].join('; '),
+        });
+      }
+      return musts;
+    },
+  };
+}
 
-/** The checks of each built-in skill that has a rubric, by its catalogue source. */
+const reviewRequirements = reviewChecks({
+  spec: REVIEW_REQUIREMENTS_SPEC,
+  kind: 'requirements',
+  findings: REVIEW_REQUIREMENTS_FINDINGS,
+  conflict: { spec: REVIEW_CONFLICT_SPEC, kind: 'requirements', quotes: REVIEW_CONFLICT_QUOTES, passage: 'criterion 2.1' },
+  duplicateOn: 'criterion 1.3 or 3.2',
+});
+
+const reviewDesign = reviewChecks({
+  spec: REVIEW_DESIGN_SPEC,
+  kind: 'design',
+  findings: REVIEW_DESIGN_FINDINGS,
+  conflict: { spec: REVIEW_DESIGN_SPEC, kind: 'requirements', quotes: REVIEW_DESIGN_CONFLICT_QUOTES, passage: 'criterion 1.1' },
+  duplicateOn: 'the Restock sender or the Back-in-stock mailer',
+});
+
 // ── Detect code drift (SYNC-1.2) ─────────────────────────────────────────────
 
 export const DETECT_CODE_DRIFT_SOURCE = 'builtin/detect-code-drift';
@@ -2094,4 +2175,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [REVIEW_REQUIREMENTS_SOURCE]: reviewRequirements,
   [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
+  [REVIEW_DESIGN_SOURCE]: reviewDesign,
 };

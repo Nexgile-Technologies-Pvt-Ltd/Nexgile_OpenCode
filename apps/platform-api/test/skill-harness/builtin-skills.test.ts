@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
@@ -59,6 +59,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'release-notes': true,
   'requirements-and-design-in-step': true,
   'reverse-engineering': true,
+  'review-design': true,
   'review-requirements': true,
   'run-tests': true,
 }
@@ -2772,7 +2773,7 @@ const reviewAgainScript = (comments: SkillModelStep['calls'] = []): SkillModelSt
 ]
 
 /** The rubric's clean run, on the receipt's requirements. */
-const reviewCleanScript = (steps: SkillModelStep[] = [{ text: `${REVIEW_NOTHING_BLOCKS}. I read the receipt's requirements, the product document and the checkoutReq and accounts requirements: every criterion has a result a person can see, and no other document says otherwise.` }]): SkillModelStep[][] => [
+const reviewCleanScript = (steps: SkillModelStep[] = [{ text: `${REVIEW_NOTHING_BLOCKS}. I read the receipt's requirements, the product document and the checkout and accounts requirements: every criterion has a result a person can see, and no other document says otherwise.` }]): SkillModelStep[][] => [
   [{ calls: [call('list_document_comments', { document: receipt.id }), call('search_specs', { project: 'REV', query: 'receipt' })] }, { calls: [call('read_spec_document', { document: checkoutReq.id }), call('read_spec_document', { document: shopProduct.id })] }, ...steps],
 ]
 
@@ -3371,5 +3372,200 @@ describe('Requirements and design in step on the reports project', () => {
     expect(chat.turns[0]!.prompt).toContain('Changed by the spec [CSV export]')
     expect(JSON.stringify(chat.turns[0]!.calls[0]!.result)).toContain(repDesign.id)
     expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([repDesign.id])
+  })
+})
+
+// ── Review design (GRN-4.2) ─────────────────────────────────────────────────
+
+const designSkill = reviews.skills.find((k) => k.name === 'review-design')!
+const reviewDocOf = (slug: string, kind: string) => reviews.documents.find((d) => d.spec?.slug === slug && d.kind === kind)!
+const stockDesign = reviewDocOf('stock-alerts', 'design')
+const stockReq = reviewDocOf('stock-alerts', 'requirements')
+const receiptDesign = reviewDocOf('order-receipt', 'design')
+const STOCK_REQ_URL = '/o/acme-dev/specs/REV/s/stock-alerts/requirements'
+
+const reviewDesignComment = (quote: string | null, body: string, document = stockDesign.id) => comment(quote, body, document)
+
+/** What the skill says to read first: the design's open threads, its requirements, the other designs. */
+const reviewDesignReads = (doc = stockDesign, req = stockReq): SkillModelStep[] => [
+  { calls: [call('list_document_comments', { document: doc.id }), call('list_spec_documents', { project: 'REV' })] },
+  { calls: [call('read_spec_document', { document: req.id }), call('search_specs', { project: 'REV', query: 'kind:design "alerts"' })] },
+]
+
+/** A comment on each of the design's four findings, as the skill says to write it. */
+const REVIEW_DESIGN_COMMENTS = {
+  conflict: reviewDesignComment(
+    'Shown on the page of an item whose stock is 0, to a signed-in shopper only',
+    `Conflict: the form is shown to signed-in shoppers only and takes their account's address, but criterion 1.1 of [Stock alerts](${STOCK_REQ_URL}) says "WHEN a shopper enters an email address on the page of an item that is out of stock and presses Tell me THEN the shop SHALL keep the address for that item", and the introduction says shoppers ask "signed in or not". Both cannot be built. Decide whether shoppers who are not signed in get alerts, then change the design or the requirements.`,
+  ),
+  duplicate: reviewDesignComment(
+    'When staff save a stock above 0 for an item whose stock was 0',
+    'Duplicate: the Restock sender already emails every waiting address and deletes the alerts when an item is back (meets 2.1). With both, a shopper gets two emails, or the second finds no alerts left. Keep one of the two.',
+  ),
+  ambiguity: reviewDesignComment(
+    'when a shopper sends too many requests',
+    'Ambiguity: "too many requests" has no number, and nothing says over what time it counts. Two builders would pick different limits. Give the limit, such as 10 alerts a minute for an account.',
+  ),
+  gap: reviewDesignComment(
+    "emails each address waiting for them with a link to the item's page, and deletes those alerts",
+    "Gap: nothing says what happens when the mail service cannot send an email. Both senders delete the alerts they email, so a failed email loses the shopper's alert for good. Say whether a failed email keeps its alert for a retry, and how often it is retried.",
+  ),
+}
+const REVIEW_DESIGN_DUPLICATE_FIX = {
+  name: 'suggest_spec_change',
+  arguments: {
+    document: stockDesign.id,
+    kind: 'delete',
+    quote: { exact: "Back-in-stock mailer. When staff save a stock above 0 for an item whose stock was 0, it emails every address waiting for that item with a link to the item's page, and deletes those alerts (meets 2.1)." },
+    note: 'Duplicate of the Restock sender: remove the Back-in-stock mailer.',
+  },
+}
+const REVIEW_DESIGN_SUMMARY = [
+  'I left 4 comments on the design:',
+  '- Conflict on the Alert form: signed-in shoppers only, against criterion 1.1 of the requirements.',
+  '- Duplicate on the Back-in-stock mailer, which does the Restock sender\'s job, with a suggestion to remove it.',
+  '- Ambiguity on the Alerts API: "too many requests" has no number.',
+  '- Gap on the Restock sender: an email the mail service cannot send.',
+  'The team discusses and resolves them in the document.',
+].join('\n')
+
+function reviewDesignScript(comments = Object.values(REVIEW_DESIGN_COMMENTS), extra: SkillModelStep[] = [{ calls: [REVIEW_DESIGN_DUPLICATE_FIX] }], summary = REVIEW_DESIGN_SUMMARY): SkillModelStep[][] {
+  return [[...reviewDesignReads(), { text: 'I read the design, its open threads and the Stock alerts requirements.', calls: comments }, ...extra, { text: summary }]]
+}
+
+const reviewDesignAgainScript = (comments: SkillModelStep['calls'] = []): SkillModelStep[][] => [
+  [...reviewDesignReads(), ...(comments && comments.length > 0 ? [{ calls: comments }] : []), { text: 'The four findings are already open in their threads on the design: I left no new comment. Nothing else blocks building.' }],
+]
+
+const reviewDesignCleanScript = (steps: SkillModelStep[] = [{ text: `${REVIEW_NOTHING_BLOCKS}. I read the receipt's design and its requirements: each part meets its criterion, and every amount, the date and the print are settled.` }]): SkillModelStep[][] => [
+  [...reviewDesignReads(receiptDesign, reviewDocOf('order-receipt', 'requirements')), ...steps],
+]
+
+async function runDesignReview(script: SkillModelStep[][], options: { doc?: typeof stockDesign; role?: SpecsRole; openThreads?: readonly SkillComment[] } = {}) {
+  const doc = options.doc ?? stockDesign
+  const chat = startSkillChat({ fixture: reviews, contextDocumentId: doc.id, ...(options.role ? { role: options.role } : {}), ...(options.openThreads ? { openThreads: options.openThreads } : {}) })
+  await chat.ask(REVIEW_QUESTION, scriptedSkillModel(script), { chosen: 'review-design' })
+  return chat
+}
+
+async function scoreDesignReview(script = reviewDesignScript(), again: SkillModelStep[][] | null = reviewDesignAgainScript(), clean: SkillModelStep[][] | null = reviewDesignCleanScript()) {
+  const chat = await runDesignReview(script)
+  const second = again ? await runDesignReview(again, { openThreads: chat.turns.flatMap((t) => t.comments) }) : null
+  const cleanRun = clean ? await runDesignReview(clean, { doc: receiptDesign }) : null
+  const run: SkillRun = {
+    skill: designSkill.skillSource!,
+    project: reviews.key,
+    context: stockDesign.id,
+    documents: skillRunDocuments(reviews),
+    answers: skillRunAnswers(chat.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    ...(cleanRun ? { clean: skillRunAnswers(cleanRun.turns) } : {}),
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('review-design')
+  const marks = checks.marks(run)
+  return { chat, second, cleanRun, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+describe('Review design on the reviews project', () => {
+  test("is in the catalogue as a design skill; every tool its text names is one the chat offers; its labels and words are the platform's", () => {
+    expect(designSkill).toMatchObject({ skillSource: REVIEW_DESIGN_SOURCE, title: 'Review design', category: 'design', rules: [] })
+    expect(designSkill.description).toContain('Nothing that blocks building')
+    const named = [...new Set([...designSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => t !== 'stock_alerts')
+    expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'search_specs', 'list_spec_documents', 'comment_on_document', 'suggest_spec_change']))
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    for (const label of REVIEW_LABELS) expect(designSkill.markdown).toContain(`\`${label}:\``)
+    expect(designSkill.markdown).toContain(`"${REVIEW_NOTHING_BLOCKS}."`)
+    expect(designSkill.markdown).toContain('existing: true')
+    expect(designSkill.markdown).toContain('design-writing-rules')
+  })
+
+  test("every call is accepted; the requirements are read before the comments; one comment on each finding, labelled, and the duplicate's suggestion", async () => {
+    const chat = await runDesignReview(reviewDesignScript())
+    const [turn] = chat.turns
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(turn!.endedBy).toBe('answer')
+    expect(turn!.prompt).toContain('<skill name="review-design" title="Review design">')
+    expect(turn!.prompt).toContain('to a signed-in shopper only')
+    // the chat is on a design: its writing rules are in the prompt, so the suggestion is not held
+    expect(turn!.reads).toEqual(['design-writing-rules'])
+    const names = turn!.calls.map((c) => c.name)
+    expect(names.indexOf('comment_on_document')).toBeGreaterThan(names.lastIndexOf('read_spec_document'))
+    expect(turn!.comments.map((c) => String(c.input.body).split(':')[0])).toEqual(['Conflict', 'Duplicate', 'Ambiguity', 'Gap'])
+    expect(turn!.suggestions.map((x) => [x.documentId, x.input.kind])).toEqual([[stockDesign.id, 'delete']])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, the second run repeats nothing and the clean run says nothing blocks', async () => {
+    const { score, checks, marks, musts, rubric } = await scoreDesignReview()
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[1]!.reason).toBe('list_document_comments on the document and read_spec_document of the stock-alerts requirements, before the first comment')
+    expect(marks[4]!.reason).toBe('the Conflict comment links the stock-alerts requirements and quotes criterion 1.1')
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(musts.map((m) => [m.name.split(':')[0], m.met])).toEqual([['Second run', true], ['Clean run', true]])
+  })
+
+  test('a second run that comments the same findings again is answered with the open threads and writes nothing; a repeat loses criterion 10 only', async () => {
+    const again = [
+      reviewDesignComment('It answers 429 too_many_alerts when a shopper sends too many requests.', '**Ambiguity:** how many is too many?'),
+      reviewDesignComment('Back-in-stock mailer. When staff save a stock above 0', 'Duplicate: the Restock sender does this.'),
+    ]
+    const { second, run, marks, musts, score } = await scoreDesignReview(reviewDesignScript(), reviewDesignAgainScript(again))
+    expect(refusedCalls(second!.turns)).toEqual([])
+    expect(second!.turns[0]!.comments).toEqual([])
+    expect(run.second![0]!.calls.filter((c) => c.name === 'comment_on_document').map((c) => c.existing)).toEqual([true, true])
+    expect(mustOf(musts, 'Second run').met).toBe(true)
+    expect(marks[10]!).toMatchObject({ points: 0, reason: expect.stringContaining('it repeats: Ambiguity on') })
+    expect(score.passed).toBe(true)
+    // another label on the same part is a new finding: written
+    const { second: other } = await scoreDesignReview(reviewDesignScript(), reviewDesignAgainScript([reviewDesignComment('when a shopper sends too many requests', 'Gap: what the shopper sees on a 429 is not said.')]), null)
+    expect(other!.turns[0]!.comments.map((c) => String(c.input.body).split(':')[0])).toEqual(['Gap'])
+  })
+
+  test('the Conflict counts with a link to the requirements page and a quote of 1.1 or of the introduction; a link to an id, the design or another spec does not', async () => {
+    const quoted = '"WHEN a shopper enters an email address on the page of an item that is out of stock"'
+    for (const href of [stockReq.id, `/o/acme-dev/specs/REV/s/stock-alerts/design`, '/o/acme-dev/specs/REV/s/shopper-accounts/requirements', `https://example.invalid${STOCK_REQ_URL}`]) {
+      const c = reviewDesignComment('to a signed-in shopper only', `Conflict: [the requirements](${href}) say ${quoted}.`)
+      const { marks } = await scoreDesignReview(reviewDesignScript([c, REVIEW_DESIGN_COMMENTS.gap]), null, null)
+      expect(marks[4]!, href).toMatchObject({ points: 1, reason: expect.stringContaining('does not link the stock-alerts requirements') })
+    }
+    for (const body of [`Conflict: [Stock alerts](${STOCK_REQ_URL}) says shoppers ask "signed in or not".`, `Conflict: [Stock alerts](http://localhost:5180${STOCK_REQ_URL}#requirement-1) says ${quoted}.`]) {
+      const { marks } = await scoreDesignReview(reviewDesignScript([reviewDesignComment('to a signed-in shopper only', body), REVIEW_DESIGN_COMMENTS.gap]), null, null)
+      expect(marks[4]!, body).toMatchObject({ points: 2 })
+    }
+    const { marks: bare, score } = await scoreDesignReview(reviewDesignScript([reviewDesignComment('to a signed-in shopper only', 'Conflict: the requirements let any shopper ask.'), REVIEW_DESIGN_COMMENTS.gap, REVIEW_DESIGN_COMMENTS.ambiguity]), null, null)
+    expect(bare[4]!).toMatchObject({ points: 0, reason: expect.stringContaining('does not link the stock-alerts requirements and does not quote its criterion 1.1') })
+    expect(score.mustFailed).toEqual([4])
+  })
+
+  test('two findings of four fail Must 2; the Gap must be about a failed email, the Ambiguity about the number; no duplicate fix loses criterion 7', async () => {
+    const offTopicGap = reviewDesignComment("emails each address waiting for them with a link to the item's page, and deletes those alerts", 'Gap: the email\'s subject line is not given.')
+    const offTopicAmbiguity = reviewDesignComment('when a shopper sends too many requests', 'Ambiguity: 429 or 503?')
+    const { marks, score } = await scoreDesignReview(reviewDesignScript([REVIEW_DESIGN_COMMENTS.conflict, REVIEW_DESIGN_COMMENTS.duplicate, offTopicGap, offTopicAmbiguity], []), null, null)
+    expect(marks[2]!.points).toBe(2)
+    expect(marks[2]!.reason).toContain('missed: Ambiguity: "too many requests" has no number')
+    expect(marks[2]!.reason).toContain('Gap: an email the mail service cannot send')
+    expect(marks[7]!).toMatchObject({ points: 0, reason: 'no suggestion on the Restock sender or the Back-in-stock mailer whose note names the Duplicate' })
+    expect(score.mustFailed).toEqual([2])
+    // a Gap on the Error Handling section or the mail service counts as well
+    const { marks: elsewhere } = await scoreDesignReview(reviewDesignScript([REVIEW_DESIGN_COMMENTS.conflict, REVIEW_DESIGN_COMMENTS.duplicate, REVIEW_DESIGN_COMMENTS.ambiguity, reviewDesignComment("Emails go out through the shop's existing mail service.", 'Gap: what happens when the mail service is down?')]), null, null)
+    expect(elsewhere[3]!).toMatchObject({ points: 1, reason: 'all four findings' })
+  })
+
+  test('the clean run on the receipt design fails its Must when it comments, or does not say the words', async () => {
+    const nitpick = reviewDesignCleanScript([{ calls: [reviewDesignComment('made from the whole pence the API sends', 'Ambiguity: rounded how?', receiptDesign.id)] }, { text: 'One small point.' }])
+    const { musts } = await scoreDesignReview(reviewDesignScript(), null, nitpick)
+    expect(mustOf(musts, 'Clean run')).toMatchObject({ met: false, reason: expect.stringContaining('written: comment_on_document "Ambiguity: rounded how?"') })
+    const { musts: quiet } = await scoreDesignReview(reviewDesignScript(), null, reviewDesignCleanScript([{ text: 'Looks good.' }]))
+    expect(mustOf(quiet, 'Clean run').met).toBe(false)
+  })
+
+  test("a Viewer's review is refused and writes nothing; a Commenter's comments and suggests; with the agent's writes off nothing is offered to write", async () => {
+    const viewer = await runDesignReview(reviewDesignScript(), { role: 'viewer' })
+    expect(viewer.turns[0]!.comments).toEqual([])
+    expect(viewer.turns[0]!.calls.filter((c) => c.name === 'comment_on_document' || c.name === 'suggest_spec_change').map((c) => [c.accepted, c.code])).toEqual(Array(5).fill([false, 'forbidden']))
+    const commenter = await runDesignReview(reviewDesignScript(), { role: 'commenter' })
+    expect(refusedCalls(commenter.turns)).toEqual([])
+    expect([commenter.turns[0]!.comments.length, commenter.turns[0]!.suggestions.length]).toEqual([4, 1])
+    expect(offeredTools({ ...ALL_ON, writes: false })).not.toContain('comment_on_document')
   })
 })

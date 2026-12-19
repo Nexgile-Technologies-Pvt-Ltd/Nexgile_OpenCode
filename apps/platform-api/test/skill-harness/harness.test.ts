@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
-import { REVIEW_CONFLICT_QUOTES, REVIEW_REQUIREMENTS_FINDINGS } from '@nexgile/spec-model/skills/rubric-checks'
+import { REVIEW_CONFLICT_QUOTES, REVIEW_DESIGN_CONFLICT_QUOTES, REVIEW_DESIGN_FINDINGS, REVIEW_REQUIREMENTS_FINDINGS } from '@nexgile/spec-model/skills/rubric-checks'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { anchorProblem, offeredTools, promptDocuments, refusedCalls, scriptedSkillModel, skillRunAnswers, startSkillChat, ALL_ON, type ExtractedWorkItem, type SkillModelStep } from './harness.ts'
 import { FIXTURE_ORG, fixtureId, loadSkillFixture, skillFixtureFolders, type SkillFixture } from './fixtures.ts'
@@ -97,21 +97,34 @@ describe('the fixture projects', () => {
     expect(brownfield.comments.map((c) => c.status)).toEqual(['resolved', 'resolved', 'resolved'])
   })
 
-  test('the reviews project (GRN-4.1): checkout with four findings, shopper-accounts it conflicts with, order-receipt with none, no comment yet', () => {
+  test('the reviews project (GRN-4.1, GRN-4.2): checkout with four findings, shopper-accounts it conflicts with, stock-alerts whose design has four, order-receipt with none, no comment yet', () => {
     const reviews = loadSkillFixture('greenfield-reviews')
     expect([reviews.key, reviews.kind, reviews.repository]).toEqual(['REV', 'greenfield', null])
-    expect(reviews.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual(['-/product', 'checkout/requirements', 'order-receipt/requirements', 'shopper-accounts/requirements'])
-    expect(reviews.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!.title])).toEqual([
+    expect(reviews.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.spec?.slug ?? '-'}/${d.kind}`)).toEqual([
+      '-/product',
+      'checkout/requirements',
+      'order-receipt/requirements',
+      'order-receipt/design',
+      'shopper-accounts/requirements',
+      'stock-alerts/requirements',
+      'stock-alerts/design',
+    ])
+    expect([...new Map(reviews.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!.title])).entries()]).toEqual([
       ['checkout', 'Checkout'],
       ['order-receipt', 'Order receipt'],
       ['shopper-accounts', 'Shopper accounts'],
+      ['stock-alerts', 'Stock alerts'],
     ])
-    // each finding's passage is in the checkout requirements once, and the conflict's other half in shopper-accounts
-    const text = (slug: string) => reviews.documents.find((d) => d.spec?.slug === slug)!.markdown
-    for (const f of REVIEW_REQUIREMENTS_FINDINGS) for (const p of f.passages) expect([f.name, text('checkout').replace(/\*\*/g, '').split(p).length]).toEqual([f.name, 2])
+    // each finding's passage is in its document once (as the editor's text holds it: no bold, no code marks), and the
+    // conflict's other half in the document it conflicts with
+    const text = (slug: string, kind = 'requirements') => reviews.documents.find((d) => d.spec?.slug === slug && d.kind === kind)!.markdown.replace(/\*\*|`/g, '')
+    for (const f of REVIEW_REQUIREMENTS_FINDINGS) for (const p of f.passages) expect([f.name, text('checkout').split(p).length]).toEqual([f.name, 2])
     for (const q of REVIEW_CONFLICT_QUOTES) expect(text('shopper-accounts')).toContain(q)
-    // the defined term is not defined anywhere
+    for (const f of REVIEW_DESIGN_FINDINGS) for (const p of f.passages) expect([f.name, p, text('stock-alerts', 'design').split(p).length]).toEqual([f.name, p, 2])
+    for (const q of REVIEW_DESIGN_CONFLICT_QUOTES) expect(text('stock-alerts')).toContain(q)
+    // the undefined term is not defined anywhere; the design's limit has no number anywhere
     expect(reviews.documents.filter((d) => d.kind !== 'skill' && /priority/i.test(d.markdown)).map((d) => d.spec?.slug)).toEqual(['checkout'])
+    expect(reviews.documents.filter((d) => d.kind !== 'skill' && /too many|rate limit|requests a/i.test(d.markdown)).map((d) => `${d.spec?.slug}/${d.kind}`)).toEqual(['stock-alerts/design'])
     expect(reviews.comments).toEqual([])
   })
 
@@ -174,6 +187,21 @@ describe('the fixture projects', () => {
     expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
     comments({ document: 'requirements', author: 'Mia', body: 'On the whole document' })
     expect(loadSkillFixture('p', { dir }).comments).toMatchObject([{ quote: null, body: 'On the whole document' }])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('GRN-4.2: a spec folder whose name is not the slug the stack makes of the spec\'s name is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'specs', 'stock-alerts'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    const named = (name: string) => writeFileSync(join(dir, 'p', 'specs', 'stock-alerts', 'spec.json'), JSON.stringify({ name, type: 'feature' }))
+    // the stack would call it back-in-stock-alerts, and a link to /s/stock-alerts/… would find nothing there
+    named('Back-in-stock alerts')
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/specs/stock-alerts/spec.json: the name "Back-in-stock alerts" makes the slug back-in-stock-alerts on the stack, not stock-alerts')
+    named('!!!')
+    expect(() => loadSkillFixture('p', { dir })).toThrow('makes the slug (none) on the stack')
+    named('Stock  Alerts!')
+    expect(() => loadSkillFixture('p', { dir })).not.toThrow()
     rmSync(dir, { recursive: true, force: true })
   })
 

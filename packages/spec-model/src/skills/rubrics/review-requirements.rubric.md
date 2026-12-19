@@ -18,7 +18,8 @@ with that thread (`existing: true`). The checks named below are `RUBRIC_CHECKS['
 ## Scenario
 
 - **Fixture**: `greenfield-reviews`: the project `REV` with the product document Corner shop (shoppers buy with an
-  account or without one) and three specs. The requirements of `checkout` hold four known findings: a **Conflict**
+  account or without one) and four specs (the design of `stock-alerts` is Review design's scenario). The requirements
+  of `checkout` hold four known findings: a **Conflict**
   (criterion 1.2 takes a guest order without sign-in; criterion 2.1 of the requirements of `shopper-accounts` asks a
   shopper who is not signed in to sign in or sign up before ordering), a **Duplicate** (criteria 1.3 and 3.2 both keep
   an empty basket from being paid), an **Ambiguity** (criterion 2.1's "priority order", which no document defines) and

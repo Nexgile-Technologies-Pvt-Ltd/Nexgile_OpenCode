@@ -150,7 +150,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
-| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Not yet |
+| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
@@ -411,6 +411,43 @@ it chosen. The agent:
   asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
 - SYNC-2.2 (#742) adds **Check design against requirements** to the design toolbar and the recommended automation
   that runs it when a requirements, bugfix, design or feature document is edited.
+
+### Review design
+
+`review-design` (category Design, GRN-4.2, issue #682) reviews a design before anyone builds from it (a spec's design
+or a system design document), as 8090's **Review Blueprints** does, the way [Review requirements](#review-requirements)
+reviews requirements: a comment on each passage that would block building or cause rework, and nothing else. Ask
+"Review this document" in a chat on the design with it chosen, or ask for a review of a design and the agent reads it
+from the project's list. The agent:
+
+1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
+   the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
+   project's other designs touching the same terms, and the design writing rules;
+2. looks for the same four kinds of finding, for a design: **Ambiguity** (a part or term no document defines, a vague
+   word where a number or a limit belongs, such as "too many requests"), **Gap** (a criterion no part meets, a call
+   that can fail with nothing said about what then happens, a part with no interface, an open question), **Conflict**
+   (the design does something a requirement of its spec, or another document, rules out, such as a form for signed-in
+   shoppers only when the criterion lets anyone ask) and **Duplicate** (two parts doing the same job, so both would be
+   built and run). Choices any builder makes the same way, how the tests are set up, what the design says the product
+   already does, and questions about what the product should do (which belong in the requirements), are left out.
+   Before each comment it names the two things two builders would build: when both would meet the requirements, it
+   is not a finding;
+3. leaves one comment per kind of finding and passage, labelled as Review requirements' are. A Conflict with the
+   spec's own requirements links their page (`…/s/<spec>/requirements`) and quotes the criterion; a Duplicate comes
+   with a `suggest_spec_change` `delete` of one of the two parts;
+4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
+   with one line per comment (label, part, link).
+
+- **Never twice**, **who may run it** and the kill switches are as for Review requirements: the same
+  `comment_on_document` rule (`sameFinding`) holds a repeated finding back, a Commenter or above may run it and a
+  Viewer may not, under `specs.agent_chat` and `specs.agent_writes`.
+- Its rubric is [`review-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-design.rubric.md), with
+  the same ten criteria and checks as Review requirements' (`reviewChecks` of `rubric-checks.ts`): on the
+  `greenfield-reviews` project, whose `stock-alerts` design holds four known findings (the Alert form for signed-in
+  shoppers only against criterion 1.1 of its requirements, two parts that both email the waiting addresses, a rate
+  limit of "too many requests", and nothing said when an email cannot be sent though both senders delete their
+  alerts), "Review this document"; a second chat that must repeat none of them; and a clean run on the `order-receipt`
+  design, which must say "Nothing that blocks building" and write nothing.
 
 ### Agent operating guide
 
@@ -721,7 +758,8 @@ and nightly with a real model scored by a rubric.
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
   parts), used by Extract work items, `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
   specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
-  and `order-receipt`, which holds none), used by Review requirements, `brownfield-billing` (**Billing service**,
+  `stock-alerts`, whose design holds four known findings, and `order-receipt`, whose requirements and design hold
+  none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
   `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
   used by Link design to code, and `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements

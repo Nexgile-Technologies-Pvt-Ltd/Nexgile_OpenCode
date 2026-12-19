@@ -1700,7 +1700,8 @@ describe('AGT-3.1: skills in the prompt', () => {
     // not review-requirements: every project has that built-in skill since GRN-4.1 (and a title after "Requirements writing rules", whose
     // text the prompt without tools gives first: this body holds a "</skill>")
     K.reviewId = await add('review-criteria', 'Review criteria', md('review-criteria', 'Review a requirements document', `# Review criteria\n\n${BODY}`))
-    K.designId = await add('review-design', 'Review design', md('review-design', 'Review a design document', '# Review design\n\nCheck each decision traces to a criterion.'))
+    // not review-design either: a built-in skill since GRN-4.2
+    K.designId = await add('review-decisions', 'Review decisions', md('review-decisions', 'Review a design document', '# Review decisions\n\nCheck each decision traces to a criterion.'))
   })
 
   async function asked(chatId: string, text: string, extra: Record<string, unknown> = {}): Promise<SpecAgentChatRequest> {
@@ -1709,6 +1710,19 @@ describe('AGT-3.1: skills in the prompt', () => {
     await ended(s.messageId)
     return req!
   }
+
+  test("GRN-4.2: the project's documents give the skills last, so the built-in skills do not crowd the product, steering and spec documents out of the budget", async () => {
+    const chatId = await newChat(P.editor)
+    const req = await asked(chatId, 'What does the project say?')
+    for (const prompt of [req.prompt, req.promptWithoutTools]) {
+      const section = prompt.slice(prompt.indexOf("## The project's documents"))
+      const kinds = [...section.matchAll(/<untrusted_document id="[^"]+" kind="([a-z_]+)"/g)].map((m) => m[1]!)
+      const firstSkill = kinds.indexOf('skill')
+      expect(firstSkill).toBeGreaterThan(0)
+      expect(kinds.slice(0, firstSkill)).toContain('requirements')
+      expect(kinds.slice(firstSkill).filter((k) => k !== 'skill')).toEqual([])
+    }
+  })
 
   test("the chosen skill's instructions go right before the question in every message of the turn, and cannot close their tag; the list is in the instructions with the tools only", async () => {
     const chatId = await newChat(P.editor, { context: { documentId: docId } })
@@ -1727,7 +1741,7 @@ describe('AGT-3.1: skills in the prompt', () => {
     }
     expect(req.prompt).toContain('## Skills')
     expect(req.prompt).toContain('- `review-criteria` (Review criteria, requirements): Review a requirements document')
-    expect(req.prompt).toContain('- `review-design` (Review design, requirements): Review a design document')
+    expect(req.prompt).toContain('- `review-decisions` (Review decisions, requirements): Review a design document')
     // the writing rules every project has are listed too
     expect(req.prompt).toContain('- `requirements-writing-rules` (Requirements writing rules, requirements):')
     expect(req.prompt).toContain('(but a skill read_skill returns)')
@@ -1840,15 +1854,15 @@ describe('AGT-3.1: skills in the prompt', () => {
       const names = (await client.listTools()).tools.map((x) => x.name)
       expect(names).toContain('list_skills')
       expect(names).toContain('read_skill')
-      const read = (await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: 'review-design' } })) as { structuredContent?: { id: string; instructions: string } }
-      expect(read.structuredContent).toMatchObject({ id: K.designId, instructions: '# Review design\n\nCheck each decision traces to a criterion.' })
+      const read = (await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: 'review-decisions' } })) as { structuredContent?: { id: string; instructions: string } }
+      expect(read.structuredContent).toMatchObject({ id: K.designId, instructions: '# Review decisions\n\nCheck each decision traces to a criterion.' })
     } finally {
       await client.close()
       release()
     }
     expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
     const final = (await until(() => doneOf(stream, s.messageId), Boolean, 5000, 'the done event'))!
-    expect((final.skills ?? []).map((k) => k.name)).toEqual(['review-criteria', 'review-design'])
+    expect((final.skills ?? []).map((k) => k.name)).toEqual(['review-criteria', 'review-decisions'])
     const got = await api.call(P.editor, 'GET', chatPath(chatId))
     expect(got.body.messages.map((m: AgentChatMessage) => (m.skills ?? []).map((k) => k.id))).toEqual([[K.reviewId], [K.reviewId, K.designId]])
   })

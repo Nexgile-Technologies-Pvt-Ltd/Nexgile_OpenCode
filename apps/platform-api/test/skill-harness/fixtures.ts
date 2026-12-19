@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -276,6 +277,8 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
   for (const slug of existsSync(specsDir) ? readdirSync(specsDir).filter((s) => statSync(join(specsDir, s)).isDirectory()).sort() : []) {
     const meta = JSON.parse(read(join(specsDir, slug, 'spec.json'))) as Record<string, unknown>
     if (typeof meta.name !== 'string' || (meta.type !== 'feature' && meta.type !== 'bugfix')) throw new Error(`${folder}/specs/${slug}/spec.json: name, and type feature or bugfix`)
+    // the stack names a spec by the slug of its name (skill-projects.ts creates it by name), so a link to it is the same here
+    if (slugifySpecName(meta.name) !== slug) throw new Error(`${folder}/specs/${slug}/spec.json: the name ${JSON.stringify(meta.name)} makes the slug ${slugifySpecName(meta.name) || '(none)'} on the stack, not ${slug}`)
     const spec: FixtureSpec = { id: fixtureId(folder, 'spec', slug), slug, title: meta.name, type: meta.type }
     for (const docKind of SPEC_DOCUMENTS) {
       const path = join(specsDir, slug, `${docKind}.md`)

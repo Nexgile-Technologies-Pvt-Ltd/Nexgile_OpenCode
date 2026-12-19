@@ -161,6 +161,20 @@ describe('the shipped rubrics', () => {
       for (const text of d.requirement) expect(requirements).toContain(text);
     }
   });
+
+  it("Review design's rubric as written (GRN-4.2): the same ten criteria, Musts and judged criteria as Review requirements, on the design of stock-alerts", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-design.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/review-design', version: 1, points: 20, pass: 15, title: 'Rubric: Review design (GRN-4.2, #682)' });
+    const requirements = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
+    expect(rubric.criteria.map((c) => [c.n, c.points, c.must])).toEqual(requirements.criteria.map((c) => [c.n, c.points, c.must]));
+    expect(RUBRIC_CHECKS['builtin/review-design']!.judged).toEqual([8, 9]);
+    expect(RUBRIC_CHECKS['builtin/review-design']!.checked).toEqual(RUBRIC_CHECKS['builtin/review-requirements']!.checked);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 9]);
+    expect(rubric.scenario).toContain('greenfield-reviews');
+    expect(rubric.scenario).toContain('stock-alerts');
+    expect(rubric.notes).toContain('Second run');
+    expect(rubric.notes).toContain('Clean run');
+  });
 });
 
 describe("Requirements and design in step's checks (SYNC-2.1)", () => {

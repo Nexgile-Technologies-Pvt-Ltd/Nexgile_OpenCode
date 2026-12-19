@@ -148,6 +148,7 @@ describe('create', () => {
       'reverse-engineering',
       'review-a',
       'review-b',
+      'review-design',
       'review-requirements',
       'run-tests',
       'triage',

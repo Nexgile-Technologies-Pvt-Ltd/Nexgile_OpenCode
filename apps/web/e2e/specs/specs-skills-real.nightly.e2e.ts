@@ -21,8 +21,8 @@
  *    threads still open), another question with no skill chosen (Draft test cases': cases the person pasted; Get started's
  *    "continue Get started", after the person created the feature document and the spec it proposed, accepted their
  *    suggestions and approved the requirements), or the same question again with the first run's comments still open
- *    (Review requirements'). A rubric with a clean run (Review requirements') asks the same question on a document
- *    with nothing to report.
+ *    (Review requirements' and Review design's). A rubric with a clean run (the two review skills') asks the same
+ *    question on a document with nothing to report.
  * 4. The criteria a check decides are scored by the skill's checks (`@nexgile/spec-model/skills/rubric-checks`), the
  *    others by a judge model (the same real model), and the score is printed with `[ssk-3.2]`, one line per criterion,
  *    and attached with the run. The test fails when the run misses a **Must** or the pass mark.
@@ -45,6 +45,7 @@ import { getStartedScenario } from './skills-real/get-started.ts'
 import { planScenario } from './skills-real/plan.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
+import { reviewDesignScenario } from './skills-real/review-design.ts'
 import { reviewRequirementsScenario } from './skills-real/review-requirements.ts'
 import { requirementsAndDesignInStepScenario } from './skills-real/requirements-and-design-in-step.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
@@ -55,7 +56,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 

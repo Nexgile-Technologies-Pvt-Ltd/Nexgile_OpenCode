@@ -48,12 +48,17 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   document and the spec `checkout`, whose design has six parts under Components and Interfaces (Cart summary, Shipping
   address form, Card payment, Order record, Confirmation email, Order history page). No work items yet: the second run
   adds a seventh part, Discount codes, after the first run's items are created.
-- `greenfield-reviews/`: **Corner shop** (`REV`, no repository), for **Review requirements** (GRN-4.1): its product
-  document (shoppers buy with an account or without one) and three specs. The requirements of `checkout` hold four
-  known findings: a conflict (criterion 1.2 takes a guest order; criterion 2.1 of `shopper-accounts` asks a shopper
-  who is not signed in to sign in first), a duplicate (criteria 1.3 and 3.2), an undefined term ("priority order",
-  2.1) and a gap (nothing says what happens when the card is declined, 1.1). The requirements of `order-receipt` hold
-  none. No document has a comment.
+- `greenfield-reviews/`: **Corner shop** (`REV`, no repository), for **Review requirements** (GRN-4.1) and **Review
+  design** (GRN-4.2): its product document (shoppers buy with an account or without one) and four specs. The
+  requirements of `checkout` hold four known findings: a conflict (criterion 1.2 takes a guest order; criterion 2.1
+  of `shopper-accounts` asks a shopper who is not signed in to sign in first), a duplicate (criteria 1.3 and 3.2), an
+  undefined term ("priority order", 2.1) and a gap (nothing says what happens when the card is declined, 1.1). The
+  design of `stock-alerts` (Stock alerts) holds four more, against its own requirements, which hold none: a
+  conflict (the Alert form is for signed-in shoppers only; criterion 1.1 and the introduction let anyone ask), a
+  duplicate (the Restock sender and the Back-in-stock mailer both email the waiting addresses), a vague limit (429
+  "when a shopper sends too many requests") and a gap (both senders delete the alerts they email; nothing says what
+  happens when an email cannot be sent). The requirements and the design of `order-receipt` hold none. No document has
+  a comment.
 - `brownfield-billing/`: **Billing service** (`BIL`), for **Link design to code** (BRN-3.3): the `billing-demo`
   repository (the billing module `src/billing/` with its two main files, a helper, a re-export and a test, beside the
   accounts and notifications modules) and its system design document **Billing** (scope Module), which names
@@ -76,7 +81,8 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `product/<name>.md` and `steering/<name>.md`: the project's product and steering documents; the title is the first
   `# ` heading.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
-  (or `bugfix.md`).
+  (or `bugfix.md`). `<slug>` is the slug the stack makes of `name` (`slugifySpecName`: `Order receipt` is
+  `order-receipt`), so that links to the spec are the same in the harness and on the stack; the harness refuses another.
 - `system-design/<name>.md`: a system design document, with its front matter (`kind: system-design`, `scope`); its
   name is the file's name without `.md`, its title the first `# ` heading.
 - `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
