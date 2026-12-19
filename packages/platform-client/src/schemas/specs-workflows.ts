@@ -2,7 +2,8 @@
  * GRN-1.1: the progress of a guided workflow of the Specs agent in a project (GRN-1's Get started, BRN-1's Reverse
  * engineering), kept per project and workflow (`spec_workflow_runs`, migration 0120) so that a later chat resumes it. The Ask the agent chat reads and
  * saves it with the Specs tools `get_workflow_state` and `set_workflow_state` (`mcp-tools.ts`). Imported as
- * `@nexgile/platform-client/schemas/specs-workflows` until GRN-1.3's progress strip needs it in the main entry. The
+ * `@nexgile/platform-client/schemas/specs-workflows`, out of the main entry (the web app reads what it shows of a run
+ * with `specs.workflows.get` of `specs-workflow-view.ts`, which holds the step only). The
  * state holds step names, the features' names and the names of what was made for them, never a document's text; a
  * save replaces it whole.
  */
@@ -228,3 +229,4 @@ export const SpecAgentWorkflowRun = z.strictObject({
   updatedAt: Timestamp,
 })
 export type SpecAgentWorkflowRun = z.infer<typeof SpecAgentWorkflowRun>
+

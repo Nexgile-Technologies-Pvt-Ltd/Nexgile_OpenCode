@@ -340,6 +340,12 @@
  * its answer, the run it started) and a code push trigger's `linkedFilesOnly` in the list, which the Automations page
  * reads, add 669 bytes minified and 171 gzip (396,889 and 92,884 on Linux before them, with AGT-9 and CAG-1; 397,558
  * and 93,055 with them), past 388 KB by 246 bytes. The budget is now 389 KB minified; 91 KB gzip holds.
+ *
+ * GRN-1.3 (2026-12-19): the `specs.workflows.get` route and its view (the step of a guided workflow's run and whether
+ * the Get started button shows; the run state schemas stay out of the main entry), and `propose_work_items`' phase and
+ * assignee with the proposal's, which the project home and the agent drawer read, add 676 bytes minified and 130 gzip
+ * (398,163 and 93,167 on Linux before them, with WI-1; 398,839 and 93,297 with them), past 389 KB by 503 bytes and
+ * 91 KB gzip by 113. The budget is now 390 KB minified and 92 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -355,7 +361,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 389 * 1024, gzipBytes: 91 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 390 * 1024, gzipBytes: 92 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

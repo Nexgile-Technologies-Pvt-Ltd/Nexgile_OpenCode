@@ -53,7 +53,7 @@ import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
-import { addTurnProposal, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { addTurnProposal, assigneeNamed, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, phaseNamed, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
@@ -243,6 +243,15 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       if (!spec) throw notInProject(`The spec ${input.spec}`)
       specId = spec.id
     }
+    // GRN-1.3: the members the person chose, each one person who may take work items here
+    const assignees = new Map<string, { id: string; name: string }>()
+    for (const [n, who] of input.items.map((i, n) => [n, i.assignee] as const)) {
+      if (who === undefined || assignees.has(who.toLowerCase())) continue
+      const found = await assigneeNamed(tx, place.projectId, who)
+      if (found === 'none') throw new McpToolFailure('invalid_input', `items[${n}].assignee: no member of this project who may take work items is named "${who}". Ask the person, or leave the assignee out.`)
+      if (found === 'ambiguous') throw new McpToolFailure('invalid_input', `items[${n}].assignee: more than one member is named "${who}". Use their email.`)
+      assignees.set(who.toLowerCase(), found)
+    }
     const items = input.items.map((i) => {
       const acceptance = (i.acceptance ?? []).map((line) => line.trim()).filter((line) => line !== '')
       return {
@@ -251,6 +260,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         ...(acceptance.length > 0 ? { acceptance } : {}),
         ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
         ...(i.type ? { type: i.type } : {}),
+        ...(i.assignee !== undefined ? { assignee: assignees.get(i.assignee.toLowerCase())! } : {}),
       }
     })
     // WI-1: no two items of one proposal with one title
@@ -283,8 +293,10 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       }
       source = { documentId: found.id, title: [...found.label].slice(0, 300).join('') }
     }
+    // GRN-1.3: an existing phase by its name, or a new one Create makes
+    const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
-    return { kind: 'work_items', summary: input.summary, specId, ...(source ? { source } : {}), items }
+    return { kind: 'work_items', summary: input.summary, specId, ...(source ? { source } : {}), items, ...(phase ? { phase } : {}) }
   })
 })
 

@@ -5776,7 +5776,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose work items",
     },
-    "description": "Propose new work items in a spec of this chat's project or in its backlog. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
+    "description": "Propose new work items in a spec of this chat's project or in its backlog, optionally in a phase and each with the member who takes it. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -5798,6 +5798,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
                 "maxItems": 10,
                 "type": "array",
+              },
+              "assignee": {
+                "description": "The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one",
+                "maxLength": 320,
+                "minLength": 1,
+                "type": "string",
               },
               "outOfScope": {
                 "description": "WI-1: what the item does not do, and where that work is tracked",
@@ -5833,6 +5839,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxItems": 20,
           "minItems": 1,
           "type": "array",
+        },
+        "phase": {
+          "description": "The phase the items go in, by its name: one of the project's phases, or a new phase that Create makes. Propose the items of each phase separately",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
         },
         "requestId": {
           "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",

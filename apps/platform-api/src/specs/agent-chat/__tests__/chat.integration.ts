@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -125,7 +125,9 @@ beforeAll(async () => {
   // WI-1's tests send as two people of their own, so the others' daily answers stay as the limits tests expect
   P.extract = await w.signIn(`agc-extract-${Date.now().toString(36)}@a.test`)
   P.extract2 = await w.signIn(`agc-extract2-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2]) await addMember(w, A, p, 'editor')
+  // GRN-1.3's phases and assignees test sends as an Editor of its own too
+  P.phases = await w.signIn(`agc-phases-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -146,7 +148,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1254,6 +1256,46 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and spec_id is null and name = ${chain[0]!}`
     expect((await apply(P.editor, chatId, messageId, `p${chain.length + 2}`)).status).toBe(200)
     expect(await parentOf(orphan)).toBeNull()
+  })
+
+  test('GRN-1.3: work items go in the proposal\'s phase (made on Create when new, found again by its name) with the assignees chosen; an assignee who may not take items refuses Create and makes nothing', async () => {
+    const stamp = Date.now().toString(36)
+    const build = `Build ${stamp} 🔨`
+    const launch = `Launch ${stamp}`
+    const phasesNamed = async (name: string) => (await w.t.admin`select id from spec_project_phases where org_id = ${A} and project_id = ${projectId} and lower(name) = lower(${name})`) as Array<{ id: string }>
+    const { chatId, messageId } = await proposed(P.phases, [
+      { kind: 'work_items', summary: 'Build', specId: null, phase: { id: null, name: build }, items: [{ title: `Shelf of tools ${stamp}`, assignee: { id: P.editor.userId, name: 'Eddie' } }, { title: `Borrow button ${stamp}` }] },
+      { kind: 'work_items', summary: 'Launch', specId: null, phase: { id: null, name: launch }, items: [{ title: `Pilot street ${stamp}`, assignee: { id: P.viewer.userId, name: 'Vic' } }] },
+    ])
+    const res = await apply(P.phases, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    const [phase] = await phasesNamed(build)
+    expect(phase).toBeDefined()
+    const made = (res.body.proposal.applied as AgentChatApplied).workItems!
+    const rows = (await w.t.admin`select title, phase_id::text as "phaseId", assignee_user_id::text as "assigneeId" from work_items where id = any(${`{${made.map((m) => m.id).join(',')}}`}::uuid[]) order by number`) as Array<{ title: string; phaseId: string | null; assigneeId: string | null }>
+    expect(rows).toEqual([
+      { title: `Shelf of tools ${stamp}`, phaseId: phase!.id, assigneeId: P.editor.userId },
+      { title: `Borrow button ${stamp}`, phaseId: phase!.id, assigneeId: null },
+    ])
+    // a Viewer may not take work items: Create is refused, and neither the phase nor an item is made
+    const refused = await apply(P.phases, chatId, messageId, 'p2')
+    expect(refused.status).toBe(400)
+    expect(await phasesNamed(launch)).toEqual([])
+    expect(await appliedOf(P.phases, chatId, 'p2')).toBeNull()
+    // another person's chat (each person sends at most 60 questions a day, and this file asks many): the phase by its
+    // name in another case joins its items to it; once deleted, it is made again by its name
+    const next = await proposed(P.owner, [
+      { kind: 'work_items', summary: 'More build', specId: null, phase: { id: phase!.id, name: build.toUpperCase() }, items: [{ title: `Return reminder ${stamp}` }] },
+      { kind: 'work_items', summary: 'Rebuild', specId: null, phase: { id: phase!.id, name: build }, items: [{ title: `Fix the shelf ${stamp}` }] },
+    ])
+    expect((await apply(P.owner, next.chatId, next.messageId, 'p1')).status).toBe(200)
+    expect(await phasesNamed(build)).toEqual([{ id: phase!.id }])
+    await w.t.admin`update work_items set phase_id = null where phase_id = ${phase!.id}`
+    await w.t.admin`delete from spec_project_phases where id = ${phase!.id}`
+    expect((await apply(P.owner, next.chatId, next.messageId, 'p2')).status).toBe(200)
+    const again = await phasesNamed(build)
+    expect(again).toHaveLength(1)
+    expect(again[0]!.id).not.toBe(phase!.id)
   })
 
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {

@@ -552,7 +552,13 @@ use, a title with nothing to make a name of, too many sections), `limit_reached`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes 1 to 20 new work items (`title`, optional `purpose` and `type`) in
 the backlog or in `spec` (a slug or id of the chat's project). **Create** makes them as the person. Needs an Editor or
-above. Errors: `forbidden`, `not_found` (the spec), `limit_reached`, `request_id_reused`.
+above. GRN-1.3: optional `phase`, the name of the phase the items go in (one line, 1 to 100 characters): one of the
+project's phases (by its name, in any case), or a new phase that **Create** makes (and joins, by name, when someone
+made it meanwhile); and each item's optional `assignee`, the project member who takes it, by email or name (in any
+case), who must be allowed to take work items (an Editor or above). The proposal card shows the phase ("In a new
+phase, … made when you press Create") and each item's person. Errors: `forbidden`, `not_found` (the spec),
+`invalid_input` (an `assignee` nobody of the project who may take work items has, or one that two members share: the
+message says to use the email; a phase over 100 characters or on two lines), `limit_reached`, `request_id_reused`.
 
 WI-1 ([skills.md](skills.md#extract-work-items)): each item may carry `acceptance` (at most 10 lines of 300
 characters; blank lines are dropped) and `outOfScope` (1,000 characters), and two items of one call may not share a
@@ -890,6 +896,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-1.3):** `propose_work_items` takes an optional `phase` (by name: an existing phase, or one **Create**
+  makes) and each item an optional `assignee` (a project member who may take work items, by email or name), for the
+  Get started skill's step 6 (version 2).
 - **2026-12 (WI-1):** `list_work_items` takes `document`; `propose_work_items` takes `source` and each item's
   `acceptance` and `outOfScope`, and refuses an item twice in one call or one an item linked to `source` already has.
 - **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent

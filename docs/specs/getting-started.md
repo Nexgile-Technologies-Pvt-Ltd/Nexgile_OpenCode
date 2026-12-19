@@ -104,7 +104,8 @@ admins also see a link to invite someone new to the organisation.
 
 ## The project's home
 
-A project opens on its home (ACC-3). Above the project's specs and its recent activity it shows five things.
+A project opens on its home (ACC-3), which is also its **Specs** tab. Above the project's specs and its recent
+activity it shows these things.
 
 - **Get started** (ACC-4). A checklist of the five steps that set a project up, in the order that works best. It shows
   to editors and above while one of its steps is open; viewers and commenters do not see it. Each step is checked from
@@ -122,17 +123,16 @@ A project opens on its home (ACC-3). Above the project's specs and its recent ac
   collapses and opens the steps. **Hide checklist** hides it for you, in this project, in this browser: your
   colleagues still see it. **Show checklist**, in its place, brings it back. Once every step is done, the checklist
   no longer shows.
+- **Start with the agent** (GRN-1), with its **Get started** button, while the project is new: see
+  [Start with the agent](#start-with-the-agent).
 - **Ask the agent.** Type a question about the project and press Enter. A new chat with the project's agent starts with
   your question, and the agent panel opens on it. Shift+Enter starts a new line. The question is not sent at once in
   two cases: the panel already holds items or a skill for the next question, or the question is longer than 4,000
   characters. Then the panel opens with the question in its box, so you see what would go with it, and you send it from
   there. The agent needs an AI connection of the organisation's ([Set up the agent](#set-up-the-agent)).
 
-  For a new product, choose the **Get started** skill (type "/" in the agent's box) and ask "Get started": the agent
-  reads your knowledge notes, interviews you for the product documents, proposes the first release's features, then
-  each feature's document and spec, the design and the work items, asking before each step and writing only
-  suggestions and proposals for you to review. "continue Get started" in any chat picks up where it stopped
-  ([skills](skills.md#get-started)).
+  For a new product, press **Get started** ([Start with the agent](#start-with-the-agent)), or choose the **Get
+  started** skill (type "/" in the agent's box) and ask "Get started".
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
@@ -164,6 +164,51 @@ A project opens on its home (ACC-3). Above the project's specs and its recent ac
   thing whose page answers that it no longer exists leaves the list.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
+
+## Start with the agent
+
+A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3). The agent then walks
+the team from what the project already knows to the first work items, one step at a time
+([the Get started skill](skills.md#get-started)):
+
+1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
+   whether this is a new product or an existing one with code. An existing product is pointed to Reverse
+   engineering ([reverse-engineering.md](reverse-engineering.md)).
+2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
+   success, Constraints and non-goals) and suggests the text of each section.
+3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
+   of them.
+4. For each chosen feature it proposes a living feature document and a Requirements-First spec whose requirements
+   follow the project's writing rules.
+5. Once the requirements are approved, it asks what kind of app it is and the stack, and suggests the design: the
+   Technology document, the system design documents and each spec's design.
+6. Once a design is approved, it asks which phases the work goes in and who takes the items of each, and proposes the
+   work items, one proposal per phase. **Create** makes them in their phase (a phase that does not exist yet is made
+   too), assigned to the people you chose.
+
+It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
+suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person
+decides, and it never approves a phase or accepts a suggestion for you.
+
+- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec and none of
+  its product or steering documents holds text of its own (each holds only its starter text, or the project has
+  none). Viewers do not see it. Once a spec exists, or a product document has text of its own, the button no longer
+  shows; a spec deleted later brings it back. A run that finished takes it away for good.
+- **What it does.** It opens the agent panel on a new chat, chooses the project's copy of the **Get started** skill
+  and sends "Get started", so the agent starts at once. When the panel's box already holds something that would go
+  with it (items added from a page, or words you typed), or the project has no copy of the skill (the team deleted it:
+  **Add built-in skill** on the Skills tab brings it back), the panel opens with "Get started" in its box and sends
+  nothing, so you see what goes and send it yourself. Pressing it twice quickly starts one chat.
+- **Its progress.** The agent saves where the workflow stands for the whole project after each step you confirm.
+  While a run is under way, the agent panel shows a strip under its title: "Product overview › Features ›
+  Requirements › Design › Work items", with the step the project is at marked as the current one and the steps before
+  it ticked. The strip is read again each time an answer ends, for everyone in the project who opens the panel.
+- **Carry on later.** Close the chat whenever you like. In any new chat, say "continue Get started": the agent reads
+  the saved progress, says where it stands and carries on at that step without redoing the ones before. While the
+  button still shows, pressing it does the same.
+- **Switched off.** The button and the strip need guided workflows (`specs.agent_workflows`) and Ask the agent with
+  its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
+  organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
 
 ## Connect a repository
 

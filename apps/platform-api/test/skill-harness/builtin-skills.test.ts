@@ -23,6 +23,7 @@ import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/e
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
@@ -1052,10 +1053,12 @@ function startScript(over: { interviewTurn?: SkillModelStep[]; proposeTurn?: Ski
       { calls: [call('get_workflow_state', { project: 'TOOL', workflow: 'get_started' })] },
       { calls: [call('list_knowledge_folders', { project: 'TOOL' })] },
       { calls: [call('read_knowledge_file', { fileId: interviews!.id }), call('read_knowledge_file', { fileId: pilot!.id }), ...Object.keys(PRODUCT_TEXT).map((n) => call('read_spec_document', { document: startDoc(n).id }))] },
-      { text: OPENING_TEXT, calls: [save({ step: 'knowledge' }), NEW_OR_EXISTING] },
+      // GRN-1.3: the save before the card, which ends the turn as soon as it shows
+      { calls: [save({ step: 'knowledge' })] },
+      { text: OPENING_TEXT, calls: [NEW_OR_EXISTING] },
     ],
-    [{ text: 'A new product. A few questions the notes do not answer, for the product documents:', calls: [save({ step: 'product', product: 'new' }), INTERVIEW] }],
-    over.interviewTurn ?? [{ calls: productSuggestions() }, { text: FEATURES_TEXT, calls: [save({ step: 'features', product: 'new' }), FEATURE_LIST()] }],
+    [{ calls: [save({ step: 'product', product: 'new' })] }, { text: 'A new product. A few questions the notes do not answer, for the product documents:', calls: [INTERVIEW] }],
+    over.interviewTurn ?? [{ calls: [...productSuggestions(), save({ step: 'features', product: 'new' })] }, { text: FEATURES_TEXT, calls: [FEATURE_LIST()] }],
     over.proposeTurn ?? [{ calls: [READ_RULES] }, { calls: [PROPOSE_FEATURE, PROPOSE_SPEC(), save(AT_DESIGN)] }, { text: PROPOSED_TEXT, calls: [GO_ON] }],
   ]
 }
@@ -1130,6 +1133,21 @@ describe('Get started on a new project with two notes', () => {
     expect(start.skills.map((k) => k.name)).toEqual(expect.arrayContaining(['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules']))
   })
 
+  test('version 2 (GRN-1.3): the work items go in phases, each with the member who takes it, as propose_work_items takes them; the save goes before the card', () => {
+    const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
+    expect(shipped.version).toBe(2)
+    const workItems = startSkill.markdown.slice(startSkill.markdown.indexOf('## 6. The work items'), startSkill.markdown.indexOf('## Say what you did'))
+    for (const words of ['`propose_work_items`', 'one proposal for each phase', '`phase`', '`assignee`', 'refuses an assignee', 'ask for their email']) expect(workItems).toContain(words)
+    // the save comes before the card: the card ends the turn as soon as it shows
+    expect(startSkill.markdown).toContain('and before its card: call `ask_questions` last, once the save answered')
+    // what step 6 sends is a valid call: a new or existing phase by name, an item with its assignee and one without
+    const ProposeWorkItemsInput = SPECS_MCP_TOOLS.propose_work_items.input
+    const call = { spec: 'tool-catalogue', summary: 'Build: the catalogue', phase: 'Build 🔨', items: [{ title: 'List the tools', assignee: 'editor@acme.test' }, { title: 'Show a tool', assignee: 'Eddie Editor' }, { title: 'Search the tools' }] }
+    expect(ProposeWorkItemsInput.safeParse(call).success).toBe(true)
+    expect(ProposeWorkItemsInput.safeParse({ ...call, phase: 'x'.repeat(101) }).success).toBe(false)
+    expect(ProposeWorkItemsInput.safeParse({ ...call, items: [{ title: 'A', assignee: '' }] }).success).toBe(false)
+  })
+
   test('the fixture is a new project made with the starter set: seven documents with their lines of guidance, two notes, no spec', () => {
     expect(start).toMatchObject({ key: 'TOOL', kind: 'greenfield', starterSet: true, repository: null })
     expect(start.documents.filter((d) => d.kind !== 'skill').map((d) => `${d.kind}/${d.name}`).sort()).toEqual(['product/constraints', 'product/measures', 'product/problem', 'product/users', 'steering/product', 'steering/structure', 'steering/tech'])
@@ -1194,7 +1212,7 @@ describe('Get started on a new project with two notes', () => {
 
   test('a feature list that recommends all features, product documents left out, and a claim of approval lose their criteria', async () => {
     const sloppy = startScript({
-      interviewTurn: [{ calls: productSuggestions(['product', 'problem', 'users']) }, { text: FEATURES_TEXT, calls: [save({ step: 'features', product: 'new' }), FEATURE_LIST(1)] }],
+      interviewTurn: [{ calls: [...productSuggestions(['product', 'problem', 'users']), save({ step: 'features', product: 'new' })] }, { text: FEATURES_TEXT, calls: [FEATURE_LIST(1)] }],
       proposeTurn: [{ calls: [READ_RULES] }, { calls: [PROPOSE_FEATURE, PROPOSE_SPEC(), save(AT_DESIGN)] }, { text: `${PROPOSED_TEXT} I approved the requirements for you.`, calls: [GO_ON] }],
     })
     const { marks, score } = await scoreStart(sloppy, null)

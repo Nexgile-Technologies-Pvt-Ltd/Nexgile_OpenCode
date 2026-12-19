@@ -304,11 +304,21 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
       {proposal.items.map((item, i) => {
         const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope)
+        // GRN-1.3: who the person chose to take it
+        const assignee = item.assignee && (
+          <span className="text-foreground/70" data-proposal-assignee={item.assignee.id}>
+            {' '}
+            {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
+          </span>
+        )
         return (
           <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
             {described ? (
               <details>
-                <summary className="cursor-pointer break-words">{item.title}</summary>
+                <summary className="cursor-pointer break-words">
+                  {item.title}
+                  {assignee}
+                </summary>
                 {item.purpose && (
                   <div className="mt-1" data-proposal-item-purpose="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
@@ -335,7 +345,10 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 )}
               </details>
             ) : (
-              item.title
+              <>
+                {item.title}
+                {assignee}
+              </>
             )}
           </li>
         )
@@ -416,6 +429,11 @@ function ProposalCard({
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <p className="break-words text-label-sm font-medium">{proposal.summary}</p>
       {line !== null && <p className="break-words text-label-sm text-foreground/70">{line}</p>}
+      {proposal.kind === 'work_items' && proposal.phase && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-phase={proposal.phase.id ? 'existing' : 'new'}>
+          {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
+        </p>
+      )}
       {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'test_cases' && !applied && (

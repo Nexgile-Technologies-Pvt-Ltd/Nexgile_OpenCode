@@ -328,6 +328,8 @@ export const AgentChatProposedItem = z.strictObject({
   acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
+  /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
+  assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 
@@ -433,6 +435,11 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
      * Absent on proposals made before WI-1 and on those without a source.
      */
     source: z.strictObject({ documentId: Id, title: z.string().max(300) }).optional(),
+    /**
+     * GRN-1.3: the phase the items go in: one of the project's phases when proposed (`id`), or a new one that **Create**
+     * makes with this name (`id` null). Absent: no phase.
+     */
+    phase: z.strictObject({ id: Id.nullable(), name: z.string().min(1).max(100) }).optional(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
     applied: AgentChatApplied.nullable(),
   }),

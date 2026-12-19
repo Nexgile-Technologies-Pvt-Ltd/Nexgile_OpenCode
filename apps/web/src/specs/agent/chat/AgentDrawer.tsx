@@ -17,6 +17,7 @@
  * - AGT-5: above the list, the chats opened in the drawer as tabs (at most 8, kept per person and project in this
  *   browser), each with its mark; × closes the tab only, and the tab beside it opens. A tab whose chat was deleted or
  *   archived goes once the whole list is known.
+ * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,7 @@ import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
+import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
@@ -348,6 +350,8 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           <span aria-hidden="true" className="text-title leading-none">×</span>
         </button>
       </div>
+      {/* GRN-1.3: where the project's Get started run is, while it is under way */}
+      <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
         <AskAgent
           store={store}

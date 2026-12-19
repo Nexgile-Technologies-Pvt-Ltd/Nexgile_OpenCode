@@ -44,6 +44,7 @@ import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { readLiveDocument } from '../src/specs/collab/index.ts'
 import { decideSuggestion, suggestionsEnv } from '../src/specs/suggestions.ts'
 import { createWorkItem, updateWorkItem } from '../src/specs/work-items/service.ts'
+import { createPhase } from '../src/specs/work-items/views.ts'
 import { createTestRun } from '../src/testing/runs.ts'
 import { createTestCase } from '../src/testing/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
@@ -816,6 +817,36 @@ describe('AGT-2.2: the proposal tools', () => {
       })
     }
     expect(await shapes()).toEqual(before)
+  })
+
+  test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email or name; a Viewer, an outsider or no one is refused', async () => {
+    const stamp = Date.now().toString(36)
+    const phaseName = `Build ${stamp}`
+    const phase = await f.inA((tx) => createPhase(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, f.people.owner, f.project.id, { name: phaseName }), f.people.owner.userId)
+    const emailOf = async (userId: string) => ((await w.t.admin`select primary_email as email from users where id = ${userId}`) as Array<{ email: string }>)[0]!.email
+    const [editorEmail, outsiderEmail] = [await emailOf(f.people.editor.userId), await emailOf(f.people.outsider.userId)]
+    const before = await shapes()
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const inPhase = await call(c, 'propose_work_items', { phase: phaseName.toUpperCase(), items: [{ title: 'Shelf', assignee: editorEmail.toUpperCase() }, { title: 'Borrow', assignee: 'spec OWNER' }, { title: 'Return' }], summary: 'Build' })
+      expect(inPhase.isError ? inPhase.structuredContent : null).toBeNull()
+      const fresh = await call(c, 'propose_work_items', { phase: 'Launch 🚀', items: [{ title: 'Pilot street' }], summary: 'Launch' })
+      expect(fresh.isError ? fresh.structuredContent : null).toBeNull()
+      for (const who of ['Spec viewer', outsiderEmail, 'nobody@nowhere.test']) {
+        const refused = await call(c, 'propose_work_items', { items: [{ title: 'Ok' }, { title: 'Theirs', assignee: who }], summary: 's' })
+        expect([codeOf(refused), messageOf(refused)]).toEqual(['invalid_input', `items[1].assignee: no member of this project who may take work items is named "${who}". Ask the person, or leave the assignee out.`])
+      }
+      expect(codeOf(await call(c, 'propose_work_items', { phase: 'x'.repeat(101), items: [{ title: 'Ok' }], summary: 's' }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_work_items', { phase: 'two\nlines', items: [{ title: 'Ok' }], summary: 's' }))).toBe('invalid_input')
+    })
+    const stored = (await proposalsOf(turn.messageId)) as unknown as Array<{ phase?: unknown; items: Array<{ assignee?: { id: string } }> }>
+    expect(stored.map((p) => [p.phase, p.items.map((i) => i.assignee?.id ?? null)])).toEqual([
+      [{ id: phase.id, name: phaseName }, [f.people.editor.userId, f.people.owner.userId, null]],
+      [{ id: null, name: 'Launch 🚀' }, [null]],
+    ])
+    // nothing is made before Create: no phase named Launch, no item
+    expect(await shapes()).toEqual(before)
+    expect(await w.t.admin`select 1 from spec_project_phases where org_id = ${f.orgA.id} and name = 'Launch 🚀'`).toHaveLength(0)
   })
 
   test('the checks of each kind: names in use, a note without its text or with a bad name, too many sections, an item under itself, a target twice', async () => {

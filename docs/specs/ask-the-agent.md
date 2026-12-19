@@ -301,6 +301,13 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   Features tab. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later.
+- **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
+  they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
+  that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
+  …)": the agent names a member by email or name, and the tool refuses anyone of the project who may not take work
+  items (a Viewer or Commenter), anyone outside it, and a name two members share. **Create** assigns the items to
+  them; someone who lost the right since is refused, with nothing made. The Get started skill proposes its work items
+  this way, one proposal per phase.
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).

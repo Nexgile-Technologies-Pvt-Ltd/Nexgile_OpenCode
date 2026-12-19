@@ -74,6 +74,7 @@ import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
+import { createPhase } from '../work-items/views.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { refuseUnofferedModel, turnModelOf } from './models.ts'
@@ -92,6 +93,7 @@ import {
   deleteProposedComment,
   knowledgeNameTaken,
   mayManageKnowledge,
+  phaseNamed,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -1099,6 +1101,14 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             await lockExtraction(tx, found.id)
             linked = await linkedTitles(tx, chat.projectId, found.id)
           }
+          // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
+          // new phase of that name, made with the first item Create makes (none made: no phase either)
+          let phaseId: string | null = null
+          const phaseOfItems = async (): Promise<string | null> => {
+            if (!proposal.phase || phaseId) return phaseId
+            phaseId = (await phaseNamed(tx, chat.projectId, proposal.phase.name))?.id ?? (await createPhase(tx, input.workItems, changer, chat.projectId, { name: proposal.phase.name })).id
+            return phaseId
+          }
           const made: Array<{ id: string; key: string }> = []
           const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
@@ -1112,6 +1122,7 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
               ...(item.acceptance?.length ? { acceptance: item.acceptance } : {}),
               ...(item.outOfScope ? { outOfScope: item.outOfScope } : {}),
             }
+            const phase = await phaseOfItems()
             const row = await createWorkItem(
               tx,
               input.workItems,
@@ -1122,6 +1133,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
                 ...(item.type ? { type: item.type } : {}),
                 ...(Object.keys(description).length > 0 ? { description } : {}),
+                ...(phase ? { phaseId: phase } : {}),
+                ...(item.assignee ? { assigneeId: item.assignee.id } : {}),
               },
               { sourceRef: `agent-chat:${chat.id}` },
             )

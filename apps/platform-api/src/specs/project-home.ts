@@ -242,14 +242,14 @@ export async function automationCallsFor(tx: OrgTx, projectId: string, userId: s
 // ---- prompts ----
 
 /** Whether none of the project's product and steering documents holds text of its own (none at all counts). */
-async function needsProductOverview(tx: OrgTx, projectId: string): Promise<boolean> {
+export async function needsProductOverview(tx: OrgTx, projectId: string): Promise<boolean> {
   const docs = await tx.named('specs.home.product_documents')<{ markdown: string }>`
     select left(markdown, 65536) as markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null`
   return !docs.some((d) => hasOwnText(d.markdown, PRODUCT_STARTER_LINES))
 }
 
-async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean> {
+export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.home.any_spec')<{ one: number }>`
     select 1 as one from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null limit 1`
   return rows.length > 0

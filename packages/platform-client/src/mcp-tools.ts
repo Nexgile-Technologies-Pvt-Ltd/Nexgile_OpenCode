@@ -927,11 +927,27 @@ const ProposeWorkItemsInput = z.strictObject({
           .optional()
           .describe('WI-1: what the item does not do, and where that work is tracked'),
         type: z.enum(WORK_ITEM_TYPES).optional(),
+        assignee: z
+          .string()
+          .trim()
+          .min(1)
+          .max(320)
+          .refine(oneLine, { message: 'must not contain control characters' })
+          .optional()
+          .describe("The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one"),
       }),
     )
     .min(1)
     .max(SPECS_MCP_LIMITS.proposalWorkItems)
     .describe('1 to 20 work items'),
+  phase: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine(oneLine, { message: 'must not contain control characters' })
+    .optional()
+    .describe("The phase the items go in, by its name: one of the project's phases, or a new phase that Create makes. Propose the items of each phase separately"),
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })
@@ -2075,7 +2091,8 @@ export const SPECS_MCP_TOOLS = {
     access: 'write',
     chatOnly: true,
     title: 'Propose work items',
-    description: "Propose new work items in a spec of this chat's project or in its backlog. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
+    description:
+      "Propose new work items in a spec of this chat's project or in its backlog, optionally in a phase and each with the member who takes it. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
     input: ProposeWorkItemsInput,
     output: ProposalOutput,
   }),

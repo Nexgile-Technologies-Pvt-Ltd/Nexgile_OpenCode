@@ -77,9 +77,10 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Second run');
   });
 
-  it("Get started's rubric as written (GRN-1.2): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
+  it("Get started's rubric as written (GRN-1.2, version 2 of GRN-1.3): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'get-started.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 1, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 2, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric.version).toBe(BUILTIN_SKILLS.find((s) => s.source === 'builtin/get-started')!.version);
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8, 10]);
     expect(RUBRIC_CHECKS['builtin/get-started']!.judged).toEqual([11, 12]);

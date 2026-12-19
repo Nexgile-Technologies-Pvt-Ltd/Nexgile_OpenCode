@@ -27,7 +27,7 @@ import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/f
 import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import type { SpecsAction, SpecsActor, SpecsCheck, SpecsTarget } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
@@ -188,6 +188,31 @@ export function rightOf(kind: 'rename' | 'move' | 'delete', target: Pick<AgentCh
 /** Whether a knowledge note may be made in the project by `userId` (SAG-02's `knowledge.manage`). */
 export async function mayManageKnowledge(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
   return Boolean((await knowledgeActionsAt(tx, userId, projectId))?.has('knowledge.manage'))
+}
+
+/** GRN-1.3: the project's phase named `name` (case aside), or null. */
+export async function phaseNamed(tx: OrgTx, projectId: string, name: string): Promise<{ id: string; name: string } | null> {
+  const rows = await tx.named('specs.agent_chat.phase_named')<{ id: string; name: string }>`
+    select id, name from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${name.trim()}) limit 1`
+  return rows[0] ?? null
+}
+
+/**
+ * GRN-1.3: the one person `who` names (their email, or their name, case aside) among the organisation's members who
+ * may take work items in the project (`workItem.write`, as an assignee must); `none` or `ambiguous` otherwise.
+ */
+export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): Promise<{ id: string; name: string } | 'none' | 'ambiguous'> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) return 'none'
+  const rows = await tx.named('specs.agent_chat.assignee_named')<{ id: string; name: string }>`
+    select u.id::text as id, coalesce(nullif(u.display_name, ''), u.primary_email) as name
+    from memberships m join users u on u.id = m.user_id
+    where m.org_id = ${tx.orgId} and (lower(u.primary_email) = lower(${who.trim()}) or lower(u.display_name) = lower(${who.trim()}))
+    order by u.id
+    limit 5`
+  const may: Array<{ id: string; name: string }> = []
+  for (const r of rows) if ((await allowedSpecsActions(tx, { userId: r.id }, project)).allowed.includes('workItem.write')) may.push(r)
+  return may.length === 1 ? may[0]! : may.length === 0 ? 'none' : 'ambiguous'
 }
 
 /** Whether a live knowledge file or note of the project has `name`. */

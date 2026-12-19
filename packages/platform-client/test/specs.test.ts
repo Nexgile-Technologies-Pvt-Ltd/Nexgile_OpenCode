@@ -45,24 +45,35 @@ import {
   UpdateSpecProjectBody,
   SPECS_TESTS_ROUTES,
   SPECS_HOME_ROUTES,
+  SPECS_WORKFLOW_ROUTES,
   SPECS_FEATURE_ROUTES,
   type PlatformClient,
 } from '@nexgile/platform-client'
 import { mockFetch } from './helpers.ts'
+import { SPEC_AGENT_WORKFLOWS } from '../src/schemas/specs-workflows.ts'
+import { SPEC_WORKFLOW_VIEW_NAMES, SpecWorkflowView } from '../src/schemas/specs-workflow-view.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
 
 describe('specs routes', () => {
+  test('GRN-1.3: the workflow view names the same workflows as the run state, and holds the step only', () => {
+    expect([...SPEC_WORKFLOW_VIEW_NAMES]).toEqual([...SPEC_AGENT_WORKFLOWS])
+    const at = '2026-12-19T10:05:00.000Z'
+    expect(SpecWorkflowView.parse({ run: { step: 'design', updatedAt: at }, offer: true })).toEqual({ run: { step: 'design', updatedAt: at }, offer: true })
+    expect(SpecWorkflowView.safeParse({ run: { step: 'design', updatedAt: at, state: { features: [] } }, offer: false }).success).toBe(false)
+    expect(SpecWorkflowView.safeParse({ run: { step: '', updatedAt: at }, offer: false }).success).toBe(false)
+  })
+
   test('26 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
     // SPC-01's routes; later issues add theirs in their own schema files (specs-collab.ts: SPC-02, specs-suggestions.ts:
     // SPC-04, specs-comments.ts: SPC-05, specs-project-docs.ts and specs-checks.ts: SPC-08, specs-agent-jobs.ts: SAG-01, specs-approvals.ts: SPC-07,
     // specs-work-items.ts: SPC-10, specs-versions.ts: SPC-06, specs-repo.ts: SPC-13, specs-prs.ts: SPC-12, specs-views.ts: SPC-11, handoff.ts: HND-02,
     // specs-status-proposals.ts: SAG-08, specs-drift.ts: SAG-06, specs-attachments.ts: SPC-17, specs-knowledge.ts: SAG-02,
     // specs-feedback.ts: SAG-05, specs-design-docs.ts: SPC-09, specs-agent-chat.ts: SAG-09, specs-automations.ts: SAG-04,
-    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-shares.ts: EDT-7, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1; specs-home.ts: ACC-3). SPJ-2 adds restore and the archived list to SPC-01's file,
+    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-shares.ts: EDT-7, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1; specs-home.ts: ACC-3; specs-workflow-view.ts: GRN-1.3). SPJ-2 adds restore and the archived list to SPC-01's file,
     // SPJ-1 copy and the copy record.
-    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_SKILLS_ROUTES, ...SPECS_FEATURE_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES, ...SPECS_TEMPLATE_ROUTES, ...SPECS_SHARE_ROUTES, ...SPECS_TESTS_ROUTES, ...SPECS_HOME_ROUTES }
+    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_SKILLS_ROUTES, ...SPECS_FEATURE_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES, ...SPECS_TEMPLATE_ROUTES, ...SPECS_SHARE_ROUTES, ...SPECS_TESTS_ROUTES, ...SPECS_HOME_ROUTES, ...SPECS_WORKFLOW_ROUTES }
     const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in later))
     expect(specs).toHaveLength(26)
     for (const r of specs) {
