@@ -11,7 +11,7 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 | Where | What it shows |
 |---|---|
 | The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | every chat of yours in the project and the one open, with a chip that says what the agent reads first |
-| The project's **Ask the agent** page (`/o/<organisation>/specs/<KEY>/ask`, the **Ask the agent** tab of the project) | every chat of yours in the project, newest first |
+| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | every chat of yours in the project, newest first, with the chat open beside them (above it on a phone) |
 
 **The drawer** (AGT-1) opens with the **Ask the agent** button at the top right of a project's page, with **Alt+J**
 (**⌥J** on a Mac) from anywhere in the project, the editor included, and with **Ask the agent** in the editor's toolbar
@@ -29,7 +29,10 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   page's right side; below 768 px it fills the screen. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
-- It is not on the project's Ask the agent page, which shows the same chats.
+- It is not on the project's **Agent** page, which shows the same chats in full. The page and the drawer share them: a
+  chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
+  there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
+  started in another tab shows too.
 
 - Everyone with a role on the project may ask, Viewers included.
 - **Chats are yours alone.** Nobody else sees them: not other members, not project or organisation admins, and the

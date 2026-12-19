@@ -1,7 +1,13 @@
 /**
- * The project's Ask the agent page, `/o/:orgSlug/specs/:projectKey/ask` (SAG-09 step 8): the person's own chats in
- * the project, newest first, and the chat open. Everyone with a role on the project may ask; the chats are theirs
- * alone (nobody else, project admins included, sees them).
+ * The project's Agent page, `/o/:orgSlug/specs/:projectKey/ask` (SAG-09 step 8; AGT-1 step 5 named its tab **Agent**):
+ * the person's own chats in the project, newest first, with the chat open beside them from 768 px (above it on a
+ * phone). Everyone with a role on the project may ask; the chats are theirs alone (nobody else, project admins
+ * included, sees them).
+ *
+ * It shares its store with the agent drawer (`chatStoreFor`, the project's chats): a chat opened here is the one the
+ * drawer shows on the project's other pages, and an answer still being written goes on when the person leaves. The
+ * list is read again each time the page opens (a chat started in another tab shows). The drawer itself is not on this
+ * page, which shows the same chats in full.
  */
 import { useEffect, useMemo } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
@@ -11,25 +17,26 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { AskAgent } from './AskAgentPanel'
-import { createChatStore, type ChatClient } from './store'
+import { chatStoreFor, type ChatClient } from './store'
 
 export default function AskAgentPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient & ChatClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectChats key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }
 
 function ProjectChats({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChatClient }) {
-  // the page's own store: its chats are every chat of the person in the project, not one document's
-  const store = useMemo(() => createChatStore({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
+  // the drawer's store: every chat of the person in the project, and the one open there
+  const store = useMemo(() => chatStoreFor(client, { orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   useEffect(() => {
-    void store.load()
-    return () => store.stop()
+    // a store made just now is reading its list already; one made before reads it again
+    if (store.snapshot().chats !== undefined) void store.load()
   }, [store])
   // ACC-2: the setup card instead of the question box while the agent has no AI connection it can use
   const readiness = useMemo(() => ({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id }), [client, org.orgId, org.slug, project.id])
+  const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
-      <div className="max-w-3xl" data-project-ask="">
-        <AskAgent store={store} place={{ orgSlug: org.slug, projectKey: project.key }} readiness={readiness} />
+      <div data-project-ask="">
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" />
       </div>
     </ProjectFrame>
   )

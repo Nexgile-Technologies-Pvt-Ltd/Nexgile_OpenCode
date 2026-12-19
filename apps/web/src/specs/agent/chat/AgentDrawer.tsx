@@ -165,6 +165,11 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const { t } = useTranslation()
   const s = useAgentDrawer()
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
+  // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
+  // now is reading it already
+  useEffect(() => {
+    if (store.snapshot().chats !== undefined) void store.load()
+  }, [store])
   const readiness = useMemo(() => ({ client, orgId: project.orgId, orgSlug: project.orgSlug, projectId: project.projectId }), [client, project.orgId, project.orgSlug, project.projectId])
   const place = useMemo(() => ({ orgSlug: project.orgSlug, projectKey: project.projectKey }), [project.orgSlug, project.projectKey])
   const aside = useRef<HTMLElement>(null)

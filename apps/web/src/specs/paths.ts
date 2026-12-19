@@ -32,7 +32,7 @@
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
- *   '<KEY>/ask'                          Ask the agent: the person's chats in the project (SAG-09)
+ *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)

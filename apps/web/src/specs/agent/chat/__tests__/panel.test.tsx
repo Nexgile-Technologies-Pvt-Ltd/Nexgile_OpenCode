@@ -191,3 +191,25 @@ describe('the chat', () => {
     expect(textOf(view({ opening: true }))).toContain(en('specs.agent.chat.loading'))
   })
 })
+
+describe('AGT-1: the Agent page and the drawer', () => {
+  test('the Agent page puts the chat list beside the chat (one column on a phone); the drawer stacks them', () => {
+    const page = view({}, { layout: 'split' })
+    expect(page).toContain('data-agent-chat-layout="split"')
+    // the list comes first, then the chat's column with its messages and question box
+    expect(page).toMatch(/data-chat-split=""[\s\S]*data-chat-list=""[\s\S]*data-chat-column=""[\s\S]*data-chat-messages=""[\s\S]*data-chat-question=""/)
+    expect(page).toContain('md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]')
+    // a long list scrolls in its own column on the page
+    expect(page).toContain('md:max-h-[60vh]')
+    const drawer = view()
+    expect(drawer).toContain('data-agent-chat-layout="stack"')
+    expect(drawer).not.toContain('data-chat-split')
+    expect(drawer).not.toContain('md:max-h-[60vh]')
+  })
+
+  test('the chip shows above the question box, not in place of the setup card', () => {
+    const chip = createElement('span', { 'data-test-chip': '' }, 'About AGT-7')
+    expect(view({}, { chip })).toMatch(/data-test-chip=""[\s\S]*data-chat-question=""/)
+    expect(view({}, { chip, setup: createElement('div', { 'data-agent-setup': 'x' }) })).not.toContain('data-test-chip')
+  })
+})

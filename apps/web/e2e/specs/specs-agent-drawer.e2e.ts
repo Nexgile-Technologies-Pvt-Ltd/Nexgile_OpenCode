@@ -12,6 +12,9 @@
  *   and not sent.
  * - Closing the drawer while the question is answered changes nothing on the server; opening it again shows the
  *   chat with its answer.
+ * - The project's Agent page (AGT-1.3): its tab reads **Agent** and `/ask` opens it, with the chat list beside the chat
+ *   (above it at 360 px). It shares the drawer's chats: a chat started there is the one the drawer has open on the work
+ *   item table, a question asked in the drawer lands in it, and a chat deleted there leaves the drawer's list.
  * - At 360 px it fills the screen with its close button; from 768 px it lies over the page's right side; at 1280 px
  *   and wider the page narrows beside it. Its width, changed with the arrow keys on its edge, and its open state are
  *   kept after a reload; the chat open stays open as the person moves between pages.
@@ -266,6 +269,78 @@ test.describe('the agent drawer', () => {
     await altJ(page)
     await expect(drawer(page).locator('[data-agent-chip-too-long]')).toHaveText(en('specs.agent.drawer.quoteTooLong'))
     await expect(chip(page).locator('[data-agent-chip-quote]')).toHaveCount(0)
+  })
+
+  test('the Agent page: the tab reads Agent at /ask, the list beside the chat; a chat started there goes on in the drawer on another page, and back', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const f = await setUp(team, model, 'DA')
+    const page = team.people[ANA]!.page
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const project = specsPaths.project(team.orgSlug, f.target.project.key)
+    const agentPage = page.locator('[data-project-ask] [data-agent-chat]')
+    const cancelIn = async (scope: Locator) => {
+      const cancel = scope.locator('[data-chat-cancel]')
+      if (await cancel.isVisible()) await cancel.click()
+      await expect(cancel).toHaveCount(0, { timeout: 30_000 })
+    }
+
+    // the old address opens the page; its tab reads Agent; no drawer and no Agent button here
+    await page.goto(`${project}/ask`)
+    const tab = page.locator('[data-project-tab="ask"]')
+    await expect(tab).toHaveText(en('specs.project.tabs.ask'))
+    expect(en('specs.project.tabs.ask')).toBe('Agent')
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect(toggle(page)).toHaveCount(0)
+    // the list beside the chat
+    await expect(agentPage).toHaveAttribute('data-agent-chat-layout', 'split')
+    const listBox = (await agentPage.locator('[data-chat-list]').boundingBox())!
+    const chatBox = (await agentPage.locator('[data-chat-column]').boundingBox())!
+    expect(listBox.x + listBox.width).toBeLessThanOrEqual(chatBox.x)
+    expect(Math.abs(listBox.y - chatBox.y)).toBeLessThan(2)
+    await expectNoSeriousViolations(page)
+
+    // a chat started on the page (about nothing in particular)
+    await agentPage.locator('[data-chat-question]').fill('What is in this project?')
+    await agentPage.locator('[data-chat-question]').press('ControlOrMeta+Enter')
+    await expect(agentPage.locator('[data-chat-message="person"]')).toHaveCount(1)
+    await cancelIn(agentPage)
+    const [started] = await chatsOf(team, ANA, f.target.project.id)
+    expect(started!.context).toBeNull()
+    // another chat, made meanwhile elsewhere (another tab)
+    const other = await clientOf(team, team.people[ANA]!).call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: f.target.project.id }, body: {} })
+
+    // the work item table, SPA navigation: the drawer has the same chat open, and reads the list again
+    await page.locator('[data-project-tab="items"]').click()
+    await toggle(page).click()
+    await expect(drawer(page).locator(`[data-chat-item="${started!.id}"]`)).toHaveAttribute('aria-current', 'true')
+    await expect(drawer(page).locator(`[data-chat-item="${other.chat.id}"]`)).toBeVisible()
+    await expect(drawer(page).locator('[data-chat-message="person"]')).toHaveText([/What is in this project\?/])
+    await ask(page, 'And the work items?')
+    await cancelIn(drawer(page))
+    const asked = await questionsOf(team, ANA, started!.id)
+    expect(asked.map((m) => m.context ?? null)).toEqual([null, { kind: 'page', page: 'items' }])
+
+    // back on the Agent page: the same chat, both questions; Delete there takes it out of the drawer's list too
+    await page.locator('[data-project-tab="ask"]').click()
+    await expect(agentPage.locator('[data-chat-message="person"]')).toHaveCount(2)
+    await expect(agentPage.locator(`[data-chat-item="${started!.id}"]`)).toHaveAttribute('aria-current', 'true')
+    await agentPage.locator('[data-chat-delete]').click()
+    await agentPage.locator('[data-chat-delete-yes]').click()
+    await expect(agentPage.locator(`[data-chat-item="${started!.id}"]`)).toHaveCount(0)
+    await page.locator('[data-project-tab="feedback"]').click()
+    await expect(drawer(page)).toBeVisible()
+    await expect(drawer(page).locator(`[data-chat-item="${started!.id}"]`)).toHaveCount(0)
+    await expect(drawer(page).locator(`[data-chat-item="${other.chat.id}"]`)).toBeVisible()
+
+    // a phone: one column, the list above the chat
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto(`${project}/ask`)
+    const phoneList = (await agentPage.locator('[data-chat-list]').boundingBox())!
+    const phoneChat = (await agentPage.locator('[data-chat-column]').boundingBox())!
+    expect(phoneList.y + phoneList.height).toBeLessThanOrEqual(phoneChat.y)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
   test('360 px: a full-screen sheet with its close button; 1024 px: over the page; 1440 px: beside it; width and open state kept after a reload', async ({ browser, specsTeam, scriptedModel }) => {

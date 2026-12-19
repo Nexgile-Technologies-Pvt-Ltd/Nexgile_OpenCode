@@ -9548,7 +9548,7 @@
   "specs.project.specs.title": "Specs",
   "specs.project.specs.truncated_one": "Only the first {{count}} spec is shown.",
   "specs.project.specs.truncated_other": "Only the first {{count}} specs are shown.",
-  "specs.project.tabs.ask": "Ask the agent",
+  "specs.project.tabs.ask": "Agent",
   "specs.project.tabs.automations": "Automations",
   "specs.project.tabs.design": "Design",
   "specs.project.tabs.feedback": "Feedback",

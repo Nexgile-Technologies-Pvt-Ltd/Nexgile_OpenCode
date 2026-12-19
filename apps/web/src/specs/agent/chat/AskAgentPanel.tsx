@@ -1,6 +1,6 @@
 /**
  * Ask the agent (SAG-09 step 8): the agent drawer beside every page of a project (AGT-1, `AgentDrawer.tsx`) and the
- * project's Ask the agent page (all of the person's chats in the project). Both draw `AskAgentView`:
+ * project's Agent page (`AskAgentPage.tsx`, the chat list beside the chat). Both draw `AskAgentView`:
  * the chats, the open chat's messages, the streaming answer with Cancel (reachable with Tab while it streams), the
  * answer's citation chips and its proposals with **Suggest this change** and **Create**, Delete chat, and the question
  * box. The streaming answer is announced in an `aria-live="polite"` region one whole sentence at a time.
@@ -53,9 +53,11 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** AGT-1: the drawer puts the focus in the question box. */
   questionRef?: Ref<HTMLTextAreaElement>
+  /** AGT-1: `split` (the project's Agent page) puts the chat list beside the chat from 768 px; `stack` (the drawer) above it. */
+  layout?: 'stack' | 'split'
 }
 
-function ChatList({ chats, open, onOpen }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void }) {
+function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | undefined; open: string | null; onOpen(id: string | null): void; tall?: boolean }) {
   const { t } = useTranslation()
   return (
     <nav aria-label={t('specs.agent.chat.chats')} className="flex flex-col gap-1" data-chat-list="">
@@ -69,13 +71,14 @@ function ChatList({ chats, open, onOpen }: { chats: AgentChat[] | undefined; ope
           {t('specs.agent.chat.noChats')}
         </p>
       ) : (
-        <ul className="flex max-h-40 flex-col overflow-y-auto">
+        <ul className={`flex flex-col overflow-y-auto ${tall ? 'max-h-40 md:max-h-[60vh]' : 'max-h-40'}`}>
           {chats.map((c) => (
             <li key={c.id}>
               <button
                 type="button"
                 onClick={() => onOpen(c.id)}
                 aria-current={c.id === open ? 'true' : undefined}
+                title={c.title || undefined}
                 className={`w-full truncate rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''}`}
                 data-chat-item={c.id}
               >
@@ -220,13 +223,49 @@ export function AskAgentView(props: AskAgentViewProps) {
   const headingId = `${id}-heading`
   const questionId = `${id}-question`
   const hintId = `${id}-hint`
+  const split = props.layout === 'split'
+  const chat = <ChatBody props={props} streaming={streaming} open={open} canSend={canSend} chars={chars} tooLong={tooLong} submit={submit} ids={{ questionId, hintId }} />
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="">
+    <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'}>
       <h2 id={headingId} className="text-label-lg font-semibold">
         {t('specs.agent.chat.title')}
       </h2>
       <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.intro')}</p>
-      <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} />
+      {split ? (
+        <div className="flex min-w-0 flex-col gap-3 md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-start md:gap-6" data-chat-split="">
+          <div className="min-w-0 md:sticky md:top-0">
+            <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} tall />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2" data-chat-column="">
+            {chat}
+          </div>
+        </div>
+      ) : (
+        <>
+          <ChatList chats={state.chats} open={state.chatId} onOpen={props.onOpen} />
+          {chat}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The open chat: its setup card or problem, its title and Delete, its messages, Cancel, the chip and the question box. */
+function ChatBody({ props, streaming, open, canSend, chars, tooLong, submit, ids }: {
+  props: AskAgentViewProps
+  streaming: AgentChatMessage | null
+  open: AgentChat | null
+  canSend: boolean
+  chars: number
+  tooLong: boolean
+  submit(e: FormEvent): void
+  ids: { questionId: string; hintId: string }
+}) {
+  const { t } = useTranslation()
+  const { state } = props
+  const { questionId, hintId } = ids
+  return (
+    <>
       {props.setup}
       {props.setupDone && !props.setup && (
         <div data-agent-setup-done="">
@@ -309,7 +348,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           </PrimaryButton>
         </form>
       )}
-    </section>
+    </>
   )
 }
 
@@ -328,6 +367,7 @@ export interface AskAgentProps {
   sendOptions?: () => SendOptions
   chip?: ReactNode
   questionRef?: Ref<HTMLTextAreaElement>
+  layout?: AskAgentViewProps['layout']
 }
 
 /** ACC-2: the setup card while the project's agent has no AI connection it can use, and whether it just went away. */
@@ -342,7 +382,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   const { setup, setupDone } = useSetupCard(readiness)
@@ -394,6 +434,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setupDone={setupDone}
         chip={chip}
         {...(questionRef ? { questionRef } : {})}
+        {...(layout ? { layout } : {})}
       />
     </>
   )
