@@ -1485,6 +1485,15 @@ the same as a chat that is not there, to project members, admins and other organ
   `specs.tests` on (403 `feature_disabled`); 404 when the spec was deleted, 422 `invalid_test_case` (rule
   `not_a_criterion`, `details.criterionId`) when a criterion left the requirements, 422 `limit_reached` past TST-1's
   5,000 cases. The answer's `applied.testCases` holds each case's id and number.
+  WI-2's `work_item_changes` (proposals.ts `applyItemChanges`, `workItem.write`): reads the project's items and phases
+  again (`specs/work-items/planning.ts`), refuses an item deleted since (404 `details.item`), a phase deleted since
+  (409 `conflict`, `phase_gone`), a kept item canceled since (409 `duplicate_canceled`) and an order now wrong
+  (409 `phase_order`, `details.problems`, `phaseOrderProblems` of `@nexgile/spec-model/phase-order`), then sets the
+  phases with `bulkUpdateWorkItems` (one call per phase, each item at its proposed `version`: a stale one is 409
+  `version_conflict` with `details.item`) and cancels with `cancelWorkItem` (open sub-tasks: 409 `has_children`), all
+  in the mark's transaction. A merge (`duplicateOf`) adds `mergedIntoNote` and `mergedFromNote` to the two discussions
+  as the person, outside the comment rate limit; a discussion at its 200 comments skips its note. The answer's
+  `applied.changed` lists each item's id and key.
 - **The writes of a turn** (AGT-2.3, `mcp/agent-turn.ts` `withTurnWrite`, `specs/agent-chat/limits.ts`): the
   message's `turn_writes` (migration 0101, `{suggestions, comments, documents: {id: n}}`) is reserved under its row
   lock before each `suggest_spec_change`, `comment_on_document` and `add_comment` of the turn and given back when the

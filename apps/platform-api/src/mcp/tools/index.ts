@@ -11,7 +11,8 @@
  * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
  * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
- * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off). TST-5 added the write tool
+ * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off); WI-2 the turn's
+ * `propose_work_item_changes` (chat-only, and not listed while `specs.agent_work_item_changes` is off). TST-5 added the write tool
  * `file_bug`, agent-only too (TST-4's test agent files bugs with it). AGT-6 added the read tool `read_shared_chats`
  * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
  * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
@@ -50,7 +51,7 @@ import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
-import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
+import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
@@ -114,6 +115,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeRenameTool,
   proposeMoveTool,
   proposeDeleteTool,
+  proposeWorkItemChangesTool,
   proposeTestCasesTool,
   askQuestionsTool,
   getWorkflowStateTool,
@@ -139,6 +141,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
   // TST-2: Draft test cases only while their kill switch is on
   const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // WI-2: work item changes only while their kill switch is on
+  const itemChangesOff = (name: string) =>
+    name === 'propose_work_item_changes' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_work_item_changes', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
@@ -151,12 +156,24 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     !automationHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !webOff(name) && !doneOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !webOff(name) && !doneOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2: a workflow tool or propose_test_cases the caller would have, while its switch is off, says so
-  // (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2: a workflow tool, propose_test_cases or propose_work_item_changes the caller would have, while
+  // its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
-    !listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : webOff(name) ? WEB_OFF : doneOff(name) ? DONE_WORK_ITEMS_OFF : null
+    !listedWhenOn(name)
+      ? null
+      : workflowsOff(name)
+        ? WORKFLOWS_OFF
+        : testCasesOff(name)
+          ? TEST_CASES_OFF
+          : itemChangesOff(name)
+            ? ITEM_CHANGES_OFF
+            : webOff(name)
+              ? WEB_OFF
+              : doneOff(name)
+                ? DONE_WORK_ITEMS_OFF
+                : null
   installToolCalls(
     server,
     modules.map((m) => m.name),

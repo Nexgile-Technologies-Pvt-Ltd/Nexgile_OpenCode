@@ -234,7 +234,7 @@ describe('the tools of a turn', () => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items', 'read_web_page', 'search_web'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_item_changes', 'propose_work_items', 'read_web_page', 'search_web'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -2483,5 +2483,286 @@ describe('GRN-4.1: comment_on_document writes no comment an open thread already 
       expect([codeOf(res), JSON.stringify(res.structuredContent)]).toEqual(['forbidden', expect.not.stringContaining(declined)])
     })
     expect(await rowsOf(review.doc)).toEqual({ threads: before.threads + 1, comments: before.comments + 1, activity: before.activity + 1 })
+  })
+})
+
+// ── WI-2: the planning skills' work item changes ────────────────────────────
+
+describe('WI-2: propose_work_item_changes and the plan list_work_items reads', () => {
+  /** A project of A of its own (PLN), so that its phases and dependencies touch no other test. */
+  const plan = { projectId: '', key: 'PLN', phases: {} as Record<'found' | 'core' | 'launch', string>, keys: {} as Record<string, string>, ids: {} as Record<string, string> }
+  const wctx = () => ({ audit: f.ctx.audit, now: () => w.clock.now })
+  const day = (offset: number) => new Date(w.clock.now + offset * 86_400_000).toISOString().slice(0, 10)
+
+  async function planItem(name: string, over: { phase?: keyof typeof plan.phases; status?: 'canceled' } = {}): Promise<string> {
+    const row = await f.inA((tx) => createWorkItem(tx, wctx(), f.people.owner, plan.projectId, { title: `Plan ${name}`, ...(over.phase ? { phaseId: plan.phases[over.phase] } : {}) }), f.people.owner.userId)
+    if (over.status) await w.t.admin`update work_items set status = 'canceled' where id = ${row.id}`
+    plan.keys[name] = `${plan.key}-${row.number}`
+    plan.ids[name] = row.id
+    return plan.keys[name]!
+  }
+  const waits = (item: string, on: string) =>
+    w.t.admin`insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by) values (${A}, ${plan.projectId}, ${plan.ids[item]!}, ${plan.ids[on]!}, 'record', ${f.people.owner.userId})`
+  const versionOf = async (name: string) => ((await w.t.admin`select version from work_items where id = ${plan.ids[name]!}`) as Array<{ version: number }>)[0]!.version
+  const planTurn = (who: { userId: string } = f.people.editor) => turnOf(who, { projectId: plan.projectId })
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const p = await createProject(tx, f.ctx, f.people.owner, { name: 'Book club', key: plan.key, description: 'WI-2', visibility: 'private' })
+      plan.projectId = p.id
+      await putMember(tx, f.ctx, f.people.owner, p.id, f.people.editor.userId, 'editor')
+      await putMember(tx, f.ctx, f.people.owner, p.id, f.people.viewer.userId, 'viewer')
+    }, f.people.owner.userId)
+    // three phases, the first current; inserted out of order: the order is the position
+    for (const [k, name, position, start, target] of [
+      ['launch', 'Launch', 3, day(30), day(50)],
+      ['found', 'Foundations', 1, day(-5), day(5)],
+      ['core', 'Core reading', 2, day(10), day(25)],
+    ] as const) {
+      const id = Bun.randomUUIDv7()
+      plan.phases[k] = id
+      await w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date) values (${id}, ${A}, ${plan.projectId}, ${name}, ${position}, ${start}, ${target})`
+    }
+    await planItem('schema', { phase: 'found' })
+    await planItem('accounts', { phase: 'found' })
+    await planItem('reader', { phase: 'core' })
+    await planItem('launch-page', { phase: 'launch' })
+    await planItem('streaks')
+    await planItem('badges')
+    await planItem('email-sign-in')
+    await planItem('sign-in-by-email')
+    await planItem('old', { status: 'canceled' })
+    await waits('accounts', 'schema')
+    await waits('reader', 'accounts')
+    await waits('streaks', 'reader')
+    await waits('badges', 'streaks')
+  })
+
+  test('list_work_items: each item names its phase and what it waits for; with the project, its phases in order with the current one', async () => {
+    const turn = await planTurn()
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'list_work_items', { project: plan.key, assignee: 'anyone' })
+      expect(res.isError).toBeUndefined()
+      const byKey = new Map((res.structuredContent.items as Array<{ key: string; phase?: unknown; waitsFor?: unknown }>).map((i) => [i.key, i]))
+      expect(byKey.get(plan.keys.reader!)).toMatchObject({ phase: { id: plan.phases.core, name: 'Core reading' }, waitsFor: [plan.keys.accounts] })
+      expect(byKey.get(plan.keys.streaks!)!.phase).toBeUndefined()
+      expect(byKey.get(plan.keys.streaks!)!.waitsFor).toEqual([plan.keys.reader])
+      // an item with neither has neither key (answers of other projects stay as they were)
+      expect(Object.keys(byKey.get(plan.keys['email-sign-in']!)!)).not.toContain('phase')
+      expect(Object.keys(byKey.get(plan.keys['email-sign-in']!)!)).not.toContain('waitsFor')
+      expect(res.structuredContent.phases).toEqual([
+        { id: plan.phases.found, name: 'Foundations', startDate: day(-5), targetDate: day(5), current: true },
+        { id: plan.phases.core, name: 'Core reading', startDate: day(10), targetDate: day(25), current: false },
+        { id: plan.phases.launch, name: 'Launch', startDate: day(30), targetDate: day(50), current: false },
+      ])
+      const text = res.content[0]!.text!
+      expect(text).toContain(`, phase Core reading, waits for ${plan.keys.accounts}`)
+      expect(text).toContain(`Phases, in order: Foundations (${day(-5)} to ${day(5)}), current; Core reading`)
+    })
+  })
+
+  test('a plan in order is stored as one proposal: phases by name (any case) or id, out of a phase, a cancel, a merge; each item at its version; nothing changes', async () => {
+    const turn = await planTurn()
+    const before = await shapes()
+    const phasesBefore = await w.t.admin`select id, phase_id, status, version from work_items where project_id = ${plan.projectId} order by number`
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_work_item_changes', {
+        changes: [
+          { item: plan.keys.streaks, phase: '  core READING ', reason: 'It waits for the reader, in Core reading.' },
+          { item: plan.ids.badges!.toUpperCase(), phase: plan.phases.launch, reason: 'After streaks 🏅' },
+          { item: plan.keys['launch-page'], phase: null, reason: 'Not planned yet.' },
+          { item: plan.keys['sign-in-by-email'], cancel: true, duplicateOf: plan.keys['email-sign-in'], reason: 'The same sign-in.' },
+        ],
+        summary: 'Plan the unphased items',
+      })
+      expect(res.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_item_changes' } })
+    })
+    const [stored] = await proposalsOf(turn.messageId)
+    const label = (n: string) => ({ id: plan.ids[n], key: plan.keys[n], title: `Plan ${n}` })
+    expect(stored).toEqual({
+      id: 'p1',
+      kind: 'work_item_changes',
+      summary: 'Plan the unphased items',
+      changes: [
+        { item: label('streaks'), version: await versionOf('streaks'), phase: { id: plan.phases.core, name: 'Core reading' }, reason: 'It waits for the reader, in Core reading.' },
+        { item: label('badges'), version: await versionOf('badges'), phase: { id: plan.phases.launch, name: 'Launch' }, reason: 'After streaks 🏅' },
+        { item: label('launch-page'), version: await versionOf('launch-page'), phase: null, reason: 'Not planned yet.' },
+        { item: label('sign-in-by-email'), version: await versionOf('sign-in-by-email'), cancel: true, duplicateOf: label('email-sign-in'), reason: 'The same sign-in.' },
+      ],
+      applied: null,
+    })
+    expect(await shapes()).toEqual(before)
+    expect(await w.t.admin`select id, phase_id, status, version from work_items where project_id = ${plan.projectId} order by number`).toEqual(phasesBefore)
+  })
+
+  test('WI-2 criterion 1: a phase earlier than an item it waits for is refused, each pair named; an older problem elsewhere does not refuse other items', async () => {
+    const turn = await planTurn()
+    await withTurn(turn, async (c) => {
+      // streaks waits for reader (Core reading): Foundations is earlier
+      const early = await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Foundations', reason: 'r' }], summary: 's' })
+      expect(codeOf(early)).toBe('invalid_input')
+      expect(messageOf(early)).toBe(
+        `These phases put an item before an item it waits for: ${plan.keys.streaks} (Foundations) waits for ${plan.keys.reader} (Core reading). An item goes in the phase of the last item it waits for, or a later one: correct them and propose again; nothing was proposed.`,
+      )
+      // moving what is waited for later breaks the items that wait for it (reader waits for accounts)
+      const later = await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.accounts, phase: 'Launch', reason: 'r' }], summary: 's' })
+      expect(messageOf(later)).toContain(`${plan.keys.reader} (Core reading) waits for ${plan.keys.accounts} (Launch)`)
+      // both in one plan, in order, pass; so does badges with streaks in the same proposal
+      const both = await call(c, 'propose_work_item_changes', {
+        changes: [
+          { item: plan.keys.streaks, phase: 'Core reading', reason: 'r' },
+          { item: plan.keys.badges, phase: 'Core reading', reason: 'r' },
+        ],
+        summary: 's',
+      })
+      expect(both.isError).toBeUndefined()
+      // but badges before streaks in the same proposal is refused
+      const crossed = await call(c, 'propose_work_item_changes', {
+        changes: [
+          { item: plan.keys.streaks, phase: 'Launch', reason: 'r' },
+          { item: plan.keys.badges, phase: 'Core reading', reason: 'r' },
+        ],
+        summary: 's',
+      })
+      expect(messageOf(crossed)).toContain(`${plan.keys.badges} (Core reading) waits for ${plan.keys.streaks} (Launch)`)
+    })
+    // an older problem of other items (made here by hand) is not this plan's
+    await w.t.admin`update work_items set phase_id = ${plan.phases.launch} where id = ${plan.ids.schema!}`
+    try {
+      await withTurn(await planTurn(), async (c) => {
+        const other = await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys['email-sign-in'], phase: 'Foundations', reason: 'r' }], summary: 's' })
+        expect(other.isError).toBeUndefined()
+      })
+    } finally {
+      await w.t.admin`update work_items set phase_id = ${plan.phases.found} where id = ${plan.ids.schema!}`
+    }
+    expect((await proposalsOf(turn.messageId)).map((p) => p.id)).toEqual(['p1'])
+  })
+
+  test('what a change may name: one item once, of the project, not canceled; a phase of the project; a merge into another kept item; phase or cancel', async () => {
+    const turn = await planTurn()
+    const K = plan.keys
+    await withTurn(turn, async (c) => {
+      const tries: Array<[Array<Record<string, unknown>>, string, string | RegExp]> = [
+        [[{ item: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0]: give the phase it goes in, or cancel: true.'],
+        [[{ item: K.streaks, phase: 'Launch', cancel: true, reason: 'r' }], 'invalid_input', 'changes[0]: give phase or cancel, not both: a canceled item is in no plan.'],
+        [[{ item: K.streaks, phase: 'Launch', duplicateOf: K.badges, reason: 'r' }], 'invalid_input', 'changes[0].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).'],
+        [[{ item: other.itemKey, phase: 'Launch', reason: 'r' }], 'not_found', /was not found in the project of this chat/],
+        [[{ item: items.keys[0]!, phase: 'Launch', reason: 'r' }], 'not_found', /was not found in the project of this chat/],
+        [[{ item: `${plan.key}-9999`, cancel: true, reason: 'r' }], 'not_found', /was not found in the project of this chat/],
+        [[{ item: K.streaks, phase: 'Launch', reason: 'r' }, { item: K.streaks, cancel: true, reason: 'r' }], 'invalid_input', `changes[1].item: changes[0] changes ${K.streaks} already; give each item one change.`],
+        [[{ item: K.old, phase: 'Launch', reason: 'r' }], 'invalid_input', `changes[0]: ${K.old} is canceled; a person restores it before it is planned or canceled again.`],
+        [[{ item: K.streaks, phase: 'Someday', reason: 'r' }], 'invalid_input', 'changes[0].phase: Someday is not a phase of this project (its phases are Foundations, Core reading, Launch).'],
+        [[{ item: K.reader, phase: 'core reading', reason: 'r' }], 'invalid_input', `changes[0]: ${K.reader} is in Core reading already; leave it out.`],
+        [[{ item: K.streaks, phase: null, reason: 'r' }], 'invalid_input', `changes[0]: ${K.streaks} is in no phase already.`],
+        [[{ item: K.streaks, cancel: true, duplicateOf: K.streaks, reason: 'r' }], 'invalid_input', 'changes[0].duplicateOf: an item is not a duplicate of itself; name the item that is kept.'],
+        [[{ item: K.streaks, cancel: true, duplicateOf: K.old, reason: 'r' }], 'invalid_input', `changes[0].duplicateOf: ${K.old} is canceled; merge into an item that is kept.`],
+        [[{ item: K.streaks, cancel: true, duplicateOf: other.itemKey, reason: 'r' }], 'not_found', /was not found in the project of this chat/],
+        [
+          [
+            { item: K['sign-in-by-email'], cancel: true, duplicateOf: K['email-sign-in'], reason: 'r' },
+            { item: K['email-sign-in'], cancel: true, reason: 'r' },
+          ],
+          'invalid_input',
+          `changes[0].duplicateOf: changes[1] cancels ${K['email-sign-in']}; merge into an item that is kept.`,
+        ],
+        // the schema: 1 to 100 changes, a reason of one line, no other field
+        [[], 'invalid_input', /changes/],
+        [Array.from({ length: 101 }, () => ({ item: K.streaks, phase: 'Launch', reason: 'r' })), 'invalid_input', /changes/],
+        [[{ item: K.streaks, phase: 'Launch', reason: 'x'.repeat(301) }], 'invalid_input', /reason/],
+        [[{ item: K.streaks, phase: 'Launch', reason: 'two\nlines' }], 'invalid_input', /reason/],
+        [[{ item: K.streaks, phase: 'Launch', reason: 'r', status: 'done' }], 'invalid_input', /status|Unrecognized/],
+      ]
+      for (const [changes, code, message] of tries) {
+        const res = await call(c, 'propose_work_item_changes', { changes, summary: 's' })
+        expect({ changes: changes.slice(0, 2), code: codeOf(res), message: messageOf(res) }).toEqual({ changes: changes.slice(0, 2), code, message: typeof message === 'string' ? message : expect.stringMatching(message) })
+      }
+      // the longest reason, another script and emoji, and 100 changes of distinct items pass the schema
+      const ok = await call(c, 'propose_work_item_changes', { changes: [{ item: K.streaks, phase: 'Launch', reason: `${'读'.repeat(298)}📚` }], summary: '计划 🗓️' })
+      expect(ok.isError).toBeUndefined()
+    })
+    expect((await proposalsOf(turn.messageId)).map((p) => p.kind)).toEqual(['work_item_changes'])
+  })
+
+  test('a project without phases says so; a Viewer is refused; a requestId retried proposes once', async () => {
+    let bare = ''
+    let bareKey = ''
+    await f.inA(async (tx) => {
+      const p = await createProject(tx, f.ctx, f.people.owner, { name: 'No phases', key: 'NPH', description: 'WI-2', visibility: 'private' })
+      bare = p.id
+      await putMember(tx, f.ctx, f.people.owner, p.id, f.people.editor.userId, 'editor')
+      const it = await createWorkItem(tx, wctx(), f.people.owner, p.id, { title: 'Unplanned' })
+      bareKey = `NPH-${it.number}`
+    }, f.people.owner.userId)
+    await withTurn(await turnOf(f.people.editor, { projectId: bare }), async (c) => {
+      // list_work_items on a project without phases answers none, as before (no phases, no item phase key)
+      const plain = await call(c, 'list_work_items', { project: 'NPH', assignee: 'anyone' })
+      expect(plain.structuredContent.phases).toBeUndefined()
+      expect(plain.content[0]!.text).not.toContain('Phases, in order')
+      expect(Object.keys((plain.structuredContent.items as object[])[0]!)).not.toContain('phase')
+      const res = await call(c, 'propose_work_item_changes', { changes: [{ item: bareKey, phase: 'Launch', reason: 'r' }], summary: 's' })
+      expect(messageOf(res)).toBe('changes[0].phase: Launch is not a phase of this project (it has no phases yet: a person adds them with Phases… on the roadmap).')
+      // canceling needs no phase
+      expect((await call(c, 'propose_work_item_changes', { changes: [{ item: bareKey, cancel: true, reason: 'r' }], summary: 's' })).isError).toBeUndefined()
+    })
+    const viewer = await planTurn(f.people.viewer)
+    await withTurn(viewer, async (c) => {
+      expect(codeOf(await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' }))).toBe('forbidden')
+    })
+    expect(await proposalsOf(viewer.messageId)).toEqual([])
+    const turn = await planTurn()
+    await withTurn(turn, async (c) => {
+      const args = { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's', requestId: 'plan-retry-0001' }
+      const one = await call(c, 'propose_work_item_changes', args)
+      const two = await call(c, 'propose_work_item_changes', args)
+      expect([one.structuredContent, two.structuredContent]).toEqual([{ proposal: { id: 'p1', kind: 'work_item_changes' } }, { proposal: { id: 'p1', kind: 'work_item_changes' } }])
+    })
+    expect(await proposalsOf(turn.messageId)).toHaveLength(1)
+  })
+
+  test('the kill switch specs.agent_work_item_changes: not listed and a call refused saying what to do; the other proposal tools stay; on again, it proposes', async () => {
+    const turn = await planTurn()
+    await setFlag('specs.agent_work_item_changes', { enabled: false })
+    try {
+      // a client of its own for the list: the SDK checks a refusal against the output schema once it listed the tools
+      await withTurn(turn, async (c) => {
+        const names = (await c.listTools()).tools.map((t) => t.name)
+        expect(names).not.toContain('propose_work_item_changes')
+        expect(names).toContain('propose_work_items')
+      })
+      await withTurn(turn, async (c) => {
+        const refused = await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' })
+        // as a switched-off propose_test_cases: the tool is not registered, so the refusal comes before it
+        expect([codeOf(refused), messageOf(refused)]).toEqual([
+          'feature_disabled',
+          'Proposing work item changes is turned off for now in this organisation: list the changes in your answer instead, for the person to make in the work item views.',
+        ])
+      })
+    } finally {
+      await setFlag('specs.agent_work_item_changes', null)
+    }
+    expect(await proposalsOf(turn.messageId)).toEqual([])
+    await withTurn(await planTurn(), async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name)).toContain('propose_work_item_changes')
+    })
+    await withTurn(await planTurn(), async (c) => {
+      expect((await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' })).isError).toBeUndefined()
+    })
+  })
+
+  test('only a turn may call it: a chat-client token without a turn, and an ended answer, are refused', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: f.people.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now), clientId: SPECS_AGENT_CLIENT_ID })
+    tokens.push(grant.accessToken)
+    const c = await connect(grant.accessToken)
+    try {
+      expect(codeOf(await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' }))).toBe('forbidden')
+    } finally {
+      await c.close()
+    }
+    const turn = await planTurn()
+    await w.t.admin`update spec_agent_chat_messages set status = 'done' where id = ${turn.messageId}`
+    await withTurn(turn, async (c2) => {
+      expect(codeOf(await call(c2, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' }))).toBe('forbidden')
+    })
   })
 })

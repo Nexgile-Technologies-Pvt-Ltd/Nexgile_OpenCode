@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -127,7 +127,10 @@ beforeAll(async () => {
   P.extract2 = await w.signIn(`agc-extract2-${Date.now().toString(36)}@a.test`)
   // GRN-1.3's phases and assignees test sends as an Editor of its own too
   P.phases = await w.signIn(`agc-phases-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await addMember(w, A, p, 'editor')
+  // WI-2's too
+  P.plan = await w.signIn(`agc-plan-${Date.now().toString(36)}@a.test`)
+  P.plan2 = await w.signIn(`agc-plan2-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -148,7 +151,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1678,6 +1681,189 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const viewers = await proposed(P.viewer, [extracted(mine.specId, mine.designId, ['Not for viewers'])])
     expect((await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')).status).toBe(403)
     expect(await linkedRows(mine.designId)).toEqual([])
+  })
+
+  // ── WI-2: the planning skills' work item changes ──
+
+  type ItemChanges = Extract<NewAgentChatProposal, { kind: 'work_item_changes' }>
+  type Planned = { id: string; key: string; title: string }
+
+  /** Phases of the chat's project, named with a stamp of their own (positions 101, 102, …: after any other). */
+  async function phasesOf(...names: string[]): Promise<Array<{ id: string; name: string }>> {
+    const stamp = Date.now().toString(36)
+    const out: Array<{ id: string; name: string }> = []
+    for (const [i, base] of names.entries()) {
+      const id = Bun.randomUUIDv7()
+      const name = `${base} ${stamp}`
+      await w.t.admin`insert into spec_project_phases (id, org_id, project_id, name, position) values (${id}, ${A}, ${projectId}, ${name}, ${100 + out.length + i})`
+      out.push({ id, name })
+    }
+    return out
+  }
+
+  /** A work item of the chat's project, in `phaseId` when given, as the planning tools label it. */
+  async function planned(title: string, phaseId?: string): Promise<Planned> {
+    const row = await inA((tx) => createWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), projectId, { title: `${title} ${Date.now().toString(36)}`, ...(phaseId ? { phaseId } : {}) }))
+    return { id: row.id, key: keyOf(row), title: row.title }
+  }
+  const waitsOn = (item: Planned, on: Planned) =>
+    w.t.admin`insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by) values (${A}, ${projectId}, ${item.id}, ${on.id}, 'record', ${P.owner.userId})`
+  const rowOf = async (it: Planned) =>
+    ((await w.t.admin`select phase_id as "phaseId", status, version from work_items where id = ${it.id}`) as Array<{ phaseId: string | null; status: string; version: number }>)[0]!
+  const notesOf = async (it: Planned) =>
+    ((await w.t.admin`select body, source, author_user_id as author from work_item_comments where item_id = ${it.id} order by created_at, id`) as Array<{ body: string; source: string; author: string }>)
+  const label = (it: Planned) => ({ id: it.id, key: it.key, title: it.title })
+  const changesOf = async (list: Array<{ it: Planned; phase?: { id: string; name: string } | null; cancel?: true; duplicateOf?: Planned }>, summary = 'Plan the items'): Promise<ItemChanges> => ({
+    kind: 'work_item_changes',
+    summary,
+    changes: await Promise.all(
+      list.map(async (c) => ({
+        item: label(c.it),
+        version: (await rowOf(c.it)).version,
+        ...(c.phase !== undefined ? { phase: c.phase } : {}),
+        ...(c.cancel ? { cancel: true as const } : {}),
+        ...(c.duplicateOf ? { duplicateOf: label(c.duplicateOf) } : {}),
+        reason: `Because of ${c.it.key}.`,
+      })),
+    ),
+  })
+
+  test('WI-2: Apply changes sets the phases with the bulk edit, cancels, and merges with a note in both discussions, as the person, once', async () => {
+    const [found, core] = await phasesOf('Foundations', 'Core reading')
+    const a = await planned('Schema')
+    const b = await planned('Reader', found!.id)
+    const c2 = await planned('Old idea', core!.id)
+    const dup = await planned('Sign in with email')
+    const kept = await planned('Email sign-in')
+    const gone = await planned('Dark mode')
+    const p = await changesOf([{ it: a, phase: found! }, { it: b, phase: core! }, { it: c2, phase: null }, { it: dup, cancel: true, duplicateOf: kept }, { it: gone, cancel: true }])
+    const { chatId, messageId, message } = await proposed(P.plan, [p])
+    expect(message.proposals[0]).toMatchObject({ kind: 'work_item_changes', applied: null, changes: [{ item: label(a) }, { item: label(b) }, { item: label(c2) }, { item: label(dup) }, { item: label(gone) }] })
+    // nothing changed before Apply
+    expect((await rowOf(a)).phaseId).toBeNull()
+    expect((await rowOf(gone)).status).toBe('backlog')
+    const res = await apply(P.plan, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    expect(await appliedOf(P.plan, chatId, 'p1')).toEqual({ at: expect.any(String), changed: [a, b, c2, dup, gone].map((x) => ({ id: x.id, key: x.key })) })
+    expect(await rowOf(a)).toMatchObject({ phaseId: found!.id, status: 'backlog' })
+    expect(await rowOf(b)).toMatchObject({ phaseId: core!.id })
+    expect(await rowOf(c2)).toMatchObject({ phaseId: null })
+    expect(await rowOf(dup)).toMatchObject({ status: 'canceled' })
+    expect(await rowOf(gone)).toMatchObject({ status: 'canceled' })
+    expect(await rowOf(kept)).toMatchObject({ status: 'backlog' })
+    // the merge: a note in each discussion, by the person; a plain cancel has none
+    expect(await notesOf(dup)).toEqual([{ body: `Canceled as a duplicate of ${kept.key}: the work goes on there.`, source: 'person', author: P.plan.userId }])
+    expect(await notesOf(kept)).toEqual([{ body: `${dup.key} was canceled as a duplicate of this item.`, source: 'person', author: P.plan.userId }])
+    expect(await notesOf(gone)).toEqual([])
+    // the history names the person who pressed Apply
+    const events = (await w.t.admin`select item_id as item, actor_user_id as actor, source, field from work_item_events where item_id in (${a.id}, ${dup.id}) and field in ('phase', 'status') order by at, id`) as Array<Record<string, string>>
+    expect(events).toEqual([
+      { item: a.id, actor: P.plan.userId, source: 'person', field: 'phase' },
+      { item: dup.id, actor: P.plan.userId, source: 'person', field: 'status' },
+    ])
+    // pressed again: 409, nothing twice
+    expect((await apply(P.plan, chatId, messageId, 'p1')).status).toBe(409)
+    expect(await notesOf(kept)).toHaveLength(1)
+  })
+
+  test('WI-2: two presses at once apply once; a viewer is refused and nothing changes', async () => {
+    const [ph] = await phasesOf('Twice')
+    const it = await planned('Once', undefined)
+    const dup = await planned('Dup')
+    const kept = await planned('Kept')
+    const { chatId, messageId } = await proposed(P.plan, [await changesOf([{ it, phase: ph! }, { it: dup, cancel: true, duplicateOf: kept }])])
+    const both = await Promise.all([apply(P.plan, chatId, messageId, 'p1'), apply(P.plan, chatId, messageId, 'p1')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(await notesOf(kept)).toHaveLength(1)
+    expect((await rowOf(it)).phaseId).toBe(ph!.id)
+
+    const mine = await planned('Not for viewers')
+    const viewers = await proposed(P.viewer, [await changesOf([{ it: mine, cancel: true }])])
+    const refused = await apply(P.viewer, viewers.chatId, viewers.messageId, 'p1')
+    expect(refused.status).toBe(403)
+    expect((await rowOf(mine)).status).toBe('backlog')
+    expect(await appliedOf(P.viewer, viewers.chatId, 'p1')).toBeNull()
+  })
+
+  test('WI-2: an item changed since the proposal is 409 naming it, and nothing of the plan is applied (a phase set before the cancel is undone too)', async () => {
+    const [ph] = await phasesOf('Conflict')
+    const first = await planned('Phased first')
+    const later = await planned('Canceled later')
+    const p = await changesOf([{ it: first, phase: ph! }, { it: later, cancel: true }])
+    const { chatId, messageId } = await proposed(P.plan, [p])
+    // someone edits the item to cancel after the proposal
+    await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), later.id, { priority: 'high' }))
+    const res = await apply(P.plan, chatId, messageId, 'p1')
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('version_conflict')
+    expect(res.body.error.details.item).toBe(later.key)
+    // the bulk edit of `first` ran first in the same transaction and was rolled back
+    expect((await rowOf(first)).phaseId).toBeNull()
+    expect((await rowOf(later)).status).toBe('backlog')
+    expect(await appliedOf(P.plan, chatId, 'p1')).toBeNull()
+
+    // a stale item of the bulk edit is named the same way
+    const stale = await planned('Stale phase')
+    const p2 = await changesOf([{ it: stale, phase: ph! }])
+    const two = await proposed(P.plan, [p2])
+    await inA((tx) => updateWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner(), stale.id, { priority: 'low' }))
+    const res2 = await apply(P.plan, two.chatId, two.messageId, 'p1')
+    expect([res2.status, res2.body.error.code, res2.body.error.details.item]).toEqual([409, 'version_conflict', stale.key])
+    expect(res2.body.error.message).toBe(`${stale.key} changed since the proposal, so nothing was changed.`)
+    expect((await rowOf(stale)).phaseId).toBeNull()
+  })
+
+  test('WI-2: what changed under the plan since: a phase deleted, the kept item canceled, an item deleted, an order now wrong; 409/404 and nothing applied', async () => {
+    const [early, late, doomed] = await phasesOf('Early', 'Late', 'Doomed')
+    // a deleted phase
+    const x = await planned('Into a doomed phase')
+    const gonePhase = await proposed(P.plan2, [await changesOf([{ it: x, phase: doomed! }])])
+    await w.t.admin`delete from spec_project_phases where id = ${doomed!.id}`
+    const r1 = await apply(P.plan2, gonePhase.chatId, gonePhase.messageId, 'p1')
+    expect([r1.status, r1.body.error.code, r1.body.error.details]).toEqual([409, 'conflict', { reason: 'phase_gone', item: x.key }])
+    expect(r1.body.error.message).toBe(`The phase ${doomed!.name} was deleted since the proposal, so nothing was changed.`)
+    // the kept item canceled since
+    const dup = await planned('A duplicate')
+    const kept = await planned('The kept one')
+    const keptGone = await proposed(P.plan2, [await changesOf([{ it: dup, cancel: true, duplicateOf: kept }])])
+    await w.t.admin`update work_items set status = 'canceled' where id = ${kept.id}`
+    const r2 = await apply(P.plan2, keptGone.chatId, keptGone.messageId, 'p1')
+    expect([r2.status, r2.body.error.code, r2.body.error.details]).toEqual([409, 'conflict', { reason: 'duplicate_canceled', item: dup.key }])
+    expect((await rowOf(dup)).status).toBe('backlog')
+    // an item deleted since
+    const del = await planned('Deleted since')
+    const delProposal = await proposed(P.plan2, [await changesOf([{ it: del, phase: early! }])])
+    await w.t.admin`delete from work_items where id = ${del.id}`
+    const r3 = await apply(P.plan2, delProposal.chatId, delProposal.messageId, 'p1')
+    expect([r3.status, r3.body.error.code, r3.body.error.details]).toEqual([404, 'not_found', { item: del.key }])
+    // a dependency added since makes the phase too early
+    const waiter = await planned('Waits')
+    const waited = await planned('Waited for', late!.id)
+    const order = await proposed(P.plan2, [await changesOf([{ it: waiter, phase: early! }])])
+    await waitsOn(waiter, waited)
+    const r4 = await apply(P.plan2, order.chatId, order.messageId, 'p1')
+    expect([r4.status, r4.body.error.code, r4.body.error.details.reason]).toEqual([409, 'conflict', 'phase_order'])
+    expect(r4.body.error.details.problems).toEqual([{ item: waiter.key, phase: early!.name, waitsFor: waited.key, waitsForPhase: late!.name }])
+    expect(r4.body.error.message).toContain(`${waiter.key} (${early!.name}) waits for ${waited.key} (${late!.name})`)
+    expect((await rowOf(waiter)).phaseId).toBeNull()
+    for (const t of [gonePhase, keptGone, delProposal, order]) expect(await appliedOf(P.plan2, t.chatId, 'p1')).toBeNull()
+    // once the order is mended (the dependency gone), the same proposal applies
+    await w.t.admin`delete from work_item_dependencies where item_id = ${waiter.id}`
+    expect((await apply(P.plan2, order.chatId, order.messageId, 'p1')).status).toBe(200)
+    expect((await rowOf(waiter)).phaseId).toBe(early!.id)
+  })
+
+  test('WI-2: a discussion at its comment limit skips its note; the merge itself is made', async () => {
+    const dup = await planned('Full discussion')
+    const kept = await planned('Kept with room')
+    await w.t.admin`
+      insert into work_item_comments (id, org_id, project_id, item_id, author_user_id, source, body)
+      select gen_random_uuid(), ${A}, ${projectId}, ${dup.id}, ${P.owner.userId}, 'person', 'Comment ' || n from generate_series(1, 200) as n`
+    const { chatId, messageId } = await proposed(P.plan2, [await changesOf([{ it: dup, cancel: true, duplicateOf: kept }])])
+    expect((await apply(P.plan2, chatId, messageId, 'p1')).status).toBe(200)
+    expect((await rowOf(dup)).status).toBe('canceled')
+    expect(await notesOf(dup)).toHaveLength(200)
+    expect(await notesOf(kept)).toEqual([{ body: `${dup.key} was canceled as a duplicate of this item.`, source: 'person', author: P.plan2.userId }])
   })
 })
 

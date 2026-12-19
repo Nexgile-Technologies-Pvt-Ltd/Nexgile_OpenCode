@@ -266,6 +266,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/propose.ts (each call with a source)',
   },
   {
+    key: 'specs.agent_work_item_changes',
+    description:
+      "Work item changes proposed from Ask the agent (WI-2): while off, the Specs tool propose_work_item_changes is not listed to the chat and a call answers feature_disabled (saying to list the changes in the answer instead), so the built-in skills Phase planning and Duplicate check stop at their list. Review current phase's comments, list_work_items with its phases and dependencies, and Apply changes on proposals made earlier keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/index.ts (tools/list), mcp/tools/propose.ts (each call)',
+  },
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",

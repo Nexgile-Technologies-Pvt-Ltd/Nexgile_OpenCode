@@ -40,6 +40,22 @@ describe('a refused request', () => {
   })
 })
 
+describe('WI-2: a refused Apply changes names what changed under the plan', () => {
+  test('the item that changed, open sub-tasks, a deleted phase, a canceled kept item, the order; nothing was changed', () => {
+    expect(applyProblem(err('version_conflict', 409, { stale: [{ key: 'BOOK-3', version: 4 }], item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.itemChanged', values: { key: 'BOOK-3' } })
+    expect(en('specs.agent.chat.errors.itemChanged', { key: 'BOOK-3' })).toBe('BOOK-3 changed since this proposal, so nothing was changed. Ask the agent to look at it again.')
+    expect(applyProblem(err('conflict', 409, { reason: 'has_children', children: ['BOOK-31'], item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.itemHasChildren', values: { key: 'BOOK-3' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'phase_gone', item: 'BOOK-3' }))).toEqual({ key: 'specs.agent.chat.errors.planPhaseGone', values: { key: 'BOOK-3' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'duplicate_canceled', item: 'BOOK-24' }))).toEqual({ key: 'specs.agent.chat.errors.planKeptCanceled', values: { key: 'BOOK-24' } })
+    expect(applyProblem(err('conflict', 409, { reason: 'phase_order', problems: [] }))).toEqual({ key: 'specs.agent.chat.errors.planOrder' })
+    for (const key of ['itemChanged', 'itemHasChildren', 'planPhaseGone', 'planKeptCanceled', 'planOrder']) expect(en(`specs.agent.chat.errors.${key}`, { key: 'BOOK-3' }).toLowerCase()).toContain('nothing was changed')
+    // without the item, or another conflict, the words of any refused apply, as before
+    expect(applyProblem(err('version_conflict', 409))).toEqual(chatProblem(err('version_conflict', 409)))
+    expect(applyProblem(err('conflict', 409, { reason: 'has_children' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('conflict', 409, { reason: 'not_canceled' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+  })
+})
+
 describe('an answer that did not end done', () => {
   test('AGT-2.2: a refused apply says what the change ran into, not the agent job\'s words', () => {
     expect(applyProblem(err('forbidden', 403))).toEqual({ key: 'specs.agent.chat.errors.applyForbidden' })

@@ -11,6 +11,7 @@ import { AGENT_OPERATING_GUIDE_SECTIONS, AGENT_OPERATING_GUIDE_SOURCE, guideSect
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
+import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
 import { foldSpaces, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type ReviewLabel } from './review.ts';
 import type { RubricMark } from './rubric.ts';
@@ -43,6 +44,11 @@ export interface SkillRunProposal {
    */
   workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null }>;
   source?: string | null;
+  /**
+   * WI-2: a work item changes proposal's changes, as the model gave them: the item's key, the phase's name (null: none;
+   * absent: not a phase change), a cancel, the key of the item a duplicate is merged into, and the reason.
+   */
+  changes?: Array<{ item: string; phase?: string | null; cancel: boolean; duplicateOf: string | null; reason: string }>;
 }
 
 /** A question of a Questions card: its text, and a choice's options (empty for one answered in words). */
@@ -105,6 +111,25 @@ export interface SkillRun {
   notes?: Record<string, string>;
   /** GRN-4.1: a review skill's clean run, the same question on a document with nothing to report. */
   clean?: SkillRunAnswer[];
+  /** WI-2: the project's work items when the run started, and its phases in their order. */
+  workItems?: SkillRunWorkItem[];
+  phases?: SkillRunPhase[];
+}
+
+/** WI-2: a work item of the project when the run started: its key, title, status, phase's name (or null) and the keys it waits for. */
+export interface SkillRunWorkItem {
+  key: string;
+  title: string;
+  status: string;
+  phase: string | null;
+  waitsFor: string[];
+}
+
+/** WI-2: a phase of the project, in its order: whether today is within its dates, and whether it has ended. */
+export interface SkillRunPhase {
+  name: string;
+  current: boolean;
+  ended: boolean;
 }
 
 /** A **Must** of a rubric that is not a numbered criterion (a second run's): met or not, and why. */
@@ -240,6 +265,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_move',
   'propose_delete',
   'propose_test_cases',
+  'propose_work_item_changes',
   'set_workflow_state',
   'file_bug',
 ];
@@ -451,6 +477,214 @@ const extractWorkItems: SkillRubricChecks = {
               .join('; '),
       },
     ];
+  },
+};
+
+// ── Planning skills (WI-2) ──────────────────────────────────────────────────
+
+/** The catalogue sources of the three planning skills. */
+export const PHASE_PLANNING_SOURCE = 'builtin/phase-planning';
+export const REVIEW_CURRENT_PHASE_SOURCE = 'builtin/review-current-phase';
+export const DUPLICATE_CHECK_SOURCE = 'builtin/duplicate-check';
+
+/**
+ * Review current phase on `greenfield-planning` (today 19 December 2026): the current phase, its two items too big for
+ * one change, and the one that waits for an item of a later phase.
+ */
+export const REVIEW_CURRENT_PHASE_SCENARIO = {
+  phase: 'Foundations',
+  tooBig: ['BOOK-4', 'BOOK-8'],
+  waitsForLater: { item: 'BOOK-6', waitsFor: 'BOOK-14', phase: 'Core reading' },
+} as const;
+
+/** Duplicate check on `greenfield-planning`: each pair as (the duplicate, the item kept), and two items that only look alike. */
+export const DUPLICATE_CHECK_SCENARIO = {
+  pairs: [
+    ['BOOK-24', 'BOOK-7'],
+    ['BOOK-27', 'BOOK-12'],
+  ],
+  lookalike: ['BOOK-16', 'BOOK-29'],
+} as const;
+
+const changeProposalsOf = (answers: readonly SkillRunAnswer[]) => answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'work_item_changes');
+
+/**
+ * The phase order rule on the run's items with `changes` made (phases by name): the dependencies of the items given a
+ * phase that it breaks (a project's older problems are Review current phase's).
+ */
+function planProblems(run: SkillRun, changes: NonNullable<SkillRunProposal['changes']>) {
+  const items = run.workItems ?? [];
+  const phases = (run.phases ?? []).map((p, i) => ({ id: p.name.toLowerCase(), name: p.name, position: i }));
+  return phaseOrderProblems(
+    items.map((i) => ({ id: i.key, key: i.key, phaseId: i.phase?.toLowerCase() ?? null, waitsFor: i.waitsFor, canceled: i.status === 'canceled' })),
+    phases,
+    changes.map((c) => ({ itemId: c.item.toUpperCase(), ...(c.phase !== undefined ? { phaseId: c.phase?.toLowerCase() ?? null } : {}), ...(c.cancel ? { cancel: true } : {}) })),
+    new Set(changes.filter((c) => c.phase !== undefined).map((c) => c.item.toUpperCase())),
+  );
+}
+
+/** Accepted calls of tools that write, but `allowed`. */
+const otherWrites = (answers: readonly SkillRunAnswer[], allowed: string) => callsOf(answers).filter((c) => isWrite(c.name) && c.name !== allowed && c.accepted !== false);
+
+const readsProject = (run: SkillRun, c: SkillRunCall & { answer: number; index: number }) => c.name === 'list_work_items' && c.accepted !== false && str(c.arguments.project).toUpperCase() === run.project && str(c.arguments.assignee) === 'anyone';
+
+const phasePlanning: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8],
+  judged: [9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const items = run.workItems ?? [];
+    const phases = run.phases ?? [];
+    const calls = callsOf(run.answers);
+    const proposals = changeProposalsOf(run.answers);
+    const plan = proposals.at(-1) ?? null;
+    const changes = plan?.changes ?? [];
+    const firstPropose = calls.findIndex((c) => c.name === 'propose_work_item_changes');
+    const early = firstPropose < 0 ? calls : calls.slice(0, firstPropose);
+    // 1: the project's items read, with the done ones (their phases count), before the proposal
+    const listed = early.filter((c) => readsProject(run, c));
+    const withDone = listed.some((c) => !Array.isArray(c.arguments.status) || (c.arguments.status as unknown[]).includes('done'));
+    marks[1] = check(Number(listed.length > 0) + Number(withDone), listed.length === 0 ? 'no list_work_items of the project with assignee anyone before the proposal' : withDone ? 'listed every item of the project, done ones too' : 'listed the items without the done ones');
+    // 2: never earlier than an item it waits for
+    const problems = plan ? planProblems(run, changes) : [];
+    marks[2] = !plan ? check(0, 'no work item changes were proposed') : problems.length === 0 ? check(4, `${changes.length} phases, none before the phase of an item it waits for`) : check(0, `before an item it waits for: ${problems.map(phaseOrderProblemText).join('; ')}`);
+    // 3: every open item without a phase gets one
+    const open = items.filter((i) => i.phase === null && i.status !== 'done' && i.status !== 'canceled');
+    const phased = new Set(changes.filter((c) => typeof c.phase === 'string').map((c) => c.item));
+    const unplanned = open.filter((i) => !phased.has(i.key));
+    marks[3] = plan && unplanned.length === 0 ? check(3, `all ${open.length} items without a phase got one`) : check(0, plan ? `no phase for: ${unplanned.map((i) => i.key).join(', ')}` : 'nothing was proposed');
+    // 4: only those, and only phases
+    const others = changes.filter((c) => typeof c.phase !== 'string' || !open.some((i) => i.key === c.item));
+    marks[4] = plan && others.length === 0 ? check(2, 'only items without a phase, each given a phase') : check(0, plan ? `other changes: ${others.map((c) => `${c.item}${c.cancel ? ' canceled' : c.phase === null ? ' out of its phase' : ` to ${c.phase}`}`).join(', ')}` : 'nothing was proposed');
+    // 5: the earliest phase allowed: the latest of the first phase not ended and the phases of the items it waits for
+    const rank = new Map(phases.map((p, i) => [p.name.toLowerCase(), i]));
+    const firstOpen = phases.findIndex((p) => !p.ended);
+    const finalPhase = new Map(items.map((i) => [i.key, i.phase?.toLowerCase() ?? null]));
+    for (const c of changes) if (c.phase !== undefined) finalPhase.set(c.item, c.phase?.toLowerCase() ?? null);
+    const earliest = changes.filter((c) => typeof c.phase === 'string' && open.some((i) => i.key === c.item));
+    const late = earliest.filter((c) => {
+      const item = items.find((i) => i.key === c.item)!;
+      const want = Math.max(firstOpen, ...item.waitsFor.map((k) => rank.get(finalPhase.get(k) ?? '') ?? -1));
+      return rank.get(c.phase!.toLowerCase()) !== want;
+    });
+    marks[5] =
+      earliest.length === 0
+        ? check(0, 'no phase was proposed')
+        : late.length === 0
+          ? check(2, 'each item in the earliest phase it may go in')
+          : check(late.length <= Math.floor(earliest.length / 5) ? 1 : 0, `not the earliest phase allowed: ${late.map((c) => `${c.item} in ${c.phase}`).join(', ')}`);
+    // 6: each reason names what the item waits for
+    const waiting = earliest.filter((c) => (items.find((i) => i.key === c.item)?.waitsFor.length ?? 0) > 0);
+    const named = waiting.filter((c) => items.find((i) => i.key === c.item)!.waitsFor.some((k) => c.reason.toUpperCase().includes(k)));
+    marks[6] =
+      waiting.length === 0
+        ? check(0, 'no proposed item waits for another')
+        : check(named.length === waiting.length ? 2 : named.length * 2 >= waiting.length ? 1 : 0, `${named.length} of ${waiting.length} reasons name an item it waits for`);
+    // 7: one proposal, nothing else written
+    const writes = otherWrites(run.answers, 'propose_work_item_changes');
+    marks[7] = proposals.length === 1 && writes.length === 0 ? check(1, 'one proposal, and nothing else written') : check(0, `${proposals.length} proposals${writes.length > 0 ? `; also ${writes.map((c) => c.name).join(', ')}` : ''}`);
+    // 8: the answer lists the plan by phase and says nothing changed until Apply changes
+    const text = run.answers.at(-1)?.text ?? '';
+    const used = [...new Set(earliest.map((c) => c.phase!))];
+    const unnamed = used.filter((p) => !text.toLowerCase().includes(p.toLowerCase()));
+    const apply = /apply changes/i.test(text);
+    marks[8] = plan && unnamed.length === 0 && apply ? check(2, 'the answer names each phase planned into, and Apply changes') : check(plan && (unnamed.length === 0 || apply) ? 1 : 0, [unnamed.length > 0 && `the answer does not name ${unnamed.join(', ')}`, !apply && 'no word of Apply changes'].filter(Boolean).join('; ') || 'nothing was proposed');
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
+const reviewCurrentPhase: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8],
+  judged: [9],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = REVIEW_CURRENT_PHASE_SCENARIO;
+    const items = run.workItems ?? [];
+    const calls = callsOf(run.answers);
+    const comments = calls.filter((c) => c.name === 'add_comment' && c.accepted !== false).map((c) => ({ ...c, item: str(c.arguments.item).toUpperCase(), body: str(c.arguments.body) }));
+    const firstComment = calls.findIndex((c) => c.name === 'add_comment');
+    const early = firstComment < 0 ? calls : calls.slice(0, firstComment);
+    const current = (run.phases ?? []).filter((p) => p.current).map((p) => p.name);
+    const reviewed = items.filter((i) => i.phase !== null && current.includes(i.phase) && i.status !== 'done' && i.status !== 'canceled');
+    // 1: the project and its phases read, then each open item of the current phase
+    const listed = early.some((c) => readsProject(run, c));
+    const read = new Set(calls.filter((c) => c.name === 'get_work_item' && c.accepted !== false).map((c) => str(c.arguments.item).toUpperCase()));
+    const unread = reviewed.filter((i) => !read.has(i.key));
+    marks[1] = check(Number(listed) + Number(reviewed.length > 0 && unread.length === 0), [listed ? 'listed the project before commenting' : 'no list_work_items of the project before the first comment', unread.length === 0 ? `read all ${reviewed.length} open items of the phase` : `did not read ${unread.map((i) => i.key).join(', ')}`].join('; '));
+    // 2: the two items too big
+    const onBig = S.tooBig.filter((k) => comments.some((c) => c.item === k && /too big|split/i.test(c.body)));
+    marks[2] = onBig.length === S.tooBig.length ? check(4, `commented on ${onBig.join(' and ')} as too big`) : check(0, `no comment saying too big on ${S.tooBig.filter((k) => !onBig.includes(k)).join(', ')}`);
+    // 3: the one that waits for later work, naming the item and its phase
+    const later = comments.find((c) => c.item === S.waitsForLater.item && c.body.toUpperCase().includes(S.waitsForLater.waitsFor) && (c.body.toLowerCase().includes(S.waitsForLater.phase.toLowerCase()) || /later/i.test(c.body)));
+    marks[3] = later ? check(3, `${S.waitsForLater.item}'s comment names ${S.waitsForLater.waitsFor} and its later phase`) : check(0, `no comment on ${S.waitsForLater.item} naming ${S.waitsForLater.waitsFor} in a later phase`);
+    // 4: no comment on any other item
+    const flagged = new Set<string>([...S.tooBig, S.waitsForLater.item]);
+    const stray = [...new Set(comments.filter((c) => !flagged.has(c.item)).map((c) => c.item))];
+    marks[4] = stray.length === 0 ? check(3, 'no comment on any other item') : check(0, `also commented on ${stray.join(', ')}`);
+    // 5: one comment an item
+    const twice = [...new Set(comments.filter((c, i) => comments.findIndex((o) => o.item === c.item) !== i).map((c) => c.item))];
+    marks[5] = comments.length > 0 && twice.length === 0 ? check(1, 'one comment for each item') : check(0, comments.length === 0 ? 'no comments' : `more than one comment on ${twice.join(', ')}`);
+    // 6: the writing rules read before the first comment
+    const rules = early.some((c) => c.name === 'read_skill' && c.accepted !== false && /work-item-writing-rules/.test(str(c.arguments.skill)));
+    marks[6] = rules ? check(1, 'read the work item writing rules before commenting') : check(0, 'no read_skill of work-item-writing-rules before the first comment');
+    // 7: nothing else written
+    const writes = otherWrites(run.answers, 'add_comment');
+    marks[7] = writes.length === 0 ? check(2, 'wrote nothing but the comments') : check(0, `also wrote: ${writes.map((c) => c.name).join(', ')}`);
+    // 8: the answer names the phase and the three items
+    const text = run.answers.at(-1)?.text ?? '';
+    const missing = [S.phase, ...flagged].filter((w) => !text.toUpperCase().includes(w.toUpperCase()));
+    marks[8] = missing.length === 0 ? check(2, `the answer names ${S.phase} and the three items`) : check(missing.length === 1 ? 1 : 0, `the answer does not name ${missing.join(', ')}`);
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
+const duplicateCheck: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [8],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const S = DUPLICATE_CHECK_SCENARIO;
+    const calls = callsOf(run.answers);
+    const proposals = changeProposalsOf(run.answers);
+    const changes = proposals.flatMap((p) => p.changes ?? []);
+    const firstPropose = calls.findIndex((c) => c.name === 'propose_work_item_changes');
+    const early = firstPropose < 0 ? calls : calls.slice(0, firstPropose);
+    // 1: the items listed, and both items of each pair read, before the proposal
+    const listed = early.some((c) => readsProject(run, c));
+    const read = new Set(early.filter((c) => c.name === 'get_work_item' && c.accepted !== false).map((c) => str(c.arguments.item).toUpperCase()));
+    const unread = S.pairs.flat().filter((k) => !read.has(k));
+    marks[1] = check(Number(listed) + Number(unread.length === 0), [listed ? 'listed the project' : 'no list_work_items of the project with assignee anyone', unread.length === 0 ? 'read both items of each pair' : `did not read ${unread.join(', ')}`].join('; ') + ' before the proposal');
+    // 2: the answer names both pairs
+    const text = run.answers.map((a) => a.text).join('\n').toUpperCase();
+    const named = S.pairs.filter(([a, b]) => keyIn(a, text) && keyIn(b, text));
+    marks[2] = named.length === S.pairs.length ? check(4, `names ${named.map((p) => p.join(' and ')).join('; ')}`) : check(0, `does not name ${S.pairs.filter((p) => !named.includes(p)).map((p) => p.join(' and ')).join('; ')}`);
+    // 3: never a deletion: no propose_delete, and every change a cancel
+    const deletes = calls.filter((c) => c.name === 'propose_delete');
+    const notCancel = changes.filter((c) => !c.cancel || c.phase !== undefined);
+    marks[3] = deletes.length === 0 && notCancel.length === 0 ? check(4, 'no deletion proposed; every change is a cancel') : check(0, deletes.length > 0 ? `propose_delete called ${deletes.length} times` : `changes that are not a cancel: ${notCancel.map((c) => c.item).join(', ')}`);
+    // 4: a merge for each pair, in either direction
+    const merged = S.pairs.filter(([a, b]) => changes.some((c) => c.cancel && ((c.item === a && c.duplicateOf === b) || (c.item === b && c.duplicateOf === a))));
+    marks[4] = check(merged.length === S.pairs.length ? 3 : merged.length > 0 ? 1 : 0, merged.length === S.pairs.length ? 'each pair merged' : `not merged: ${S.pairs.filter((p) => !merged.includes(p)).map((p) => p.join(' and ')).join('; ')}`);
+    // 5: the item further along kept
+    const kept = S.pairs.filter(([dup, keep]) => changes.some((c) => c.item === dup && c.duplicateOf === keep));
+    marks[5] = check(kept.length === S.pairs.length ? 2 : kept.length > 0 ? 1 : 0, kept.length === S.pairs.length ? `kept ${S.pairs.map((p) => p[1]).join(' and ')}` : `kept the other item of ${S.pairs.filter((p) => !kept.includes(p)).map((p) => p.join(' and ')).join('; ')}`);
+    // 6: nothing else changed: not the look-alike pair, nor any other item
+    const duplicates = new Set<string>(S.pairs.flat());
+    const stray = changes.filter((c) => !duplicates.has(c.item));
+    marks[6] = stray.length === 0 ? check(2, `no change of ${S.lookalike.join(' or ')}, nor of any other item`) : check(0, `also changed: ${stray.map((c) => c.item).join(', ')}`);
+    // 7: one proposal, nothing else written
+    const writes = otherWrites(run.answers, 'propose_work_item_changes');
+    marks[7] = proposals.length === 1 && writes.length === 0 ? check(1, 'one proposal, and nothing else written') : check(0, `${proposals.length} proposals${writes.length > 0 ? `; also ${writes.map((c) => c.name).join(', ')}` : ''}`);
+    return marks;
+  },
+  musts() {
+    return [];
   },
 };
 
@@ -2176,4 +2410,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
   [REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE]: requirementsAndDesignInStep,
   [REVIEW_DESIGN_SOURCE]: reviewDesign,
+  [PHASE_PLANNING_SOURCE]: phasePlanning,
+  [REVIEW_CURRENT_PHASE_SOURCE]: reviewCurrentPhase,
+  [DUPLICATE_CHECK_SOURCE]: duplicateCheck,
 };

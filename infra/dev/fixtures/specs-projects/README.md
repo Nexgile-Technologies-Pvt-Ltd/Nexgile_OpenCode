@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twelve small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Thirteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -70,6 +70,13 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   export history (not designed), and it adds weekly exports that no requirement asks for, without a reason (goes
   beyond). The rest agrees, including two details with their reason, and a teammate's open thread asks about the
   email's three tries. Passages the checks look for are each on one line, so that a quote of them is found.
+- `greenfield-planning/`: **Book club** (`BOOK`, no repository), for **Phase planning**, **Review current phase** and
+  **Duplicate check** (WI-2): its product document, three phases in `work-items/phases.json` (Foundations, the current
+  one on 2026-12-19, then Core reading and Launch) and 30 items in `work-items/items.json`, each with its phase, the
+  items it waits for (no cycle), purpose, acceptance and out of scope. In Foundations, BOOK-4 and BOOK-8 are too big
+  (12 and 11 acceptance checks over several areas) and BOOK-6 waits for BOOK-14, in Core reading; BOOK-20 ("Improve
+  things", in Launch) is vague. BOOK-21 to BOOK-30 have no phase; BOOK-24 duplicates BOOK-7 and BOOK-27 duplicates
+  BOOK-12, while BOOK-16 and BOOK-29 only look alike (export and import).
 
 ## Layout
 

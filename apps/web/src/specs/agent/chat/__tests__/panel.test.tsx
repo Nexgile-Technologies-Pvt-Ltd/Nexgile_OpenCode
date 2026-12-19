@@ -167,6 +167,50 @@ describe('an answer that ended', () => {
     expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
   })
 
+  test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
+    const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
+    const proposal: AgentChatProposal = {
+      id: 'p3',
+      kind: 'work_item_changes',
+      summary: 'Plan <the> unphased items',
+      changes: [
+        { item: ref(21, 'Reading streaks 📚'), version: 3, phase: { id: DOC, name: 'Core <reading>' }, reason: 'It waits for BOOK-14, which is in Core reading.' },
+        { item: ref(22, 'Old idea'), version: 1, phase: null, reason: 'Not planned yet.' },
+        { item: ref(24, 'Sign in with email'), version: 2, cancel: true, duplicateOf: ref(7, 'Email sign-in'), reason: '<script>alert(1)</script>' },
+        { item: ref(25, 'Dark mode'), version: 1, cancel: true, reason: 'Out of scope now.' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [proposal] })] })
+    expect(html).toContain('data-proposal-kind="work_item_changes"')
+    expect(textOf(html)).toContain('Changes 4 work items')
+    expect(html.match(/data-proposal-change="BOOK-\d+"/g)).toEqual(['data-proposal-change="BOOK-21"', 'data-proposal-change="BOOK-22"', 'data-proposal-change="BOOK-24"', 'data-proposal-change="BOOK-25"'])
+    // each key opens its item
+    expect(html).toContain('href="/o/acme/specs/AGT/items/BOOK-21"')
+    expect(html).toContain('href="/o/acme/specs/AGT/items/BOOK-25"')
+    expect(textOf(html)).toContain('BOOK-21 Reading streaks 📚 goes in Core <reading>')
+    expect(textOf(html)).toContain('BOOK-22 Old idea leaves its phase')
+    expect(textOf(html)).toContain('BOOK-24 Sign in with email merged into BOOK-7 (Email sign-in)')
+    expect(textOf(html)).toContain('BOOK-25 Dark mode canceled')
+    expect(textOf(html)).toContain('It waits for BOOK-14, which is in Core reading.')
+    // cancels and merges stand out; what the agent wrote is text, never markup
+    expect(html.match(/font-medium text-destructive/g)).toHaveLength(2)
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('Core &lt;reading&gt;')
+    expect(textOf(html)).toContain(`${en('specs.agent.chat.proposal.itemChangesNoteBoth')} ${en('specs.agent.chat.proposal.itemChangesNoteMerge')} ${en('specs.agent.chat.proposal.itemChangesNoteRestore')}`)
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p3"[^>]*>Apply changes<\/button>/)
+    // while the answer streams the button waits
+    expect(view({ messages: [question, answer({ status: 'streaming', proposals: [proposal] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p3"/)
+
+    const done = view({ messages: [question, answer({ proposals: [{ ...proposal, applied: { at: AT, changed: [ref(21, ''), ref(22, ''), ref(24, ''), ref(25, '')].map((r) => ({ id: r.id, key: r.key })) } }] })] })
+    expect(done).not.toContain('data-proposal-apply')
+    expect(done).not.toContain('data-proposal-note')
+    expect(textOf(done)).toContain('Changed BOOK-21, BOOK-22, BOOK-24, BOOK-25.')
+    // the list stays, so the person can read what was changed
+    expect(done).toContain('data-proposal-change="BOOK-24"')
+  })
+
   test('AGT-2.2: a document shows its text before Create and a link once made; a delete is red; each names its item', () => {
     const doc: AgentChatProposal = {
       id: 'p1',

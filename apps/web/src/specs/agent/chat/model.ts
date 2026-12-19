@@ -4,7 +4,7 @@
  * where they mean the same (the runner, the network, the session).
  */
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
-import { codeOf, detailString, invalidFields, isHandledBySession, statusOf } from '../../../shell/errors'
+import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
 import { agentProblem, type AgentProblem } from '../model'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
@@ -89,6 +89,13 @@ export function historyProblem(error: unknown): AgentProblem {
 /** Refusals of an apply whose registry sentence fits as it is. */
 const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked', 'limit_reached'] as const
 
+/** WI-2: a 409 `conflict` of Apply changes, by its reason (literal keys, so the i18n checks find them). */
+const PLAN_CONFLICT_KEYS = {
+  phase_order: 'specs.agent.chat.errors.planOrder',
+  phase_gone: 'specs.agent.chat.errors.planPhaseGone',
+  duplicate_canceled: 'specs.agent.chat.errors.planKeptCanceled',
+} as const
+
 /**
  * AGT-2.2: the sentence of a refused apply. It names what the change itself ran into (the person's role, something
  * gone or renamed since, a move that is no longer possible) rather than the agent job's words that `agentProblem`
@@ -100,6 +107,14 @@ export function applyProblem(error: unknown): AgentProblem {
   const status = statusOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return chatProblem(error)
   if (code && (APPLY_REGISTRY_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof APPLY_REGISTRY_CODES)[number]].i18nKey }
+  // WI-2: what changed under a plan since it was proposed (nothing of it was applied)
+  const item = detailString(error, 'item')
+  if (code === 'version_conflict' && item) return { key: 'specs.agent.chat.errors.itemChanged', values: { key: item } }
+  if (code === 'conflict') {
+    const reason = reasonOf(error)
+    if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
+    if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
+  }
   // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.applyDisabled' }
   if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }

@@ -163,7 +163,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Check design references | SYNC-3 (#743) | Not yet |
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
-| Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
+| Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
 | Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
@@ -529,6 +529,67 @@ once.
 - Its rubric is [`extract-work-items.rubric.md`](../../packages/spec-model/src/skills/rubrics/extract-work-items.rubric.md)
   (fixture `greenfield-checkout`: a design with six parts; the second run adds a seventh, Discount codes, after the
   first run's items are created, and must propose that one item only).
+
+### Phase planning
+
+`phase-planning` (category Work items, WI-2, issue #748) puts the work items that have no phase into the project's
+phases, never earlier than an item they wait for. "Plan the work items into phases" finds it. The agent reads every
+item that is not Canceled with `list_work_items` (each item's `phase` and `waitsFor`, and the project's `phases` in
+their order with the current one), and gives each item without a phase the earliest phase that is not over and is not
+before the phase of any item it waits for (as it is, or as planned in the same answer). Items that have a phase stay
+as they are; the answer names them. It proposes the plan with `propose_work_item_changes` (one change per item, each
+with a reason naming what it waits for), and answers with the plan by phase. A project without phases gets no plan:
+the answer says a person adds them with **Phases…** on the roadmap.
+
+**Apply changes.** The proposal under the answer lists each item (its key links to it), what happens to it ("goes in
+Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email sign-in)") and the agent's reason. Nothing
+changes until the person presses **Apply changes**: then the phases are set with the work items list's bulk edit and
+the items are canceled, as the person, all in one transaction. The plan is checked again at that moment: an item
+changed since the proposal (409 "BOOK-9 changed since this proposal"), a phase deleted since, a kept item canceled
+since, an item deleted since, or a dependency that now makes the order wrong refuse the whole plan, and nothing
+changes ([mcp.md](mcp.md#propose_work_item_changes)). Editors, Admins and Owners may apply it; a Viewer is refused.
+
+### Review current phase
+
+`review-current-phase` (category Work items, WI-2) reviews the items of the current phase (today within its dates)
+before the team commits to them. It reads each item that is not Done with `get_work_item` and the
+[work item writing rules](#writing-rules), and comments with `add_comment` on each item that is:
+
+- **too big** for one reviewable change (many acceptance checks, or checks about several separate areas), with the
+  smaller items to split it into;
+- **too vague** to know when it is done (no check someone else can verify, or a title without an outcome), with the
+  checks to add;
+- **waiting for later work**: an item it waits for is in a later phase, with the move that fixes it.
+
+One comment per item, at most 20 an answer (AGT-2.3's limit), and no other change. With no current phase it says so
+and names the next one.
+
+### Duplicate check
+
+`duplicate-check` (category Work items, WI-2) finds items that describe the same work twice (the same outcome in
+other words, checked against both items' purpose and acceptance with `get_work_item`) and proposes to merge each
+duplicate into the item kept: `propose_work_item_changes` with `cancel` and `duplicateOf`. It keeps the item that is
+further along, then the fuller one, then the older one, and never proposes deleting an item (`propose_delete`). On
+**Apply changes** the duplicate is canceled (it can be restored from its page) and a note goes in both discussions
+("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was canceled as a duplicate of this
+item."); a discussion that has its 200 comments already gets no note, and the merge is still made. Items about the
+same thing in opposite directions, or two steps of one flow, are not duplicates: the answer names the pairs it looked
+at and why they are not.
+
+The three skills share:
+
+- the kill switch `specs.agent_work_item_changes` ([kill switches](../runbooks/kill-switches.md#specsagent_work_item_changes)):
+  while it is off, and without the tools to write (the agent's writes off, or the person's role), Phase planning and
+  Duplicate check write their plan or merges in the answer for someone to apply by hand;
+- the fixture `greenfield-planning` (**Book club**, `BOOK`, 30 items in three phases with no dependency cycle: two
+  oversized items in the current phase, one that waits for an item of a later phase, two pairs of duplicates and one
+  pair that only looks alike, and ten items without a phase);
+- their rubrics, [`phase-planning.rubric.md`](../../packages/spec-model/src/skills/rubrics/phase-planning.rubric.md),
+  [`review-current-phase.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-current-phase.rubric.md) and
+  [`duplicate-check.rubric.md`](../../packages/spec-model/src/skills/rubrics/duplicate-check.rubric.md), with
+  scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`. The order rule is one function,
+  `phaseOrderProblems` (`packages/spec-model/src/phase-order.ts`), used by the tool, by Apply changes, by the harness
+  and by the rubrics.
 
 ### Draft test cases
 

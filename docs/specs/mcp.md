@@ -52,8 +52,9 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   bug the team triages); they act as the person who asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
-  ([ask-the-agent.md](ask-the-agent.md)). The six proposal tools (`propose_document`, `propose_work_items`,
-  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; and TST-2's `propose_test_cases`) are the chat's alone: they are listed only for a
+  ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
+  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
+  `propose_work_item_changes`) are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -140,7 +141,11 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 [Context](work-items.md#context) links it, such as those extracted from it before), `limit` (1 to 100, default 50),
 `cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
-`assignee`, `spec`, `url` and `updatedAt`. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`.
+`assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`) and `waitsFor` (the keys of the items it
+waits for) when it has them. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
+`name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
+the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
+`invalid_input`.
 
 ### `list_done_work_items`
 
@@ -633,6 +638,33 @@ TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bug
 - `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
   each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
 
+### `propose_work_item_changes`
+
+Write, Ask the agent turns only (WI-2, [skills.md](skills.md#phase-planning)). Proposes changes of 1 to 100 work items
+of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**. Each change names an
+`item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
+
+- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
+  its phase;
+- `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
+  adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
+  canceled as a duplicate of this item.").
+
+Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
+with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
+transaction. Each item is applied at the version it had when proposed: an item changed since answers 409
+`version_conflict` naming it (`details.item`), and nothing is applied; so does an item whose task line has open
+sub-tasks (409 `conflict`, `has_children`). Applying also refuses, with 409 and nothing applied, a phase
+that was deleted since (`phase_gone`), a kept item that was canceled since (`duplicate_canceled`) and an order that
+became wrong (`phase_order`). The proposal is refused with `invalid_input`, and nothing is proposed, when an item is
+not in the project (`not_found`), named twice, already Canceled, already in that phase (or in none, for `null`), when
+a phase is not the project's (the message lists its phases), when an item is merged into itself, into a canceled item
+or into an item the same proposal cancels, and when the phases put an item in an earlier phase than an item it waits
+for (each such pair is named: "BOOK-3 (Foundations) waits for BOOK-9 (Launch)"). Needs an Editor or above
+(`workItem.write`). Not listed while the kill switch `specs.agent_work_item_changes` is off (a call by name then
+answers `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled`, `forbidden`, `limit_reached`,
+`request_id_reused`.
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -904,6 +936,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-1.3):** `propose_work_items` takes an optional `phase` (by name: an existing phase, or one **Create**
   makes) and each item an optional `assignee` (a project member who may take work items, by email or name), for the
   Get started skill's step 6 (version 2).
+- **2026-12 (WI-2):** `propose_work_item_changes`, a proposal tool of the Ask the agent chat only: phases and cancels
+  (a duplicate merged into the item kept) of up to 100 work items, applied when the person presses **Apply changes**.
+  Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
+  them, and with `project` the answer has the project's `phases` in order (with the `current` one).
 - **2026-12 (WI-1):** `list_work_items` takes `document`; `propose_work_items` takes `source` and each item's
   `acceptance` and `outOfScope`, and refuses an item twice in one call or one an item linked to `source` already has.
 - **2026-12 (KB-4):** `list_done_work_items`, a read tool of every client (`specs:read`, also on the Ask the agent

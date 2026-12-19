@@ -428,8 +428,8 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/decision-log', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/extract-work-items', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
-  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/reverse-engineering'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/decision-log'), shipped.get('builtin/meeting-notes'), shipped.get('builtin/product-research'), shipped.get('builtin/release-notes'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/quick-design-qa'), shipped.get('builtin/requirements-and-design-in-step'), shipped.get('builtin/review-requirements'), shipped.get('builtin/review-design'), shipped.get('builtin/detect-code-drift'), shipped.get('builtin/link-design-to-code'), shipped.get('builtin/extract-work-items'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 2, 1])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/decision-log', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/duplicate-check', 'builtin/extract-work-items', 'builtin/phase-planning', 'builtin/review-current-phase', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/reverse-engineering'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/decision-log'), shipped.get('builtin/meeting-notes'), shipped.get('builtin/product-research'), shipped.get('builtin/release-notes'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/quick-design-qa'), shipped.get('builtin/requirements-and-design-in-step'), shipped.get('builtin/review-requirements'), shipped.get('builtin/review-design'), shipped.get('builtin/detect-code-drift'), shipped.get('builtin/link-design-to-code'), shipped.get('builtin/extract-work-items'), shipped.get('builtin/duplicate-check'), shipped.get('builtin/phase-planning'), shipped.get('builtin/review-current-phase'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -557,7 +557,10 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
     ['quick-design-qa', [], []],
     ['requirements-and-design-in-step', [], []],
     ['review-design', [], []],
+    ['duplicate-check', [], []],
     ['extract-work-items', [], []],
+    ['phase-planning', [], []],
+    ['review-current-phase', [], []],
     ['work-item-writing-rules', ['work_items.write'], []],
     ['draft-test-cases', [], []],
     ['run-tests', [], []],

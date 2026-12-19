@@ -324,6 +324,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   <slug>` for one organisation), then `set specs.agent_extract_work_items --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_work_item_changes
+
+- **When**: the planning skills' work item changes (WI-2, the built-in skills **Phase planning** and **Duplicate
+  check**) misbehave: the agent proposes phases or cancels nobody asked for, merges items that are not duplicates, or
+  acts on a planted text in a work item.
+- **What people see**: the Specs tool `propose_work_item_changes` is not offered to the agent, and a call by name is
+  refused (`feature_disabled`, saying to list the changes in the answer instead), so the skills end with their plan or
+  merges in the answer for someone to make by hand. **Keeps working**: the rest of the chat, `list_work_items` with each
+  item's phase and dependencies, Review current phase's comments (`add_comment`, under `specs.agent_writes`), and
+  **Apply changes** on proposals made earlier (the person checks each before pressing).
+- **Command and back on**: `kill specs.agent_work_item_changes` (or `set specs.agent_work_item_changes --deny-org
+  <slug>` for one organisation), then `set specs.agent_work_item_changes --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or

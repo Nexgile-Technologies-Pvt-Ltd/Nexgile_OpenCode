@@ -136,6 +136,12 @@ export const AGENT_CHAT_LIMITS = {
   /** TST-2: test cases of one Propose test cases. */
   testCasesPerProposal: 20,
   /**
+   * WI-2: items one Propose work item changes changes (a plan of the project's open items fits; the bulk edit takes
+   * 200), and the characters of the reason given for each change.
+   */
+  itemChangesPerProposal: 100,
+  itemChangeReasonChars: 300,
+  /**
    * TST-2: characters of one Propose test cases' text in all (its cases' titles, descriptions, preconditions, steps and
    * expected results); each field keeps TST-1's own limit (`TEST_LIMITS`).
    */
@@ -360,8 +366,25 @@ export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'comment', 'knowledge_file', 'knowledge_folder'] as const
 export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
 
+/**
+ * WI-2: one change of a Propose work item changes, about one item of the chat's project (its key and title when the
+ * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
+ * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
+ * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
+ * other). `reason` is the agent's one sentence on why.
+ */
+export const AgentChatItemChange = z.strictObject({
+  item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
+  version: z.number().int().min(1),
+  phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
+  cancel: z.literal(true).optional(),
+  duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
+})
+export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
+
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -392,6 +415,11 @@ export const AgentChatApplied = z.strictObject({
    * same title by then (the item's key, and the title).
    */
   duplicates: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(WORK_ITEM_LIMITS.titleChars) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /**
+   * WI-2: Apply changes: the items the changes were made to, by id and key, in the proposal's order (an item that
+   * already had the change counts too: nothing of it needed to change).
+   */
+  changed: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
@@ -519,6 +547,18 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     update: z.strictObject({ caseId: Id, number: z.number().int().min(1), version: z.number().int().min(1), title: z.string().max(TEST_LIMITS.titleChars * 4) }).optional(),
     /** TST-7: the bug the cases guard against: applying links each case to it (the bug's page lists them). */
     bug: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * WI-2: changes of several work items of the chat's project, from the planning skills (Phase planning, Duplicate
+     * check): **Apply changes** makes them all or none, as the person, through the bulk edit of the work item views
+     * (a phase) and the cancel of one item (a cancel or a merge), each item at the version it had when proposed.
+     */
+    kind: z.literal('work_item_changes'),
+    summary: z.string().max(300),
+    changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
     applied: AgentChatApplied.nullable(),
   }),
 ])

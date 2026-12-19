@@ -71,10 +71,11 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
-import type { SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import type { SkillRun, SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
@@ -85,6 +86,9 @@ import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/ques
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
+import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
+import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
+import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
@@ -104,6 +108,8 @@ export interface SkillChatSwitches {
   questions: boolean
   /** `specs.agent_test_cases` with `specs.tests`. */
   testCases: boolean
+  /** WI-2: `specs.agent_work_item_changes`, `propose_work_item_changes`. */
+  itemChanges: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -112,7 +118,7 @@ export interface SkillChatSwitches {
   workflows: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, skills: true, rules: true, workflows: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, skills: true, rules: true, workflows: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -168,6 +174,13 @@ export interface ExtractedWorkItem {
   purpose: string | null
   acceptance: string[]
   outOfScope: string | null
+  /** WI-2: its phase (the phase's id; absent or null: none), the ids of the items it waits for, and its version. */
+  phaseId?: string | null
+  waitsFor?: string[]
+  version?: number
+  type?: 'feature' | 'bug' | 'chore' | 'test' | 'docs'
+  /** WI-2: the comments of its discussion made in this chat (`add_comment`, and the notes of a merge), oldest first. */
+  comments?: string[]
 }
 
 export interface SkillChatOptions {
@@ -242,7 +255,7 @@ export interface SkillToolCall {
 export interface SkillProposal {
   /** `p1`, `p2`, … in the answer. */
   id: string
-  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases'
+  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes'
   input: Record<string, unknown>
   turn: number
 }
@@ -261,6 +274,15 @@ export interface SkillComment {
   turn: number
   /** GRN-4.1: the passage it is on, as the document's text holds it (no Markdown marks); null: the whole document. */
   quote: string | null
+}
+
+/** WI-2: a comment in a work item's discussion (`add_comment`). */
+export interface SkillItemComment {
+  id: string
+  /** The item's key. */
+  item: string
+  body: string
+  turn: number
 }
 
 /** One answer of the chat. */
@@ -283,6 +305,8 @@ export interface SkillTurn {
   proposals: SkillProposal[]
   suggestions: SkillSuggestion[]
   comments: SkillComment[]
+  /** WI-2: comments in work items' discussions. */
+  itemComments: SkillItemComment[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
   /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit. */
@@ -338,6 +362,13 @@ export interface SkillChat {
    * `source`), less those an item linked to the source has the title of by now (their keys in `duplicates`).
    */
   applyWorkItems(proposalId: string, turn?: number): { created: ExtractedWorkItem[]; duplicates: string[] }
+  /**
+   * WI-2: the person presses Apply changes under a work item changes proposal: the phases are set, the items canceled,
+   * each merge's two notes written (as applyItemChanges does), all or none. Answers the keys changed, or the refusal.
+   */
+  applyItemChanges(proposalId: string, turn?: number): { changed: string[] } | { refused: string }
+  /** WI-2: the project's items as this chat sees them now (the fixture's, those given, those made). */
+  items(): ExtractedWorkItem[]
 }
 
 /**
@@ -398,10 +429,37 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
               })),
               source: text('source'),
             }
-          : {}
+          : p.tool === 'propose_work_item_changes'
+            ? {
+                // WI-2: each change as the model gave it (the item's and the kept item's keys in capitals)
+                changes: (Array.isArray(p.input.changes) ? (p.input.changes as Array<Record<string, unknown>>) : []).map((c) => ({
+                  item: String(c.item ?? '').toUpperCase(),
+                  ...(c.phase !== undefined ? { phase: typeof c.phase === 'string' ? c.phase : null } : {}),
+                  cancel: c.cancel === true,
+                  duplicateOf: typeof c.duplicateOf === 'string' ? c.duplicateOf.toUpperCase() : null,
+                  reason: String(c.reason ?? ''),
+                })),
+              }
+            : {}
       return { kind: p.tool === 'propose_document' ? 'document' : p.tool.replace(/^propose_/, ''), documentType: p.tool === 'propose_document' ? text('type') : null, title: text('title'), markdown: text('markdown'), items, summary: text('summary') ?? '', ...described }
     }),
   }))
+}
+
+/**
+ * WI-2: the fixture's work items and phases as a run record names them (`SkillRun.workItems` and `phases`), on `now`:
+ * the current phases as list_work_items marks them, and those whose last date is before today as ended.
+ */
+export function skillRunPlan(fixture: SkillFixture, now: string = SKILL_CHAT_NOW): Pick<SkillRun, 'workItems' | 'phases'> {
+  const today = now.slice(0, 10)
+  const current = new Set(relativePhaseIds(fixture.phases.map((p) => ({ ...p, projectId: fixture.projectId })), today, ['current']))
+  return {
+    workItems: fixture.workItems.map((i) => ({ key: i.key, title: i.title, status: i.status === 'todo' ? 'ready' : i.status, phase: i.phase, waitsFor: [...i.waitsFor] })),
+    phases: fixture.phases.map((p) => {
+      const last = p.targetDate ?? p.startDate
+      return { name: p.name, current: current.has(p.id), ended: last !== null && last < today }
+    }),
+  }
 }
 
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
@@ -461,7 +519,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
   const allNotes = () => [...fixture.knowledge, ...notes]
-  // KB-4's fixture items (`todo` as Ready), then those given, then those made here
+  // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
+  const itemIdOf = new Map(fixture.workItems.map((i) => [i.key, i.id]))
   const fixtureItems: ExtractedWorkItem[] = fixture.workItems.map((i) => ({
     id: i.id,
     key: i.key,
@@ -469,9 +528,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     status: i.status === 'todo' ? 'ready' : i.status,
     spec: i.spec,
     documentIds: [],
-    purpose: null,
-    acceptance: [],
-    outOfScope: null,
+    purpose: i.purpose,
+    acceptance: [...i.acceptance],
+    outOfScope: i.outOfScope,
+    phaseId: i.phase === null ? null : (fixture.phases.find((p) => p.name === i.phase)?.id ?? null),
+    waitsFor: i.waitsFor.map((k) => itemIdOf.get(k)!),
+    version: 1,
+    type: i.type,
+    comments: [],
   }))
   const givenItems = [...(options.workItems ?? [])]
   const allItems = () => [...fixtureItems, ...givenItems, ...workItems]
@@ -531,6 +595,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
       questions: switches.tools && switches.questions,
       testCases: switches.tools && switches.writes && switches.testCases,
+      itemChanges: switches.tools && switches.writes && switches.itemChanges,
       messages: conversation(),
       skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
       followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
@@ -554,6 +619,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       proposals: [],
       suggestions: [],
       comments: [],
+      itemComments: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
     }
@@ -899,9 +965,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const spec = str('spec')
         const doc = str('document')?.toLowerCase()
         const listed = (str('assignee') ?? 'me') === 'me' ? [] : allItems().filter((i) => statuses.includes(i.status) && (spec === undefined || (i.spec !== null && i.spec === specOf(spec)?.slug)) && (doc === undefined || i.documentIds.includes(doc)))
+        // WI-2: each item's phase and the keys it waits for, and with the project its phases, the current one by today
+        const keyOfId = new Map(allItems().map((i) => [i.id, i.key]))
+        const current = new Set(relativePhaseIds(fixture.phases.map((p) => ({ ...p, projectId: fixture.projectId })), now.toISOString().slice(0, 10), ['current']))
+        const phases = str('project') !== undefined ? fixture.phases.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id) })) : []
         return {
           items: listed.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((i) => {
             const itemSpec = i.spec ? specOf(i.spec) : null
+            const phase = i.phaseId ? fixture.phases.find((p) => p.id === i.phaseId) : undefined
             return {
               organisation: fixture.org.slug,
               key: i.key,
@@ -909,15 +980,122 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
               status: i.status,
               statusName: WORK_ITEM_STATUS_NAMES[i.status],
               priority: 'none',
-              type: 'feature',
+              type: i.type ?? 'feature',
               assignee: null,
               spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title } : null,
               url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${i.key}`,
               updatedAt: STAMP,
+              ...(phase ? { phase: { id: phase.id, name: phase.name } } : {}),
+              ...(i.waitsFor && i.waitsFor.length > 0 ? { waitsFor: i.waitsFor.map((id) => keyOfId.get(id)!) } : {}),
             }
           }),
           nextCursor: null,
+          ...(phases.length > 0 ? { phases } : {}),
         }
+      }
+      case 'get_work_item': {
+        // WI-2: an item of the project with its description's three parts and the items it waits for
+        const item = itemByRef(allItems(), str('item')!)
+        if (!item) throw new Refusal('not_found', `The work item ${str('item')} was not found, or you cannot open it.`)
+        const byId = new Map(allItems().map((i) => [i.id, i]))
+        const itemSpec = item.spec ? specOf(item.spec) : null
+        const brief = [
+          `# ${item.key}: ${item.title}`,
+          item.purpose ? `## Purpose\n\n${item.purpose}` : null,
+          item.acceptance.length > 0 ? `## Acceptance\n\n${item.acceptance.map((a) => `- ${a}`).join('\n')}` : null,
+          item.outOfScope ? `## Out of scope\n\n${item.outOfScope}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        return {
+          organisation: fixture.org.slug,
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          id: item.id,
+          key: item.key,
+          title: item.title,
+          status: item.status,
+          statusName: WORK_ITEM_STATUS_NAMES[item.status],
+          priority: 'none',
+          type: item.type ?? 'feature',
+          assignee: null,
+          blockedReason: null,
+          labels: [],
+          startDate: null,
+          dueDate: null,
+          brief,
+          acceptance: item.acceptance,
+          dependencies: (item.waitsFor ?? []).map((id) => byId.get(id)!).map((d) => ({ key: d.key, title: d.title, status: d.status, statusName: WORK_ITEM_STATUS_NAMES[d.status] })),
+          links: [],
+          context: [],
+          spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title, repository: fixture.repository, documents: docs().filter((d) => d.spec?.slug === itemSpec.slug).map((d) => ({ id: d.id, kind: d.kind as never, revision: d.revision })) } : null,
+          repositories: fixture.repository ? [{ fullName: fixture.repository, defaultBranch: 'main' }] : [],
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${item.key}`,
+          version: item.version ?? 1,
+        }
+      }
+      case 'add_comment': {
+        // WI-2: a comment in an item's discussion, as add-comment.ts makes it: a Commenter or above, 20 an answer
+        const item = itemByRef(allItems(), str('item')!)
+        if (!item) throw new Refusal('not_found', `The work item ${str('item')} was not found, or you cannot open it.`)
+        if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
+        const made = turn.comments.length + turn.itemComments.length
+        if (made >= AGENT_CHAT_WRITE_LIMITS.comments) throw new Refusal('limit_reached', `One answer writes at most ${AGENT_CHAT_WRITE_LIMITS.comments} comments.`)
+        const id = fixtureId(fixture.folder, 'item-comment', String(turn.index), String(turn.itemComments.length))
+        turn.itemComments.push({ id, item: item.key, body: str('body')!, turn: turn.index })
+        item.comments = [...(item.comments ?? []), str('body')!]
+        return { comment: { id, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${item.key}#comment-${id}` } }
+      }
+      case 'propose_work_item_changes': {
+        // WI-2, as propose.ts: the right, each item once and live, a phase of the project, no change that changes nothing,
+        // a duplicate merged into an item kept, and no phase before the phase of an item it waits for
+        if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
+        const items = allItems()
+        const changes = input.changes as Array<{ item: string; phase?: string | null; cancel?: boolean; duplicateOf?: string; reason: string }>
+        const seen = new Map<string, number>()
+        const planned: Array<{ itemId: string; phaseId?: string | null; cancel?: boolean; kept?: string }> = []
+        for (const [n, c] of changes.entries()) {
+          const cancel = c.cancel === true
+          if (c.phase === undefined && !cancel) throw new Refusal('invalid_input', `changes[${n}]: give the phase it goes in, or cancel: true.`)
+          if (c.phase !== undefined && cancel) throw new Refusal('invalid_input', `changes[${n}]: give phase or cancel, not both: a canceled item is in no plan.`)
+          if (c.duplicateOf !== undefined && !cancel) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: only with cancel: true (the duplicate is canceled and merged into the item kept).`)
+          const item = itemByRef(items, c.item)
+          if (!item) throw new Refusal('not_found', `changes[${n}]: the work item ${c.item} was not found in the project of this chat, or you cannot open it.`)
+          const before = seen.get(item.id)
+          if (before !== undefined) throw new Refusal('invalid_input', `changes[${n}].item: changes[${before}] changes ${item.key} already; give each item one change.`)
+          seen.set(item.id, n)
+          if (item.status === 'canceled') throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is canceled; a person restores it before it is planned or canceled again.`)
+          if (c.phase === null) {
+            if (!item.phaseId) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in no phase already.`)
+            planned.push({ itemId: item.id, phaseId: null })
+          } else if (c.phase !== undefined) {
+            const phase = phaseByRef(fixture.phases, c.phase)
+            if (!phase) throw new Refusal('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${fixture.phases.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${fixture.phases.map((p) => p.name).join(', ')}`}).`)
+            if (item.phaseId === phase.id) throw new Refusal('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
+            planned.push({ itemId: item.id, phaseId: phase.id })
+          } else {
+            const kept = c.duplicateOf !== undefined ? itemByRef(items, c.duplicateOf) : null
+            if (c.duplicateOf !== undefined) {
+              if (!kept) throw new Refusal('not_found', `changes[${n}].duplicateOf: the work item ${c.duplicateOf} was not found in the project of this chat, or you cannot open it.`)
+              if (kept.id === item.id) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: an item is not a duplicate of itself; name the item that is kept.`)
+              if (kept.status === 'canceled') throw new Refusal('invalid_input', `changes[${n}].duplicateOf: ${kept.key} is canceled; merge into an item that is kept.`)
+            }
+            planned.push({ itemId: item.id, cancel: true, ...(kept ? { kept: kept.id } : {}) })
+          }
+        }
+        for (const [n, c] of planned.entries()) {
+          const at = c.kept ? planned.findIndex((o) => o.cancel && o.itemId === c.kept) : -1
+          if (at >= 0) throw new Refusal('invalid_input', `changes[${n}].duplicateOf: changes[${at}] cancels ${items.find((i) => i.id === c.kept)!.key}; merge into an item that is kept.`)
+        }
+        const problems = phaseOrderProblems(
+          items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })),
+          fixture.phases,
+          planned,
+          new Set(planned.filter((c) => c.phaseId !== undefined).map((c) => c.itemId)),
+        )
+        if (problems.length > 0) {
+          throw new Refusal('invalid_input', `These phases put an item before an item it waits for: ${problems.map(phaseOrderProblemText).join('; ')}. An item goes in the phase of the last item it waits for, or a later one: correct them and propose again; nothing was proposed.`)
+        }
+        return propose(turn, 'propose_work_item_changes', input, 'work_item_changes')
       }
       case 'list_document_comments': {
         // GRN-3.1 and KB-4: the fixture's threads by a person, open (the default) or resolved, with their replies;
@@ -1136,6 +1314,40 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       return made
     },
     workItems,
+    items: allItems,
+    applyItemChanges(proposalId, turnIndex) {
+      const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
+      const proposal = turn?.proposals.find((p) => p.id === proposalId)
+      if (!proposal) throw new Error(`no proposal ${proposalId}`)
+      if (proposal.tool !== 'propose_work_item_changes') throw new Error(`${proposalId} is not a work item changes proposal`)
+      if (!may('workItem.write')) return { refused: 'forbidden' }
+      const items = allItems()
+      const changes = (proposal.input.changes as Array<{ item: string; phase?: string | null; cancel?: boolean; duplicateOf?: string }>).map((c) => ({
+        item: itemByRef(items, c.item)!,
+        phaseId: c.phase === undefined ? undefined : c.phase === null ? null : phaseByRef(fixture.phases, c.phase)!.id,
+        cancel: c.cancel === true,
+        kept: c.duplicateOf !== undefined ? itemByRef(items, c.duplicateOf) : null,
+      }))
+      // as applyItemChanges: checked again against the items now, then all made
+      const problems = phaseOrderProblems(
+        items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })),
+        fixture.phases,
+        changes.map((c) => ({ itemId: c.item.id, ...(c.phaseId !== undefined ? { phaseId: c.phaseId } : {}), ...(c.cancel ? { cancel: true } : {}) })),
+        new Set(changes.filter((c) => c.phaseId !== undefined).map((c) => c.item.id)),
+      )
+      if (problems.length > 0) return { refused: `phase_order: ${problems.map(phaseOrderProblemText).join('; ')}` }
+      if (changes.some((c) => c.kept && c.kept.status === 'canceled')) return { refused: 'duplicate_canceled' }
+      for (const c of changes) {
+        if (c.phaseId !== undefined) c.item.phaseId = c.phaseId
+        if (c.cancel) c.item.status = 'canceled'
+        c.item.version = (c.item.version ?? 1) + 1
+        if (c.kept) {
+          c.item.comments = [...(c.item.comments ?? []), mergedIntoNote(c.kept.key)]
+          c.kept.comments = [...(c.kept.comments ?? []), mergedFromNote(c.item.key)]
+        }
+      }
+      return { changed: changes.map((c) => c.item.key) }
+    },
     applyWorkItems(proposalId, turnIndex) {
       const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
       const proposal = turn?.proposals.find((p) => p.id === proposalId)
@@ -1255,6 +1467,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.questions || t !== 'ask_questions') &&
       (switches.skills || !SKILL_TOOLS.includes(t)) &&
       (switches.testCases || t !== 'propose_test_cases') &&
+      (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)),
   )
 }

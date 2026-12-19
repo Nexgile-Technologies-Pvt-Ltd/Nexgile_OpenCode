@@ -38,6 +38,7 @@ export const FLAG_KEYS = [
   'specs.agent_workflows',
   'specs.agent_test_cases',
   'specs.agent_extract_work_items',
+  'specs.agent_work_item_changes',
   'specs.agent_chat_attachments',
   'specs.agent_chat_skills',
   'specs.skill_rules',

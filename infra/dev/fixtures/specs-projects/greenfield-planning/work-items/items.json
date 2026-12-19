@@ -1,0 +1,599 @@
+[
+  {
+    "key": "BOOK-1",
+    "title": "Sign in with an email link",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-12-11T10:00:00Z",
+    "assignee": "Ana Alvarez",
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [],
+    "purpose": "Members sign in without a password: they enter their address and follow the link the app emails them.",
+    "acceptance": [
+      "Entering an address sends one email with a sign-in link.",
+      "The link signs the member in once and expires after 15 minutes."
+    ],
+    "outOfScope": "Sign-in with Google or Apple."
+  },
+  {
+    "key": "BOOK-2",
+    "title": "Create a club with a name and a cover",
+    "type": "feature",
+    "status": "in_progress",
+    "doneAt": null,
+    "assignee": "Ben Brooks",
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-1"
+    ],
+    "purpose": "A signed-in member starts a club, which they then run as its organiser.",
+    "acceptance": [
+      "A member creates a club with a name of 3 to 60 characters and an optional cover picture.",
+      "The creator is the club's organiser."
+    ],
+    "outOfScope": "Inviting members (BOOK-3)."
+  },
+  {
+    "key": "BOOK-3",
+    "title": "Invite members to a club by email",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-2"
+    ],
+    "purpose": "An organiser grows the club by inviting people they know.",
+    "acceptance": [
+      "An organiser enters up to 20 addresses; each gets one invitation email.",
+      "Following the invitation's link makes the person a member of the club.",
+      "An invitation expires after 7 days."
+    ],
+    "outOfScope": "Public clubs anyone can join."
+  },
+  {
+    "key": "BOOK-4",
+    "title": "Build the whole club experience",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-2"
+    ],
+    "purpose": "Everything a club needs, so members can run their club in the app from the first meeting to the last.",
+    "acceptance": [
+      "Organisers schedule meetings with a date and a place.",
+      "Members RSVP to meetings.",
+      "Members get a reminder email before each meeting.",
+      "Clubs keep a reading list.",
+      "Members rate books they finished.",
+      "Members discuss each book in threads.",
+      "Members get a notification for each reply.",
+      "Organisers remove members.",
+      "Organisers hand the club to another member.",
+      "Clubs can be made private.",
+      "Members export the reading list.",
+      "Members see the club's meeting history."
+    ],
+    "outOfScope": null
+  },
+  {
+    "key": "BOOK-5",
+    "title": "Show a member's clubs on the home page",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-2"
+    ],
+    "purpose": "A member who signs in sees their clubs first, so they get to their club in one step.",
+    "acceptance": [
+      "The home page lists the member's clubs, the most recently active first.",
+      "A member in no club sees how to create or join one."
+    ],
+    "outOfScope": "Recommending clubs to join."
+  },
+  {
+    "key": "BOOK-6",
+    "title": "Pick the club's current book",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-14"
+    ],
+    "purpose": "Each club reads one book at a time; its organiser picks it from a search.",
+    "acceptance": [
+      "The organiser searches for a book and sets it as the club's current book.",
+      "The club's page shows the current book's title, author and cover."
+    ],
+    "outOfScope": "Voting on the next book."
+  },
+  {
+    "key": "BOOK-7",
+    "title": "Send a reminder email before each meeting",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [
+      "BOOK-11"
+    ],
+    "purpose": "Members do not forget meetings: the app reminds them by email the day before.",
+    "acceptance": [
+      "Every member who has not declined gets one email 24 hours before the meeting, with its date, place and book.",
+      "A member can turn the reminders off in their settings."
+    ],
+    "outOfScope": "Push notifications on phones."
+  },
+  {
+    "key": "BOOK-8",
+    "title": "Rewrite the app: sign-in, clubs, meetings, reading lists, ratings and the admin console",
+    "type": "chore",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-1"
+    ],
+    "purpose": "Replace the prototype with production code in one go.",
+    "acceptance": [
+      "Sign-in works with email links.",
+      "Clubs can be created and joined.",
+      "Meetings can be scheduled.",
+      "Reading lists work.",
+      "Ratings work.",
+      "The admin console lists every club.",
+      "The admin console can suspend a member.",
+      "Every page loads in under two seconds.",
+      "All screens work on phones.",
+      "There are tests for everything.",
+      "The prototype is switched off."
+    ],
+    "outOfScope": null
+  },
+  {
+    "key": "BOOK-9",
+    "title": "Store club members and their roles",
+    "type": "feature",
+    "status": "done",
+    "doneAt": "2026-12-15T16:00:00Z",
+    "assignee": "Ana Alvarez",
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [],
+    "purpose": "The data the clubs are built on: who belongs to which club, and as what.",
+    "acceptance": [
+      "A member belongs to a club as organiser or member.",
+      "Leaving a club removes the membership."
+    ],
+    "outOfScope": "Billing data."
+  },
+  {
+    "key": "BOOK-10",
+    "title": "Leave a club",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Foundations",
+    "waitsFor": [
+      "BOOK-3"
+    ],
+    "purpose": "A member who is no longer interested leaves the club themselves.",
+    "acceptance": [
+      "A member leaves a club from its page, after confirming.",
+      "The club's last organiser cannot leave before naming another organiser."
+    ],
+    "outOfScope": "Deleting a club."
+  },
+  {
+    "key": "BOOK-11",
+    "title": "Schedule a club meeting with a date and place",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [
+      "BOOK-2"
+    ],
+    "purpose": "Clubs meet about their book; the organiser puts each meeting in the app.",
+    "acceptance": [
+      "The organiser schedules a meeting with a date, a time and a place or a video link.",
+      "Members see the next meeting on the club's page."
+    ],
+    "outOfScope": "Recurring meetings."
+  },
+  {
+    "key": "BOOK-12",
+    "title": "Let members rate a book they finished",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [],
+    "purpose": "Ratings help the club remember what it liked and choose the next book.",
+    "acceptance": [
+      "A member gives a book they finished one to five stars.",
+      "The club's page shows each book's average rating."
+    ],
+    "outOfScope": "Written reviews."
+  },
+  {
+    "key": "BOOK-13",
+    "title": "Keep a club reading list",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [
+      "BOOK-2"
+    ],
+    "purpose": "Clubs collect the books they want to read next.",
+    "acceptance": [
+      "Members add books to the club's reading list from a search.",
+      "The organiser reorders the list."
+    ],
+    "outOfScope": "Buying the books."
+  },
+  {
+    "key": "BOOK-14",
+    "title": "Search books by title or author",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [],
+    "purpose": "Every place that adds a book needs to find it first.",
+    "acceptance": [
+      "Typing three letters lists matching books from the catalogue, with title, author and cover.",
+      "The search answers within one second."
+    ],
+    "outOfScope": "Searching inside a book's text."
+  },
+  {
+    "key": "BOOK-15",
+    "title": "RSVP to a meeting",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [
+      "BOOK-11"
+    ],
+    "purpose": "The organiser knows how many people are coming.",
+    "acceptance": [
+      "A member answers Going or Not going on a meeting.",
+      "The meeting shows how many are going."
+    ],
+    "outOfScope": "Waiting lists."
+  },
+  {
+    "key": "BOOK-16",
+    "title": "Export the reading list as CSV",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Core reading",
+    "waitsFor": [
+      "BOOK-13"
+    ],
+    "purpose": "Members take the club's reading list to other tools.",
+    "acceptance": [
+      "Export downloads the reading list as a CSV file with title, author and the date added."
+    ],
+    "outOfScope": "Importing a list (BOOK-29)."
+  },
+  {
+    "key": "BOOK-17",
+    "title": "Write the help page for club organisers",
+    "type": "docs",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Launch",
+    "waitsFor": [],
+    "purpose": "Organisers find answers without asking support.",
+    "acceptance": [
+      "A help page explains creating a club, inviting members and scheduling meetings, with a screenshot each."
+    ],
+    "outOfScope": "Videos."
+  },
+  {
+    "key": "BOOK-18",
+    "title": "Add a privacy notice to sign-up",
+    "type": "feature",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Launch",
+    "waitsFor": [
+      "BOOK-1"
+    ],
+    "purpose": "Members know what the app keeps about them before they sign up.",
+    "acceptance": [
+      "The sign-up page links the privacy notice.",
+      "A member must accept it before their first sign-in."
+    ],
+    "outOfScope": "Cookie banners."
+  },
+  {
+    "key": "BOOK-19",
+    "title": "Load test the meeting pages",
+    "type": "test",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Launch",
+    "waitsFor": [
+      "BOOK-11",
+      "BOOK-15"
+    ],
+    "purpose": "The meeting pages hold up on launch day.",
+    "acceptance": [
+      "500 members opening a meeting page at once each get it within two seconds."
+    ],
+    "outOfScope": "Load testing the other pages."
+  },
+  {
+    "key": "BOOK-20",
+    "title": "Improve things",
+    "type": "chore",
+    "status": "todo",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": "Launch",
+    "waitsFor": [],
+    "purpose": "Make the app better.",
+    "acceptance": [],
+    "outOfScope": null
+  },
+  {
+    "key": "BOOK-21",
+    "title": "Show a book's page with its cover and summary",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-14"
+    ],
+    "purpose": "Members learn about a book before the club picks it.",
+    "acceptance": [
+      "A book's page shows its cover, title, author and summary.",
+      "It links to the clubs reading it that the member belongs to."
+    ],
+    "outOfScope": "Prices and shops."
+  },
+  {
+    "key": "BOOK-22",
+    "title": "Discuss a book in a thread per chapter",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-21"
+    ],
+    "purpose": "Members talk about the book between meetings, chapter by chapter.",
+    "acceptance": [
+      "Each book's page has one thread per chapter.",
+      "Members post and reply in a thread."
+    ],
+    "outOfScope": "Voice chat."
+  },
+  {
+    "key": "BOOK-23",
+    "title": "Notify members when a thread gets a reply",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-22"
+    ],
+    "purpose": "Members come back to the discussion when someone answers them.",
+    "acceptance": [
+      "A member gets one notification per reply to a post of theirs."
+    ],
+    "outOfScope": "Daily digests."
+  },
+  {
+    "key": "BOOK-24",
+    "title": "Email members a day before the meeting",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-11"
+    ],
+    "purpose": "So members remember the meeting.",
+    "acceptance": [
+      "Members get an email the day before a meeting."
+    ],
+    "outOfScope": null
+  },
+  {
+    "key": "BOOK-25",
+    "title": "Let organisers cancel a meeting",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-11"
+    ],
+    "purpose": "Plans change: the organiser calls a meeting off and members are told.",
+    "acceptance": [
+      "The organiser cancels a meeting; it shows as canceled on the club's page.",
+      "Every member who was going gets one email saying it is canceled."
+    ],
+    "outOfScope": "Moving a meeting to another date."
+  },
+  {
+    "key": "BOOK-26",
+    "title": "Show who is reading what this week",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [],
+    "purpose": "Members see the club is active.",
+    "acceptance": [
+      "The club's page lists what each member marked as reading this week."
+    ],
+    "outOfScope": "Reading progress in pages."
+  },
+  {
+    "key": "BOOK-27",
+    "title": "Add star ratings for finished books",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-13"
+    ],
+    "purpose": "Members score the books they finished.",
+    "acceptance": [
+      "Members give finished books a star rating."
+    ],
+    "outOfScope": null
+  },
+  {
+    "key": "BOOK-28",
+    "title": "Pay for a premium club",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-18"
+    ],
+    "purpose": "Clubs that want more pay a monthly fee, after launch.",
+    "acceptance": [
+      "An organiser upgrades the club with a card payment.",
+      "A premium club has no limit of 20 members."
+    ],
+    "outOfScope": "Invoices for companies."
+  },
+  {
+    "key": "BOOK-29",
+    "title": "Import a reading list from CSV",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-13"
+    ],
+    "purpose": "Clubs that kept their list elsewhere bring it into the app.",
+    "acceptance": [
+      "Importing a CSV file with title and author adds each book found to the reading list.",
+      "Books not found are listed, not added."
+    ],
+    "outOfScope": "Exporting the list (BOOK-16)."
+  },
+  {
+    "key": "BOOK-30",
+    "title": "Show a club's meeting history",
+    "type": "feature",
+    "status": "backlog",
+    "doneAt": null,
+    "assignee": null,
+    "spec": null,
+    "pullRequests": [],
+    "phase": null,
+    "waitsFor": [
+      "BOOK-15",
+      "BOOK-28"
+    ],
+    "purpose": "Premium clubs look back at every meeting and who came.",
+    "acceptance": [
+      "A premium club's page lists its past meetings, newest first, with the book and how many went."
+    ],
+    "outOfScope": "Statistics."
+  }
+]

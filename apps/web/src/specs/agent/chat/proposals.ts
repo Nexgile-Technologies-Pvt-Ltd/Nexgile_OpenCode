@@ -2,7 +2,8 @@
  * AGT-2.2: the words and links of an answer's proposals, without React: what each kind proposes, its button, what
  * happened once applied, where a created document is, and what the confirmation of a move or a delete says. A move or
  * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`). TST-2's Draft test
- * cases are created only by a person who may create test cases (`mayApply`).
+ * cases are created only by a person who may create test cases (`mayApply`). WI-2's work item changes (phases, cancels
+ * and merges of the planning skills) are applied together with Apply changes.
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
@@ -90,6 +91,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
           : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
       return p.bug ? `${what} · ${t('specs.agent.chat.proposal.forBug', { bug: testBugKey(p.bug.number) })}` : what
     }
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.itemChanges', { count: p.changes.length })
   }
 }
 
@@ -110,6 +113,8 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       return t('specs.agent.chat.proposal.deleteButton')
     case 'test_cases':
       return t(p.update ? 'specs.agent.chat.proposal.updateCase' : 'specs.agent.chat.proposal.createDrafts')
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.applyChanges')
   }
 }
 
@@ -145,7 +150,30 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       const done = p.update ? t('specs.agent.chat.proposal.caseUpdated', { key: keys || testCaseKey(p.update.number) }) : t('specs.agent.chat.proposal.draftsCreated', { keys })
       return p.bug ? `${done} ${t('specs.agent.chat.proposal.linkedToBug', { bug: testBugKey(p.bug.number) })}` : done
     }
+    case 'work_item_changes':
+      return t('specs.agent.chat.proposal.itemsChanged', { keys: (applied.changed ?? p.changes.map((c) => c.item)).map((c) => c.key).join(', ') })
   }
+}
+
+/** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges. */
+export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T): string {
+  const phases = p.changes.some((c) => c.phase !== undefined)
+  const cancels = p.changes.some((c) => c.cancel === true)
+  const lead = phases && cancels ? 'specs.agent.chat.proposal.itemChangesNoteBoth' : cancels ? 'specs.agent.chat.proposal.itemChangesNoteCancels' : 'specs.agent.chat.proposal.itemChangesNotePhases'
+  return [
+    t(lead),
+    p.changes.some((c) => c.duplicateOf) ? t('specs.agent.chat.proposal.itemChangesNoteMerge') : '',
+    cancels ? t('specs.agent.chat.proposal.itemChangesNoteRestore') : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** WI-2: what one change of a work item changes proposal does to its item, in words. */
+export function itemChangeLine(c: Extract<AgentChatProposal, { kind: 'work_item_changes' }>['changes'][number], t: T): string {
+  if (c.duplicateOf) return t('specs.agent.chat.proposal.itemChangeMerge', { key: c.duplicateOf.key, title: c.duplicateOf.title })
+  if (c.cancel) return t('specs.agent.chat.proposal.itemChangeCancel')
+  return c.phase ? t('specs.agent.chat.proposal.itemChangePhase', { phase: c.phase.name }) : t('specs.agent.chat.proposal.itemChangeNoPhase')
 }
 
 /** TST-2: Create drafts shows only for a person who may create test cases (`tests.write`, the chat's `testsWrite`). */

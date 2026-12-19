@@ -112,14 +112,31 @@ export interface FixtureWorkItem {
   key: string
   title: string
   type: 'feature' | 'bug' | 'chore' | 'test' | 'docs'
-  /** `done`, `in_progress` or `todo`. */
-  status: 'done' | 'in_progress' | 'todo'
+  /** `done`, `in_progress`, `todo` (Ready) or `backlog` (WI-2). */
+  status: 'done' | 'in_progress' | 'todo' | 'backlog'
   /** The moment its status last became Done (null for an item not done). */
   doneAt: string | null
   assignee: string | null
   /** Its spec's slug, or null for the backlog. */
   spec: string | null
   pullRequests: Array<{ number: number; title: string; state: 'open' | 'draft' | 'merged' | 'closed'; mergedAt: string | null }>
+  /** WI-2: its phase (a name of `work-items/phases.json`), or null. */
+  phase: string | null
+  /** WI-2: the keys of the items it waits for (items of the same file). */
+  waitsFor: string[]
+  /** WI-2: the three parts of its description (null and empty when the file gives none). */
+  purpose: string | null
+  acceptance: string[]
+  outOfScope: string | null
+}
+
+/** WI-2: a phase of the project (`work-items/phases.json`, in the project's order), with its dates (`YYYY-MM-DD` or null). */
+export interface FixturePhase {
+  id: string
+  name: string
+  position: number
+  startDate: string | null
+  targetDate: string | null
 }
 
 /** A test case of the project (TST-1), as `list_test_cases` lists it. */
@@ -186,6 +203,8 @@ export interface SkillFixture {
   attachments: FixtureAttachment[]
   /** KB-4: work items with their pull requests (`work-items/items.json`). */
   workItems: FixtureWorkItem[]
+  /** WI-2: the project's phases (`work-items/phases.json`). */
+  phases: FixturePhase[]
   /** SYNC-1.2: pushes to the repository (`pushes.json`). */
   pushes: FixturePush[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
@@ -326,8 +345,17 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     const text = read(join(attachmentsDir, file))
     return { id: fixtureId(folder, 'attachment', file), name: file, contentType: 'text/markdown', sizeBytes: Buffer.byteLength(text, 'utf8'), text }
   })
+  const phasesFile = join(root, 'work-items', 'phases.json')
+  const day = (v: unknown) => v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v))
+  const phases = (existsSync(phasesFile) ? (JSON.parse(read(phasesFile)) as unknown[]) : []).map((raw, i): FixturePhase => {
+    const p = raw as Partial<FixturePhase>
+    if (typeof p.name !== 'string' || !day(p.startDate) || !day(p.targetDate)) throw new Error(`${folder}/work-items/phases.json: phase ${i + 1} needs name, startDate and targetDate (YYYY-MM-DD or null)`)
+    return { id: fixtureId(folder, 'phase', p.name), name: p.name, position: i, startDate: p.startDate ?? null, targetDate: p.targetDate ?? null }
+  })
   const itemsFile = join(root, 'work-items', 'items.json')
-  const workItems = (existsSync(itemsFile) ? (JSON.parse(read(itemsFile)) as unknown[]) : []).map((raw, i): FixtureWorkItem => {
+  const rawItems = existsSync(itemsFile) ? (JSON.parse(read(itemsFile)) as unknown[]) : []
+  const itemKeys = new Set(rawItems.map((raw) => (raw as { key?: unknown }).key))
+  const workItems = rawItems.map((raw, i): FixtureWorkItem => {
     const w = raw as Partial<FixtureWorkItem>
     const prs = Array.isArray(w.pullRequests) ? w.pullRequests : null
     const ok =
@@ -335,14 +363,37 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       w.key.startsWith(`${key}-`) &&
       typeof w.title === 'string' &&
       ['feature', 'bug', 'chore', 'test', 'docs'].includes(String(w.type)) &&
-      ['done', 'in_progress', 'todo'].includes(String(w.status)) &&
+      ['done', 'in_progress', 'todo', 'backlog'].includes(String(w.status)) &&
       (w.status === 'done' ? isIso(w.doneAt) : w.doneAt === null) &&
       (w.assignee === null || typeof w.assignee === 'string') &&
       (w.spec === null || typeof w.spec === 'string') &&
       prs !== null &&
       prs.every((p) => Number.isInteger(p.number) && typeof p.title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(p.state) && (p.state === 'merged' ? isIso(p.mergedAt) : p.mergedAt === null))
     if (!ok || !repository && prs!.length > 0) throw new Error(`${folder}/work-items/items.json: item ${i + 1} needs key (${key}-n), title, type, status, doneAt (a time when done, else null), assignee, spec and pullRequests (number, title, state, mergedAt), and pull requests only in a project with a repository`)
-    return { id: fixtureId(folder, 'work-item', w.key!), key: w.key!, title: w.title!, type: w.type!, status: w.status!, doneAt: w.doneAt ?? null, assignee: w.assignee ?? null, spec: w.spec ?? null, pullRequests: prs!.map((p) => ({ ...p })) }
+    // WI-2: a phase of phases.json, items of this file it waits for, and the description's three parts (all optional)
+    const planned =
+      (w.phase === undefined || w.phase === null || phases.some((p) => p.name === w.phase)) &&
+      (w.waitsFor === undefined || (Array.isArray(w.waitsFor) && w.waitsFor.every((k) => itemKeys.has(k) && k !== w.key))) &&
+      (w.purpose === undefined || w.purpose === null || typeof w.purpose === 'string') &&
+      (w.acceptance === undefined || (Array.isArray(w.acceptance) && w.acceptance.every((a) => typeof a === 'string'))) &&
+      (w.outOfScope === undefined || w.outOfScope === null || typeof w.outOfScope === 'string')
+    if (!planned) throw new Error(`${folder}/work-items/items.json: item ${i + 1}: phase must be a phase of phases.json, waitsFor keys of other items of the file, purpose and outOfScope text, acceptance a list of lines`)
+    return {
+      id: fixtureId(folder, 'work-item', w.key!),
+      key: w.key!,
+      title: w.title!,
+      type: w.type!,
+      status: w.status!,
+      doneAt: w.doneAt ?? null,
+      assignee: w.assignee ?? null,
+      spec: w.spec ?? null,
+      pullRequests: prs!.map((p) => ({ ...p })),
+      phase: w.phase ?? null,
+      waitsFor: [...(w.waitsFor ?? [])],
+      purpose: w.purpose ?? null,
+      acceptance: [...(w.acceptance ?? [])],
+      outOfScope: w.outOfScope ?? null,
+    }
   })
   const casesFile = join(root, 'tests', 'cases.json')
   const testCases = (existsSync(casesFile) ? (JSON.parse(read(casesFile)) as unknown[]) : []).map((raw, i): FixtureTestCase => {
@@ -401,6 +452,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     comments,
     attachments,
     workItems,
+    phases,
     pushes,
     repositoryFiles,
     repositoryOverlay,

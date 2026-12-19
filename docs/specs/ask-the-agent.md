@@ -330,6 +330,15 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
   item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
+- **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
+  [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
+  title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email
+  sign-in)") and the agent's reason. **Apply changes** sets the phases and cancels the items as you, all at once; a
+  merge also leaves a note in both items' discussions. An item changed since the proposal ("BOOK-9 changed since this
+  proposal, so nothing was changed."), a phase deleted since, an item to merge into canceled since, or a dependency
+  that now puts an item before the work it waits for refuses the whole list, and nothing changes: ask the agent again.
+  The agent never proposes a phase earlier than an item waits for; [Review current phase](skills.md#review-current-phase)
+  comments on items instead and proposes nothing.
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:

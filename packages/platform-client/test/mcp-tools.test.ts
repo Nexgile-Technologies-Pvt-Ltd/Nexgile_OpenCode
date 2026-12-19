@@ -64,6 +64,14 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
+  propose_work_item_changes: {
+    changes: [
+      { item: ITEM, phase: 'Foundations', reason: 'The sign-in page needs it first' },
+      { item: 'NEX-3', phase: null, reason: 'Not planned yet' },
+      { item: 'NEX-4', cancel: true, duplicateOf: 'NEX-5', reason: 'The same export as NEX-5 🙂' },
+    ],
+    summary: 'Plan the first phase',
+  },
   propose_test_cases: {
     spec: 'sign-in',
     cases: [{ title: 'Locks after five wrong passwords', preconditions: 'An active account `user@acme.test`', steps: [{ action: 'Sign in five times with a wrong password', expected: 'The fifth answer says the account is locked' }], criteria: ['2.1', '2.3'] }],
@@ -82,7 +90,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("forty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five and KB-4's one), snake_case, each read or write, with a title and a description", () => {
+  test("forty-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one and WI-2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -120,6 +128,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'propose_work_item_changes',
       'propose_test_cases',
       'ask_questions',
       'get_workflow_state',
@@ -133,7 +142,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_knowledge_change',
       'create_feedback_theme',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(48)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(49)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -462,7 +471,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_test_cases', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -552,6 +561,46 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(input.safeParse({ ...base, cases: [{ ...one, steps: Array.from({ length: 101 }, () => ({ action: 'a', expected: 'b' })) }] }).success).toBe(false)
     expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.propose_test_cases.output.safeParse({ proposal: { id: 'p1', kind: 'test_cases' } }).success).toBe(true)
+  })
+
+  test('WI-2: propose_work_item_changes takes 1 to 100 changes, each of one item with a one-line reason', () => {
+    const input = SPECS_MCP_TOOLS.propose_work_item_changes.input
+    const base = VALID.propose_work_item_changes as { changes: Array<Record<string, unknown>>; summary: string }
+    const one = base.changes[0]!
+    expect(SPECS_MCP_LIMITS.proposalItemChanges).toBe(100)
+    expect(SPECS_MCP_LIMITS.proposalItemChangeReasonChars).toBe(300)
+    expect(SPECS_MCP_TOOLS.propose_work_item_changes.access).toBe('write')
+    expect(input.safeParse({ ...base, changes: [] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: Array.from({ length: 100 }, () => one) }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: Array.from({ length: 101 }, () => one) }).success).toBe(false)
+    // the reason: one line, 1 to 300 characters
+    for (const reason of ['', '   ', 'x'.repeat(301), 'two\nlines', 'bell\u0007']) expect({ reason, ok: input.safeParse({ ...base, changes: [{ ...one, reason }] }).success }).toEqual({ reason, ok: false })
+    expect(input.safeParse({ ...base, changes: [{ ...one, reason: 'x'.repeat(300) }] }).success).toBe(true)
+    const { reason: _reason, ...noReason } = one
+    expect(input.safeParse({ ...base, changes: [noReason] }).success).toBe(false)
+    // the item: a key in capitals or an id; the phase: a name or id of one line, or null
+    expect(input.safeParse({ ...base, changes: [{ ...one, item: 'nex-2' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: [{ ...one, item: DOC }] }).success).toBe(true)
+    for (const phase of ['', '   ', 'x'.repeat(101), 'a\nb']) expect({ phase, ok: input.safeParse({ ...base, changes: [{ ...one, phase }] }).success }).toEqual({ phase, ok: false })
+    expect(input.safeParse({ ...base, changes: [{ ...one, phase: DOC }] }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: [{ ...one, duplicateOf: 'nex-5' }] }).success).toBe(false)
+    // phase and cancel together, or neither, pass the schema: the tool answers invalid_input naming the change
+    expect(input.safeParse({ ...base, changes: [{ item: ITEM, reason: 'r' }] }).success).toBe(true)
+    expect(input.safeParse({ ...base, changes: [{ ...one, cancel: true }] }).success).toBe(true)
+    // strict: no status, title or other field of the item
+    expect(input.safeParse({ ...base, changes: [{ ...one, status: 'done' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.propose_work_item_changes.output.safeParse({ proposal: { id: 'p1', kind: 'work_item_changes' } }).success).toBe(true)
+  })
+
+  test('WI-2: list_work_items answers each item\'s phase and waitsFor, and the project\'s phases', () => {
+    const output = SPECS_MCP_TOOLS.list_work_items.output
+    const item = { organisation: 'acme', key: 'NEX-2', title: 'Lock', status: 'ready', statusName: 'Ready', priority: 'none', type: 'feature', assignee: null, spec: null, url: 'https://x.test/i', updatedAt: '2026-12-19T00:00:00.000Z' }
+    const phase = { id: DOC, name: 'Foundations', startDate: '2026-12-07', targetDate: null, current: true }
+    expect(output.safeParse({ items: [item], nextCursor: null }).success).toBe(true)
+    expect(output.safeParse({ items: [{ ...item, phase: { id: DOC, name: 'Foundations' }, waitsFor: ['NEX-1'] }], nextCursor: null, phases: [phase] }).success).toBe(true)
+    expect(output.safeParse({ items: [{ ...item, waitsFor: 'NEX-1' }], nextCursor: null }).success).toBe(false)
+    expect(output.safeParse({ items: [item], nextCursor: null, phases: [{ ...phase, current: 'yes' }] }).success).toBe(false)
   })
 
   test('keys, ids, projects and documents', () => {

@@ -55,6 +55,8 @@
  * reorganisation with `propose_move`.
  * KB-4 adds `list_done_work_items` (the items done in a range of dates, with their pull requests), which the built-in
  * skill Release notes reads.
+ * WI-2 adds `propose_work_item_changes` (a phase or a cancel for several work items, which the person applies with
+ * Apply changes), chat-only like the other proposal tools, for the planning skills.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -110,6 +112,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_move',
   'propose_delete',
   'propose_test_cases',
+  'propose_work_item_changes',
   'set_workflow_state',
   'file_bug',
 ] as const)

@@ -37,6 +37,7 @@ import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-doc
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
+import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
@@ -141,6 +142,9 @@ export const SPECS_MCP_LIMITS = {
   /** TST-2's `propose_test_cases`: cases of one proposal, and the characters of their text in all. */
   proposalTestCases: AGENT_CHAT_LIMITS.testCasesPerProposal,
   proposalTestCasesChars: AGENT_CHAT_LIMITS.testCasesTextChars,
+  /** WI-2's `propose_work_item_changes`: items of one proposal, and the characters of each change's reason. */
+  proposalItemChanges: AGENT_CHAT_LIMITS.itemChangesPerProposal,
+  proposalItemChangeReasonChars: AGENT_CHAT_LIMITS.itemChangeReasonChars,
   /**
    * SYNC-1.1's `get_push_changes`: the files GitHub lists for a comparison at most (its own limit), the most files whose
    * diffs are given (a larger push is listed by file only), and the diff bytes of one answer (UTF-8).
@@ -962,6 +966,42 @@ const ProposeWorkItemsInput = z.strictObject({
 })
 
 /**
+ * WI-2's `propose_work_item_changes`: changes of items of the chat's project, each a phase or a cancel (with
+ * `duplicateOf`, a merge into that item), with the reason in one sentence.
+ */
+const ProposeWorkItemChangesInput = z.strictObject({
+  changes: z
+    .array(
+      z.strictObject({
+        item: ItemRef.describe('The work item to change: its key such as NEX-12, or its id'),
+        phase: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .refine(oneLine, { message: 'must not contain control characters' })
+          .nullable()
+          .optional()
+          .describe("The phase it goes in: a phase of the project by its name or id (list_work_items with project lists them); null takes it out of every phase"),
+        cancel: z.boolean().optional().describe('true cancels the item (it can be restored); never give phase too'),
+        duplicateOf: ItemRef.optional().describe('With cancel: the item it duplicates, which is kept. The item is merged into it: canceled as its duplicate, and each discussion names the other'),
+        reason: z
+          .string()
+          .trim()
+          .min(1)
+          .max(SPECS_MCP_LIMITS.proposalItemChangeReasonChars)
+          .refine(oneLine, { message: 'must not contain control characters' })
+          .describe('Why, in one sentence the person reads next to the change'),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.proposalItemChanges)
+    .describe('1 to 100 changes, each of one item'),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
+/**
  * TST-2: a criterion of the proposal's spec by its id, as its requirements or bugfix document numbers it (`2.3`), the
  * part after the slug of TST-1's `cart:2.3`.
  */
@@ -1176,11 +1216,26 @@ const WorkItemSummary = z.strictObject({
   spec: SpecRefOut.nullable(),
   url: Url,
   updatedAt: Timestamp,
+  /** WI-2: the item's phase, when it has one. */
+  phase: z.strictObject({ id: Id, name: z.string().max(100) }).optional(),
+  /** WI-2: the keys of the items it waits for (its dependencies), when there are any. */
+  waitsFor: z.array(ItemKey).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
+})
+
+/** WI-2: a phase of the project, in the project's order, and whether today (UTC) is within its dates. */
+const PhaseSummary = z.strictObject({
+  id: Id,
+  name: z.string().max(100),
+  startDate: z.string().max(10).nullable(),
+  targetDate: z.string().max(10).nullable(),
+  current: z.boolean(),
 })
 
 const ListWorkItemsOutput = z.strictObject({
   items: z.array(WorkItemSummary).max(SPECS_MCP_LIMITS.itemsPageMax),
   nextCursor: z.string().max(512).nullable(),
+  /** WI-2: with `project`, the project's phases in its order (absent when it has none). */
+  phases: z.array(PhaseSummary).max(VIEW_LIMITS.phasesPerProject).optional(),
 })
 
 /** KB-4: a pull request linked to a Done item, as SPC-12 last read it. */
@@ -1862,7 +1917,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'List work items',
     description:
-      'Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links.',
+      "Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links. Each item gives its phase and the keys of the items it waits for; with project, the answer also lists the project's phases in their order, the current one marked.",
     input: ListWorkItemsInput,
     output: ListWorkItemsOutput,
   }),
@@ -2138,6 +2193,15 @@ export const SPECS_MCP_TOOLS = {
     description:
       "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
     input: ProposeDeleteInput,
+    output: ProposalOutput,
+  }),
+  propose_work_item_changes: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose work item changes',
+    description:
+      "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all of them change, or none. Answers the proposal id.",
+    input: ProposeWorkItemChangesInput,
     output: ProposalOutput,
   }),
   propose_test_cases: tool({

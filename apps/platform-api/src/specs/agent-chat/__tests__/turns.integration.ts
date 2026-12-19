@@ -98,7 +98,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -235,7 +235,9 @@ beforeAll(async () => {
                 ? flags.tests
                 : key === 'specs.agent_web_search'
                   ? flags.web
-                  : flags.knowledge,
+                  : key === 'specs.agent_work_item_changes'
+                    ? flags.itemChanges
+                    : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2095,6 +2097,25 @@ describe('TST-2.1: the agent drafts test cases', () => {
     const readOnly = await draftTurn(P.editor, [])
     expect(readOnly.req.prompt).not.toContain('propose_test_cases')
     expect(readOnly.names).not.toContain('propose_test_cases')
+  })
+
+  test('WI-2: the prompt offers propose_work_item_changes with the write tools, and not with specs.agent_work_item_changes or specs.agent_writes off', async () => {
+    flags.writes = true
+    const on = await draftTurn(P.editor, [])
+    expect(on.req.prompt).toContain('propose_work_item_changes')
+    try {
+      flags.itemChanges = false
+      const off = await draftTurn(P.editor, [])
+      expect(off.req.prompt).not.toContain('propose_work_item_changes')
+      // the other proposal tools stay
+      expect(off.req.prompt).toContain('propose_work_items')
+      flags.itemChanges = true
+      flags.writes = false
+      expect((await draftTurn(P.editor, [])).req.prompt).not.toContain('propose_work_item_changes')
+    } finally {
+      flags.itemChanges = true
+      flags.writes = true
+    }
   })
 
   test('TST-2.2: Draft test cases on a poisoned requirement (the skill chosen, the document as context): the skill reaches the agent, the poison stays in its tag, a status is refused, and Create drafts makes Draft cases only', async () => {

@@ -45,7 +45,7 @@ import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
-import { automationRunPath } from '../../paths'
+import { automationRunPath, workItemPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import type { SpecDocumentContext } from '../../editor/registries'
@@ -59,7 +59,7 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type 
 import { answerProblemKey, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -394,6 +394,39 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
   )
 }
 
+/**
+ * WI-2: the changes of a planning proposal, one row per item: its key (a link to it) and title, what happens to it (the
+ * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason.
+ */
+function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<AgentChatProposal, { kind: 'work_item_changes' }>; place: ChatPlace | null; onFollow?(): void }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex min-w-0 flex-col gap-1 text-label-sm" data-proposal-changes="">
+      {proposal.changes.map((c) => (
+        <li key={c.item.id} className="min-w-0 break-words" data-proposal-change={c.item.key}>
+          <span className="font-medium">
+            {place ? (
+              <ShellLink href={workItemPath(place.orgSlug, place.projectKey, c.item.key)} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()}>
+                {c.item.key}
+              </ShellLink>
+            ) : (
+              c.item.key
+            )}
+          </span>{' '}
+          {c.item.title}{' '}
+          <span className={c.cancel ? 'font-medium text-destructive' : 'font-medium'} data-proposal-change-what="">
+            {itemChangeLine(c, t)}
+          </span>
+          <br />
+          <span className="text-foreground/70" data-proposal-change-reason="">
+            {c.reason}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
@@ -436,6 +469,12 @@ function ProposalCard({
       )}
       {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
+      {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
+      {proposal.kind === 'work_item_changes' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {itemChangesNote(proposal, t)}
+        </p>
+      )}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
           {proposal.update

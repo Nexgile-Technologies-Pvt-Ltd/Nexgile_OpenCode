@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -215,5 +215,54 @@ describe('WI-1: work items extracted from a document', () => {
     )
     // an empty list without duplicates (a proposal of none cannot be made, but the line still reads)
     expect(appliedLine(p, { at: AT, workItems: [] }, en)).toBe('Nothing was created.')
+  })
+})
+
+describe('WI-2: a set of work item changes', () => {
+  type Changes = Extract<AgentChatProposal, { kind: 'work_item_changes' }>
+  const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
+  const changes = (over: Partial<Changes> = {}): Changes => ({
+    id: 'p1',
+    kind: 'work_item_changes',
+    summary: 'Plan the unphased items',
+    changes: [
+      { item: ref(21, 'Reading streaks'), version: 3, phase: { id: ID, name: 'Core reading' }, reason: 'It waits for BOOK-14, in Core reading.' },
+      { item: ref(22, 'Old idea'), version: 1, phase: null, reason: 'Not planned yet.' },
+      { item: ref(24, 'Sign in with email'), version: 2, cancel: true, duplicateOf: ref(7, 'Email sign-in'), reason: 'The same sign-in as BOOK-7.' },
+      { item: ref(25, 'Dark mode 🌙'), version: 1, cancel: true, reason: 'Out of scope now.' },
+    ],
+    applied: null,
+    ...over,
+  })
+
+  test('the line counts the items; Apply changes applies at once, without a confirmation, for any role the chat shows it to', () => {
+    expect(proposalLine(changes(), en)).toBe('Changes 4 work items')
+    expect(proposalLine(changes({ changes: changes().changes.slice(0, 1) }), en)).toBe('Changes 1 work item')
+    expect([applyLabel(changes(), en), needsConfirm(changes()), mayApply(changes(), false), mayApply(changes(), null)]).toEqual(['Apply changes', false, true, true])
+    let applied = 0
+    pressProposal(changes(), () => applied++, () => { throw new Error('no dialog') })
+    expect(applied).toBe(1)
+    expect(createdHref(changes(), place)).toBeNull()
+  })
+
+  test('each change in words: the phase it goes in, out of its phase, canceled, merged into the item kept', () => {
+    expect(changes().changes.map((c) => itemChangeLine(c, en))).toEqual(['goes in Core reading', 'leaves its phase', 'merged into BOOK-7 (Email sign-in)', 'canceled'])
+  })
+
+  test('the note says only what the plan does: phases, cancels, a merge', () => {
+    const all = changes()
+    expect(itemChangesNote(all, en)).toBe(
+      'When you press Apply changes, these phases are set and these items are canceled, all together and as you. A merged item is canceled, and both discussions name the item the work goes on in. A canceled item can be restored.',
+    )
+    expect(itemChangesNote(changes({ changes: all.changes.slice(0, 2) }), en)).toBe('When you press Apply changes, these phases are set, all together and as you.')
+    expect(itemChangesNote(changes({ changes: all.changes.slice(3) }), en)).toBe('When you press Apply changes, these items are canceled, all together and as you. A canceled item can be restored.')
+    expect(itemChangesNote(changes({ changes: all.changes.slice(2) }), en)).toBe(
+      'When you press Apply changes, these items are canceled, all together and as you. A merged item is canceled, and both discussions name the item the work goes on in. A canceled item can be restored.',
+    )
+  })
+
+  test('once applied: the keys changed (the proposal\'s own when an older answer has no list)', () => {
+    expect(appliedLine(changes(), { at: AT, changed: [{ id: ID, key: 'BOOK-21' }, { id: ID, key: 'BOOK-24' }] }, en)).toBe('Changed BOOK-21, BOOK-24.')
+    expect(appliedLine(changes(), { at: AT }, en)).toBe('Changed BOOK-21, BOOK-22, BOOK-24, BOOK-25.')
   })
 })

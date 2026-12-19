@@ -244,6 +244,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_delete',
   // TST-2: Draft test cases the person creates in the chat
   'propose_test_cases',
+  // WI-2: phases and cancels of work items the person applies in the chat
+  'propose_work_item_changes',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

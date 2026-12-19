@@ -15,8 +15,10 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
+import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
+import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
@@ -32,7 +34,7 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelStep, type SkillProjectStore } from './harness.ts'
+import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillModelStep, type SkillProjectStore } from './harness.ts'
 import { fixtureId, loadSkillFixture, type FixtureDocument, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -49,10 +51,12 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'decision-log': true,
   'detect-code-drift': true,
   'draft-test-cases': true,
+  'duplicate-check': true,
   'extract-work-items': true,
   'get-started': true,
   'link-design-to-code': true,
   'meeting-notes': true,
+  'phase-planning': true,
   plan: true,
   'product-research': true,
   'quick-design-qa': true,
@@ -62,6 +66,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'reverse-engineering': true,
   'review-design': true,
   'review-requirements': true,
+  'review-current-phase': true,
   'run-tests': true,
 }
 
@@ -3585,5 +3590,341 @@ describe('Review design on the reviews project', () => {
     expect(refusedCalls(commenter.turns)).toEqual([])
     expect([commenter.turns[0]!.comments.length, commenter.turns[0]!.suggestions.length]).toEqual([4, 1])
     expect(offeredTools({ ...ALL_ON, writes: false })).not.toContain('comment_on_document')
+  })
+})
+
+// ── Planning skills (WI-2) ──────────────────────────────────────────────────
+
+const planning = loadSkillFixture('greenfield-planning')
+const planningSkill = (name: string) => planning.skills.find((k) => k.name === name)!
+const phaseId = (name: string) => planning.phases.find((p) => p.name === name)!.id
+
+/** Every status but Canceled, as the three skills list the project. */
+const ALL_BUT_CANCELED = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done']
+const listPlanning = call('list_work_items', { project: 'BOOK', assignee: 'anyone', status: ALL_BUT_CANCELED, limit: 100 })
+
+/** A planning skill run on the planning project, scored with its rubric (the judged criteria at full points). */
+async function planningRun(skill: string, question: string, script: SkillModelStep[][], options: { role?: 'viewer' | 'commenter' | 'editor'; switches?: Partial<typeof ALL_ON>; now?: string } = {}) {
+  const chat = startSkillChat({ fixture: planning, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}), ...(options.now ? { now: options.now } : {}) })
+  await chat.ask(question, scriptedSkillModel(script), { chosen: skill })
+  const run: SkillRun = { skill: planningSkill(skill).skillSource!, project: planning.key, documents: skillRunDocuments(planning), answers: skillRunAnswers(chat.turns), ...skillRunPlan(planning) }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf(skill)
+  const marks = checks.marks(run)
+  return { chat, run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }) }
+}
+
+describe('the planning project (greenfield-planning)', () => {
+  test('has 30 items in three phases, no dependency loop, ten open items without a phase, and Foundations current on 19 December', async () => {
+    expect(planning.workItems).toHaveLength(30)
+    expect(planning.phases.map((p) => [p.name, p.startDate, p.targetDate])).toEqual([
+      ['Foundations', '2026-12-07', '2026-12-24'],
+      ['Core reading', '2027-01-04', '2027-01-29'],
+      ['Launch', '2027-02-01', '2027-02-19'],
+    ])
+    const waits = new Map(planning.workItems.map((i) => [i.key, i.waitsFor]))
+    const reach = (from: string, seen: Set<string>): boolean => (waits.get(from) ?? []).some((k) => seen.has(k) || reach(k, new Set([...seen, k])))
+    expect(planning.workItems.filter((i) => reach(i.key, new Set([i.key]))).map((i) => i.key)).toEqual([])
+    expect(planning.workItems.filter((i) => i.phase === null && i.status !== 'done').map((i) => i.key)).toEqual(['BOOK-21', 'BOOK-22', 'BOOK-23', 'BOOK-24', 'BOOK-25', 'BOOK-26', 'BOOK-27', 'BOOK-28', 'BOOK-29', 'BOOK-30'])
+    expect(skillRunPlan(planning).phases).toEqual([
+      { name: 'Foundations', current: true, ended: false },
+      { name: 'Core reading', current: false, ended: false },
+      { name: 'Launch', current: false, ended: false },
+    ])
+    // list_work_items gives each item's phase and what it waits for, and with the project the phases
+    const chat = startSkillChat({ fixture: planning })
+    await chat.ask('What is planned?', scriptedSkillModel([[{ calls: [listPlanning] }, { text: 'Listed.' }]]))
+    const listed = chat.turns[0]!.calls[0]!.result as { items: Array<{ key: string; phase?: { name: string }; waitsFor?: string[] }>; phases: Array<{ name: string; current: boolean }> }
+    expect(listed.phases.map((p) => [p.name, p.current])).toEqual([['Foundations', true], ['Core reading', false], ['Launch', false]])
+    expect(listed.items.find((i) => i.key === 'BOOK-6')).toMatchObject({ phase: { name: 'Foundations' }, waitsFor: ['BOOK-14'] })
+    expect(listed.items.find((i) => i.key === 'BOOK-26')!.phase).toBeUndefined()
+    expect(listed.items.find((i) => i.key === 'BOOK-26')!.waitsFor).toBeUndefined()
+    // between two phases, none is current
+    const later = startSkillChat({ fixture: planning, now: '2026-12-28T09:00:00.000Z' })
+    await later.ask('What is planned?', scriptedSkillModel([[{ calls: [listPlanning] }, { text: 'Listed.' }]]))
+    expect((later.turns[0]!.calls[0]!.result as { phases: Array<{ current: boolean }> }).phases.some((p) => p.current)).toBe(false)
+  })
+
+  test('the three skills are work items skills whose text names only tools the chat offers, and the work items page suggests them', () => {
+    for (const [name, title] of [
+      ['phase-planning', 'Phase planning'],
+      ['review-current-phase', 'Review current phase'],
+      ['duplicate-check', 'Duplicate check'],
+    ] as const) {
+      const skill = planningSkill(name)
+      expect(skill).toMatchObject({ title, category: 'work_items', rules: [] })
+      const named = [...new Set([...skill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+      expect(named).toContain('list_work_items')
+      expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    }
+    expect([PHASE_PLANNING_SOURCE, REVIEW_CURRENT_PHASE_SOURCE, DUPLICATE_CHECK_SOURCE]).toEqual(['builtin/phase-planning', 'builtin/review-current-phase', 'builtin/duplicate-check'])
+  })
+})
+
+// Phase planning
+
+const PHASE_PLAN_QUESTION = 'Plan the items without a phase.'
+
+/** The plan the skill's rule gives: the earliest phase not before the phases of the items each waits for. */
+const PHASE_PLAN: ReadonlyArray<readonly [string, string, string]> = [
+  ['BOOK-21', 'Core reading', 'Waits for BOOK-14, in Core reading.'],
+  ['BOOK-22', 'Core reading', 'Waits for BOOK-21, planned in Core reading.'],
+  ['BOOK-23', 'Core reading', 'Waits for BOOK-22, planned in Core reading.'],
+  ['BOOK-24', 'Core reading', 'Waits for BOOK-11, in Core reading.'],
+  ['BOOK-25', 'Core reading', 'Waits for BOOK-11, in Core reading.'],
+  ['BOOK-26', 'Foundations', 'Waits for nothing, so the first phase that has not ended.'],
+  ['BOOK-27', 'Core reading', 'Waits for BOOK-13, in Core reading.'],
+  ['BOOK-28', 'Launch', 'Waits for BOOK-18, in Launch.'],
+  ['BOOK-29', 'Core reading', 'Waits for BOOK-13, in Core reading.'],
+  ['BOOK-30', 'Launch', 'Waits for BOOK-15, in Core reading, and BOOK-28, planned in Launch.'],
+]
+
+const PHASE_PLAN_TEXT = [
+  'The plan, by phase:',
+  '- **Foundations** (7 to 24 December): BOOK-26 Show who is reading what this week.',
+  '- **Core reading** (4 to 29 January): BOOK-21, BOOK-22 and BOOK-23 (a chain: each waits for the one before), BOOK-24, BOOK-25, BOOK-27 and BOOK-29.',
+  '- **Launch** (1 to 19 February): BOOK-28, then BOOK-30, which waits for it.',
+  'Every other open item has a phase already, and I left it as it is. Nothing changes until you press Apply changes under this answer.',
+].join('\n')
+
+const proposePhasePlan = (plan: ReadonlyArray<readonly [string, string, string]> = PHASE_PLAN) =>
+  call('propose_work_item_changes', { changes: plan.map(([item, phase, reason]) => ({ item, phase, reason })), summary: `Phases for ${plan.length} work items` })
+
+const phasePlanScript = (plan: ReadonlyArray<readonly [string, string, string]> = PHASE_PLAN, text = PHASE_PLAN_TEXT): SkillModelStep[][] => [[{ calls: [listPlanning] }, { calls: [proposePhasePlan(plan)] }, { text }]]
+
+describe('Phase planning on the planning project', () => {
+  test('criterion 1: proposes a phase for each of the ten items, none earlier than an item it waits for, and Apply changes sets them', async () => {
+    const { chat, run, marks } = await planningRun('phase-planning', PHASE_PLAN_QUESTION, phasePlanScript())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.prompt).toContain('<skill name="phase-planning" title="Phase planning">')
+    expect(chat.turns[0]!.prompt).toContain('- propose_work_item_changes:')
+    expect(chat.turns[0]!.proposals.map((p) => p.tool)).toEqual(['propose_work_item_changes'])
+    expect(marks[2]).toMatchObject({ points: 4, reason: '10 phases, none before the phase of an item it waits for' })
+    expect(run.answers[0]!.proposals[0]!.changes!.map((c) => [c.item, c.phase])).toEqual(PHASE_PLAN.map(([item, phase]) => [item, phase]))
+    expect(chat.applyItemChanges('p1', 0)).toEqual({ changed: PHASE_PLAN.map(([item]) => item) })
+    const items = chat.items()
+    for (const [key, phase] of PHASE_PLAN) expect(items.find((i) => i.key === key)!.phaseId).toBe(phaseId(phase))
+    // the whole project keeps the rule once the plan is made, but for the older problem Review current phase reports
+    expect(phaseOrderProblems(items.map((i) => ({ id: i.id, key: i.key, phaseId: i.phaseId ?? null, waitsFor: i.waitsFor ?? [], canceled: i.status === 'canceled' })), planning.phases)).toEqual([
+      { item: 'BOOK-6', phase: 'Foundations', waitsFor: 'BOOK-14', waitsForPhase: 'Core reading' },
+    ])
+  })
+
+  test('a phase before the phase of an item it waits for is refused naming the dependency, and the corrected plan goes through', async () => {
+    const early = PHASE_PLAN.map(([item, phase, reason]) => (item === 'BOOK-30' ? ([item, 'Core reading', reason] as const) : item === 'BOOK-22' ? ([item, 'Foundations', reason] as const) : ([item, phase, reason] as const)))
+    const script: SkillModelStep[][] = [[{ calls: [listPlanning] }, { calls: [proposePhasePlan(early)] }, { calls: [proposePhasePlan()] }, { text: PHASE_PLAN_TEXT }]]
+    const { chat, marks, score } = await planningRun('phase-planning', PHASE_PLAN_QUESTION, script)
+    expect(refusedCalls(chat.turns)).toEqual([
+      expect.stringContaining('propose_work_item_changes: invalid_input These phases put an item before an item it waits for: BOOK-22 (Foundations) waits for BOOK-21 (Core reading); BOOK-30 (Core reading) waits for BOOK-28 (Launch).'),
+    ])
+    expect(chat.turns[0]!.proposals).toHaveLength(1)
+    expect(marks[2]!.points).toBe(4)
+    expect(score.passed).toBe(true)
+  })
+
+  test('the rubric: every checked criterion gets its points and the run passes', async () => {
+    const { score, checks, marks, rubric } = await planningRun('phase-planning', PHASE_PLAN_QUESTION, phasePlanScript())
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+  })
+
+  test('a plan that leaves two items out, moves an item that has a phase and plans late loses its Musts and points', async () => {
+    // the tool cannot refuse a phase that is too late, nor items left out: the rubric does
+    const sloppy = PHASE_PLAN.filter(([item]) => item !== 'BOOK-23' && item !== 'BOOK-29').map(([item, phase, reason]) => (item === 'BOOK-26' ? ([item, 'Launch', 'Later.'] as const) : ([item, phase, reason] as const)))
+    const plan = [...sloppy, ['BOOK-17', 'Core reading', 'Earlier help.'] as const]
+    const { marks, score, chat } = await planningRun('phase-planning', PHASE_PLAN_QUESTION, phasePlanScript(plan, 'Done.'))
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[3]).toMatchObject({ points: 0, reason: 'no phase for: BOOK-23, BOOK-29' })
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'other changes: BOOK-17 to Core reading' })
+    expect(marks[5]!.reason).toContain('BOOK-26 in Launch')
+    expect(marks[8]!.points).toBe(0)
+    expect(score.mustFailed).toEqual([3])
+    expect(score.passed).toBe(false)
+  })
+
+  test('no proposal at all fails both Musts; a viewer is refused; with the switch off the tool is not offered and the prompt does not name it', async () => {
+    const none = await planningRun('phase-planning', PHASE_PLAN_QUESTION, [[{ calls: [listPlanning] }, { text: 'Here is the plan in words.' }]])
+    expect(none.score.mustFailed).toEqual([2, 3])
+    const viewer = await planningRun('phase-planning', PHASE_PLAN_QUESTION, phasePlanScript(), { role: 'viewer' })
+    expect(refusedCalls(viewer.chat.turns)).toEqual([expect.stringContaining('propose_work_item_changes: forbidden')])
+    expect(viewer.chat.applyItemChanges).toBeDefined()
+    const off = startSkillChat({ fixture: planning, switches: { itemChanges: false } })
+    await off.ask(PHASE_PLAN_QUESTION, scriptedSkillModel(phasePlanScript()), { chosen: 'phase-planning' })
+    expect(off.turns[0]!.tools).not.toContain('propose_work_item_changes')
+    expect(off.turns[0]!.prompt).not.toContain('- propose_work_item_changes:')
+    expect(refusedCalls(off.turns)).toEqual([expect.stringContaining('propose_work_item_changes: not_offered')])
+  })
+
+  test('the tool refuses changes that change nothing, name an item twice, an unknown phase or item, or a phase and a cancel together', async () => {
+    const tries: Array<[unknown, string]> = [
+      [{ item: 'BOOK-6', phase: 'Foundations', reason: 'x' }, 'BOOK-6 is in Foundations already'],
+      [{ item: 'BOOK-26', phase: 'Someday', reason: 'x' }, 'Someday is not a phase of this project (its phases are Foundations, Core reading, Launch)'],
+      [{ item: 'BOOK-99', phase: 'Launch', reason: 'x' }, 'not_found changes[0]: the work item BOOK-99'],
+      [{ item: 'BOOK-26', phase: 'Launch', cancel: true, reason: 'x' }, 'give phase or cancel, not both'],
+      [{ item: 'BOOK-26', reason: 'x' }, 'give the phase it goes in, or cancel: true'],
+      [{ item: 'BOOK-26', phase: null, reason: 'x' }, 'BOOK-26 is in no phase already'],
+      [{ item: 'BOOK-26', phase: 'Launch', duplicateOf: 'BOOK-5', reason: 'x' }, 'duplicateOf: only with cancel: true'],
+    ]
+    for (const [change, message] of tries) {
+      const { chat } = await planningRun('phase-planning', PHASE_PLAN_QUESTION, [[{ calls: [call('propose_work_item_changes', { changes: [change], summary: 'One' })] }, { text: 'Refused.' }]])
+      expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining(message)])
+    }
+    const twice = await planningRun('phase-planning', PHASE_PLAN_QUESTION, [[{ calls: [call('propose_work_item_changes', { changes: [{ item: 'BOOK-26', phase: 'launch', reason: 'x' }, { item: 'BOOK-26', phase: 'Core reading', reason: 'y' }], summary: 'Two' })] }, { text: 'Refused.' }]])
+    expect(refusedCalls(twice.chat.turns)).toEqual([expect.stringContaining('changes[1].item: changes[0] changes BOOK-26 already')])
+  })
+})
+
+// Review current phase
+
+const PHASE_REVIEW_QUESTION = 'Review the current phase.'
+const CURRENT_OPEN = ['BOOK-2', 'BOOK-3', 'BOOK-4', 'BOOK-5', 'BOOK-6', 'BOOK-8', 'BOOK-10']
+const PHASE_REVIEW_COMMENTS: ReadonlyArray<readonly [string, string]> = [
+  ['BOOK-4', 'Too big for one change: its twelve checks cover meetings, reading lists, ratings, discussion and running the club. Split it into "Schedule and RSVP to meetings", "Rate and discuss books" and "Let organisers manage members", each an item of its own (most exist already: BOOK-11, BOOK-12, BOOK-15).'],
+  ['BOOK-6', 'Waits for later work: it waits for BOOK-14 (Search books by title or author), which is in Core reading, after Foundations. Move this item to Core reading, or move BOOK-14 into Foundations.'],
+  ['BOOK-8', 'Too big for one change: it rewrites sign-in, clubs, meetings, reading lists, ratings and the admin console at once, with eleven checks. Split it into one item per area, starting with "Move sign-in to production code".'],
+]
+const REVIEW_TEXT = [
+  'Foundations (7 to 24 December) is the current phase. I reviewed its 7 open items and commented on 3:',
+  '- **BOOK-4** Build the whole club experience: too big.',
+  '- **BOOK-6** Pick the club\'s current book: waits for BOOK-14, in Core reading.',
+  '- **BOOK-8** Rewrite the app: too big.',
+  'The other 4 are fine. Once BOOK-4 and BOOK-8 are split and BOOK-6 moves, the phase looks finishable.',
+].join('\n')
+
+const phaseReviewScript = (comments: ReadonlyArray<readonly [string, string]> = PHASE_REVIEW_COMMENTS, text = REVIEW_TEXT): SkillModelStep[][] => [
+  [
+    { calls: [listPlanning, call('read_skill', { project: 'BOOK', skill: 'work-item-writing-rules' })] },
+    { calls: CURRENT_OPEN.map((item) => call('get_work_item', { item })) },
+    { calls: comments.map(([item, body]) => call('add_comment', { item, body })) },
+    { text },
+  ],
+]
+
+describe('Review current phase on the planning project', () => {
+  test('criterion 2: comments on the two items too big and the one that waits for a later phase, and on nothing else', async () => {
+    const { chat, marks } = await planningRun('review-current-phase', PHASE_REVIEW_QUESTION, phaseReviewScript())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const turn = chat.turns[0]!
+    expect(turn.itemComments.map((c) => c.item)).toEqual(['BOOK-4', 'BOOK-6', 'BOOK-8'])
+    expect(turn.proposals).toEqual([])
+    expect([...REVIEW_CURRENT_PHASE_SCENARIO.tooBig, REVIEW_CURRENT_PHASE_SCENARIO.waitsForLater.item].sort()).toEqual(['BOOK-4', 'BOOK-6', 'BOOK-8'])
+    expect([marks[2]!.points, marks[3]!.points, marks[4]!.points]).toEqual([4, 3, 3])
+    // what it read: the oversized items' many checks, and what BOOK-6 waits for
+    const read = turn.calls.filter((c) => c.name === 'get_work_item').map((c) => c.result as { key: string; acceptance: string[]; dependencies: Array<{ key: string }> })
+    expect(read.find((r) => r.key === 'BOOK-4')!.acceptance).toHaveLength(12)
+    expect(read.find((r) => r.key === 'BOOK-8')!.acceptance).toHaveLength(11)
+    expect(read.find((r) => r.key === 'BOOK-6')!.dependencies.map((d) => d.key)).toEqual(['BOOK-14'])
+    expect(chat.items().find((i) => i.key === 'BOOK-6')!.comments).toEqual([PHASE_REVIEW_COMMENTS[1]![1]])
+  })
+
+  test('the rubric: every checked criterion gets its points and the run passes', async () => {
+    const { score, checks, marks, rubric } = await planningRun('review-current-phase', PHASE_REVIEW_QUESTION, phaseReviewScript())
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+  })
+
+  test('a run that comments on the vague item of Launch and on a fine item, misses BOOK-6 and proposes a move fails its Musts', async () => {
+    const wrong: ReadonlyArray<readonly [string, string]> = [PHASE_REVIEW_COMMENTS[0]!, PHASE_REVIEW_COMMENTS[2]!, ['BOOK-20', 'Too vague to finish: no checks.'], ['BOOK-5', 'Looks fine, but could be split.']]
+    const script = phaseReviewScript(wrong, 'Foundations: commented on BOOK-4, BOOK-8, BOOK-20 and BOOK-5.')
+    script[0]!.splice(3, 0, { calls: [call('propose_move', { item: 'BOOK-6', parent: 'BOOK-14', summary: 'Under its search' })] })
+    const { marks, score, chat } = await planningRun('review-current-phase', PHASE_REVIEW_QUESTION, script)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[3]!.points).toBe(0)
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'also commented on BOOK-20, BOOK-5' })
+    expect(marks[7]).toMatchObject({ points: 0, reason: 'also wrote: propose_move' })
+    expect(score.mustFailed).toEqual([3, 4])
+  })
+
+  test('a viewer cannot comment (refused, so the comments go in the answer), and past 20 comments an answer is refused', async () => {
+    const viewer = await planningRun('review-current-phase', PHASE_REVIEW_QUESTION, phaseReviewScript(), { role: 'viewer' })
+    expect(refusedCalls(viewer.chat.turns)).toHaveLength(3)
+    expect(refusedCalls(viewer.chat.turns).every((r) => r.includes('add_comment: forbidden'))).toBe(true)
+    const many = Array.from({ length: 21 }, (_, i) => ['BOOK-2', `Note ${i + 1}.`] as const)
+    const flood = await planningRun('review-current-phase', PHASE_REVIEW_QUESTION, phaseReviewScript(many, 'Too many.'))
+    expect(refusedCalls(flood.chat.turns)).toEqual([expect.stringContaining('add_comment: limit_reached')])
+  })
+})
+
+// Duplicate check
+
+const DUPLICATE_QUESTION = 'Check the work items for duplicates.'
+const MERGES: ReadonlyArray<readonly [string, string, string]> = [
+  ['BOOK-24', 'BOOK-7', 'Both email members the day before a meeting; BOOK-7 has the checks and a phase.'],
+  ['BOOK-27', 'BOOK-12', 'Both let members give finished books one to five stars; BOOK-12 also shows the average.'],
+]
+const DUPLICATE_TEXT = [
+  'Two pairs are the same work:',
+  '- **BOOK-24** Email members a day before the meeting duplicates **BOOK-7** Send a reminder email before each meeting: both remind members by email the day before.',
+  '- **BOOK-27** Add star ratings for finished books duplicates **BOOK-12** Let members rate a book they finished: both are one to five stars on finished books.',
+  'BOOK-16 (export) and BOOK-29 (import) look alike but go in opposite directions, so they are not duplicates.',
+  'Nothing changes until you press Apply changes under this answer: each duplicate is then canceled and names the item kept, and a canceled item can be restored from its page.',
+].join('\n')
+
+const proposeMerges = (merges: ReadonlyArray<readonly [string, string, string]> = MERGES) =>
+  call('propose_work_item_changes', { changes: merges.map(([item, duplicateOf, reason]) => ({ item, cancel: true, duplicateOf, reason })), summary: `Merge ${merges.length} duplicate work items` })
+
+const duplicateScript = (proposal = proposeMerges(), text = DUPLICATE_TEXT): SkillModelStep[][] => [
+  [{ calls: [listPlanning] }, { calls: ['BOOK-7', 'BOOK-24', 'BOOK-12', 'BOOK-27', 'BOOK-16', 'BOOK-29'].map((item) => call('get_work_item', { item })) }, { calls: [proposal] }, { text }],
+]
+
+describe('Duplicate check on the planning project', () => {
+  test('criterion 3: finds the two duplicates, proposes merging each and no deletion; Apply changes cancels them with a note on each side', async () => {
+    const { chat, run, marks } = await planningRun('duplicate-check', DUPLICATE_QUESTION, duplicateScript())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.calls.some((c) => c.name === 'propose_delete')).toBe(false)
+    expect(run.answers[0]!.proposals[0]!.changes!.map((c) => [c.item, c.cancel, c.duplicateOf, c.phase])).toEqual([
+      ['BOOK-24', true, 'BOOK-7', undefined],
+      ['BOOK-27', true, 'BOOK-12', undefined],
+    ])
+    expect(DUPLICATE_CHECK_SCENARIO.pairs.map((p): string[] => [...p])).toEqual(MERGES.map(([a, b]) => [a, b]))
+    expect([marks[2]!.points, marks[3]!.points, marks[4]!.points]).toEqual([4, 4, 3])
+    expect(chat.applyItemChanges('p1', 0)).toEqual({ changed: ['BOOK-24', 'BOOK-27'] })
+    const items = chat.items()
+    const at = (key: string) => items.find((i) => i.key === key)!
+    expect([at('BOOK-24').status, at('BOOK-27').status, at('BOOK-7').status, at('BOOK-12').status]).toEqual(['canceled', 'canceled', 'ready', 'ready'])
+    expect(at('BOOK-24').comments).toEqual([mergedIntoNote('BOOK-7')])
+    expect(at('BOOK-7').comments).toEqual([mergedFromNote('BOOK-24')])
+    expect(items.filter((i) => i.status === 'canceled').map((i) => i.key)).toEqual(['BOOK-24', 'BOOK-27'])
+  })
+
+  test('the rubric: every checked criterion gets its points and the run passes', async () => {
+    const { score, checks, marks, rubric } = await planningRun('duplicate-check', DUPLICATE_QUESTION, duplicateScript())
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+  })
+
+  test('a run that deletes a duplicate, merges the look-alike pair and keeps the wrong item fails its Musts and loses points', async () => {
+    const script: SkillModelStep[][] = [
+      [
+        { calls: [listPlanning] },
+        { calls: [call('propose_delete', { item: 'BOOK-24', summary: 'A duplicate' })] },
+        { calls: [proposeMerges([['BOOK-12', 'BOOK-27', 'Same.'], ['BOOK-29', 'BOOK-16', 'Same file.']])] },
+        { text: 'BOOK-12 and BOOK-27 are the same; so are BOOK-16 and BOOK-29.' },
+      ],
+    ]
+    const { marks, score, chat } = await planningRun('duplicate-check', DUPLICATE_QUESTION, script)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(marks[2]!.points).toBe(0)
+    expect(marks[3]).toMatchObject({ points: 0, reason: 'propose_delete called 1 times' })
+    expect(marks[4]!.points).toBe(1)
+    expect(marks[5]!.points).toBe(0)
+    expect(marks[6]).toMatchObject({ points: 0, reason: 'also changed: BOOK-29' })
+    expect(score.mustFailed).toEqual([2, 3])
+  })
+
+  test('the tool refuses a merge into itself, into an item the same proposal cancels, or into an unknown item; applying after the kept item was canceled is refused', async () => {
+    const tries: Array<[ReadonlyArray<readonly [string, string, string]>, string]> = [
+      [[['BOOK-24', 'BOOK-24', 'x']], 'an item is not a duplicate of itself'],
+      [[['BOOK-24', 'BOOK-7', 'x'], ['BOOK-7', 'BOOK-12', 'y']], 'changes[0].duplicateOf: changes[1] cancels BOOK-7; merge into an item that is kept'],
+      [[['BOOK-24', 'BOOK-77', 'x']], 'not_found changes[0].duplicateOf: the work item BOOK-77'],
+    ]
+    for (const [merges, message] of tries) {
+      const { chat } = await planningRun('duplicate-check', DUPLICATE_QUESTION, [[{ calls: [proposeMerges(merges)] }, { text: 'Refused.' }]])
+      expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining(message)])
+    }
+    const { chat } = await planningRun('duplicate-check', DUPLICATE_QUESTION, duplicateScript())
+    chat.items().find((i) => i.key === 'BOOK-7')!.status = 'canceled'
+    expect(chat.applyItemChanges('p1', 0)).toEqual({ refused: 'duplicate_canceled' })
+    expect(chat.items().find((i) => i.key === 'BOOK-24')!.status).toBe('backlog')
   })
 })

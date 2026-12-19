@@ -22,7 +22,8 @@
  *   document with the agent's text as suggestions, a new title, a work item's new parent, a deletion; a `move` or
  *   `delete` only with `confirm: true` (409 `confirmation_required`), and each with the right its route checks.
  *   TST-2's `test_cases`: Draft test cases with source `agent`, made by a person with `tests.write` (403 otherwise; 403
- *   `feature_disabled` while `specs.tests` is off), all or none.
+ *   `feature_disabled` while `specs.tests` is off), all or none. WI-2's `work_item_changes`: phases through the bulk
+ *   edit and cancels or merges of single items, as the person with `specs.workItem.write`, all or none.
  *
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
@@ -86,6 +87,7 @@ import { requireReadableSkill } from './skills.ts'
 import { decideTurnCaps, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
+  applyItemChanges,
   applyTargetChange,
   createProposedDocument,
   createProposedNote,
@@ -1146,6 +1148,15 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           }
           const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })
           await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
+          return { kind: 'done', message: row }
+        }
+        case 'work_item_changes': {
+          // WI-2: the phases, cancels and merges of the planning skills, as the person, all or none
+          await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+          const changed = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, changed }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, changed.length, 0, applied)
           return { kind: 'done', message: row }
         }
         case 'test_cases': {

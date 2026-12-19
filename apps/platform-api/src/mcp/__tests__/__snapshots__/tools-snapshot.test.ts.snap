@@ -203,7 +203,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "List work items",
     },
-    "description": "Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links.",
+    "description": "Work items, newest change first: by default the ones assigned to you that are not done or canceled, across every project you can open. Filter by project, assignee (me, unassigned, anyone), status, spec and a document their Context links. Each item gives its phase and the keys of the items it waits for; with project, the answer also lists the project's phases in their order, the current one marked.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -325,6 +325,25 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 40,
                 "type": "string",
               },
+              "phase": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string",
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "id",
+                  "name",
+                ],
+                "type": "object",
+              },
               "priority": {
                 "enum": [
                   "urgent",
@@ -399,6 +418,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 2048,
                 "type": "string",
               },
+              "waitsFor": {
+                "items": {
+                  "maxLength": 16,
+                  "type": "string",
+                },
+                "maxItems": 50,
+                "type": "array",
+              },
             },
             "required": [
               "organisation",
@@ -428,6 +455,57 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "null",
             },
           ],
+        },
+        "phases": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "current": {
+                "type": "boolean",
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "name": {
+                "maxLength": 100,
+                "type": "string",
+              },
+              "startDate": {
+                "anyOf": [
+                  {
+                    "maxLength": 10,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "targetDate": {
+                "anyOf": [
+                  {
+                    "maxLength": 10,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+            },
+            "required": [
+              "id",
+              "name",
+              "startDate",
+              "targetDate",
+              "current",
+            ],
+            "type": "object",
+          },
+          "maxItems": 200,
+          "type": "array",
         },
       },
       "required": [
@@ -5902,6 +5980,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },
@@ -6051,6 +6130,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },
@@ -6150,6 +6230,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },
@@ -6273,6 +6354,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },
@@ -6371,6 +6453,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },
@@ -6388,6 +6471,133 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose a deletion",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose work item changes",
+    },
+    "description": "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all of them change, or none. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "description": "1 to 100 changes, each of one item",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cancel": {
+                "description": "true cancels the item (it can be restored); never give phase too",
+                "type": "boolean",
+              },
+              "duplicateOf": {
+                "description": "With cancel: the item it duplicates, which is kept. The item is merged into it: canceled as its duplicate, and each discussion names the other",
+                "maxLength": 100,
+                "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+                "type": "string",
+              },
+              "item": {
+                "description": "The work item to change: its key such as NEX-12, or its id",
+                "maxLength": 100,
+                "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+                "type": "string",
+              },
+              "phase": {
+                "anyOf": [
+                  {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+                "description": "The phase it goes in: a phase of the project by its name or id (list_work_items with project lists them); null takes it out of every phase",
+              },
+              "reason": {
+                "description": "Why, in one sentence the person reads next to the change",
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string",
+              },
+            },
+            "required": [
+              "item",
+              "reason",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "changes",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_work_item_changes",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+                "test_cases",
+                "work_item_changes",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose work item changes",
   },
   {
     "annotations": {
@@ -6527,6 +6737,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "move",
                 "delete",
                 "test_cases",
+                "work_item_changes",
               ],
               "type": "string",
             },

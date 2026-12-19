@@ -1,0 +1,6 @@
+{
+  "name": "Book club",
+  "key": "BOOK",
+  "description": "An app for book clubs: members join a club, pick what to read, meet and talk about it. Planned in three phases.",
+  "kind": "greenfield"
+}

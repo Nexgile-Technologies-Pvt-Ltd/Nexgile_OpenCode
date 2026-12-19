@@ -351,6 +351,10 @@
  * list's filters and sorts, and the change's body, which the Themes and theme pages read, add 1,435 bytes minified and
  * 401 gzip (398,869 and 93,299 on Linux before them, with GRN-1.3; 400,304 and 93,700 with them), past 390 KB by 944
  * bytes. The budget is now 391 KB minified; 92 KB gzip holds.
+ * WI-2 (2026-12-19): the chat's proposal of work item changes (its kind, the change with its phase, cancel, duplicate
+ * and reason, the applied `changed` list, its two limits) and the `specs.agent_work_item_changes` flag, which the
+ * chat's Apply changes card reads, add 810 bytes minified and 100 gzip (400,304 and 93,700 on Linux before them, with
+ * FB-2; 401,114 and 93,800 with them), past 391 KB by 730 bytes. The budget is now 392 KB minified; 92 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -366,7 +370,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 391 * 1024, gzipBytes: 92 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 392 * 1024, gzipBytes: 92 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

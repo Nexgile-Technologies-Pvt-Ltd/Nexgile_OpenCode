@@ -263,9 +263,10 @@ describe('specs:agentChatSend', () => {
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the read patterns, eleven write tools by name (GRN-1.1: set_workflow_state; TST-2: propose_test_cases; TST-5:
-    // file_bug) and the Questions card
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(17)
+    // the read patterns, twelve write tools by name (GRN-1.1: set_workflow_state; TST-2: propose_test_cases; TST-5:
+    // file_bug; WI-2: propose_work_item_changes) and the Questions card
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(18)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
