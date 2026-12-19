@@ -354,6 +354,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
 
+### specs.tests
+
+- **When**: the Tests module (TST-1) misbehaves: test case routes endanger the service or the database, case text
+  shows up where it should not, or the module has to be taken away from every organisation at once.
+- **What people see**: the project's **Tests** tab is hidden; every test case route (`/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases…`,
+  `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) answers 403 `feature_disabled`; the MCP tools
+  `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot be attached to a test case; the
+  requirements page shows no test counts. **Keeps working**: everything else in Specs, work items included. No test
+  case is deleted.
+- **Command and back on**: `kill specs.tests`, then `set specs.tests --enabled true`; the tab, the routes and the
+  tools come back at once with every case as it was. Runbook: [../specs/tests.md](../specs/tests.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

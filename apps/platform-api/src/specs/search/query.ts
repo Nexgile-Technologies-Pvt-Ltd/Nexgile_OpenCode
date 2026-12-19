@@ -43,6 +43,8 @@ export interface SpecsSearchInput {
   q: string
   projectId?: string
   type?: SpecsSearchObjectType
+  /** Object types left out whatever the query asks (`test_case` while the organisation's `specs.tests` is off). */
+  without?: readonly SpecsSearchObjectType[]
   cursor?: SpecsSearchCursor | null
   limit?: number
 }
@@ -145,7 +147,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
     if (scope.length === 0) throw new SpecsSearchNotFound('no such project')
   }
   if (filters.projectKeys) scope = scope.filter((p) => filters.projectKeys!.includes(p.key))
-  const types = searchTypes(input.type, filters)
+  const types = searchTypes(input.type, filters).filter((t) => !input.without?.includes(t))
   if (!text) return { items: [], nextCursor: null, skipped: 'no_words' }
   if (scope.length === 0 || types.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
   const projectIds = scope.map((p) => p.id)
@@ -207,6 +209,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): 
   if (hits.length === 0) return []
   const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
   const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
+  const caseIds = [...new Set(hits.filter((h) => h.objectType === 'test_case').map((h) => h.objectId))]
   const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const docs = docIds.length
     ? await tx.named('specs.search.documents')<DocumentRow>`
@@ -222,6 +225,11 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): 
     ? await tx.named('specs.search.items')<{ id: string; title: string }>`
         select id, title from work_items where org_id = ${tx.orgId} and id = any(${uuids(itemIds)}::uuid[])`
     : []
+  const cases = caseIds.length
+    ? await tx.named('specs.search.test_cases')<{ id: string; number: number; title: string }>`
+        select id, number, title from test_cases where org_id = ${tx.orgId} and id = any(${uuids(caseIds)}::uuid[]) and deleted_at is null`
+    : []
+  const caseById = new Map(cases.map((c) => [c.id, c]))
   const docById = new Map(docs.map((d) => [d.id, d]))
   const slugById = new Map(specs.map((s) => [s.id, s.slug]))
   const itemById = new Map(items.map((i) => [i.id, i]))
@@ -237,6 +245,12 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): 
       const itemKey = h.anchor.key
       if (!item || !itemKey) continue
       out.push({ ...base, title: item.title, anchor: { key: itemKey }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/items/${enc(itemKey)}` })
+      continue
+    }
+    if (h.objectType === 'test_case') {
+      const found = caseById.get(h.objectId)
+      if (!found) continue
+      out.push({ ...base, title: found.title, anchor: { key: `TC-${found.number}` }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/tests/cases/${found.number}` })
       continue
     }
     const doc = h.documentId ? docById.get(h.documentId) : undefined

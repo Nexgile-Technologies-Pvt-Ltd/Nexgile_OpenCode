@@ -13,7 +13,7 @@
  */
 import { decodeSpecsSearchCursor, parseSpecsSearchQuery, SPECS_SEARCH_LIMITS, specsSearchFilterKeys, type SPECS_SEARCH_ROUTES } from '@nexgile/platform-client'
 import { isDbUnavailable } from '@nexgile/db'
-import { orgScope } from '../../authz/authorize.ts'
+import { memberIdOf, orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -82,7 +82,15 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
           const answer = await searchSpecs(
             orgScope(ctx).tx,
             searchViewerOf(ctx),
-            { q: query.q, ...(query.projectId ? { projectId: query.projectId } : {}), ...(query.type ? { type: query.type } : {}), cursor, limit: query.limit },
+            {
+              q: query.q,
+              ...(query.projectId ? { projectId: query.projectId } : {}),
+              ...(query.type ? { type: query.type } : {}),
+              cursor,
+              limit: query.limit,
+              // TST-1: no test case while the Tests kill switch is off for the caller
+              ...(deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: memberIdOf(ctx.principal) }) ? {} : { without: ['test_case' as const] }),
+            },
             { sleepSeconds },
           )
           if (answer.items.length === 0 && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })

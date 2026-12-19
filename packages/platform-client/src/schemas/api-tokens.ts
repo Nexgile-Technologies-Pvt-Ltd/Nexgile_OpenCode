@@ -8,7 +8,8 @@
  *
  * `specs:read` and `specs:write` (HND-04) reach the Specs MCP endpoint `/mcp`, for coding agents that cannot sign in
  * through OAuth; they are also the OAuth scopes of that endpoint (`OAUTH_SCOPES`, HND-06). `specs:read` also reaches
- * the search route `GET /api/v1/orgs/:orgId/specs-search` (SPC-14), as its person.
+ * the search route `GET /api/v1/orgs/:orgId/specs-search` (SPC-14), as its person; `specs:read` and `specs:write` also
+ * reach the test case routes (TST-1: read, and create, change and comment; deleting is session only).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'

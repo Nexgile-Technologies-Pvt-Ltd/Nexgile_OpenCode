@@ -3,7 +3,7 @@
  * `bun run --cwd apps/platform-api specs:search:reindex [--project <id>]`).
  *
  * Organisations in id order (`db.system('specs.search.reindex')`, ids only), and in each the documents, then the
- * comment threads, then the work items, in id order and in batches of `REINDEX_BATCH` per transaction of the
+ * comment threads, then the work items, then the test cases (TST-1), in id order and in batches of `REINDEX_BATCH` per transaction of the
  * organisation. After each batch the position is handed to `onBatch` (the script keeps it in a state file), so a run
  * that stopped resumes after the last batch it finished. Each object goes through the indexer, which writes only what
  * differs from the source: a second run writes nothing. Each organisation finished gets an audit row
@@ -11,10 +11,10 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
-import { addWrites, indexDocument, indexThread, indexWorkItem, NO_WRITE, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexTestCase, indexThread, indexWorkItem, NO_WRITE, type IndexWrite } from './indexer.ts'
 
 export const REINDEX_BATCH = 500
-export const REINDEX_TYPES = ['document', 'thread', 'work_item'] as const
+export const REINDEX_TYPES = ['document', 'thread', 'work_item', 'test_case'] as const
 export type ReindexType = (typeof REINDEX_TYPES)[number]
 
 /** Where a run is: the next object is after `afterId` of `type` in `orgId`. */
@@ -28,6 +28,7 @@ export interface ReindexCounts {
   documents: number
   threads: number
   workItems: number
+  testCases: number
   write: IndexWrite
 }
 
@@ -75,7 +76,9 @@ async function nextIds(tx: OrgTx, type: ReindexType, projectId: string | null, a
       ? await tx.named('specs.search.reindex.documents')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and ${project} and id > ${after} order by id limit ${limit}`
       : type === 'thread'
         ? await tx.named('specs.search.reindex.threads')<{ id: string }>`select id from spec_comment_threads where org_id = ${tx.orgId} and ${project} and id > ${after} order by id limit ${limit}`
-        : await tx.named('specs.search.reindex.items')<{ id: string }>`select id from work_items where org_id = ${tx.orgId} and ${project} and id > ${after} order by id limit ${limit}`
+        : type === 'work_item'
+          ? await tx.named('specs.search.reindex.items')<{ id: string }>`select id from work_items where org_id = ${tx.orgId} and ${project} and id > ${after} order by id limit ${limit}`
+          : await tx.named('specs.search.reindex.test_cases')<{ id: string }>`select id from test_cases where org_id = ${tx.orgId} and ${project} and id > ${after} order by id limit ${limit}`
   return rows.map((r) => r.id)
 }
 
@@ -89,7 +92,7 @@ async function chunkCount(db: Db, orgId: string, projectId: string | null): Prom
   return Number(rows[0]?.n ?? 0)
 }
 
-const empty = (): ReindexCounts => ({ documents: 0, threads: 0, workItems: 0, write: NO_WRITE })
+const empty = (): ReindexCounts => ({ documents: 0, threads: 0, workItems: 0, testCases: 0, write: NO_WRITE })
 
 /** Runs (or resumes) a reindex; see the file comment. */
 export async function reindexSearch(deps: { db: Db; auditSink?: AuditSink }, opts: ReindexOptions = {}): Promise<ReindexResult> {
@@ -116,7 +119,7 @@ export async function reindexSearch(deps: { db: Db; auditSink?: AuditSink }, opt
           async (tx) => {
             const ids = await nextIds(tx, type, projectId, afterId, batch)
             let write = NO_WRITE
-            for (const id of ids) write = addWrites(write, await (type === 'document' ? indexDocument(tx, id) : type === 'thread' ? indexThread(tx, id) : indexWorkItem(tx, id)))
+            for (const id of ids) write = addWrites(write, await (type === 'document' ? indexDocument(tx, id) : type === 'thread' ? indexThread(tx, id) : type === 'work_item' ? indexWorkItem(tx, id) : indexTestCase(tx, id)))
             return { ids, write }
           },
           { name: 'specs.search.reindex.batch' },
@@ -127,7 +130,8 @@ export async function reindexSearch(deps: { db: Db; auditSink?: AuditSink }, opt
         for (const c of [counts, total]) {
           if (type === 'document') c.documents += done.ids.length
           else if (type === 'thread') c.threads += done.ids.length
-          else c.workItems += done.ids.length
+          else if (type === 'work_item') c.workItems += done.ids.length
+          else c.testCases += done.ids.length
           c.write = addWrites(c.write, done.write)
         }
         await opts.onBatch?.({ orgId, type, afterId }, total)
@@ -148,6 +152,7 @@ export async function reindexSearch(deps: { db: Db; auditSink?: AuditSink }, opt
         documents: counts.documents,
         threads: counts.threads,
         work_items: counts.workItems,
+        test_cases: counts.testCases,
         chunks: held,
         chunks_inserted: counts.write.inserted,
         chunks_updated: counts.write.updated,

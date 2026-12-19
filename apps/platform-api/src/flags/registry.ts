@@ -341,6 +341,30 @@ export const FLAGS = [
     enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list)",
   },
   {
+    key: 'specs.tests',
+    description:
+      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case route answers 403 feature_disabled, the MCP tools list_test_cases and get_test_case refuse with feature_disabled, and files cannot be attached to a test case. Test cases stay in the database and come back as they were when it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    gates: {
+      routes: [
+        'specs.testCases.list',
+        'specs.testCases.create',
+        'specs.testCases.bulk',
+        'specs.testCases.criteria',
+        'specs.testCases.get',
+        'specs.testCases.update',
+        'specs.testCases.delete',
+        'specs.testCases.history',
+        'specs.testCases.comments',
+        'specs.testCases.comment',
+      ],
+    },
+    enforcedIn: 'mcp/tools/list-test-cases.ts and get-test-case.ts (feature_disabled), specs/attachments.ts (an upload to a test case answers 403 feature_disabled) and the web app (the Tests tab)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

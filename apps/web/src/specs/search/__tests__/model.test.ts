@@ -4,8 +4,8 @@
  * filters; the query is cut at the API's 200 characters; results group by kind in their ranked order.
  */
 import { describe, expect, test } from 'bun:test'
-import { groupResults, queryFilters, queryWords, resultPlace, searchableQuery, toggleFilter } from '../model'
-import { commentResult, documentResult, itemResult } from './fixtures'
+import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, withoutTests } from '../model'
+import { commentResult, documentResult, itemResult, testCaseResult } from './fixtures'
 
 describe('filter words', () => {
   test('a chip adds its word, and takes it away again in any spelling the API reads as it', () => {
@@ -40,6 +40,24 @@ describe('filter words', () => {
   })
 })
 
+describe('TST-1: the in:tests filter', () => {
+  test('its chip adds and removes it, in any spelling the API reads as it; it is a filter, not a word', () => {
+    expect(toggleFilter('lockout', 'in:tests')).toBe('lockout in:tests')
+    expect(toggleFilter('lockout in:test', 'in:tests')).toBe('lockout')
+    expect(toggleFilter('IN:Tests lockout', 'in:tests')).toBe('lockout')
+    expect(queryFilters('lockout in:tests in:items')).toEqual(['in:tests', 'in:items'])
+    expect(queryFilters('"in:tests" lockout')).toEqual([])
+  })
+
+  test('while test cases are off, neither the chip nor the help word is offered', () => {
+    expect(withoutTests(FILTER_CHIPS, true).map(c => c.token)).toContain('in:tests')
+    expect(withoutTests(FILTER_CHIPS, false).map(c => c.token)).not.toContain('in:tests')
+    expect(withoutTests(FILTER_CHIPS, false)).toHaveLength(FILTER_CHIPS.length - 1)
+    expect(withoutTests(FILTER_SYNTAX, false)).not.toContain('in:tests')
+    expect(withoutTests(FILTER_SYNTAX, true)).toEqual([...FILTER_SYNTAX])
+  })
+})
+
 describe('the query', () => {
   test('trimmed, and cut at 200 characters (emoji count as one), as the API takes it', () => {
     expect(searchableQuery('  lockout  ')).toBe('lockout')
@@ -59,6 +77,16 @@ describe('results', () => {
     expect(groups.document.map(r => r.title)).toEqual(['A', 'C'])
     expect(groups.work_item).toEqual([b])
     expect(groups.comment).toEqual([d])
+    expect(groups.test_case).toEqual([])
+  })
+
+  test('TST-1: test cases are a fourth group, last; a case shows its key below its title', () => {
+    const tc = testCaseResult()
+    const groups = groupResults([tc, documentResult()])
+    expect(groups.test_case).toEqual([tc])
+    expect(SEARCH_KINDS).toEqual(['document', 'comment', 'work_item', 'test_case'])
+    expect(resultPlace(tc)).toBe('TC-4')
+    expect(resultPlace(testCaseResult({ anchor: {} }))).toBe('')
   })
 
   test("where a result is: a section's heading path, an item's key, a comment's document", () => {

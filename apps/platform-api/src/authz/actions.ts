@@ -98,7 +98,15 @@ export const FEEDBACK_RESOURCE_ACTION_NAMES = ['feedback.read', 'feedback.triage
  */
 export const AUTOMATION_RESOURCE_ACTION_NAMES = ['automations.read', 'automations.manage'] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones). */
+/**
+ * Tests (TST-1): reading a project's test cases (every project role), commenting on them (Commenters and above),
+ * writing them (Editors and above) and deleting them (Admins and Owners). Only the `tests_project` and `test_case`
+ * resolvers (src/testing/authz.ts) give them, from the person's project role; `specs:read` and `specs:write` narrow a
+ * token to reading or writing, and `tests.manage` stays with a signed-in person.
+ */
+export const TESTS_RESOURCE_ACTION_NAMES = ['tests.read', 'tests.comment', 'tests.write', 'tests.manage'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones, TST-1 the tests ones). */
 export const RESOURCE_ONLY_ACTION_NAMES = [
   'workspace.connect',
   'workspace.secret.manage',
@@ -106,6 +114,7 @@ export const RESOURCE_ONLY_ACTION_NAMES = [
   ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
   ...FEEDBACK_RESOURCE_ACTION_NAMES,
   ...AUTOMATION_RESOURCE_ACTION_NAMES,
+  ...TESTS_RESOURCE_ACTION_NAMES,
 ] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const

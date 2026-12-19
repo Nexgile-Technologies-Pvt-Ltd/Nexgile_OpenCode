@@ -25,14 +25,20 @@ describe('scope registry', () => {
       if (name === 'workspaces:connect') continue
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
-      const area = name.startsWith('skills:') ? 'skills.' : 'specs.'
-      for (const a of actions) expect([name, a, isAction(a), a.startsWith(area)]).toEqual([name, a, true, true])
+      // TST-1: the specs scopes also reach the Tests module's own actions (tests.read, tests.write, tests.comment)
+      const areas = name.startsWith('skills:') ? ['skills.'] : ['specs.', 'tests.']
+      for (const a of actions) expect([name, a, isAction(a), areas.some((area) => a.startsWith(area))]).toEqual([name, a, true, true])
     }
     // SAG-03: review and the library's settings have no scope (sessions only)
     expect(OAUTH_SCOPE_ACTIONS['skills:read']).toEqual(['skills.read'])
     expect(OAUTH_SCOPE_ACTIONS['skills:write']).toEqual(['skills.publish', 'skills.install'])
     expect(Object.values(SCOPES).flat()).not.toContain('skills.review')
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
+    // TST-1: reading and writing test cases; deleting them (tests.manage) has no scope
+    expect(OAUTH_SCOPE_ACTIONS['specs:read']).toContain('tests.read')
+    expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('tests.write')
+    expect([...OAUTH_SCOPE_ACTIONS['specs:write']]).toEqual(expect.arrayContaining(['tests.write', 'tests.comment']))
+    expect(Object.values(SCOPES).flat()).not.toContain('tests.manage')
   })
 
   test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {

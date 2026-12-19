@@ -37,7 +37,18 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
       const answer = await inOrg(deps, ctx, org, 'search_specs', (tx) =>
-        searchSpecs(tx, { userId: ctx.principal.userId, orgRole: org.role }, { q: input.query, ...(projectId ? { projectId } : {}), ...(input.type ? { type: input.type } : {}), limit: limit - results.length }),
+        searchSpecs(
+          tx,
+          { userId: ctx.principal.userId, orgRole: org.role },
+          {
+            q: input.query,
+            ...(projectId ? { projectId } : {}),
+            ...(input.type ? { type: input.type } : {}),
+            limit: limit - results.length,
+            // TST-1: no test case while the Tests kill switch is off
+            ...(deps.app.flags.isEnabled('specs.tests', { orgId: org.id, userId: ctx.principal.userId }) ? {} : { without: ['test_case' as const] }),
+          },
+        ),
       )
       for (const r of answer.items) results.push({ ...r, organisation: org.slug })
     } catch (err) {
@@ -54,7 +65,9 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const where = (r: (typeof results)[number]) =>
     r.objectType === 'work_item'
       ? `work item ${r.anchor.key}`
-      : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+      : r.objectType === 'test_case'
+        ? `test case ${r.anchor.key} in ${r.projectKey}`
+        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

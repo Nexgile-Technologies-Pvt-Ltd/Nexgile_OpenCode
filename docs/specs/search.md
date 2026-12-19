@@ -1,7 +1,7 @@
 # Search in Specs
 
 SPC-14 (#458). One search over a project's or an organisation's spec documents, product, steering and system design
-documents, comments and work items, showing only what the person may read. Until decision D7 is taken it runs on
+documents, comments, work items and test cases, showing only what the person may read. Until decision D7 is taken it runs on
 PostgreSQL 16 full-text search in the platform's own database, with no separate search service.
 
 The index landed with M1; the query, the API and the MCP tool with M2; the search box and page with M3 (below).
@@ -13,6 +13,7 @@ The index landed with M1; the query, the API and the MCP tool with M2; the searc
 | Spec documents (requirements, bugfix, design, tasks) and product, steering and system design documents | Top-level blocks (SPC-15's `splitSpecBlocks`) grouped under their nearest heading, at most 2,000 characters a chunk; a longer block is cut at line ends | The section: its heading path (such as "Requirement 2 > Acceptance Criteria") and the block it starts at (its number among the document's top-level blocks, from 0, as the editor counts them); a task list also keeps its first task's id |
 | Comments | One chunk per comment: its body, with mentions written as `@Name`, then the quote of its thread | The thread (resolved threads stay searchable, marked resolved) |
 | Work items | One chunk per item: key, title, purpose, acceptance lines, out of scope and label names | The item |
+| Test cases (TST-1) | One chunk per case: its key (`TC-2`) and title; typing a key finds that case first | The case |
 
 The document's title (an H1 that opens it) is not part of a heading path: it is the result's title. Front matter and
 fenced code are indexed as text. HTML comments (`<!-- … -->`) are not.
@@ -53,7 +54,7 @@ What a person types is read in two parts: the filters, then the words.
 
 | Filter | Keeps |
 |---|---|
-| `in:documents`, `in:comments`, `in:items` | one kind of result (also `document`, `comment`, `item`) |
+| `in:documents`, `in:comments`, `in:items`, `in:tests` | one kind of result (also `document`, `comment`, `item`, `test`) |
 | `project:NEX` | one project, by key (one the person can view) |
 | `spec:sign-in` | one spec, by slug: its documents, their comments and its work items |
 | `kind:requirements` (`bugfix`, `design`, `tasks`, `product`, `steering`, `system_design`) | documents of that kind and their comments |

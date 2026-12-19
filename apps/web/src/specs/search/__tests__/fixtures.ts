@@ -66,6 +66,22 @@ export function itemResult(overrides: Partial<SpecsSearchResult> = {}): SpecsSea
   }
 }
 
+/** TST-1: a test case, found by its key or title. */
+export function testCaseResult(overrides: Partial<SpecsSearchResult> = {}): SpecsSearchResult {
+  return {
+    objectType: 'test_case',
+    objectId: '00000000-0000-4000-8000-0000000000a1',
+    projectId: '00000000-0000-4000-8000-000000000501',
+    projectKey: 'NEX',
+    title: 'Five failed sign-ins start a lockout',
+    snippet: marked('TC-4 Five failed sign-ins start a [[lockout]]'),
+    anchor: { key: 'TC-4' },
+    url: '/o/acme-dev/specs/NEX/tests/cases/4',
+    updatedAt: '2026-12-04T05:00:00.000Z',
+    ...overrides,
+  }
+}
+
 export function searched(items: SpecsSearchResult[], overrides: Partial<SpecsSearchState> = {}): SpecsSearchState {
   return { ...IDLE_SEARCH, query: 'lockout', status: 'done', items, ...overrides }
 }

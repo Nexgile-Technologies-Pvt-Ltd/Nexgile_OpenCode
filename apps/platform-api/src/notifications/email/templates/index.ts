@@ -288,6 +288,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
+  'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -347,6 +349,24 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
     heading: subject,
     paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.work_item.action` }, href: workItemPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** The page of a test case (TST-1): `/o/:orgSlug/specs/:projectKey/tests/cases/:number`. */
+export function testCasePath(ctx: RenderContext, data: { projectKey: string; caseKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/cases/${enc(data.caseKey.replace(/^TC-/, ''))}`
+}
+
+/** TST-1: a case the recipient became the default assignee of, or a mention in its discussion (never the comment's text). */
+function testCaseEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload<'specs.test_case.assigned'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), caseKey: data.caseKey }
+  const subject: Msg = { key: `${P}.specs.test_case.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.test_case.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.test_case.action` }, href: testCasePath(ctx, data) },
     reason: reason(ctx),
   }
 }

@@ -254,6 +254,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   feedback: 'specs',
   knowledge: 'specs',
   skillsLibrary: 'specs',
+  // Specs product: TST epic (test cases, runs and plans).
+  tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',
   connectAgent: 'specs',

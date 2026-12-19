@@ -63,6 +63,11 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   // SAG-04: a project's automations follow the project role (src/automations/authz.ts).
   'automations.read': 'resource',
   'automations.manage': 'resource',
+  // TST-1: a project's tests follow the project role (src/testing/authz.ts).
+  'tests.read': 'resource',
+  'tests.comment': 'resource',
+  'tests.write': 'resource',
+  'tests.manage': 'resource',
 }
 
 /** True when `role` may do `action` on its organisation without a resource grant. */

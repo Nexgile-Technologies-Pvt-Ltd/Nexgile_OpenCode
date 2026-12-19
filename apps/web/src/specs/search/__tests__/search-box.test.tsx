@@ -16,13 +16,14 @@ import { isSearchShortcut, searchProblem } from '../model'
 import { SearchBoxView, type SearchBoxViewProps } from '../SearchBox'
 import { SearchPageView } from '../SearchPage'
 import { IDLE_SEARCH } from '../useSpecsSearch'
-import { commentResult, documentResult, itemResult, searched } from './fixtures'
+import { commentResult, documentResult, itemResult, searched, testCaseResult } from './fixtures'
 
 const noop = () => {}
 function box(props: Partial<SearchBoxViewProps>): string {
   return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
-const page = (value: string, state = IDLE_SEARCH) => render(<SearchPageView value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} />)
+const page = (value: string, state = IDLE_SEARCH, testsOn?: boolean) =>
+  render(<SearchPageView value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(testsOn === undefined ? {} : { testsOn })} />)
 
 function apiError(status: number, code: PlatformErrorCode, details?: Record<string, unknown>) {
   return new PlatformApiError({ status, code, message: 'English words a page never shows', ...(details ? { details } : {}), requestId: 'req_1' })
@@ -119,6 +120,28 @@ describe('the search page', () => {
     expect(textOf(page('quokka', searched([], { query: 'quokka' })))).toContain(en('specs.search.page.none', { query: 'quokka' }))
     const html = page('the', { ...IDLE_SEARCH, query: 'the', status: 'error', problem: { key: 'specs.search.errors.timeout', retryable: true } })
     expect(textOf(html)).toContain('Search took too long. Try more specific words.')
+  })
+
+  test('TST-1: test cases are their own group, last, with the case key below the title and a link to the case', () => {
+    const html = page('lockout', searched([testCaseResult(), itemResult()]))
+    expect([...html.matchAll(/data-search-group="([a-z_]+)"/g)].map(m => m[1])).toEqual(['work_item', 'test_case'])
+    const text = textOf(html)
+    expect(text).toContain(`${en('specs.search.groups.tests')} (1)`)
+    expect(text).toContain('Five failed sign-ins start a lockout')
+    expect(html).toContain('data-search-result="test_case"')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/tests/cases/4"')
+    expect(html).toMatch(/data-search-place="">TC-4</)
+  })
+
+  test('TST-1: the in:tests chip and help word while test cases are on, neither while they are off; a typed in:tests still has its remove chip', () => {
+    expect(page('lockout')).toMatch(/aria-pressed="false"[^>]*data-search-chip="in:tests"/)
+    expect(page('lockout in:tests')).toMatch(/aria-pressed="true"[^>]*data-search-chip="in:tests"/)
+    expect(textOf(page('lockout'))).toContain('in:tests')
+    const off = page('lockout', IDLE_SEARCH, false)
+    expect(off).not.toContain('data-search-chip="in:tests"')
+    expect(textOf(off)).not.toContain('in:tests')
+    const typed = page('lockout in:tests', IDLE_SEARCH, false)
+    expect(typed).toContain(`aria-label="${en('specs.search.filters.remove', { filter: 'in:tests' })}"`)
   })
 
   test('more results: the button while there is a next page', () => {

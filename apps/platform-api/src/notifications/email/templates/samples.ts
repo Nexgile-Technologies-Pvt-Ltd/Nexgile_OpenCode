@@ -10,6 +10,7 @@ export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
 const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
 const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
 const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
+const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
@@ -65,6 +66,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
+  'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
+  'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'automations.run_as_requested': {
     automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
     projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',

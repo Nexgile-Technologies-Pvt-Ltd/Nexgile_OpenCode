@@ -44,7 +44,10 @@ describe('the filters of the box', () => {
     expect(searchTypes('work_item', parseSpecsSearchQuery('is:resolved x').filters)).toEqual([])
     expect(searchTypes(undefined, parseSpecsSearchQuery('kind:design x').filters)).toEqual(['document', 'comment'])
     expect(searchTypes('comment', {})).toEqual(['comment'])
-    expect(searchTypes(undefined, {})).toEqual(['document', 'comment', 'work_item'])
+    expect(searchTypes(undefined, {})).toEqual(['document', 'comment', 'work_item', 'test_case'])
+    // TST-1: in:tests keeps test cases; a work item status leaves none of them
+    expect(searchTypes(undefined, parseSpecsSearchQuery('in:tests checkout').filters)).toEqual(['test_case'])
+    expect(searchTypes(undefined, parseSpecsSearchQuery('in:tests status:done x').filters)).toEqual([])
   })
 })
 

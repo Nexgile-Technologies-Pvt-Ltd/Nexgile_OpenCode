@@ -1824,6 +1824,47 @@ the cursor), `snippet-marks.test.ts`, `search-verbs.test.ts`, `alerts.test.ts`, 
 limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches over 200,000 chunks with the plan);
 `scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`.
 
+## Test cases
+
+`src/testing/` is the Tests module (TST-1, [docs/specs/tests.md](../../docs/specs/tests.md)): a project's test cases
+(`TC-<n>`), their labels, linked work items and acceptance criteria, history and discussion. The tables are
+`test_cases`, `test_counters`, `test_case_labels`, `test_case_work_items`, `test_case_criteria`, `test_case_events`
+and `test_comments` (migration `0096_specs_tests.sql`); the shapes and limits (`TEST_LIMITS`) are in
+`packages/platform-client/src/schemas/specs-tests.ts`.
+
+- `authz.ts`: the resource-only actions `tests.read` (every project role), `tests.comment` (Commenter and up),
+  `tests.write` (Editor and up) and `tests.manage` (Admin and Owner), from SPC-01's effective role; the resolvers
+  `tests_project` and `test_case` (a deleted case is not found). Token and OAuth scopes only narrow them.
+- `store.ts` the queries (the list's filters and grouping, offset cursors, the criteria counts), `service.ts` the
+  checks and changes (each writes `test_case_events` and its activity and audit row with `recordSpecsEvent` in the
+  same transaction), `routes.ts` the handlers. Search indexes a case's key and title (`specs/search/indexer.ts`,
+  `indexTestCase`); the MCP read tools are `mcp/tools/list-test-cases.ts` and `get-test-case.ts`.
+
+**Endpoints** (all under `/api/v1/orgs/:orgId`; session, personal API token or OAuth with `specs:read` for reads and
+`specs:write` for writes, except delete):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/test-cases?q&status&assignee&label&workItem&criterion&groupBy&limit&cursor` | `specs.testCases.list` | `tests.read` |
+| `POST /spec-projects/:projectId/test-cases` | `specs.testCases.create` (201, `Idempotency-Key`) | `tests.write` |
+| `POST /spec-projects/:projectId/test-cases/bulk` | `specs.testCases.bulk` | `tests.write`; with `delete`, `tests.manage` (session only) |
+| `GET /spec-projects/:projectId/test-criteria?specId` | `specs.testCases.criteria` | `tests.read` |
+| `GET /test-cases/:caseId` | `specs.testCases.get` | `tests.read` |
+| `PATCH /test-cases/:caseId` `{ version, … }` | `specs.testCases.update` | `tests.write` |
+| `DELETE /test-cases/:caseId` | `specs.testCases.delete` (session only) | `tests.manage` |
+| `GET /test-cases/:caseId/history` | `specs.testCases.history` | `tests.read` |
+| `GET /test-cases/:caseId/comments` | `specs.testCases.comments` | `tests.read` |
+| `POST /test-cases/:caseId/comments` | `specs.testCases.comment` (201, `Idempotency-Key`) | `tests.comment` |
+
+Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Limits: 5,000
+live cases a project, 50 steps a case (4,000 characters each text), 20 labels, 50 work items, 100 criteria; reads 600
+and writes 120 a minute per person, comments 30 a minute. 422 `invalid_test_case` names the field and the rule; 409
+`version_conflict` carries the case as it is now (`details.current`); bulk changes are all or nothing (404 with
+`details.missing`). Notifications (PLT-12): `specs.test_case.assigned` to a new default assignee other than the one
+acting, `specs.test_case.mentioned` to each person mentioned. A member removed from the project, or whose new role may
+not write test cases, is cleared as default assignee (`specs/members.ts`). OPS-16's `specs.tests` off is 403
+`feature_disabled` on every route, `feature_disabled` from the two MCP tools, and no test case in search.
+
 ## Automations
 
 `src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project

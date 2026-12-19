@@ -281,6 +281,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.org.createNote` (POST /api/v1/orgs/:orgId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.list` (GET /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -355,6 +356,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.testCases.bulk` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.comment` (POST /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.comments` (GET /api/v1/orgs/:orgId/test-cases/:caseId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.criteria` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-criteria) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.delete` (DELETE /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.get` (GET /api/v1/orgs/:orgId/test-cases/:caseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.history` (GET /api/v1/orgs/:orgId/test-cases/:caseId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.themeProposals.accept` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themeProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -565,6 +576,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
+| A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -746,6 +759,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Runs that start, all the organisation's automations together | organisation | 120 (`AUTOMATION_ORG_RUNS_PER_HOUR`) | 1 h | the run is `skipped` / `org_hourly_limit` | SAG-04 |
 | Depth of a chain of automations (work of one automation firing another) | run | 3 | — | the run is `skipped` / `loop_guard` | SAG-04 |
 | Refusals in a row (a cost limit, an action its run-as person may not take) | automation | 5 | — | the automation is paused `failing`; its creator, run-as person and the project's admins are told | SAG-04 |
+| Test cases (not deleted) | spec project | 5,000 | — | 422 `limit_reached` (`details.limit`: `cases_per_project`) | TST-1 |
+| A test case's title, description and preconditions | test case | 300, 20,000 and 20,000 characters | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
+| A test case's steps (an action and an expected result each) | test case | 50 steps of 4,000 characters each | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
+| A test case's labels, work items and criteria | test case | 20, 50 and 100 | — | 400 `validation_failed`; over 20 labels after a bulk change: 422 `invalid_test_case` | TST-1 |
+| Comments on a test case | test case | 1,000 | — | 422 `limit_reached` (`details.limit`: `comments_per_case`) | TST-1 |
+| One test case comment | comment | 4,000 characters, 10 mentions | — | 400 `validation_failed` (characters), 422 `too_many_mentions` | TST-1 |
+| Test cases one bulk change names | request | 100 | — | 400 `validation_failed` | TST-1 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

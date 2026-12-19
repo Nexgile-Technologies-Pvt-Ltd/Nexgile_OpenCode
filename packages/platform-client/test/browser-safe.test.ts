@@ -135,13 +135,17 @@
  *
  * EDT-7: the five routes of one document's shares and their schemas (a share, the list, the person's Shared with me
  * page), which the Share dialog, the Specs home and the shared document page call, take the own code past 297 KB
- * minified and 73 KB gzip (303,404 and 74,586 on Linux before them, 305,393 and 75,003 with them). The budgets are now
- * 300 KB and 74 KB.
+ * minified and 73 KB gzip (303,404 and 74,586 on Linux before them, 305,393 and 75,003 with them). The budgets were
+ * then 300 KB and 74 KB.
  *
  * AUTO-1.1: the `agent_prompt` action (its instructions and per-tool settings), a run's agent tools and a chat's
  * automation, which the Automations pages and Ask the agent read, add 919 bytes minified and 182 gzip (305,393 and
  * 75,003 on Linux before them, 306,312 and 75,185 with them; 306,851 and 75,276 once KB-1.3's previews landed beside
  * them), within 300 KB and 74 KB.
+ *
+ * TST-1: the test case routes and schemas (`specs-tests.ts`), which the web app's Tests tab uses, take the own code past
+ * 300 KB minified and 74 KB gzip (306,851 and 75,276 on Linux before them, 317,990 and 77,363 with them). The budgets
+ * are now 312 KB and 76 KB, which leaves room for TST-1.2's test case files and criterion texts.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -157,7 +161,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 300 * 1024, gzipBytes: 74 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 312 * 1024, gzipBytes: 76 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -39,6 +39,7 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  TEST_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -174,6 +175,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.orgTemplates.*', 'DOC-5'],
+  ['specs.testCases.*', 'TST-1'],
   ['skills.library.*', 'SAG-03'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
@@ -662,6 +664,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...knowledgeRows(c),
       ...feedbackRows(c),
       ...automationRows(c),
+      ...testCaseRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -900,6 +903,36 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       owner: 'SAG-05',
       variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
     },
+  ]
+}
+
+/** TST-1's test cases: how many a project holds, the fields of one case, its discussion, and one bulk change. */
+function testCaseRows(): Limit[] {
+  const t = TEST_LIMITS
+  const invalid = '422 `invalid_test_case` naming the field; nothing is stored'
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  return [
+    { what: 'Test cases (not deleted)', key: 'spec project', limit: num(t.casesPerProject), window: '—', over: reached('cases_per_project'), owner: 'TST-1' },
+    {
+      what: "A test case's title, description and preconditions",
+      key: 'test case',
+      limit: `${num(t.titleChars)}, ${num(t.descriptionChars)} and ${num(t.preconditionsChars)} characters`,
+      window: '—',
+      over: invalid,
+      owner: 'TST-1',
+    },
+    { what: "A test case's steps (an action and an expected result each)", key: 'test case', limit: `${num(t.stepsPerCase)} steps of ${num(t.stepChars)} characters each`, window: '—', over: invalid, owner: 'TST-1' },
+    {
+      what: "A test case's labels, work items and criteria",
+      key: 'test case',
+      limit: `${num(t.labelsPerCase)}, ${num(t.workItemsPerCase)} and ${num(t.criteriaPerCase)}`,
+      window: '—',
+      over: `400 \`validation_failed\`; over ${num(t.labelsPerCase)} labels after a bulk change: 422 \`invalid_test_case\``,
+      owner: 'TST-1',
+    },
+    { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
+    { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
+    { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
   ]
 }
 

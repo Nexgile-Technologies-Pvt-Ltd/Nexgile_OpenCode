@@ -35,6 +35,7 @@ import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
+import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
@@ -525,6 +526,47 @@ function feedbackFixture(
       const f = await aFeedback(ctx)
       const input = make(f, ctx)
       return { input, ids: f.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** TST-1: a test case of A's project (linked to a work item and a criterion of A's spec) with a comment, made by A's owner. */
+async function aTestCase(ctx: TwoOrgContext): Promise<{ projectId: string; caseId: string; specId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const env: TestsEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const item = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret tested item' })
+      const row = await createTestCase(tx, env, { userId: owner, source: 'person' }, p.projectId, {
+        title: 'A secret test case',
+        description: 'A secret description',
+        preconditions: 'A secret precondition',
+        steps: [{ action: 'A secret action', expected: 'A secret result' }],
+        status: 'active',
+        labels: ['a-secret-label'],
+        workItems: [item.id],
+        criteria: [`${p.slug}:1.1`],
+      })
+      const comment = await addTestCaseComment(tx, env, { userId: owner, source: 'person' }, row.id, { body: 'A secret test comment' })
+      const ids = [...p.ids, row.id, item.id, comment.id, 'A secret test case', 'A secret description', 'A secret precondition', 'A secret action', 'A secret result', 'a-secret-label', 'A secret test comment']
+      return { projectId: p.projectId, caseId: row.id, specId: p.specId, ids }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route that names A's test case or its project. */
+function testCaseFixture(
+  make: (c: Awaited<ReturnType<typeof aTestCase>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aTestCase(ctx)
+      const input = make(c, ctx)
+      return { input, ids: c.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1946,6 +1988,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.drift.retry': driftCheckFixture((d, ctx) => ({ params: { orgId: A(ctx), driftCheckId: d.id } })),
   // SAG-05: A's feedback, themes, links and form; B's owner gets 404, nothing of A (no submitter, title or link), and nothing is stored or changed
   'specs.feedback.submit': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Sent by B', body: 'B was here' } })),
+  'specs.testCases.list': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { q: 'secret', groupBy: 'label' } })),
+  'specs.testCases.create': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { title: 'Made by B', steps: [{ action: 'B acts', expected: 'B sees' }] } })),
+  'specs.testCases.bulk': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { ids: [c.caseId], status: 'deprecated' } })),
+  'specs.testCases.criteria': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { specId: c.specId } })),
+  'specs.testCases.get': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  'specs.testCases.update': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { version: 1, title: 'Renamed by B' } })),
+  'specs.testCases.delete': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  'specs.testCases.history': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),
   'specs.feedback.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId } })),
   'specs.feedback.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), itemId: f.itemId }, body: { status: 'declined', updatedAt: new Date(ctx.world.clock.now).toISOString() } })),

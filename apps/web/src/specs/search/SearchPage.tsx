@@ -1,7 +1,7 @@
 /**
- * The search page, `/o/:orgSlug/specs/search?q=<words>` (SPC-14 step 6): the results of the documents, comments and
- * work items of every project the person can view, in three groups (Documents, Comments, Work items), each in the
- * order the search ranked them, 50 at a time up to the API's ten pages.
+ * The search page, `/o/:orgSlug/specs/search?q=<words>` (SPC-14 step 6): the results of the documents, comments,
+ * work items and test cases (TST-1) of every project the person can view, in four groups (Documents, Comments, Work
+ * items, Test cases), each in the order the search ranked them, 50 at a time up to the API's ten pages.
  *
  * The filter chips mirror the box's filter words: the type, thread state and "assigned to me" chips add or remove
  * `in:documents`, `is:open`, `assignee:me` and so on in the query, and every other filter the query holds
@@ -12,6 +12,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState }
 import { useTranslation } from 'react-i18next'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -20,7 +21,7 @@ import { KeyBadge, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, withoutTests } from './model'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
@@ -31,6 +32,8 @@ export interface SearchPageViewProps {
   onOpen(result: SpecsSearchResult): void
   onMore(): void
   onRetry(): void
+  /** Whether test cases are on (`specs.tests`): off, the page offers no `in:tests` chip. Default on. */
+  testsOn?: boolean
 }
 
 const CHIP = 'inline-flex h-7 items-center gap-1 rounded-full border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -82,12 +85,13 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry }: SearchPageViewProps) {
+export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry, testsOn = true }: SearchPageViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const query = searchableQuery(value)
   const present = queryFilters(value)
-  const chipTokens = new Set<string>(FILTER_CHIPS.map(chip => chip.token))
+  const chips = withoutTests(FILTER_CHIPS, testsOn)
+  const chipTokens = new Set<string>(chips.map(chip => chip.token))
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
   const count = state.items.length
@@ -123,7 +127,7 @@ export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry
           />
           <p id="specs-search-page-help" className="text-label-sm text-foreground/70">
             {t('specs.search.page.help')}{' '}
-            {FILTER_SYNTAX.map((word, index) => (
+            {withoutTests(FILTER_SYNTAX, testsOn).map((word, index) => (
               <span key={word}>
                 {index > 0 && ' '}
                 <code className="whitespace-nowrap rounded bg-foreground/[0.06] px-1 font-mono">{word}</code>
@@ -132,7 +136,7 @@ export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry
           </p>
         </div>
         <div role="group" aria-label={t('specs.search.filters.label')} className="flex flex-wrap gap-2" data-search-chips="">
-          {FILTER_CHIPS.map(chip => {
+          {chips.map(chip => {
             const on = present.includes(chip.token)
             return (
               <button
@@ -203,6 +207,7 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
   const [value, setValue] = useState(queryOfAddress)
   const query = searchableQuery(value)
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client })
+  const testsOn = useFlag('specs.tests', org.orgId)
   const written = useRef(query)
   // the address follows the words (replaced, so Back leaves the page rather than stepping through each key)
   useEffect(() => {
@@ -220,5 +225,5 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <SearchPageView value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} />
+  return <SearchPageView value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} testsOn={testsOn} />
 }

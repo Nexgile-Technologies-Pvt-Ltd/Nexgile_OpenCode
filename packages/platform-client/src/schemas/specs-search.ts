@@ -27,7 +27,7 @@ import { Id, Timestamp } from './common.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
-export const SPECS_SEARCH_OBJECT_TYPES = ['document', 'comment', 'work_item'] as const
+export const SPECS_SEARCH_OBJECT_TYPES = ['document', 'comment', 'work_item', 'test_case'] as const
 export type SpecsSearchObjectType = (typeof SPECS_SEARCH_OBJECT_TYPES)[number]
 export const SpecsSearchObjectTypeSchema = z.enum(SPECS_SEARCH_OBJECT_TYPES)
 
@@ -68,6 +68,8 @@ const IN_VALUES: Record<string, SpecsSearchObjectType> = {
   comment: 'comment',
   items: 'work_item',
   item: 'work_item',
+  tests: 'test_case',
+  test: 'test_case',
 }
 
 const SPEC_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/

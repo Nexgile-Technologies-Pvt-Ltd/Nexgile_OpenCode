@@ -106,6 +106,7 @@ import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
+import { registerTestsResolvers } from './testing/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
@@ -305,6 +306,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerFeedbackResolvers()
   // SAG-04: a project's automations, an automation and a run resolve to automations.read and automations.manage
   registerAutomationResolvers()
+  // TST-1: a project's tests and a test case resolve to tests.read, tests.comment, tests.write and tests.manage
+  registerTestsResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()

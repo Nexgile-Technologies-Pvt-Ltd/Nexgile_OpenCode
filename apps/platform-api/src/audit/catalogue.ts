@@ -57,6 +57,8 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   TEMPLATE_TYPES,
+  TEST_CASE_FIELDS,
+  TEST_CASE_STATUSES,
   THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
@@ -131,6 +133,14 @@ const WorkItemDetails = z.strictObject({
   fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
   statusFrom: WorkItemStatus.optional(),
   statusTo: WorkItemStatus.optional(),
+})
+const TestCaseDetails = z.strictObject({
+  projectId: Uuid,
+  caseId: Uuid,
+  case: z.string().max(12).regex(/^TC-[1-9][0-9]{0,8}$/),
+  fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length),
+  statusFrom: z.enum(TEST_CASE_STATUSES).optional(),
+  statusTo: z.enum(TEST_CASE_STATUSES).optional(),
 })
 const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
 const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
@@ -1409,6 +1419,45 @@ export const AUDIT_ACTIONS = {
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
+  // TST-1: test cases (ids, the case's key, field names and statuses; never a title, a step or a comment's text).
+  'specs.test_case.created': {
+    targetType: 'test_case',
+    details: TestCaseDetails,
+    description: 'Someone made a test case in a project; `fields` names those set (title, steps and status always).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', fields: ['title', 'steps', 'status', 'criteria'], statusTo: 'draft' },
+  },
+  'specs.test_case.updated': {
+    targetType: 'test_case',
+    details: TestCaseDetails,
+    description: "A test case's fields changed (`fields`); a status change also names the status before and after.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', fields: ['status'], statusFrom: 'draft', statusTo: 'active' },
+  },
+  'specs.test_case.deleted': {
+    targetType: 'test_case',
+    details: TestCaseDetails,
+    description: 'A project admin deleted a test case (it leaves the list, search and the criteria counts; its history stays).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', fields: ['deleted'] },
+  },
+  'specs.test_case.commented': {
+    targetType: 'test_case',
+    details: z.strictObject({
+      projectId: Uuid,
+      caseId: Uuid,
+      case: TestCaseDetails.shape.case,
+      commentId: Uuid,
+      source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+      body_chars: Count,
+      mentions: Count,
+    }),
+    description: "Someone wrote in a test case's discussion (the comment's id, source, length and how many people it mentions; never its text).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.test_cases.bulk_updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, count: Count, changed: Count, fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length) }),
+    description: 'Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', count: 12, changed: 10, fields: ['status', 'labels'] },
+  },
   // SPC-17: attachments of spec documents, comments and work items (ids, type and size; never a file name or bytes).
   'specs.attachment.added': {
     targetType: 'spec_attachment',
@@ -1819,9 +1868,9 @@ export const AUDIT_ACTIONS = {
   // SPC-14: the search index rebuilt by an operator (counts only, never a word).
   'specs.search.reindexed': {
     targetType: 'organization',
-    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
-    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments and work items (specs:search:reindex); the chunks it holds after it and what was written.",
-    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
+    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, test_cases: Count.optional(), chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
+    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments, work items and test cases (specs:search:reindex); the chunks it holds after it and what was written.",
+    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, test_cases: 25, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
   },
 
   // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;

@@ -415,6 +415,17 @@ The base tables:
   (`automation_id`, set to null when it is deleted), the run (`automation_run_id`, set to null when it is deleted) and
   the answer of that run's turn (`automation_message_id`, no foreign key; it stays, so that turn never acts as the
   person's), with a partial index on each of the first two. Expand only.
+- `0096_specs_tests.sql` (TST-1) adds seven tables on the tenant convention for the Tests module
+  ([docs/specs/tests.md](../specs/tests.md)): `test_cases` (a project's `TC-<n>` cases: title, Markdown description
+  and preconditions, 1 to 50 steps of an action and an expected result as JSON, status `draft`, `active` or
+  `deprecated`, a default assignee, `version` for 409 `version_conflict`, source, soft-deleted with `deleted_at`),
+  `test_counters` (the next TC number of each project, taken with an upsert in the insert's transaction),
+  `test_case_labels` (the project's `work_item_labels`), `test_case_work_items`, `test_case_criteria` (a spec and a
+  criterion id), `test_case_events` (the history, one row per field changed; Markdown and steps by their length or
+  count) and `test_comments` (the discussion, target type `test_case`). It lets `spec_attachments` and
+  `spec_search_chunks` hold the target and object type `test_case`, and `spec_search` find a case by its key
+  (`TC-2`). Everything goes with its project and organisation; a person's ids become null when the person is deleted.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

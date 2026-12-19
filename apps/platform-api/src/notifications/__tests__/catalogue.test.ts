@@ -28,7 +28,8 @@ describe('the catalogue', () => {
     for (const [type, spec] of ENTRIES) {
       expect([type, NOTIFICATION_TYPE_NAME.test(type)]).toEqual([type, true])
       expect(['organization', 'agents', 'specs', 'account', 'billing', 'security']).toContain(spec.category)
-      expect(spec.owner).toMatch(/^[A-Z]{2,4}-\d{2}$/)
+      // an issue id: PLT-12, SAG-04; the Tests epic numbers its stories with one digit (TST-1)
+      expect(spec.owner).toMatch(/^[A-Z]{2,4}-\d{1,2}$/)
       expect([type, typeof EN[titleKey(type)]]).toEqual([type, 'string'])
     }
   })
@@ -58,6 +59,12 @@ describe('the catalogue', () => {
         // SPC-10: the project of the item
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', itemKey: 'NEX-1', actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type.startsWith('specs.test_case.')) {
+        // TST-1: the case's project, read through the Tests rights
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', caseId: projectId, caseKey: 'TC-1', actorName: null } as never, 'org-1')).toEqual({ type: 'tests_project', id: projectId, orgId: 'org-1' })
         continue
       }
       if (type.startsWith('automations.')) {

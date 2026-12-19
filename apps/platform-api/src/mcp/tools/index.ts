@@ -4,7 +4,7 @@
  * (tools/define.ts). SAG-02 added its two read tools (`search_knowledge`, `read_knowledge_file`), SAG-05 its read tool
  * `list_feedback_themes` and its write tool `submit_feedback`, SPC-14 its read tool `search_specs`, KB-1 its read tool
  * `view_knowledge_image`; their names and schemas are in `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
- * AGT-2 added `list_document_comments` and `comment_on_document`.
+ * AGT-2 added `list_document_comments` and `comment_on_document`. TST-1 added `list_test_cases` and `get_test_case`.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -12,12 +12,14 @@ import { allowedToolsOf } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { getTestCaseTool } from './get-test-case.ts'
 import { getWorkItemTool } from './get-work-item.ts'
 import { linkPullRequestTool } from './link-pull-request.ts'
 import { listDocumentCommentsTool } from './list-document-comments.ts'
 import { listFeedbackThemesTool } from './list-feedback-themes.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
+import { listTestCasesTool } from './list-test-cases.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
@@ -30,8 +32,8 @@ import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { whoamiTool } from './whoami.ts'
 
 /**
- * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, SAG-05's two feedback tools
- * and AGT-2's two document comment tools, in the order `tools/list` names them.
+ * The ten tools of step 4, SPC-14's search, SAG-02's two knowledge tools, KB-1's image tool, SAG-05's two feedback tools,
+ * AGT-2's two document comment tools and TST-1's two test case tools, in the order `tools/list` names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   whoamiTool,
@@ -46,6 +48,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   viewKnowledgeImageTool,
   listFeedbackThemesTool,
   listDocumentCommentsTool,
+  listTestCasesTool,
+  getTestCaseTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,

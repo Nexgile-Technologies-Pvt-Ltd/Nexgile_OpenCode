@@ -1,0 +1,437 @@
+/**
+ * The test case tables (TST-1 step 1): numbers, cases, their labels, work items and criteria, history and comments,
+ * read and written inside the caller's `withOrg` transaction. Answers are built here too (`summaryJson`, `caseJson`).
+ *
+ * Numbers: `TC-<n>` comes from `test_counters` with an upsert that returns the previous value in the insert's
+ * transaction; the counter row is locked until the transaction ends, so concurrent creates of a project never share a
+ * number and a rolled-back create gives its number back.
+ *
+ * Lists page by offset (`o.<n>` in base64url): a project holds at most 5,000 live cases, and the groupings order by
+ * fields a keyset cursor would have to carry.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  criterionRef,
+  parseCriterionRef,
+  testCaseKey,
+  workItemKey,
+  type TestCase,
+  type TestCaseCriterion,
+  type TestCaseGroup,
+  type TestCaseGroupCount,
+  type TestCaseListQuery,
+  type TestCaseStatus,
+  type TestCaseSummary,
+  type TestCaseWorkItem,
+  type TestComment,
+  type TestActorSource,
+  type TestEventSource,
+  type TestStepView,
+  type WorkItemLabel,
+  type WorkItemStatus,
+} from '@nexgile/platform-client'
+import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
+import { ApiError } from '../http/errors.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A Postgres uuid[] literal of checked ids (Bun binds a JS array as comma text, which PostgreSQL refuses as an array). */
+export function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('tests: not an id')
+  return `{${ids.join(',')}}`
+}
+
+/** A Postgres text[] literal (each value quoted). */
+export function textArray(values: readonly string[]): string {
+  return `{${values.map((v) => `"${v.replace(/["\\]/g, (c) => `\\${c}`)}"`).join(',')}}`
+}
+
+const iso = (d: Date | string): string => new Date(d).toISOString()
+const cutName = (name: string | null | undefined): string | null => (name ? name.slice(0, 200) : null)
+
+// ---- numbers ----
+
+/** The next `TC` number of the project, taken in `tx` (the counter row stays locked until it ends). */
+export async function takeNumber(tx: OrgTx, projectId: string, kind: 'case'): Promise<number> {
+  const rows = await tx.named('tests.number')<{ number: number }>`
+    insert into test_counters (org_id, project_id, kind, next_number) values (${tx.orgId}, ${projectId}, ${kind}, 2)
+    on conflict (org_id, project_id, kind) do update set next_number = test_counters.next_number + 1
+    returning next_number - 1 as number`
+  const n = rows[0]?.number
+  if (!n) throw new Error('tests: the counter returned no number')
+  return n
+}
+
+// ---- cases ----
+
+export interface CaseRow {
+  id: string
+  projectId: string
+  number: number
+  title: string
+  description: string
+  preconditions: string
+  steps: TestStepView[]
+  status: TestCaseStatus
+  defaultAssigneeId: string | null
+  defaultAssigneeName: string | null
+  version: number
+  source: TestActorSource
+  sourceRef: string | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  updatedAt: Date
+  deletedAt: Date | null
+}
+
+const CASE_COLUMNS = (tx: OrgTx) => tx.fragment`
+  c.id, c.project_id as "projectId", c.number, c.title, c.description, c.preconditions, c.steps, c.status,
+  c.default_assignee_id as "defaultAssigneeId", a.display_name as "defaultAssigneeName", c.version, c.source,
+  c.source_ref as "sourceRef", c.created_by as "createdBy", cb.display_name as "createdByName",
+  c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt"`
+
+/** A case of the organisation (a deleted one only with `deleted`), locked for the transaction with `forUpdate`. */
+export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolean; deleted?: boolean } = {}): Promise<CaseRow | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update of c` : tx.fragment``
+  const rows = await tx.named('tests.case_read')<CaseRow>`
+    select ${CASE_COLUMNS(tx)}
+    from test_cases c
+    left join users a on a.id = c.default_assignee_id
+    left join users cb on cb.id = c.created_by
+    where c.org_id = ${tx.orgId} and c.id = ${id} and (${opts.deleted ?? false}::boolean or c.deleted_at is null)
+    ${lock}`
+  return rows[0] ?? null
+}
+
+/** The labels of each case, by name. */
+export async function labelsOf(tx: OrgTx, caseIds: readonly string[]): Promise<Map<string, WorkItemLabel[]>> {
+  const out = new Map<string, WorkItemLabel[]>()
+  if (caseIds.length === 0) return out
+  const rows = await tx.named('tests.case_labels')<{ caseId: string; id: string; name: string; colour: string }>`
+    select cl.case_id as "caseId", l.id, l.name, l.colour
+    from test_case_labels cl join work_item_labels l on l.org_id = cl.org_id and l.id = cl.label_id
+    where cl.org_id = ${tx.orgId} and cl.case_id = any(${uuidArray(caseIds)}::uuid[])
+    order by lower(l.name)`
+  for (const r of rows) out.set(r.caseId, [...(out.get(r.caseId) ?? []), { id: r.id, name: r.name, colour: r.colour }])
+  return out
+}
+
+/** The work items a case checks, by number. */
+export async function workItemsOf(tx: OrgTx, caseId: string): Promise<TestCaseWorkItem[]> {
+  const rows = await tx.named('tests.case_work_items')<{ id: string; projectKey: string; number: number; title: string; status: WorkItemStatus }>`
+    select w.id, p.key as "projectKey", w.number, w.title, w.status
+    from test_case_work_items cw
+    join work_items w on w.org_id = cw.org_id and w.id = cw.work_item_id
+    join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+    where cw.org_id = ${tx.orgId} and cw.case_id = ${caseId}
+    order by w.number`
+  return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status }))
+}
+
+/** The criterion ids of a spec's requirements (or bugfix) document now, with their text. */
+export async function criteriaTextOf(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>()
+  if (specIds.length === 0) return out
+  const docs = await tx.named('tests.criteria_documents')<{ specId: string; kind: string; markdown: string }>`
+    select spec_id as "specId", kind, markdown from spec_documents
+    where org_id = ${tx.orgId} and spec_id = any(${uuidArray(specIds)}::uuid[]) and kind in ('requirements', 'bugfix') and deleted_at is null
+    order by kind desc`
+  for (const d of docs) {
+    const file = d.kind === 'requirements' ? parseRequirements(d.markdown) : parseBugfix(d.markdown)
+    const texts = out.get(d.specId) ?? new Map<string, string>()
+    for (const c of file.criteria ?? []) if (!texts.has(c.id)) texts.set(c.id, c.text.slice(0, 4000))
+    out.set(d.specId, texts)
+  }
+  return out
+}
+
+/** The criteria a case checks, with their text in the spec now. */
+export async function criteriaOf(tx: OrgTx, caseId: string): Promise<TestCaseCriterion[]> {
+  const rows = await tx.named('tests.case_criteria')<{ specId: string; slug: string; criterionId: string }>`
+    select cc.spec_id as "specId", s.slug, cc.criterion_id as "criterionId"
+    from test_case_criteria cc join specs s on s.org_id = cc.org_id and s.id = cc.spec_id
+    where cc.org_id = ${tx.orgId} and cc.case_id = ${caseId} and s.deleted_at is null
+    order by s.slug, cc.criterion_id`
+  const texts = await criteriaTextOf(tx, [...new Set(rows.map((r) => r.specId))])
+  return rows.map((r) => ({ ref: criterionRef(r.slug, r.criterionId), specId: r.specId, specSlug: r.slug, criterionId: r.criterionId, text: texts.get(r.specId)?.get(r.criterionId) ?? null }))
+}
+
+export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[]): TestCaseSummary {
+  return {
+    id: row.id,
+    key: testCaseKey(row.number),
+    number: row.number,
+    projectId: row.projectId,
+    title: row.title,
+    status: row.status,
+    defaultAssignee: row.defaultAssigneeId ? { id: row.defaultAssigneeId, name: cutName(row.defaultAssigneeName) } : null,
+    labels,
+    stepCount: row.stepCount,
+    version: row.version,
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  }
+}
+
+/** A case with what its page shows: steps, labels, work items and criteria (one query at a time on the transaction). */
+export async function caseJson(tx: OrgTx, row: CaseRow): Promise<TestCase> {
+  const labels = (await labelsOf(tx, [row.id])).get(row.id) ?? []
+  const workItems = await workItemsOf(tx, row.id)
+  const criteria = await criteriaOf(tx, row.id)
+  return {
+    ...summaryJson({ ...row, stepCount: row.steps.length }, labels),
+    description: row.description,
+    preconditions: row.preconditions,
+    steps: row.steps.map((s) => ({ action: s.action, expected: s.expected })),
+    workItems,
+    criteria,
+    source: row.source,
+    sourceRef: row.sourceRef,
+    createdBy: row.createdBy ? { id: row.createdBy, name: cutName(row.createdByName) } : null,
+  }
+}
+
+/** Live cases of the project (the 5,000 limit). */
+export async function liveCaseCount(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('tests.case_count')<{ n: number }>`select count(*)::int as n from test_cases where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null`
+  return row?.n ?? 0
+}
+
+// ---- the list ----
+
+const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+
+export function encodeOffset(offset: number): string {
+  return Buffer.from(`o.${offset}`, 'utf8').toString('base64url')
+}
+
+export function decodeOffset(cursor: string | undefined): number {
+  if (!cursor) return 0
+  const text = Buffer.from(cursor, 'base64url').toString('utf8')
+  const m = /^o\.(\d{1,7})$/.exec(text)
+  if (!m) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  return Number(m[1])
+}
+
+interface ListRow {
+  id: string
+  projectId: string
+  number: number
+  title: string
+  status: TestCaseStatus
+  defaultAssigneeId: string | null
+  defaultAssigneeName: string | null
+  version: number
+  stepCount: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** The filters of the list as SQL values: what each condition compares with (null: no condition). */
+interface ListFilters {
+  status: TestCaseStatus | null
+  assignee: string | null
+  noAssignee: boolean
+  label: string | null
+  workItemId: string | null
+  criterion: { specId: string; criterionId: string } | null
+  like: string | null
+  keyNumber: number | null
+}
+
+/** The work item a list filter names (its key or id), in the project; null when there is none (the list is empty). */
+async function workItemOfProject(tx: OrgTx, projectId: string, ref: string): Promise<string | null> {
+  const key = /^([A-Z][A-Z0-9]{1,5})-([1-9][0-9]{0,8})$/.exec(ref.toUpperCase())
+  const rows = key
+    ? await tx.named('tests.filter_item_key')<{ id: string }>`
+        select w.id from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
+        where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and p.key = ${key[1]} and w.number = ${Number(key[2])}`
+    : UUID.test(ref)
+      ? await tx.named('tests.filter_item_id')<{ id: string }>`select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${ref}`
+      : []
+  return rows[0]?.id ?? null
+}
+
+/** The live spec a criterion filter names (`cart:2.3`), in the project; null when there is none. */
+export async function specOfSlug(tx: OrgTx, projectId: string, slug: string): Promise<{ id: string; slug: string } | null> {
+  const rows = await tx.named('tests.spec_by_slug')<{ id: string; slug: string }>`
+    select id, slug from specs where org_id = ${tx.orgId} and project_id = ${projectId} and slug = ${slug} and deleted_at is null`
+  return rows[0] ?? null
+}
+
+async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<ListFilters | null> {
+  let workItemId: string | null = null
+  if (q.workItem) {
+    workItemId = await workItemOfProject(tx, projectId, q.workItem)
+    if (!workItemId) return null
+  }
+  let criterion: ListFilters['criterion'] = null
+  if (q.criterion) {
+    const ref = parseCriterionRef(q.criterion)
+    const spec = ref ? await specOfSlug(tx, projectId, ref.specSlug) : null
+    if (!ref || !spec) return null
+    criterion = { specId: spec.id, criterionId: ref.criterionId }
+  }
+  if (q.assignee === 'me' && !viewerId) return null
+  const keyed = q.q ? /^tc-([1-9][0-9]{0,8})$/i.exec(q.q.trim()) : null
+  return {
+    status: q.status ?? null,
+    assignee: q.assignee === 'me' ? viewerId : q.assignee && q.assignee !== 'none' ? q.assignee : null,
+    noAssignee: q.assignee === 'none',
+    label: q.label ?? null,
+    workItemId,
+    criterion,
+    like: q.q && !keyed ? likePattern(q.q.trim()) : null,
+    keyNumber: keyed ? Number(keyed[1]) : null,
+  }
+}
+
+function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
+  return tx.fragment`
+    c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null
+      and (${f.status}::text is null or c.status = ${f.status}::text)
+      and (${f.assignee}::uuid is null or c.default_assignee_id = ${f.assignee}::uuid)
+      and (not ${f.noAssignee}::boolean or c.default_assignee_id is null)
+      and (${f.label}::uuid is null or exists (select 1 from test_case_labels cl where cl.org_id = c.org_id and cl.case_id = c.id and cl.label_id = ${f.label}::uuid))
+      and (${f.workItemId}::uuid is null or exists (select 1 from test_case_work_items cw where cw.org_id = c.org_id and cw.case_id = c.id and cw.work_item_id = ${f.workItemId}::uuid))
+      and (${f.criterion?.specId ?? null}::uuid is null or exists (
+        select 1 from test_case_criteria cc where cc.org_id = c.org_id and cc.case_id = c.id and cc.spec_id = ${f.criterion?.specId ?? null}::uuid and cc.criterion_id = ${f.criterion?.criterionId ?? null}::text))
+      and (${f.like}::text is null or c.title ilike ${f.like}::text)
+      and (${f.keyNumber}::int is null or c.number = ${f.keyNumber}::int)`
+}
+
+function orderOf(tx: OrgTx, groupBy: TestCaseGroup) {
+  switch (groupBy) {
+    case 'status':
+      return tx.fragment`array_position(array['draft', 'active', 'deprecated'], c.status), c.number`
+    case 'assignee':
+      return tx.fragment`a.display_name is null, lower(a.display_name), c.default_assignee_id, c.number`
+    default:
+      return tx.fragment`c.number`
+  }
+}
+
+async function groupCounts(tx: OrgTx, projectId: string, f: ListFilters, groupBy: TestCaseGroup): Promise<TestCaseGroupCount[]> {
+  if (groupBy === 'none') return []
+  const where = whereOf(tx, projectId, f)
+  if (groupBy === 'status') {
+    const rows = await tx.named('tests.groups_status')<{ value: string; count: number }>`
+      select c.status as value, count(*)::int as count from test_cases c where ${where} group by c.status
+      order by array_position(array['draft', 'active', 'deprecated'], c.status)`
+    return rows
+  }
+  if (groupBy === 'assignee') {
+    const rows = await tx.named('tests.groups_assignee')<{ value: string | null; count: number }>`
+      select c.default_assignee_id::text as value, count(*)::int as count from test_cases c left join users a on a.id = c.default_assignee_id
+      where ${where} group by c.default_assignee_id, a.display_name order by a.display_name is null, lower(a.display_name), c.default_assignee_id`
+    return rows
+  }
+  const rows = await tx.named('tests.groups_label')<{ value: string | null; count: number }>`
+    select l.id::text as value, count(*)::int as count
+    from test_cases c
+    left join test_case_labels cl on cl.org_id = c.org_id and cl.case_id = c.id
+    left join work_item_labels l on l.org_id = cl.org_id and l.id = cl.label_id
+    where ${where} group by l.id, l.name order by l.name is null, lower(l.name)`
+  return rows.slice(0, 1000)
+}
+
+/** A page of the project's live cases for the list's filters, with the total and the group sizes. */
+export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<{ items: TestCaseSummary[]; nextCursor: string | null; total: number; groups: TestCaseGroupCount[] }> {
+  const offset = decodeOffset(q.cursor)
+  const f = await filtersOf(tx, projectId, q, viewerId)
+  if (!f) return { items: [], nextCursor: null, total: 0, groups: [] }
+  const where = whereOf(tx, projectId, f)
+  const rows = await tx.named('tests.case_list')<ListRow>`
+    select c.id, c.project_id as "projectId", c.number, c.title, c.status, c.default_assignee_id as "defaultAssigneeId",
+      a.display_name as "defaultAssigneeName", c.version, jsonb_array_length(c.steps)::int as "stepCount",
+      c.created_at as "createdAt", c.updated_at as "updatedAt"
+    from test_cases c left join users a on a.id = c.default_assignee_id
+    where ${where}
+    order by ${orderOf(tx, q.groupBy)}
+    limit ${q.limit + 1} offset ${offset}`
+  const [count] = await tx.named('tests.case_total')<{ n: number }>`select count(*)::int as n from test_cases c where ${where}`
+  const groups = await groupCounts(tx, projectId, f, q.groupBy)
+  const page = rows.slice(0, q.limit)
+  const labels = await labelsOf(
+    tx,
+    page.map((r) => r.id),
+  )
+  return {
+    items: page.map((r) => summaryJson(r, labels.get(r.id) ?? [])),
+    nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
+    total: count?.n ?? 0,
+    groups,
+  }
+}
+
+// ---- criteria counts (the requirements page) ----
+
+/** Each criterion of the spec with the Active, live cases that check it (criteria with none are left out). */
+export async function criterionCounts(tx: OrgTx, specId: string): Promise<Array<{ criterionId: string; active: number }>> {
+  return tx.named('tests.criterion_counts')<{ criterionId: string; active: number }>`
+    select cc.criterion_id as "criterionId", count(*)::int as active
+    from test_case_criteria cc join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id
+    where cc.org_id = ${tx.orgId} and cc.spec_id = ${specId} and c.status = 'active' and c.deleted_at is null
+    group by cc.criterion_id
+    order by cc.criterion_id`
+}
+
+// ---- history ----
+
+export interface EventRow {
+  id: string
+  field: string
+  old: unknown
+  new: unknown
+  source: TestEventSource
+  actorUserId: string | null
+  actorName: string | null
+  sourceRef: string | null
+  at: Date
+}
+
+export async function listEvents(tx: OrgTx, caseId: string, page: { limit: number; cursor?: string }): Promise<{ items: EventRow[]; nextCursor: string | null }> {
+  const offset = decodeOffset(page.cursor)
+  const rows = await tx.named('tests.case_events')<EventRow>`
+    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at
+    from test_case_events e left join users u on u.id = e.actor_user_id
+    where e.org_id = ${tx.orgId} and e.case_id = ${caseId}
+    order by e.at, e.id
+    limit ${page.limit + 1} offset ${offset}`
+  return { items: rows.slice(0, page.limit), nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null }
+}
+
+export function eventJson(e: EventRow) {
+  return { id: e.id, field: e.field, old: e.old ?? null, new: e.new ?? null, source: e.source, actorUserId: e.actorUserId, actorName: cutName(e.actorName), sourceRef: e.sourceRef ?? null, at: iso(e.at) }
+}
+
+// ---- comments ----
+
+export interface CommentRow {
+  id: string
+  authorUserId: string | null
+  authorName: string | null
+  source: TestActorSource
+  sourceRef: string | null
+  body: string
+  mentions: string[]
+  createdAt: Date
+}
+
+export async function listComments(tx: OrgTx, targetType: 'test_case', targetId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
+  const offset = decodeOffset(page.cursor)
+  const rows = await tx.named('tests.comments')<CommentRow>`
+    select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.source_ref as "sourceRef", c.body,
+      c.mentions::text[] as mentions, c.created_at as "createdAt"
+    from test_comments c left join users u on u.id = c.author_user_id
+    where c.org_id = ${tx.orgId} and c.target_type = ${targetType} and c.target_id = ${targetId}
+    order by c.created_at, c.id
+    limit ${page.limit + 1} offset ${offset}`
+  return { items: rows.slice(0, page.limit), nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null }
+}
+
+export function commentJson(c: CommentRow): TestComment {
+  return { id: c.id, authorUserId: c.authorUserId, authorName: cutName(c.authorName), source: c.source, sourceRef: c.sourceRef ?? null, body: c.body, mentions: c.mentions ?? [], createdAt: iso(c.createdAt) }
+}

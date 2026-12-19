@@ -109,13 +109,13 @@ export async function runSpecsSearchReindex(
         from,
         onBatch: (cursor, counts) => {
           writeFileSync(statePath, JSON.stringify({ version: 1, projectId: args.projectId, cursor } satisfies StateFile))
-          io.err(`specs-search-reindex.ts: ${counts.documents + counts.threads + counts.workItems} objects so far`)
+          io.err(`specs-search-reindex.ts: ${counts.documents + counts.threads + counts.workItems + counts.testCases} objects so far`)
         },
       },
     )
     rmSync(statePath, { force: true })
     io.out(
-      `indexed ${plural(result.documents, 'document', 'documents')}, ${plural(result.threads, 'comment thread', 'comment threads')} and ${plural(result.workItems, 'work item', 'work items')} ` +
+      `indexed ${plural(result.documents, 'document', 'documents')}, ${plural(result.threads, 'comment thread', 'comment threads')}, ${plural(result.workItems, 'work item', 'work items')} and ${plural(result.testCases, 'test case', 'test cases')} ` +
         `in ${plural(result.organisations, 'organisation', 'organisations')} (${((performance.now() - started) / 1000).toFixed(1)} s)`,
     )
     io.out(`${plural(result.chunks, 'search chunk', 'search chunks')}; written: ${result.write.inserted} inserted, ${result.write.updated} updated, ${result.write.deleted} deleted`)

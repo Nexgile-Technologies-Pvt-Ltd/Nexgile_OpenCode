@@ -1,0 +1,127 @@
+/**
+ * Who may read, comment on, write and delete a project's tests (TST-1 step 2): PLT-04's resource-only actions
+ * `tests.read`, `tests.comment`, `tests.write` and `tests.manage`, given only by the resolvers here, from SPC-01's
+ * effective project role (an organisation owner or admin acts as at least the project's admin):
+ *
+ * - `tests.read`: every role on the project (Viewer, Commenter, Editor, Admin, Owner);
+ * - `tests.comment`: Commenter and above;
+ * - `tests.write`: Editor and above (create and edit cases; TST-3: runs and results);
+ * - `tests.manage`: Admin and Owner (delete cases; TST-3: end anyone's run).
+ *
+ * The resolvers: `tests_project` (a project's id) and `test_case` (the case's project; a deleted case is not found).
+ * A caller without a role there, an archived project or an id the organisation does not have gets null (404), so
+ * nothing's existence leaks. API token and OAuth scopes only narrow the actions (`specs:read` keeps `tests.read`,
+ * `specs:write` `tests.write` and `tests.comment`; no scope keeps `tests.manage`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { TESTS_ACTIONS, type TestsAction } from '@nexgile/platform-client'
+import type { Action } from '../authz/actions.ts'
+import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { scopesCover } from '../authz/scopes.ts'
+import type { Principal } from '../http/context.ts'
+import { effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
+
+export const TESTS_ACTION_NAMES = TESTS_ACTIONS
+export type { TestsAction }
+
+export const TESTS_PROJECT_RESOURCE = 'tests_project'
+export const TEST_CASE_RESOURCE = 'test_case'
+
+type TestsRowTable = 'test_cases'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const COMMENTERS: readonly SpecsRole[] = ['owner', 'admin', 'editor', 'commenter']
+const WRITERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+const MANAGERS: readonly SpecsRole[] = ['owner', 'admin']
+
+/** The tests actions of a project role; null without a role (404). Pure: the reads are in the resolvers. */
+export function testsActionsOf(role: SpecsRole | null): Set<TestsAction> | null {
+  if (!role) return null
+  const out = new Set<TestsAction>(['tests.read'])
+  if (COMMENTERS.includes(role)) out.add('tests.comment')
+  if (WRITERS.includes(role)) out.add('tests.write')
+  if (MANAGERS.includes(role)) out.add('tests.manage')
+  return out
+}
+
+/** The actions a token's scopes (API token or OAuth scope names) leave of `actions`; all of them for a session. */
+export function narrowedTestsActions(principal: Principal, actions: ReadonlySet<TestsAction> | null): Set<TestsAction> | null {
+  if (!actions) return null
+  const scopes = scopesOf(principal)
+  const out = new Set<TestsAction>()
+  for (const a of actions) if (!scopes || scopesCover(scopes, a)) out.add(a)
+  return out
+}
+
+/** The person's tests actions on a live project of the organisation, or null (404). */
+export async function testsActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<TestsAction> | null> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) return null
+  return testsActionsOf(await effectiveRole(tx, { userId }, project))
+}
+
+/** Whether `userId` may do `action` in the project (for code that is not a route: MCP tools, assignees, mentions). */
+export async function mayOnTests(tx: OrgTx, userId: string, projectId: string, action: TestsAction): Promise<boolean> {
+  return Boolean((await testsActionsOn(tx, userId, projectId))?.has(action))
+}
+
+/** The caller's actions on the project as answers list them (`allowed`), in the order of `TESTS_ACTIONS`. */
+export async function allowedTestsActions(tx: OrgTx, principal: Principal, projectId: string): Promise<TestsAction[]> {
+  const userId = memberIdOf(principal)
+  if (!userId) return []
+  const actions = narrowedTestsActions(principal, await testsActionsOn(tx, userId, projectId))
+  return TESTS_ACTIONS.filter((a) => actions?.has(a))
+}
+
+/** The project of a live row of the organisation (null when it has none: 404). */
+async function projectOfRow(tx: OrgTx, table: TestsRowTable, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null
+  type Row = { projectId: string }
+  let rows: Row[]
+  switch (table) {
+    case 'test_cases':
+      rows = await tx.named('tests.authz.case')<Row>`select project_id as "projectId" from test_cases where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`
+      break
+  }
+  return rows[0]?.projectId ?? null
+}
+
+function asActions(set: Set<TestsAction> | null): ReadonlySet<Action> | null {
+  return set as ReadonlySet<Action> | null
+}
+
+function rowResolver(type: string, table: TestsRowTable): ResourceGrantResolver {
+  return {
+    type,
+    async resolve(tx, principal, ref) {
+      const userId = memberIdOf(principal)
+      if (!userId || ref.orgId !== tx.orgId) return null
+      const projectId = await projectOfRow(tx, table, ref.id)
+      return projectId ? asActions(narrowedTestsActions(principal, await testsActionsOn(tx, userId, projectId))) : null
+    },
+  }
+}
+
+export function testsResolvers(): ResourceGrantResolver[] {
+  return [
+    {
+      type: TESTS_PROJECT_RESOURCE,
+      async resolve(tx, principal, ref) {
+        const userId = memberIdOf(principal)
+        if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        return asActions(narrowedTestsActions(principal, await testsActionsOn(tx, userId, ref.id)))
+      },
+    },
+    rowResolver(TEST_CASE_RESOURCE, 'test_cases'),
+  ]
+}
+
+/** Register the tests resolvers in `registry` (each type once; a registry that has them is left as it is). */
+export function registerTestsResolvers(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  for (const resolver of testsResolvers()) if (!registry.get(resolver.type)) registry.register(resolver)
+}
+
+type Params<K extends string> = { params: { orgId: string } & Record<K, string> }
+
+export const testsProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: TESTS_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
+export const testCaseResource = (i: Params<'caseId'>): ResourceRef => ({ type: TEST_CASE_RESOURCE, id: i.params.caseId, orgId: i.params.orgId })

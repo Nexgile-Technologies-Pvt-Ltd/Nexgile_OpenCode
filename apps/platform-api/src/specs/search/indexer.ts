@@ -11,12 +11,13 @@
  *   not deleted).
  * - `indexThread`: every comment of a thread (not deleted), each with the thread's quote and `resolved` flag.
  * - `indexWorkItem`: a work item, with its project key and label names.
+ * - `indexTestCase`: a test case (TST-1), by its key (`TC-2`) and title only.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { commentChunk, documentChunks, workItemChunk, type SearchChunk } from './chunking.ts'
+import { commentChunk, documentChunks, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
-export type SearchObjectType = 'document' | 'comment' | 'work_item'
+export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case'
 
 export interface IndexWrite {
   inserted: number
@@ -95,13 +96,15 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
   return { inserted: inserts.length, updated: moves.length, deleted: deletes.length }
 }
 
-async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item', id: string): Promise<IndexWrite> {
+async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case', id: string): Promise<IndexWrite> {
   const rows =
     where === 'document'
       ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${id} returning id`
       : where === 'thread'
         ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'comment' and anchor->>'threadId' = ${id} returning id`
-        : await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'work_item' and object_id = ${id} returning id`
+        : where === 'work_item'
+          ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'work_item' and object_id = ${id} returning id`
+          : await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'test_case' and object_id = ${id} returning id`
   return { ...NO_WRITE, deleted: rows.length }
 }
 
@@ -182,6 +185,19 @@ export async function indexWorkItem(tx: OrgTx, itemId: string): Promise<IndexWri
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'work_item' and object_id = ${itemId}`
   return applyChunks(tx, item.projectId, stored, [{ objectType: 'work_item', objectId: itemId, documentId: null, specId: item.specId, chunk }])
+}
+
+/** A test case's chunk: its key and title (none when it is deleted). */
+export async function indexTestCase(tx: OrgTx, caseId: string): Promise<IndexWrite> {
+  await lockObject(tx, caseId)
+  const [row] = await tx.named('specs.search.test_case')<{ projectId: string; number: number; title: string }>`
+    select project_id as "projectId", number, title from test_cases where org_id = ${tx.orgId} and id = ${caseId} and deleted_at is null`
+  if (!row) return forget(tx, 'specs.search.forget_test_case', 'test_case', caseId)
+  const chunk = testCaseChunk({ key: `TC-${row.number}`, title: row.title })
+  const stored = await tx.named('specs.search.stored_test_case')<Stored>`
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
+    from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'test_case' and object_id = ${caseId}`
+  return applyChunks(tx, row.projectId, stored, [{ objectType: 'test_case', objectId: caseId, documentId: null, specId: null, chunk }])
 }
 
 /** Everything of a spec (its documents, their threads and its work items): after a restore. */

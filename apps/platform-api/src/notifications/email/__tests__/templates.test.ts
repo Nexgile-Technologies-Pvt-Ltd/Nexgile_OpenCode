@@ -70,6 +70,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
   for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
+  // TST-1: a test case's notices without the actor's name
+  for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
   for (const reason of ['new_person', 'wider_restrictions'] as const) {
@@ -272,6 +274,11 @@ describe('organisation detail', () => {
     expect(minimal.html).not.toContain('payments sandbox')
     expect(minimal.text).not.toContain('payments sandbox')
     expect(renderEmail('specs.work_item.assigned', SAMPLE_PAYLOADS['specs.work_item.assigned'], ctxRecording().ctx).subject).toBe('Dana Owner assigned NEX-3 to you')
+    // TST-1: the case's key and a link to its page, never a comment's text
+    const assigned = renderEmail('specs.test_case.assigned', SAMPLE_PAYLOADS['specs.test_case.assigned'], ctxRecording().ctx)
+    expect(assigned.subject).toBe('Dana Owner assigned TC-7 to you')
+    expect(assigned.text).toContain('/o/acme/specs/NEX/tests/cases/7')
+    expect(renderEmail('specs.test_case.mentioned', SAMPLE_PAYLOADS['specs.test_case.mentioned'], ctxRecording().ctx).subject).toBe('Ben Editor mentioned you on TC-7')
   })
 })
 

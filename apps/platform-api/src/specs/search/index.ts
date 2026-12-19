@@ -15,7 +15,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
-import { indexDocument, indexSpec, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
+import { indexDocument, indexSpec, indexTestCase, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
 
@@ -35,13 +35,18 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.work_item.canceled',
   'specs.work_item.restored',
   'specs.work_item.deleted',
+  // TST-1: test cases (by key and title)
+  'specs.test_case.created',
+  'specs.test_case.updated',
+  'specs.test_case.deleted',
   // SPC-01: a restored spec comes back without waiting for its next revision
   'specs.spec.restored',
 ] as const
 
 /**
- * Comment and work item activity search ignores: it changes nothing a chunk holds (links to pull requests and other
- * items, comments on an item). A new verb of SPC-05 or SPC-10 must be added to one of the two lists
+ * Comment, work item and test case activity search ignores: it changes nothing a chunk holds (links to pull requests
+ * and other items, comments on an item or a case; a bulk change also writes each case's own `updated`). A new verb of
+ * SPC-05, SPC-10 or TST-1 must be added to one of the two lists
  * (`search-verbs.test.ts`).
  */
 export const SEARCH_IGNORED_VERBS = [
@@ -51,6 +56,9 @@ export const SEARCH_IGNORED_VERBS = [
   'specs.work_item.context_linked',
   'specs.work_item.context_unlinked',
   'specs.work_item.commented',
+  // TST-1: a comment on a test case, and a bulk change (each case's own row is indexed by its update)
+  'specs.test_case.commented',
+  'specs.test_cases.bulk_updated',
 ] as const
 
 export interface SearchIndexEnv {
@@ -94,6 +102,10 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'work_item'
         objectId = entry.objectId
         write = await indexWorkItem(tx, objectId)
+      } else if (entry.verb.startsWith('specs.test_case.')) {
+        objectType = 'test_case'
+        objectId = entry.objectId
+        write = await indexTestCase(tx, objectId)
       } else {
         objectType = 'spec'
         objectId = entry.objectId

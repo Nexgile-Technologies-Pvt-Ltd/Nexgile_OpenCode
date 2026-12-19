@@ -77,6 +77,14 @@ export const SpecsWorkItemPayload = z.strictObject({
   itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
   actorName: Display.nullable(),
 })
+/** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
+export const SpecsTestCasePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  caseId: Id,
+  caseKey: z.string().regex(/^TC-[1-9][0-9]{0,8}$/),
+  actorName: Display.nullable(),
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -359,6 +367,23 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // TST-1: test cases. `assigned`: someone else made the recipient a case's default assignee; `mentioned`: someone
+  // mentioned the recipient in a case's discussion (never the comment's text). To people who may still read the
+  // project's tests.
+  'specs.test_case.assigned': {
+    category: 'specs',
+    owner: 'TST-1',
+    payload: SpecsTestCasePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  'specs.test_case.mentioned': {
+    category: 'specs',
+    owner: 'TST-1',
+    payload: SpecsTestCasePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

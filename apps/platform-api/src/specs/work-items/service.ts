@@ -174,8 +174,8 @@ async function checkPhase(tx: OrgTx, projectId: string, phaseId: string): Promis
   if (!rows[0]) throw invalid('body.phaseId', 'must be a phase of the project')
 }
 
-/** The ids of the project's labels with these names, made (with the next colours) when the project has none yet. */
-async function labelIds(tx: OrgTx, c: WorkItemsContext, actor: { userId: string | null }, projectId: string, names: readonly string[]): Promise<string[]> {
+/** The ids of the project's labels with these names, made (with the next colours) when the project has none yet (TST-1's test cases use it too). */
+export async function labelIds(tx: OrgTx, c: WorkItemsContext, actor: { userId: string | null }, projectId: string, names: readonly string[]): Promise<string[]> {
   if (names.length === 0) return []
   await tx.named('specs.work_items.label_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_labels:${projectId}`}, 0))`
   const lower = names.map((n) => n.toLowerCase())

@@ -70,6 +70,17 @@ describe('the registry', () => {
       // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
+      // TST-1: every test case route is behind the Tests kill switch
+      'specs.testCases.list': 'specs.tests',
+      'specs.testCases.create': 'specs.tests',
+      'specs.testCases.bulk': 'specs.tests',
+      'specs.testCases.criteria': 'specs.tests',
+      'specs.testCases.get': 'specs.tests',
+      'specs.testCases.update': 'specs.tests',
+      'specs.testCases.delete': 'specs.tests',
+      'specs.testCases.history': 'specs.tests',
+      'specs.testCases.comments': 'specs.tests',
+      'specs.testCases.comment': 'specs.tests',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

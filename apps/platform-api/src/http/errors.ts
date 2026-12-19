@@ -48,6 +48,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   not_org_member: 'This person is not a member of the organisation.',
   limit_reached: 'A limit has been reached.',
   invalid_feedback: 'A field of the feedback is not accepted: see details.field and details.rule.',
+  invalid_test_case: 'A field of the test case is not accepted: see details.field and details.rule.',
   invalid_action: "The automation's action is not accepted: see details.field.",
   webhook_refused: 'The webhook was refused before any connection: its address is not allowed.',
   bundle_invalid: 'This skill breaks a rule of the Skills Library, so it was not published.',

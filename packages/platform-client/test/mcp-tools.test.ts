@@ -37,11 +37,13 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_feedback_themes: { project: 'NEX', status: 'open' },
   list_document_comments: { organisation: 'acme', document: DOC, status: 'all', limit: 100, cursor: 'next-page' },
   comment_on_document: { document: DOC, quote: { exact: 'old text', prefix: 'the ', suffix: ' here' }, body: 'Is this still true? 🙂' },
+  list_test_cases: { project: 'NEX', query: 'checkout', status: 'active', workItem: 'NEX-2', criterion: 'cart:2.3', limit: 20 },
+  get_test_case: { project: 'NEX', case: 'TC-12' },
   submit_feedback: { project: 'NEX', title: 'Export button does nothing', body: 'Clicking Export on Safari 18 shows no file.', metadata: { app: '2.4.1', beta: true, retries: 2 } },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("eighteen tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one and AGT-2's two), snake_case, each read or write, with a title and a description", () => {
+  test("twenty tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two and TST-1's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -55,6 +57,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'view_knowledge_image',
       'list_feedback_themes',
       'list_document_comments',
+      'list_test_cases',
+      'get_test_case',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',
@@ -148,6 +152,23 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(l.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.commentThreadsPageMax + 1 }).success).toBe(false)
     expect(l.safeParse({ document: DOC, cursor: '' }).success).toBe(false)
     expect(l.safeParse({ document: DOC, cursor: 'c'.repeat(513) }).success).toBe(false)
+  })
+
+  test('list_test_cases and get_test_case: a project, filters, and a case by key (with its project) or id', () => {
+    const list = SPECS_MCP_TOOLS.list_test_cases.input
+    expect(list.safeParse({ project: 'NEX' }).success).toBe(true)
+    expect(list.safeParse({}).success).toBe(false)
+    expect(list.safeParse({ project: 'NEX', status: 'done' }).success).toBe(false)
+    expect(list.safeParse({ project: 'NEX', criterion: '2.3' }).success).toBe(false)
+    expect(list.safeParse({ project: 'NEX', limit: SPECS_MCP_LIMITS.testCasesPageMax + 1 }).success).toBe(false)
+    expect(list.safeParse({ project: 'NEX', query: 'x'.repeat(201) }).success).toBe(false)
+    expect(list.safeParse({ project: 'NEX', query: 'bad\u0000' }).success).toBe(false)
+    const get = SPECS_MCP_TOOLS.get_test_case.input
+    expect(get.safeParse({ case: DOC }).success).toBe(true)
+    expect(get.safeParse({ case: 'tc-3', project: 'NEX' }).success).toBe(true)
+    expect(get.safeParse({ case: 'NEX-3', project: 'NEX' }).success).toBe(false)
+    expect(get.safeParse({ case: 'TC-0', project: 'NEX' }).success).toBe(false)
+    expect(SPECS_MCP_ERROR_CODES).toContain('feature_disabled')
   })
 
   test('keys, ids, projects and documents', () => {

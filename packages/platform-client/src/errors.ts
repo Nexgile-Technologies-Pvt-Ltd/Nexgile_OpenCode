@@ -94,6 +94,9 @@ export const ERROR_CODES = {
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
   invalid_feedback: { status: 422, i18nKey: 'specs.feedback.errors.invalid' },
+  // TST-1: tests.
+  /** A test case field breaks TST-1's limits (`details.field` such as `body.steps.2.action`, `details.rule`, `details.max`). */
+  invalid_test_case: { status: 422, i18nKey: 'specs.tests.errors.invalid' },
   /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */
   invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
   /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */

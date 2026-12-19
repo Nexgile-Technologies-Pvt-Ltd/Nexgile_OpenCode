@@ -44,6 +44,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   rate_limited: 'Too many calls: try again later.',
   timeout: 'The call took too long: try again.',
   unavailable: 'The service is unavailable for a moment: try again.',
+  feature_disabled: 'This feature is turned off for now.',
 }
 
 /** A tool error result. */
@@ -81,6 +82,8 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   feature_disabled: 'forbidden',
   // SAG-05's field limits of a feedback item (details name the field and the rule)
   invalid_feedback: 'invalid_input',
+  // TST-1's field limits of a test case (details name the field and the rule)
+  invalid_test_case: 'invalid_input',
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
   sso_required: 'forbidden',

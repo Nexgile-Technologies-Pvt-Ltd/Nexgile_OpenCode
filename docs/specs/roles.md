@@ -84,3 +84,18 @@ person finds it under **Shared with me** on the Specs home and opens it at `/o/<
   a few seconds (the live connection closes with 4403). A deleted spec hides its shared documents until it is
   restored; an archived project ends them. Sharing, a role change and taking a share back are in the project's
   activity and the audit log (`specs.document.shared`, `specs.document.share_changed`, `specs.document.unshared`).
+
+## Tests
+
+The Tests module (TST-1, [tests.md](tests.md)) has four actions of its own, given by the same project role (an
+organisation owner or admin acts as at least Admin; no role is 404):
+
+| Tests action | Owner | Admin | Editor | Commenter | Viewer | What it allows |
+|---|---|---|---|---|---|---|
+| Read (`tests.read`) | yes | yes | yes | yes | yes | See test cases, their history and discussion, and the test counts on the requirements page |
+| Comment (`tests.comment`) | yes | yes | yes | yes |  | Comment on a test case |
+| Write (`tests.write`) | yes | yes | yes |  |  | Create and change test cases (TST-3: runs and results) |
+| Manage (`tests.manage`) | yes | yes |  |  |  | Delete test cases (TST-3: end anyone's run) |
+
+API tokens and OAuth clients: `specs:read` keeps Read, `specs:write` Write and Comment; Manage needs a person signed in
+to the web app.

@@ -68,6 +68,10 @@ const MATRIX: Record<Action, string> = {
   'feedback.submit': 'R R R R',
   'automations.read': 'R R R R',
   'automations.manage': 'R R R R',
+  'tests.read': 'R R R R',
+  'tests.comment': 'R R R R',
+  'tests.write': 'R R R R',
+  'tests.manage': 'R R R R',
 }
 
 describe('POLICY', () => {

@@ -14,6 +14,9 @@
  * `specs.search` to `specs:read`: the search route (`GET /api/v1/orgs/:orgId/specs-search`) is the one REST route the
  * scope reaches.
  *
+ * TST-1 adds `tests.read` to `specs:read` and `tests.write` and `tests.comment` to `specs:write` (the test case routes and
+ * the MCP tools `list_test_cases` and `get_test_case`); deleting a case (`tests.manage`) has no scope.
+ *
  * HND-05 adds the OAuth scope `workspaces:connect` (`workspace.connect`, and `workspace.list`): the desktop app opening a
  * cloud workspace through the runner gateway, which checks the scope itself, after listing the workspaces it may open
  * (`workspaces.list` names it). It is OAuth only (no API token connects a workspace) and
@@ -36,8 +39,9 @@ export const SCOPES = {
   'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage'],
   'audit:read': ['audit.read'],
   'usage:read': ['usage.read', 'org.read'],
-  'specs:read': ['specs.project.view', 'specs.document.read', 'specs.search'],
-  'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
+  // TST-1: reading test cases (`tests.read`) and writing and commenting on them (`tests.write`, `tests.comment`)
+  'specs:read': ['specs.project.view', 'specs.document.read', 'specs.search', 'tests.read'],
+  'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest', 'tests.write', 'tests.comment'],
   // SAG-05: send feedback to a project's inbox (`POST …/spec-projects/:projectId/feedback`), as the product's own backend does
   'feedback:write': ['feedback.submit'],
   // SAG-03: the Skills Library. Review and its settings have no scope: they stay sessions only.

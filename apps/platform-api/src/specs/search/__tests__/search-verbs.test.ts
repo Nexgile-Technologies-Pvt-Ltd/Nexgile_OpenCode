@@ -1,12 +1,12 @@
-/** SPC-14: every comment and work item verb is either indexed or knowingly ignored, so a new one cannot slip past search. */
+/** SPC-14: every comment, work item and test case verb is either indexed or knowingly ignored, so a new one cannot slip past search. */
 import { describe, expect, test } from 'bun:test'
 import { AUDIT_ACTIONS } from '../../../audit/catalogue.ts'
 import { SEARCH_ACTIVITY_VERBS, SEARCH_IGNORED_VERBS } from '../index.ts'
 
 describe('the verbs search reacts to', () => {
-  test('each specs.comment.* and specs.work_item.* verb of the catalogue is in SEARCH_ACTIVITY_VERBS or SEARCH_IGNORED_VERBS', () => {
-    const verbs = Object.keys(AUDIT_ACTIONS).filter((a) => a.startsWith('specs.comment.') || a.startsWith('specs.work_item.'))
-    expect(verbs.length).toBeGreaterThanOrEqual(12)
+  test('each specs.comment.*, specs.work_item.* and specs.test_case(s).* verb of the catalogue is in SEARCH_ACTIVITY_VERBS or SEARCH_IGNORED_VERBS', () => {
+    const verbs = Object.keys(AUDIT_ACTIONS).filter((a) => a.startsWith('specs.comment.') || a.startsWith('specs.work_item.') || a.startsWith('specs.test_case.') || a.startsWith('specs.test_cases.'))
+    expect(verbs.length).toBeGreaterThanOrEqual(17)
     const known = new Set<string>([...SEARCH_ACTIVITY_VERBS, ...SEARCH_IGNORED_VERBS])
     expect(verbs.filter((v) => !known.has(v))).toEqual([])
   })

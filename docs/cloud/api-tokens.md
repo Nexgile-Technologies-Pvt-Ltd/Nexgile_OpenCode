@@ -49,8 +49,8 @@ of the token's scopes.
 | `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
 | `audit:read` | `GET …/audit-events`, `POST …/audit-events/export` | admin |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
-| `specs:read` | `POST /mcp`, the Specs MCP endpoint's read tools (personal tokens only; HND-04) | viewer (the spec project's role decides) |
-| `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04) | viewer (the spec project's role decides) |
+| `specs:read` | `POST /mcp`, the Specs MCP endpoint's read tools (personal tokens only; HND-04); `GET …/specs-search` (SPC-14); `GET` of the test case routes (`…/spec-projects/:projectId/test-cases`, `…/test-criteria`, `…/test-cases/:caseId`, its `history` and `comments`; TST-1) | viewer (the spec project's role decides) |
+| `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04); creating, changing (`PATCH`, `…/test-cases/bulk` without `delete`) and commenting on test cases (TST-1). Deleting a test case is session only | viewer (the spec project's role decides) |
 
 The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show. `specs:read` and `specs:write` are
 also the OAuth scopes of `/mcp` (HND-06); a personal token with them is for a coding agent that cannot sign in through
