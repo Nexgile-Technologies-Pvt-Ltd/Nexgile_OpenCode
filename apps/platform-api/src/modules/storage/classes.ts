@@ -86,7 +86,7 @@ export interface ObjectRow {
 
 export interface ObjectClassSpec {
   bucket: BucketName
-  /** The issue that owns the class, for docs. */
+  /** The issue that owns the class, for docs: a platform plan ID (`OPS-07`) or a Specs plan one (`AGT-4.2`). */
   owner: string
   maxBytes: number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */

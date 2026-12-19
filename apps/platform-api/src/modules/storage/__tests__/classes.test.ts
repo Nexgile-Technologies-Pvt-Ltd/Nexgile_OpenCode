@@ -22,13 +22,21 @@ const ctxOf = (principal: RequestContext['principal']) => ({ principal }) as Req
 const row = (o: Partial<ObjectRow>): ObjectRow =>
   ({ id: '0195d8a4-6c1e-7a00-8000-000000000001', orgId: null, ownerUserId: null, createdBy: null, class: 'dev_demo', state: 'ready', ...o }) as ObjectRow
 
+/** An issue of the platform plan (`OPS-07`) or of the Specs plan, a story or one of its tasks (`TST-7`, `AGT-4.2`). */
+const OWNER = /^[A-Z]{2,4}-\d{1,2}(\.\d{1,2})?$/
+
 describe('every class', () => {
+  test("an owner is an issue's ID of either plan", () => {
+    for (const id of ['OPS-07', 'SPC-17', 'TST-7', 'AGT-4.2', 'GRN-12.10']) expect(id).toMatch(OWNER)
+    for (const id of ['agt-4.2', 'AGT4.2', 'AGT-4.', 'AGT-4.2.1', 'AGT-123', 'A-1', 'AGT-4.2 ', '']) expect(id).not.toMatch(OWNER)
+  })
+
   test('has a name of a-z and _, a known bucket, an owner, a read rule and sane limits', () => {
     expect(Object.keys(OBJECT_CLASSES).sort()).toEqual([...OBJECT_CLASS_NAMES].sort())
     for (const [name, spec] of Object.entries(OBJECT_CLASSES)) {
       expect(name).toMatch(/^[a-z_]{1,40}$/)
       expect(BUCKET_NAMES).toContain(spec.bucket)
-      expect(spec.owner).toMatch(/^[A-Z]{2,4}-\d{2}$/)
+      expect(spec.owner).toMatch(OWNER)
       expect(typeof spec.canRead).toBe('function')
       expect(Number.isInteger(spec.maxBytes) && spec.maxBytes > 0).toBe(true)
       if (spec.uploadedBy !== 'server') expect(spec.maxBytes).toBeLessThanOrEqual(MAX_BROWSER_UPLOAD_BYTES)
