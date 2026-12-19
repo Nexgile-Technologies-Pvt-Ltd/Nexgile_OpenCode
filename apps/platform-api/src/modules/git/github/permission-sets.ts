@@ -33,7 +33,8 @@ export const APP_PERMISSIONS: Readonly<Record<TokenPermission, PermissionLevel>>
 })
 
 /** The webhook events the App subscribes to (step 1); `installation` and `installation_repositories` come by default. */
-export const APP_EVENTS = ['check_run', 'check_suite', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'] as const
+/** SYNC-6: `issue_comment` carries `/nexgile drift` on a pull request (it needs Issues read, which the App has as write). */
+export const APP_EVENTS = ['check_run', 'check_suite', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'] as const
 
 export const PERMISSION_SETS = {
   runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },

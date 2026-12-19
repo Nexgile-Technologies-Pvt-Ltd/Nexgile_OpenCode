@@ -559,7 +559,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
     // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
     registerPrSyncJobs(registry)
-    // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write)
+    // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write); SYNC-6: drift.command (a /nexgile drift comment)
     registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)

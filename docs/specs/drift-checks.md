@@ -31,6 +31,17 @@ A pull request that names items of several projects is checked against the proje
 new commit gets its own check; the check of the older commit is cancelled ("A newer commit is checked instead").
 **Re-run** on the check in GitHub checks the same commit again.
 
+### Re-run from a comment
+
+A comment on the pull request whose first line is `/nexgile drift` (any case; text on the next lines is fine) checks
+the pull request's head commit again, as **Re-run** does (SYNC-6). Only a person who may write to the repository can
+do it: Nexgile asks GitHub for the commenter's permission on the repository, and **Admin**, **Maintain** and **Write**
+re-run the check. Anyone else (Triage, Read, no role), a bot, a comment on an issue, a draft or closed pull request,
+and every comment while drift checks are turned off change nothing, and nothing is written back. A check of the head
+that is still queued or running is left as it is; the rules above (linked items, the project's settings, forks) and the
+repository's hourly limit still apply. The GitHub App must be subscribed to the **Issue comment** event
+([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
+
 ## What is read, and where it goes
 
 The check is an agent job (see [Agent jobs](agent-jobs.md)) that runs in the project's agent workspace, on the

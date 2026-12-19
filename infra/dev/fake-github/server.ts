@@ -29,7 +29,7 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -495,6 +495,23 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ repository: repo.fullName, private: repo.private })
     }
 
+    // SYNC-6: a person's role on a repository, which the collaborator permission route answers
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'collaborators' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { login?: unknown; role?: unknown }
+      if (typeof body.login !== 'string' || !body.login || typeof body.role !== 'string' || !['admin', 'maintain', 'write', 'triage', 'read', 'none'].includes(body.role)) {
+        return json({ message: "login and a role ('admin', 'maintain', 'write', 'triage', 'read' or 'none') are needed" }, 400)
+      }
+      const key = repo.fullName.toLowerCase()
+      const roles = state.collaboratorRoles.get(key) ?? new Map<string, string>()
+      state.collaboratorRoles.set(key, roles)
+      if (body.role === 'none') roles.delete(body.login.toLowerCase())
+      else roles.set(body.login.toLowerCase(), body.role)
+      return json({ repository: repo.fullName, login: body.login, role: body.role })
+    }
+
     // SPC-12 step 9: pull requests changed by hand, each with its signed webhook (dev-pulls.ts)
     if (seg[0] === '_dev' && seg[1] === 'pulls') {
       const author = fixtures.users[0]?.login ?? state.botLogin
@@ -537,6 +554,17 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method === 'GET' && rest.length === 0) {
         const push = state.canWrite(actor, fullName)
         return json(repoJson(state, repo, b, { admin: false, push, pull: true }))
+      }
+      // SYNC-6: a person's permission (GitHub's `permission` is admin, write, read or none; maintain reads write and
+      // triage read; `role_name` is the role itself). An unknown login is 404, as GitHub answers for no such user.
+      if (method === 'GET' && rest[0] === 'collaborators' && rest[2] === 'permission' && rest.length === 3) {
+        const login = decodeURIComponent(rest[1]!)
+        const known = fixtures.users.some(u => u.login.toLowerCase() === login.toLowerCase())
+        const role = state.collaboratorRoles.get(repo.fullName.toLowerCase())?.get(login.toLowerCase()) ?? null
+        if (!known && !role) return notFound()
+        const name = role ?? (repo.private ? 'none' : 'read')
+        const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
+        return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
       if (method === 'GET' && rest[0] === 'branches' && rest.length === 1) {
         return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: false })))

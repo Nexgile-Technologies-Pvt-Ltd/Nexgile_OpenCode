@@ -13,9 +13,12 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged; the base branch moves to a merge commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/comment` `{ body, login?, onIssue? }` | a comment by `login` (the first fixture user by default; a login ending in `[bot]` is a bot); `onIssue` sends it as on an issue, not a pull request (SYNC-6) | `issue_comment` `created` |
  *
  * `POST /_dev/repos/:owner/:repo/visibility` `{ private }` (server.ts) makes a repository public or private, so its
- * webhooks' `repository.private` follows (SAG-06).
+ * webhooks' `repository.private` follows (SAG-06). `POST /_dev/repos/:owner/:repo/collaborators` `{ login, role }`
+ * (server.ts, SYNC-6) gives a person a role on a repository (`admin`, `maintain`, `write`, `triage`, `read`, or `none`
+ * to take it away), which `GET /repos/:owner/:repo/collaborators/:login/permission` answers.
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
  * (an installation token with pull requests or issues write, as GitHub accepts for a pull request's comments) are
@@ -242,6 +245,25 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const run = [...s.checkRuns].reverse().find((c) => c.repo === repo.fullName && c.headSha === head && c.name === name)
     if (!run) return json({ message: `${repo.fullName}#${p.number} has no check run ${name} on its head` }, 404)
     return send(ctx, 'check_run', checkRunPayload(s, p, run, 'rerequested', b, ctx.author), p.number)
+  }
+  if (what === 'comment') {
+    const text = typeof body.body === 'string' ? body.body : ''
+    if (!text) return json({ message: 'body is needed' }, 400)
+    const login = typeof body.login === 'string' && body.login ? body.login : ctx.author
+    const c = { id: s.id(), author: login, body: text, createdAt: s.iso() }
+    p.comments.push(c)
+    const repoRow = s.repo(p.repo)!
+    const installation = installationOf(s, p.repo)
+    const user = login.endsWith('[bot]') ? { login, id: 0, type: 'Bot' } : authorJson(s, login, b)
+    const issue = {
+      number: p.number,
+      title: p.title,
+      state: p.state === 'open' ? 'open' : 'closed',
+      html_url: `${b.web}/${p.repo}/${body.onIssue === true ? 'issues' : 'pull'}/${p.number}`,
+      ...(body.onIssue === true ? {} : { pull_request: { url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, html_url: `${b.web}/${p.repo}/pull/${p.number}` } }),
+    }
+    const payload = { action: 'created', issue, comment: { ...issueCommentJson(s, p, c, b), user }, repository: repoJson(s, repoRow, b), sender: user, ...(installation ? { installation } : {}) }
+    return send(ctx, 'issue_comment', payload, p.number)
   }
   if (what === 'merge') {
     s.mergePull(p, {})

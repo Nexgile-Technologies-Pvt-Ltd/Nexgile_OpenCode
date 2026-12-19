@@ -1,7 +1,7 @@
 /**
  * The `drift.pull_request` job (SAG-06 step 3): one pull request head commit, from a `pull_request` delivery
  * (`opened`, `synchronize`, `reopened`, `ready_for_review`) or a re-run of our check on GitHub
- * (`check_run.rerequested`). Payload `{ repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate }`:
+ * (`check_run.rerequested`), or SYNC-6's `/nexgile drift` comment by a writer (`command.ts`). Payload `{ repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate }`:
  * ids only, the pull request's text is read from GitHub here (`GET /repos/{owner}/{repo}/pulls/{n}` with the
  * `drift_check` token) and never stored.
  *
@@ -40,7 +40,8 @@ export const PULL_REQUEST_MAX_ATTEMPTS = 6
 /** The changed files a check covers (SAG-08's `maxFiles`). */
 export const DRIFT_MAX_FILES = 300
 
-export type DriftTrigger = 'webhook' | 'rerequested'
+/** `command`: SYNC-6's `/nexgile drift` comment, which starts a finished check of the head over as a re-run does. */
+export type DriftTrigger = 'webhook' | 'rerequested' | 'command'
 
 export interface PullRequestJobPayload {
   repositoryId: string
@@ -109,7 +110,7 @@ export function parsePullRequestJobPayload(p: Record<string, unknown>): PullRequ
   const { repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate } = p
   if (typeof repositoryId !== 'string' || typeof headSha !== 'string' || !SHA.test(headSha) || typeof deliveryId !== 'string' || deliveryId.length === 0) return null
   if (typeof prNumber !== 'number' || !Number.isInteger(prNumber) || prNumber < 1) return null
-  return { repositoryId, prNumber, headSha, deliveryId: deliveryId.slice(0, 200), trigger: trigger === 'rerequested' ? 'rerequested' : 'webhook', repositoryPrivate: repositoryPrivate === true }
+  return { repositoryId, prNumber, headSha, deliveryId: deliveryId.slice(0, 200), trigger: trigger === 'rerequested' || trigger === 'command' ? trigger : 'webhook', repositoryPrivate: repositoryPrivate === true }
 }
 
 /** GitHub's pull request answer, the fields this job reads (null when it is not one). */
@@ -270,8 +271,9 @@ async function queueCheck(
   const row = existing[0]
   const shown = row ? (row.status === 'stale' ? row.staleFrom : row.status) : null
   // a delivery for a head already checked (a reopen, a ready_for_review, a redelivery) adds nothing; a re-run on
-  // GitHub starts a finished check over, and so does a push back to a head whose check a newer one cancelled
-  if (row && (shown === 'queued' || shown === 'running' || (input.trigger !== 'rerequested' && shown !== 'canceled'))) return 'exists'
+  // GitHub or a `/nexgile drift` comment (SYNC-6) starts a finished check over, and so does a push back to a head whose
+  // check a newer one cancelled
+  if (row && (shown === 'queued' || shown === 'running' || (input.trigger === 'webhook' && shown !== 'canceled'))) return 'exists'
 
   const responsible = responsibleOf(c.settings)
   const canRun = responsible !== null && (await maySuggest(tx, c.projectId, responsible, env.check))

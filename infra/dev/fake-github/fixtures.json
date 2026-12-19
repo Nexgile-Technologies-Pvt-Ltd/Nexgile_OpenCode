@@ -7,7 +7,7 @@
     "ownerLogin": "acme-dev",
     "botUserId": 100001001,
     "permissions": { "actions": "read", "checks": "write", "contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write", "statuses": "read" },
-    "events": ["check_run", "check_suite", "pull_request", "pull_request_review", "pull_request_review_comment", "push", "repository", "status"]
+    "events": ["check_run", "check_suite", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment", "push", "repository", "status"]
   },
   "users": [
     { "login": "acme-owner", "id": 2001, "name": "Olivia Owner", "email": "owner@acme.test" },

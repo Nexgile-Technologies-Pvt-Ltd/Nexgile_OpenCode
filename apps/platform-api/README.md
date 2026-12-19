@@ -1607,6 +1607,15 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 - **Webhooks** (`webhooks.ts`, worker role): PLT-05's Git event bus, `pull_request` (`opened`, `synchronize`,
   `reopened`, `ready_for_review`) and `check_run` `rerequested` of our check. The subscriber only enqueues the PLT-02 job
   `drift.pull_request` (ids, dedupe key per delivery).
+- **`/nexgile drift`** (`command.ts`, SYNC-6): an `issue_comment` `created` on a pull request whose first line is the
+  command, by a person (not a bot), enqueues `drift.command` (ids, the login, 6 attempts). The job asks GitHub for the
+  commenter's permission (`GET /repos/{owner}/{repo}/collaborators/{login}/permission`, `drift_check` token): only
+  `admin` or `write` (`maintain`) read the pull request's head and enqueue `drift.pull_request` with the trigger
+  `command`, which starts a finished check of the head over like a re-run. Anything else changes nothing
+  (`drift.command_ignored`, the outcome only).
+- **Uncovered files** (`uncovered.ts`, SYNC-6): once the verdict arrives, the changed files (GitHub `pulls/{n}/files`,
+  the first 300) that no code link of the project's live documents covers (BRN-2's rules), at most 50 paths in the
+  report's `verdict.uncovered` and the count in `counts.uncovered`; information only, never the conclusion.
 - **`drift.pull_request`** (`pull-request-job.ts`): the skip rules (kill switch `specs.drift_checks`, no App, closed,
   draft, head moved, no linked item, setting off, fork), the project with the most named items, one `drift_checks` row
   per head commit, the hourly cap per repository (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`, 20), and the cancel of older

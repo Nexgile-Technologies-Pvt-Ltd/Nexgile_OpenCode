@@ -248,6 +248,52 @@ test.describe('drift checks with runner containers', () => {
     console.log(`[sag-06] scripted: check run on the head ${queuedMs} ms after the pull request was opened; completed ${check.conclusion} in ${Date.parse(check.completedAt!) - Date.parse(check.createdAt)} ms; counts ${JSON.stringify(check.counts)}`)
   })
 
+  test('SYNC-6: "/nexgile drift" by a writer checks the head again; a reader, a bot and a quote change nothing; the Drift checks list keeps one row', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.setTimeout(600_000)
+    let turns = 0
+    const model = await scriptedModel(body => {
+      const job = driftAsked(body)
+      if (!job) return undefined
+      turns++
+      return { content: fencedJson({ items: [{ key: job.keys[0], verdict: 'matches', evidence: 'src/lockout.ts:1 locks after 5 failures' }], specUpdates: [], unexpected: [] }) }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, model)
+    const { target, repo, item } = await lockoutProject(team, fakeGithub, 'DC')
+    const number = await fakeGithub.openPullRequest(repo, { title: `${item.key} Lock the account`, head: 'dc-lockout', body: 'Locks accounts.' })
+    const head = await fakeGithub.pushToPullRequest(repo, number, { 'src/lockout.ts': LOCKOUT_TS }, 'Lock after 5 failures')
+    const first = await finalCheck(team, target.project.id, head)
+    expect(first).toMatchObject({ status: 'completed', conclusion: 'success' })
+    await completedRun(fakeGithub, repo, head)
+    const runs = async () => (await fakeGithub.checkRuns(repo, head)).filter(r => r.name === CHECK_NAME).length
+    expect(await runs()).toBe(1)
+
+    // a reader, a bot, a quote of the command: nothing happens
+    await fakeGithub.setCollaboratorRole(repo, 'acme-viewer', 'read')
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift', login: 'acme-viewer' })
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift', login: 'helper-app[bot]' })
+    await fakeGithub.setCollaboratorRole(repo, 'acme-admin', 'write')
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '> /nexgile drift', login: 'acme-admin' })
+    await new Promise(r => setTimeout(r, 8_000))
+    expect(await runs()).toBe(1)
+    expect(turns).toBe(1)
+
+    // a writer: the head's check starts over with a new check run, and the agent reads it again
+    await fakeGithub.changePullRequest(repo, number, 'comment', { body: '/nexgile drift\nafter the fix', login: 'acme-admin' })
+    await expect.poll(runs, { message: 'a second check run on the head', timeout: 30_000, intervals: [500] }).toBe(2)
+    await expect.poll(async () => (await checksOf(team, target.project.id)).find(c => c.headSha === head)?.completedAt !== first.completedAt && (await checksOf(team, target.project.id)).find(c => c.headSha === head)?.status === 'completed', { message: 'the check completes again', timeout: 300_000, intervals: [1_000] }).toBe(true)
+    expect(turns).toBe(2)
+    const checks = (await checksOf(team, target.project.id)).filter(c => c.headSha === head)
+    expect(checks).toHaveLength(1)
+    expect(checks[0]).toMatchObject({ id: first.id, status: 'completed', conclusion: 'success' })
+
+    const owner = team.owner.page
+    await owner.goto(specsPaths.settings(team.orgSlug, 'DC', 'drift-checks'))
+    await expect(driftTab(owner).locator('[data-drift-check]')).toHaveCount(1)
+    await expect(driftTab(owner).locator(`[data-drift-check="${first.id}"] [data-drift-state]`)).toHaveText('Success')
+    await expectNoSeriousViolations(owner)
+  })
+
   /**
    * D1 and D2 with a real model (WEB-11's `realModel`, DeepSeek unless `NEXGILE_E2E_MODEL_PROVIDER` names another; it
    * skips without `NEXGILE_E2E_MODEL_API_KEY`). The key stays in the test's own proxy.

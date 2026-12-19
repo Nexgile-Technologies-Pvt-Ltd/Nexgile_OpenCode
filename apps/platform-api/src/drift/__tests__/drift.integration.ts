@@ -51,6 +51,7 @@ import { CHECK_NAME, GITHUB_WRITE_JOB } from '../github-writes.ts'
 import { registerDriftJobs, startDrift } from '../index.ts'
 import { handleDriftDelivery } from '../webhooks.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
+import { COMMAND_JOB } from '../command.ts'
 
 setDefaultTimeout(60_000)
 
@@ -466,6 +467,93 @@ describe('one check per head commit', () => {
       ['queued', null],
     ])
     expect(rows[0]!.checkRunId).toBe(runs[1]!.id)
+  })
+
+  test('SYNC-6: "/nexgile drift" by a person who may write starts a finished check of the head over; by anyone else, on a closed pull request or with the kill switch off it changes nothing', async () => {
+    const n = await open(REPO.alpha, 'NEX-3 Command me', { head: 'nex-3-command' })
+    await deliver()
+    const head = headOf(REPO.alpha, n)
+    const [row] = await rowsOf(REPO.alpha, n)
+    const finish = async () => {
+      await w.t.admin`update drift_checks set status = 'completed', conclusion = 'neutral', reason = 'could_not_run:runner_lost', completed_at = now() where id = ${row!.id}`
+      await w.t.db.withOrg(A, async (tx) => (await import('../github-writes.ts')).enqueueGitHubWrite(tx, row!.id, 'sync', `test-finished-${Bun.randomUUIDv7()}`))
+      expect((await run(GITHUB_WRITE_JOB)).filter(Boolean)).toEqual([])
+    }
+    const state = async () => (await rowsOf(REPO.alpha, n)).map((r) => [r.status, r.reason])
+    const command = async (login: string, body = '/nexgile drift', extra: Record<string, unknown> = {}) => {
+      await dev(REPO.alpha, `/${n}/comment`, { body, login, ...extra })
+      expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(COMMAND_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(PULL_REQUEST_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(GITHUB_WRITE_JOB)).filter(Boolean)).toEqual([])
+    }
+    const roles = (login: string, role: string) => fetch(`${gh.apiUrl}/_dev/repos/${REPO.alpha}/collaborators`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, role }) })
+    await finish()
+    expect(runsOf(REPO.alpha, head).map((r) => r.status)).toEqual(['completed'])
+
+    // read and triage roles, someone with no role, a login GitHub does not know, a bot: nothing
+    await roles('acme-viewer', 'read')
+    await roles('acme-member', 'triage')
+    for (const login of ['acme-viewer', 'acme-member', 'acme-editor', 'no-such-person']) await command(login)
+    await command('nexgile-bot[bot]')
+    expect(await state()).toEqual([['completed', 'could_not_run:runner_lost']])
+    expect(runsOf(REPO.alpha, head).map((r) => r.status)).toEqual(['completed'])
+    expect(log.lines.filter((l) => l.includes('"event":"drift.command_ignored"') && l.includes('"outcome":"not_writer"')).length).toBeGreaterThanOrEqual(4)
+    // the commenter's login and the comment's text are never logged
+    expect([...log.lines, ...w.lines].some((l) => l.includes('acme-viewer') || l.includes('no-such-person'))).toBe(false)
+
+    // other text, a quote of it, a comment on an issue: no job at all
+    await roles('acme-admin', 'write')
+    for (const body of ['please run /nexgile drift', '> /nexgile drift']) await command('acme-admin', body)
+    await command('acme-admin', '/nexgile drift', { onIssue: true })
+    expect(await state()).toEqual([['completed', 'could_not_run:runner_lost']])
+
+    // a writer (any case, text after the first line): the head's check starts over with a new check run
+    await command('acme-admin', '/NEXGILE drift\nafter the fix, please')
+    expect((await rowsOf(REPO.alpha, n)).map((r) => [r.id, r.status, r.conclusion, r.reason])).toEqual([[row!.id, 'queued', null, null]])
+    expect(runsOf(REPO.alpha, head).map((r) => [r.status, r.conclusion])).toEqual([
+      ['completed', 'neutral'],
+      ['queued', null],
+    ])
+    expect(seen.requests).toContain('read_permission:200')
+
+    // the same while it is queued: nothing more; the maintainer role counts as write
+    await roles('acme-owner', 'maintain')
+    await command('acme-owner')
+    expect(runsOf(REPO.alpha, head)).toHaveLength(2)
+
+    // the kill switch off: nothing, and GitHub is not asked
+    await finish()
+    flag.on = false
+    try {
+      const asked = seen.requests.filter((r) => r.startsWith('read_permission')).length
+      await command('acme-admin')
+      expect(seen.requests.filter((r) => r.startsWith('read_permission')).length).toBe(asked)
+    } finally {
+      flag.on = true
+    }
+    expect(await state()).toEqual([['completed', 'could_not_run:runner_lost']])
+
+    // GitHub cannot answer the permission: the job is tried again, then a writer's command works
+    const off = gh.fault({ method: 'GET', path: `/repos/${REPO.alpha}/collaborators/acme-admin/permission`, status: 502, body: { message: 'Bad gateway' } })
+    try {
+      await dev(REPO.alpha, `/${n}/comment`, { body: '/nexgile drift', login: 'acme-admin' })
+      expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      expect((await run(COMMAND_JOB)).filter(Boolean).length).toBe(1)
+    } finally {
+      off()
+    }
+    expect((await run(COMMAND_JOB)).filter(Boolean)).toEqual([])
+    expect((await run(PULL_REQUEST_JOB)).filter(Boolean)).toEqual([])
+    expect(await state()).toEqual([['queued', null]])
+
+    // a closed pull request: nothing
+    await finish()
+    await dev(REPO.alpha, `/${n}/close`)
+    await deliver()
+    await command('acme-admin')
+    expect(await state()).toEqual([['completed', 'could_not_run:runner_lost']])
+    expect(log.lines.some((l) => l.includes('"event":"drift.command_ignored"') && l.includes('"outcome":"closed"'))).toBe(true)
   })
 
   test('C1: a responsible person who may no longer suggest completes the check neutral, naming the setting', async () => {

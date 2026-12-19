@@ -90,6 +90,11 @@ export class FakeState {
   readonly statuses: CommitStatus[] = []
   /** Installations uninstalled through `DELETE /app/installations/:id` (OPS-07's deletion job), in call order. */
   readonly uninstalled: number[] = []
+  /**
+   * SYNC-6: a person's role on a repository (`admin`, `maintain`, `write`, `triage`, `read`), by repository and login in
+   * lower case, set with `POST /_dev/repos/:owner/:repo/collaborators`; GitHub's collaborator permission route reads it.
+   */
+  readonly collaboratorRoles = new Map<string, Map<string, string>>()
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
