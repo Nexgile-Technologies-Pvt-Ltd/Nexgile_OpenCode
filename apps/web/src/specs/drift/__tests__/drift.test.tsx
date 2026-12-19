@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DriftCheck, DriftSettings } from '@nexgile/platform-client'
 import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
-import { countsWords, driftFilterOf, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
+import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z')
@@ -127,6 +127,14 @@ describe('the words of a check', () => {
     expect(driftFilterOf('?drift=1')).toBeNull()
     expect(driftFilterOf(`?drift=${encodeURIComponent(SCRIPT)}`)).toBeNull()
   })
+
+  test('?check=<id> on the Drift checks tab (a check run\'s or commit status\'s "Details" link): an id only', () => {
+    expect(linkedCheckOf('?check=0198F3A2-1111-7000-8000-000000000001')).toBe('0198f3a2-1111-7000-8000-000000000001')
+    expect(linkedCheckOf('?drift=0198f3a2-1111-7000-8000-000000000001')).toBeNull()
+    expect(linkedCheckOf('')).toBeNull()
+    expect(linkedCheckOf('?check=1')).toBeNull()
+    expect(linkedCheckOf(`?check=${encodeURIComponent(SCRIPT)}`)).toBeNull()
+  })
 })
 
 describe('the Drift checks tab', () => {
@@ -183,6 +191,38 @@ describe('the Drift checks tab', () => {
     const after = render(<DriftSettingsView {...props({ checks: [stale], retried: stale.id })} />)
     expect(after).toMatch(/disabled=""[^>]*data-drift-retry|data-drift-retry[^>]*disabled=""/)
     expect(textOf(after)).toContain('Retry started')
+  })
+
+  test('SYNC-6: a GitLab merge request reads group/project!iid, links to the merge request, has no check run, and its stale reasons and Retry say GitLab', () => {
+    const repository = { id: '00000000-0000-4000-8000-0000000000f2', fullName: 'acme/platform/api', provider: 'gitlab' as const }
+    const mr = check({ repository, pullRequest: { number: 3, url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/3' }, checkRunUrl: null })
+    const html = render(<DriftSettingsView {...props({ checks: [mr] })} />)
+    expect(textOf(html)).toContain('acme/platform/api!3')
+    expect(html).toContain('href="https://gitlab.example.com/acme/platform/api/-/merge_requests/3"')
+    expect(html).not.toContain('data-drift-run')
+    expect(textOf(html)).toContain('On a GitLab merge request, the result is the commit status')
+    const stale = check({ repository, pullRequest: mr.pullRequest, checkRunUrl: null, status: 'stale', retryable: true, reason: 'github_access_lost' })
+    const staleHtml = render(<DriftSettingsView {...props({ checks: [stale] })} />)
+    expect(staleHtml).toContain('aria-label="Retry the GitLab update of acme/platform/api!3"')
+    expect(textOf(staleHtml)).toContain('GitLab refused the update')
+    // the row itself never says GitHub
+    const row = /<li[^>]*data-drift-check=[\s\S]*?<\/li>/.exec(staleHtml)![0]
+    expect(textOf(row)).toContain('GitLab not updated')
+    expect(textOf(row)).not.toContain('GitHub')
+    expect(en(reasonWords('github_unavailable', 'gitlab')!.key)).toBe('GitLab did not answer: use Retry.')
+    // the other reasons are the host's alike
+    expect(reasonWords('hourly_limit', 'gitlab')).toEqual(reasonWords('hourly_limit'))
+    expect(pullRequestLabel(check())).toBe('acme-dev/specs-demo#12')
+  })
+
+  test('the check a "Details" link names is marked (aria-current) and no other', () => {
+    const one = check()
+    const two = check({ id: '0198f3a2-2222-7000-8000-000000000002', headSha: 'b'.repeat(40) })
+    const html = render(<DriftSettingsView {...props({ checks: [one, two], linked: two.id })} />)
+    const rows = [...html.matchAll(/<li[^>]*data-drift-check="([^"]+)"[^>]*>/g)].map(m => ({ id: m[1], current: m[0].includes('aria-current="true"'), linked: m[0].includes('data-drift-linked') }))
+    expect(rows).toEqual([{ id: one.id, current: false, linked: false }, { id: two.id, current: true, linked: true }])
+    // an id that is not in the list marks nothing
+    expect(render(<DriftSettingsView {...props({ checks: [one], linked: two.id })} />)).not.toContain('aria-current')
   })
 
   test('a check that compared nothing shows its reason and no counts', () => {

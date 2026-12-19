@@ -2,9 +2,11 @@
  * The drift checks' subscriber of PLT-05's Git event bus (SAG-06 step 3, worker role, where the `github.webhook` job
  * runs): `pull_request` `opened`, `synchronize`, `reopened` and `ready_for_review`, `check_run` `rerequested` of
  * our check ("Nexgile drift check"), and SYNC-6's `issue_comment` `created` whose first line is `/nexgile drift`
- * (`drift.command`, `command.ts`, which checks the commenter may write). It only enqueues `drift.pull_request` (ids, the head commit and whether the
- * repository is private), so the delivery's job ends at once; everything else is that job's work. A second run of
- * the same delivery enqueues nothing (the job's `dedupeKey` holds the delivery id).
+ * (`drift.command`, `command.ts`, which checks the commenter may write). SYNC-6 adds PLT-06's GitLab `Merge Request
+ * Hook`: `open`, `reopen`, and `update` with new commits (`oldrev`) or marked ready (`changes.draft` to false). It only
+ * enqueues `drift.pull_request` (ids, the head commit and whether the repository is private), so the delivery's job
+ * ends at once; everything else is that job's work. A second run of the same delivery enqueues nothing (the job's
+ * `dedupeKey` holds the delivery id).
  */
 import type { Db } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
@@ -15,6 +17,11 @@ import { enqueuePullRequestJob, type PullRequestJobPayload } from './pull-reques
 
 export const DRIFT_SUBSCRIBER = 'sag-06.drift'
 export const DRIFT_EVENTS = ['pull_request', 'check_run', 'issue_comment'] as const
+/** SYNC-6: PLT-06's GitLab event of merge requests. */
+export const DRIFT_GITLAB_EVENTS = ['Merge Request Hook'] as const
+export const DRIFT_MERGE_REQUEST_ACTIONS: ReadonlySet<string> = new Set(['open', 'reopen', 'update'])
+/** GitLab's `visibility_level` of a public project. */
+const GITLAB_PUBLIC = 20
 export const DRIFT_PULL_REQUEST_ACTIONS: ReadonlySet<string> = new Set(['opened', 'synchronize', 'reopened', 'ready_for_review'])
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
@@ -57,13 +64,43 @@ export async function pullRequestHeadsOf(
   return []
 }
 
+/**
+ * SYNC-6: the merge request head a GitLab `Merge Request Hook` asks to check (null for other actions and shapes):
+ * `open`, `reopen`, and `update` that brought new commits (`oldrev`) or took the draft mark off. `private` is false
+ * only when the project says it is public (`visibility_level` 20); a delivery that does not say leaves it to the
+ * repository's stored visibility (`drift.pull_request`).
+ */
+export function mergeRequestHeadOf(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): { prNumber: number; headSha: string; private: boolean } | null {
+  if (e.event !== 'Merge Request Hook' || !e.action || !DRIFT_MERGE_REQUEST_ACTIONS.has(e.action)) return null
+  const p = (e.payload ?? {}) as Record<string, any>
+  const a = p.object_attributes ?? {}
+  if (e.action === 'update') {
+    const commits = sha(a.oldrev) !== null
+    const draft = p.changes?.draft ?? p.changes?.work_in_progress
+    const ready = draft?.previous === true && draft?.current === false
+    if (!commits && !ready) return null
+  }
+  const number = prNumber(a.iid)
+  const head = sha(a.last_commit?.id)
+  if (!number || !head) return null
+  const level = p.project?.visibility_level
+  return { prNumber: number, headSha: head, private: level !== GITLAB_PUBLIC }
+}
+
 /** `repository.private` of the delivery; false when it does not say (GitHub then shows the least). */
 export const repositoryPrivateOf = (payload: unknown): boolean => (payload as { repository?: { private?: unknown } } | null)?.repository?.private === true
 
 /** The subscriber's work for one delivery (exported for tests): how many jobs it enqueued. */
 export async function handleDriftDelivery(env: Pick<DriftEnv, 'db' | 'queue' | 'logger'>, e: GitEvent): Promise<number> {
-  if (e.provider !== 'github' || !e.repositoryId) return 0
+  if (!e.repositoryId) return 0
   const repositoryId = e.repositoryId
+  if (e.provider === 'gitlab') {
+    const mr = mergeRequestHeadOf(e)
+    if (!mr) return 0
+    await enqueuePullRequestJob(env, e.orgId, { repositoryId, prNumber: mr.prNumber, headSha: mr.headSha, deliveryId: e.deliveryId, trigger: 'webhook', repositoryPrivate: mr.private })
+    return 1
+  }
+  if (e.provider !== 'github') return 0
   // SYNC-6: `/nexgile drift` on a pull request (its job checks who wrote it)
   const command = driftCommandOf(e)
   if (command) {
@@ -90,7 +127,8 @@ async function rowOf(db: Db, orgId: string, repositoryId: string, id: string): P
 
 /** Subscribes to the bus (worker role). Returns the function that removes the subscription. */
 export function subscribeDriftDeliveries(bus: GitEventBus, env: () => Pick<DriftEnv, 'db' | 'queue' | 'logger'>): () => void {
-  return bus.subscribe(DRIFT_SUBSCRIBER, { provider: 'github', events: DRIFT_EVENTS }, async (e) => {
+  // GitHub's events and GitLab's (`handleDriftDelivery` tells them apart by provider)
+  return bus.subscribe(DRIFT_SUBSCRIBER, { events: [...DRIFT_EVENTS, ...DRIFT_GITLAB_EVENTS] }, async (e) => {
     await handleDriftDelivery(env(), e)
   })
 }

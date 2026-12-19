@@ -3,13 +3,14 @@
  * (check linked pull requests; the conclusion when the code and the spec differ; the pull request comment, with what it
  * sends to GitHub; pull requests from forks), who drift checks are attributed to, and the project's recent checks
  * (pull request, head commit, result or the reason nothing was compared, the counts, the check run on GitHub, and
- * Retry for a check whose GitHub writes failed).
+ * Retry for a check whose GitHub writes failed). A check run's or GitLab commit status's "Details" link
+ * (`?check=<id>`) marks its check (`aria-current`) and scrolls to it.
  *
  * Everyone who can see the project sees the tab (`specs.project.view`); the settings and Retry need `project.manage`
  * (shown read-only otherwise). A setting saves when it is changed and goes back if the save fails; saving makes the
  * person the one drift checks are attributed to, which the tab says before they change anything.
  */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValues, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -19,7 +20,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { countsWords, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
+import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
 
 const CONCLUSION_OPTIONS = [
   { value: 'neutral', key: 'specs.drift.settings.conclusion_neutral' },
@@ -37,6 +38,8 @@ export interface DriftSettingsViewProps {
   canManage: boolean
   now: number
   busy?: boolean
+  /** The check a check run's or commit status's "Details" link named (`?check=<id>`): marked and scrolled to. */
+  linked?: string | null
   /** The check whose Retry was just accepted. */
   retried?: string | null
   problem?: SpecsProblem | null
@@ -76,16 +79,30 @@ const TONES = {
   muted: 'border-border text-foreground/70',
 } as const
 
-function CheckRow({ check, canManage, busy, retried, now, locale, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; now: number; locale: string; onRetry(id: string): void }) {
+function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; linked: boolean; now: number; locale: string; onRetry(id: string): void }) {
   const { t } = useTranslation()
+  const row = useRef<HTMLLIElement>(null)
+  // the check a "Details" link named: brought into view once, when the list shows it
+  useEffect(() => {
+    if (linked) row.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [linked])
   const state = stateWords(check)
-  const reason = reasonWords(check.reason)
+  const gitlab = check.repository.provider === 'gitlab'
+  const reason = reasonWords(check.reason, check.repository.provider)
   const counts = countsWords(check.counts)
   const prUrl = safeGitHubUrl(check.pullRequest.url)
   const runUrl = safeGitHubUrl(check.checkRunUrl)
-  const pr = `${check.repository.fullName}#${check.pullRequest.number}`
+  const pr = pullRequestLabel(check)
   return (
-    <li className="flex flex-col gap-1 rounded-md border border-border p-2 text-label-sm" data-drift-check={check.id} data-drift-status={check.status} data-drift-conclusion={check.conclusion ?? ''}>
+    <li
+      ref={row}
+      className={`flex flex-col gap-1 rounded-md border p-2 text-label-sm ${linked ? 'border-accent bg-accent/5 ring-1 ring-accent' : 'border-border'}`}
+      aria-current={linked ? 'true' : undefined}
+      data-drift-check={check.id}
+      data-drift-status={check.status}
+      data-drift-conclusion={check.conclusion ?? ''}
+      data-drift-linked={linked ? '' : undefined}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {prUrl ? (
           <a href={prUrl} target="_blank" rel="noreferrer noopener" className="font-mono text-foreground underline-offset-2 hover:underline" data-drift-pr="">
@@ -107,7 +124,7 @@ function CheckRow({ check, canManage, busy, retried, now, locale, onRetry }: { c
             </a>
           )}
           {check.retryable && canManage && (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t('specs.drift.list.retryLabel', { pullRequest: pr })} data-drift-retry="">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t(gitlab ? 'specs.drift.list.retryGitLabLabel' : 'specs.drift.list.retryLabel', { pullRequest: pr })} data-drift-retry="">
               {t('specs.drift.list.retry')}
             </SecondaryButton>
           )}
@@ -128,7 +145,7 @@ function CheckRow({ check, canManage, busy, retried, now, locale, onRetry }: { c
   )
 }
 
-export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, retried = null, problem = null, onChange, onRetry, onMore }: DriftSettingsViewProps) {
+export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, onChange, onRetry, onMore }: DriftSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
@@ -139,6 +156,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
       <div className="flex flex-col gap-1">
         <h2 className="text-label-lg font-semibold">{t('specs.drift.settings.title')}</h2>
         <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.description')}</p>
+        <p className="text-label-sm text-foreground/70" data-drift-gitlab="">{t('specs.drift.settings.gitlab')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
       </div>
       <SpecsProblemNotice problem={problem} />
@@ -208,7 +226,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
         ) : (
           <ul className="flex flex-col gap-2" data-drift-list="">
             {checks.map(check => (
-              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} now={now} locale={locale} onRetry={onRetry} />
+              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} linked={linked === check.id} now={now} locale={locale} onRetry={onRetry} />
             ))}
           </ul>
         )}
@@ -230,6 +248,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [retried, setRetried] = useState<string | null>(null)
+  const [linked] = useState(() => (typeof window === 'undefined' ? null : linkedCheckOf(window.location.search)))
   const params = { orgId: org.orgId, projectId: project.id }
 
   const load = useCallback(async () => {
@@ -271,6 +290,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
       canManage={projectAllows(project, 'project.manage')}
       now={Date.now()}
       busy={busy}
+      linked={linked}
       retried={retried}
       problem={problem}
       onChange={change => void run(async () => {

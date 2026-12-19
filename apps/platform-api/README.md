@@ -1613,8 +1613,17 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
   `admin` or `write` (`maintain`) read the pull request's head and enqueue `drift.pull_request` with the trigger
   `command`, which starts a finished check of the head over like a re-run. Anything else changes nothing
   (`drift.command_ignored`, the outcome only).
+- **GitLab merge requests** (SYNC-6): PLT-06's `Merge Request Hook` (`open`, `reopen`, `update` with `oldrev` or
+  `changes.draft` to false) enqueues the same `drift.pull_request` (its `prNumber` is the merge request's `iid`; public
+  when `project.visibility_level` is 20 or the stored repository is public). The job reads the merge request with the
+  connection's token (`gitlabHost`, `GET /projects/:id/merge_requests/:iid`) and also skips `read_only` (no `api`
+  scope) and every fork. The agent checks out `refs/merge-requests/<iid>/head`. `drift.github_write` sets the commit
+  status "Nexgile drift check" (`POST /projects/:id/statuses/:sha`, `ref` the source branch; pending for queued and
+  running, success, failed, skipped, canceled; not written again when GitLab shows it already) and, after a verdict,
+  the merge request's note (found by the marker and the token user's id, updated in place). Errors end in the same
+  `stale` reasons; metrics ops `gitlab_read_merge_request`, `gitlab_status`, `gitlab_note_create`, `gitlab_note_update`.
 - **Uncovered files** (`uncovered.ts`, SYNC-6): once the verdict arrives, the changed files (GitHub `pulls/{n}/files`,
-  the first 300) that no code link of the project's live documents covers (BRN-2's rules), at most 50 paths in the
+  GitLab `merge_requests/:iid/diffs`, the first 300) that no code link of the project's live documents covers (BRN-2's rules), at most 50 paths in the
   report's `verdict.uncovered` and the count in `counts.uncovered`; information only, never the conclusion.
 - **`drift.pull_request`** (`pull-request-job.ts`): the skip rules (kill switch `specs.drift_checks`, no App, closed,
   draft, head moved, no linked item, setting off, fork), the project with the most named items, one `drift_checks` row

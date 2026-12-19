@@ -14,6 +14,12 @@
  * - the project's `drift_checks` setting is `off`;
  * - it comes from a fork and the project's `drift_fork_prs` is off.
  *
+ * SYNC-6: a GitLab merge request (PLT-06's connection, `prNumber` is its `iid`) is read with the connection's token
+ * (`GET /projects/:id/merge_requests/:iid`) and decided the same way, and also skipped when that token cannot write
+ * (`read_only`: no `api` scope, so neither the commit status nor the note could be written) and when it comes from a
+ * fork, whatever `drift_fork_prs` says (its head is another project's commit, whose statuses this connection cannot
+ * set). Its repository is public when the delivery or the stored repository says so.
+ *
  * A pull request that names items of several projects is checked against one: the project with the most named
  * items (the first in key order on a tie). Otherwise one `drift_checks` row per head commit: `queued`, attributed to
  * the project's responsible person, with its check run created by a `drift.github_write` job. When that person may
@@ -28,6 +34,7 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
+import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, type GitLabDriftMergeRequest } from '../specs/repo-sync/gitlab-host-client.ts'
 import { connectedProjects, mentionedItems } from '../specs/github/apply.ts'
 import { mentionedKeys } from '../specs/github/mentions.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
@@ -49,7 +56,10 @@ export interface PullRequestJobPayload {
   headSha: string
   deliveryId: string
   trigger: DriftTrigger
-  /** `repository.private` of the delivery (false when it did not say: GitHub then shows the least). */
+  /**
+   * `repository.private` of the delivery (false when it did not say: GitHub then shows the least). GitLab: false only
+   * when the delivery said the project is public; the stored repository's visibility decides too.
+   */
   repositoryPrivate: boolean
 }
 
@@ -140,6 +150,7 @@ export function pullRequestDataOf(raw: unknown): PullRequestData | null {
 export type PullRequestOutcome =
   | 'disabled'
   | 'no_app'
+  | 'read_only'
   | 'not_connected'
   | 'not_found'
   | 'access_lost'
@@ -159,6 +170,52 @@ interface RepositoryRow {
   fullName: string
   installationId: string
   removed: boolean
+  provider: 'github' | 'gitlab'
+  private: boolean
+}
+
+/** SYNC-6: GitLab's merge request as the drift check reads a pull request. */
+export function pullRequestDataOfMergeRequest(mr: GitLabDriftMergeRequest): PullRequestData {
+  return {
+    number: mr.iid,
+    // `locked` is an open merge request in the middle of a merge
+    state: mr.state === 'opened' || mr.state === 'locked' ? 'open' : mr.state,
+    draft: mr.draft,
+    title: mr.title,
+    body: mr.description,
+    headRef: mr.sourceBranch,
+    headSha: mr.sha,
+    baseRef: mr.targetBranch,
+    fork: mr.fork,
+    private: null,
+  }
+}
+
+/**
+ * SYNC-6: a GitLab merge request through the repository's connection, or what stops its check: `no_app` (GitLab
+ * connections cannot be used here), `read_only` (no `api` scope), `access_lost` (the token refused, or a 403),
+ * `not_found`. A rate limit waits for its reset; GitLab down is tried again (PLT-02's backoff).
+ */
+export async function readMergeRequestForDrift(
+  env: Pick<DriftEnv, 'gitlab' | 'metrics'>,
+  orgId: string,
+  c: { installationId: string; repositoryId: string; prNumber: number },
+): Promise<PullRequestData | 'no_app' | 'read_only' | 'access_lost' | 'not_found'> {
+  if (!env.gitlab) return 'no_app'
+  const client = env.gitlab(orgId, { installationId: c.installationId, gitRepositoryId: c.repositoryId })
+  try {
+    await client.assertApiScope()
+    const mr = await client.driftMergeRequest(c.prNumber)
+    env.metrics?.githubRequests.inc({ op: 'gitlab_read_merge_request', status: mr ? '200' : '404' })
+    return mr ? pullRequestDataOfMergeRequest(mr) : 'not_found'
+  } catch (err) {
+    if (err instanceof GitLabScopeError) return 'read_only'
+    if (err instanceof GitLabAccessError) return 'access_lost'
+    if (err instanceof GitLabHostRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitLab rate limit')
+    if (err instanceof GitLabHostRequestError && err.status === 403) return 'access_lost'
+    if (err instanceof GitLabHostRequestError && err.status === 404) return 'not_found'
+    throw err
+  }
 }
 
 /** The project of the check: the one with the most linked items (the first in key order on a tie). */
@@ -187,13 +244,12 @@ export async function handlePullRequest(env: DriftEnv, ctx: Pick<JobContext, 'at
 async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload): Promise<PullRequestOutcome> {
   if (!env.enabled(orgId)) return 'disabled'
   const tokens = env.github.tokens
-  if (!tokens) return 'no_app'
   const found = await env.db.withOrg(
     orgId,
     async (tx) => {
       const repos = await tx.named('drift.pr_repository')<RepositoryRow>`
-        select full_name as "fullName", installation_id as "installationId", removed_at is not null as removed
-        from repositories where org_id = ${tx.orgId} and id = ${input.repositoryId} and provider = 'github'`
+        select full_name as "fullName", installation_id as "installationId", removed_at is not null as removed, provider, private
+        from repositories where org_id = ${tx.orgId} and id = ${input.repositoryId} and provider in ('github', 'gitlab')`
       const repo = repos[0]
       if (!repo || repo.removed) return null
       return { repo, projects: await connectedProjects(tx, input.repositoryId) }
@@ -202,10 +258,15 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
   )
   if (!found || found.projects.length === 0) return 'not_connected'
   const { repo } = found
+  if (repo.provider === 'github' && !tokens) return 'no_app'
 
   let pr: PullRequestData | null
-  try {
-    const token = (await tokens.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [input.repositoryId], permissionSet: 'drift_check', purpose: 'platform' })).token
+  if (repo.provider === 'gitlab') {
+    const read = await readMergeRequestForDrift(env, orgId, { installationId: repo.installationId, repositoryId: input.repositoryId, prNumber: input.prNumber })
+    if (typeof read === 'string') return read
+    pr = read
+  } else try {
+    const token = (await tokens!.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [input.repositoryId], permissionSet: 'drift_check', purpose: 'platform' })).token
     const [owner, name] = repo.fullName.split('/') as [string, string]
     const res = await env.github.client.request<unknown>({ endpoint: 'drift.pull_request', path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.prNumber}`, auth: { kind: 'token', token } })
     env.metrics?.githubRequests.inc({ op: 'read_pull', status: String(res.status) })
@@ -220,7 +281,8 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
   if (pr.state !== 'open') return 'closed'
   if (pr.draft) return 'draft'
   if (pr.headSha !== input.headSha) return 'outdated'
-  const repositoryPrivate = input.repositoryPrivate || pr.private === true
+  // GitLab: public when the delivery or the stored repository says so
+  const repositoryPrivate = repo.provider === 'gitlab' ? input.repositoryPrivate && repo.private : input.repositoryPrivate || pr.private === true
   const prData = pr
 
   return env.db.withOrg(
@@ -249,7 +311,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
       const settings = await readDriftSettings(tx, projectId)
       if (!settings) return 'not_connected'
       if (settings.checks === 'off') return 'turned_off'
-      if (prData.fork && !settings.forkPullRequests) return 'fork'
+      if (prData.fork && (repo.provider === 'gitlab' || !settings.forkPullRequests)) return 'fork'
       const chosen = [...items.values()].filter((i) => i.projectId === projectId).map((i) => ({ id: i.id, key: i.key }))
       return queueCheck(env, tx, { input, projectId, settings, pr: prData, items: chosen, repositoryPrivate })
     },

@@ -27,6 +27,12 @@
  *   name `api`; otherwise `GET /personal_access_tokens/self` says, and a GitLab without that endpoint is left to
  *   answer the first write (the commit) with 403 `insufficient_scope`, before anything is written.
  *
+ * - SYNC-6's drift checks on merge requests: `listMergeRequestFiles` (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or
+ *   later), `driftMergeRequest` (`GET /merge_requests/:iid`), `latestCommitStatus` and `setCommitStatus`
+ *   (`GET /repository/commits/:sha/statuses`, `POST /statuses/:sha`), the merge request's notes
+ *   (`GET`/`POST /merge_requests/:iid/notes`, `PUT /merge_requests/:iid/notes/:id`) and `currentUserId` (`GET /user`).
+ *   Writing a status or a note needs the `api` scope too.
+ *
  * Errors: 401 is `GitLabAccessError` (the token was refused); 403 `insufficient_scope` is `GitLabScopeError`; 429 is
  * `GitLabHostRateLimitError` with GitLab's `Retry-After` or `RateLimit-Reset`; 5xx, a timeout or an unreachable host
  * is `GitLabHostRequestError` with `retryable`; any other answer is `GitLabHostRequestError` with GitLab's status and
@@ -462,6 +468,135 @@ export class GitLabHostClient implements GitHostClient {
       if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
     }
     return { files: files.slice(0, max), truncated: true }
+  }
+
+  /** Whether the connection's token may write (the `api` scope): `assertCanWrite` without a repository reference. */
+  async assertApiScope(): Promise<void> {
+    await this.assertCanWrite(NO_REF)
+  }
+
+  /** `GET /merge_requests/:iid`: what a drift check reads of a merge request (never stored); null when there is none. */
+  async driftMergeRequest(iid: number): Promise<GitLabDriftMergeRequest | null> {
+    const mr = await this.call<Record<string, unknown>>({ op: 'merge_requests.get', path: `/merge_requests/${iid}` }, 'null')
+    if (!mr) return null
+    const out = driftMergeRequestOf(mr)
+    if (!out) throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state, branch or head.', false)
+    return out
+  }
+
+  /**
+   * The newest status named `name` of commit `sha` on `ref` (`GET /repository/commits/:sha/statuses`, the latest of
+   * each name), or null when it has none.
+   */
+  async latestCommitStatus(sha: string, name: string, ref: string | null): Promise<{ status: string; description: string | null } | null> {
+    const list = await this.call<Array<{ name?: unknown; status?: unknown; description?: unknown }>>(
+      { op: 'statuses.list', path: `/repository/commits/${enc(sha)}/statuses`, query: { name, ref: ref ?? undefined, per_page: 20 } },
+      'null',
+    )
+    const found = (Array.isArray(list) ? list : []).find((s) => s.name === name && typeof s.status === 'string')
+    return found ? { status: found.status as string, description: typeof found.description === 'string' ? found.description : null } : null
+  }
+
+  /**
+   * `POST /statuses/:sha`: the commit status named `name` (GitLab adds it to the commit's newest pipeline of `ref`, or
+   * makes an external one). `target_url` and `description` are at most 255 characters. GitLab refuses a state its
+   * job cannot move to from the one it has (400 `Cannot transition status`: a second `pending`, a write that ran
+   * twice): that status shows the state already, `unchanged`.
+   */
+  async setCommitStatus(sha: string, s: { state: GitLabCommitState; name: string; ref: string | null; targetUrl: string | null; description: string }): Promise<'set' | 'unchanged'> {
+    const res = await this.send({
+      op: 'statuses.create',
+      method: 'POST',
+      path: `/statuses/${enc(sha)}`,
+      json: { state: s.state, name: s.name, description: [...s.description].slice(0, 255).join(''), ...(s.ref ? { ref: s.ref } : {}), ...(s.targetUrl && s.targetUrl.length <= 255 ? { target_url: s.targetUrl } : {}) },
+    })
+    if (res.status >= 200 && res.status < 300) return 'set'
+    const message = gitlabMessage(res)
+    if (res.status === 400 && /cannot transition status/i.test(message)) return 'unchanged'
+    // another update of this commit's statuses is running (GitLab's lock): worth another attempt
+    if (res.status === 409) throw new GitLabHostRequestError('statuses.create', 409, message, true)
+    throw new GitLabHostRequestError('statuses.create', res.status, message, false)
+  }
+
+  /** The id of the token's user (`GET /user`): the author of the notes the drift check writes. */
+  async currentUserId(): Promise<number> {
+    const u = await this.call<{ id?: unknown }>({ op: 'user.get', path: '/user', absolute: true })
+    if (!u || typeof u.id !== 'number') throw new GitLabHostRequestError('user.get', 200, 'GitLab gave the user no id.', false)
+    return u.id
+  }
+
+  /** One page of a merge request's notes, oldest first (`GET /merge_requests/:iid/notes`, 100 a page). */
+  async listMergeRequestNotes(iid: number, page: number): Promise<GitLabNote[]> {
+    const list = await this.call<Array<{ id?: unknown; body?: unknown; system?: unknown; author?: { id?: unknown } | null }>>({
+      op: 'notes.list',
+      path: `/merge_requests/${iid}/notes`,
+      query: { sort: 'asc', order_by: 'created_at', per_page: 100, page },
+    })
+    return (Array.isArray(list) ? list : [])
+      .filter((n) => typeof n.id === 'number')
+      .map((n) => ({ id: n.id as number, body: typeof n.body === 'string' ? n.body : '', system: n.system === true, authorId: typeof n.author?.id === 'number' ? n.author.id : null }))
+  }
+
+  /** `POST /merge_requests/:iid/notes`: a note on the merge request; its id. */
+  async createMergeRequestNote(iid: number, body: string): Promise<number> {
+    const made = await this.call<{ id?: unknown }>({ op: 'notes.create', method: 'POST', path: `/merge_requests/${iid}/notes`, json: { body } })
+    if (!made || typeof made.id !== 'number') throw new GitLabHostRequestError('notes.create', 201, 'GitLab gave the note no id.', false)
+    return made.id
+  }
+
+  /** `PUT /merge_requests/:iid/notes/:id`: the note's new body. */
+  async updateMergeRequestNote(iid: number, noteId: number, body: string): Promise<void> {
+    await this.call({ op: 'notes.update', method: 'PUT', path: `/merge_requests/${iid}/notes/${noteId}`, json: { body } })
+  }
+}
+
+/** `assertCanWrite` reads no repository reference. */
+const NO_REF: RepoRef = { orgId: '', repositoryId: '', owner: '', name: '' }
+
+/** The states a commit status can be set to. */
+export type GitLabCommitState = 'pending' | 'running' | 'success' | 'failed' | 'canceled' | 'skipped'
+
+/** A merge request as SYNC-6's drift check reads it. */
+export interface GitLabDriftMergeRequest {
+  iid: number
+  state: 'opened' | 'closed' | 'merged' | 'locked'
+  draft: boolean
+  title: string
+  description: string
+  sourceBranch: string
+  targetBranch: string
+  /** The head commit (lower case). */
+  sha: string
+  /** The source branch is in another project (a fork). */
+  fork: boolean
+}
+
+/** A note of a merge request, the fields the drift check reads. */
+export interface GitLabNote {
+  id: number
+  body: string
+  system: boolean
+  authorId: number | null
+}
+
+/** GitLab's merge request answer, the fields a drift check reads (null when it is not one). */
+export function driftMergeRequestOf(mr: Record<string, unknown>): GitLabDriftMergeRequest | null {
+  const state = mr.state === 'opened' || mr.state === 'closed' || mr.state === 'merged' || mr.state === 'locked' ? mr.state : null
+  const sha = typeof mr.sha === 'string' && SHA.test(mr.sha.toLowerCase()) ? mr.sha.toLowerCase() : null
+  if (typeof mr.iid !== 'number' || !state || !sha || typeof mr.source_branch !== 'string' || typeof mr.target_branch !== 'string') return null
+  const source = mr.source_project_id
+  const target = mr.target_project_id
+  return {
+    iid: mr.iid,
+    state,
+    // `work_in_progress` on a GitLab before 13.12
+    draft: mr.draft === true || mr.work_in_progress === true,
+    title: typeof mr.title === 'string' ? mr.title : '',
+    description: typeof mr.description === 'string' ? mr.description : '',
+    sourceBranch: mr.source_branch,
+    targetBranch: mr.target_branch,
+    sha,
+    fork: typeof source === 'number' && typeof target === 'number' && source !== target,
   }
 }
 

@@ -6,9 +6,15 @@
  *
  * It is the `comment` op of `drift.github_write`, enqueued once the completed check run reached GitHub
  * (`setAfterCompleted`). Its errors end in `staleAfterFailure` as the check run's writes do.
+ *
+ * SYNC-6: a GitLab merge request's commit status holds one line, so its summary goes into a merge request note instead:
+ * one per merge request, written by the connection token's user and found again by the marker and that author, after
+ * every check that compared something, whatever `drift_comment` says (it is what GitHub's check run page is for a pull
+ * request). A public project's note holds what a public repository's check run does: the title, counts and link.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { JobContext } from '../jobs/registry.ts'
+import type { GitLabNote } from '../specs/repo-sync/gitlab-host-client.ts'
 import type { DriftEnv } from './env.ts'
 import { detailsUrlOf, enqueueGitHubWrite, forGitHub, staleAfterFailure } from './github-writes.ts'
 import { readDriftSettings } from './settings.ts'
@@ -23,10 +29,20 @@ export function wantsComment(row: Pick<DriftCheckRow, 'repositoryPrivate' | 'rea
   return commentSetting && row.repositoryPrivate && row.reason === null && row.counts !== null && shownStatus(row) === 'completed'
 }
 
-/** After the completed state reached GitHub: the comment, when the check wants one. */
+/** SYNC-6: whether a completed GitLab check gets its note: a verdict (not a reason), whatever the setting says. */
+export function wantsGitLabNote(row: Pick<DriftCheckRow, 'reason' | 'counts' | 'status' | 'staleFrom'>): boolean {
+  return row.reason === null && row.counts !== null && shownStatus(row) === 'completed'
+}
+
+/** Whether a completed check gets its comment (GitHub) or note (GitLab). */
+export function wantsHostComment(row: Pick<DriftCheckRow, 'provider' | 'repositoryPrivate' | 'reason' | 'counts' | 'status' | 'staleFrom'>, commentSetting: boolean): boolean {
+  return row.provider === 'gitlab' ? wantsGitLabNote(row) : wantsComment(row, commentSetting)
+}
+
+/** After the completed state reached GitHub (or GitLab): the comment, when the check wants one. */
 export async function afterDriftCompleted(_env: DriftEnv, tx: OrgTx, row: DriftCheckRow): Promise<void> {
   const settings = await readDriftSettings(tx, row.projectId)
-  if (!settings || !wantsComment(row, settings.comment)) return
+  if (!settings || !wantsHostComment(row, settings.comment)) return
   await enqueueGitHubWrite(tx, row.id, 'comment', `completed:${row.jobId ?? row.id}:${row.completedAt?.getTime() ?? 0}`)
 }
 
@@ -38,6 +54,7 @@ interface IssueComment {
 
 /** The `comment` op of `drift.github_write`. */
 export async function writeDriftComment(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, first: DriftCheckRow): Promise<void> {
+  if (first.provider === 'gitlab') return writeGitLabNote(env, ctx, orgId, first)
   const tokens = env.github.tokens
   if (!tokens || !first.repositoryPrivate) return
   const repo = await env.db.withOrg(
@@ -80,6 +97,48 @@ export async function writeDriftComment(env: DriftEnv, ctx: Pick<JobContext, 'at
         }
       },
       { name: 'drift.comment' },
+    )
+  } catch (err) {
+    return staleAfterFailure(env, ctx, orgId, first.id, op, err)
+  }
+}
+
+/** SYNC-6: the `comment` op of a GitLab merge request's check: its note, made or updated. */
+async function writeGitLabNote(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, first: DriftCheckRow): Promise<void> {
+  const gitlab = env.gitlab
+  if (!gitlab) return
+  const repo = await env.db.withOrg(
+    orgId,
+    async (tx) => (await tx.named('drift.comment_repository')<{ installationId: string | null; removed: boolean }>`
+      select installation_id as "installationId", removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${first.repositoryId}`)[0] ?? null,
+    { name: 'drift.comment_repository' },
+  )
+  if (!repo || repo.removed || !repo.installationId) return
+  const client = gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: first.repositoryId })
+  let op = 'gitlab_note_create'
+  try {
+    const me = await client.currentUserId()
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        // one note write per merge request at a time, so two checks never both create one
+        await tx.named('drift.comment_lock')`select pg_advisory_xact_lock(hashtextextended(${`drift.comment:${first.repositoryId}:${first.prNumber}`}, 0))`
+        const row = await readCheck(tx, first.id)
+        if (!row || row.status === 'stale' || !wantsGitLabNote(row)) return
+        const body = commentBody(forGitHub(await driftVerdictOutput(env, tx, row, await detailsUrlOf(env, tx, row))))
+        let ours: GitLabNote | null = null
+        for (let page = 1; page <= COMMENT_PAGES && !ours; page++) {
+          const list = await client.listMergeRequestNotes(row.prNumber, page)
+          ours = list.find((n) => !n.system && n.authorId === me && n.body.startsWith(COMMENT_MARKER)) ?? null
+          if (list.length < 100) break
+        }
+        if (ours) {
+          op = 'gitlab_note_update'
+          await client.updateMergeRequestNote(row.prNumber, ours.id, body)
+        } else await client.createMergeRequestNote(row.prNumber, body)
+        env.metrics?.githubRequests.inc({ op, status: ours ? '200' : '201' })
+      },
+      { name: 'drift.comment_gitlab' },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, first.id, op, err)

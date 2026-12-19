@@ -85,6 +85,11 @@ re-enqueues every stale row of the last day (it sends the check run's last state
 `github_access_lost` needs the installation fixed first (organisation settings, Git: reinstall or grant the
 repository), then Retry.
 
+A GitLab merge request's check (SYNC-6) uses the same reasons for GitLab: `github_access_lost` there means GitLab
+refused the connection's token (revoked, expired, or without the `api` scope) or the merge request is gone; a new
+token on the connection, then Retry. Its writes are counted under the ops `gitlab_status`, `gitlab_note_create` and
+`gitlab_note_update` of `drift_github_requests_total`.
+
 ### The agent part fails
 
 Drift checks share the agent jobs' runners and limits; mitigate as [specs-agent-jobs.md](specs-agent-jobs.md) says.

@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureTlsCert } from '../../../../../infra/dev/fake-github/tls.ts'
 import { DEV_GITLAB_PROJECT, startDevGitLab, type DevGitLab } from '../../../../../infra/dev/fake-gitlab/server.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabFiles, fakeGitlabGet, fakeGitlabMergeRequests, fakeGitlabToken } from '../gitlab.ts'
+import { checkSignature } from '../../../../platform-api/src/modules/git/gitlab-webhook-signature.ts'
+import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabFiles, fakeGitlabGet, fakeGitlabMergeRequests, fakeGitlabRequest, fakeGitlabToken, newGitlabSigningToken, signedGitlabDelivery } from '../gitlab.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'web-e2e-gitlab-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -27,6 +28,20 @@ describe('names', () => {
     const empty = join(dir, 'empty-token')
     writeFileSync(empty, '\n')
     expect(() => fakeGitlabToken({ certFile: join(dir, 'none.pem'), tokenFile: empty })).toThrow(`the fake GitLab's token file is empty (${empty})`)
+  })
+})
+
+describe('SYNC-6: a signed delivery', () => {
+  test("PLT-06's check accepts it with the key, and refuses another key or a changed body", () => {
+    const token = newGitlabSigningToken()
+    expect(token.text).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/)
+    const now = Date.parse('2026-12-19T10:00:00Z')
+    const d = signedGitlabDelivery('Merge Request Hook', { object_kind: 'merge_request', object_attributes: { iid: 3 } }, token.key, now)
+    expect(d.headers['x-gitlab-event']).toBe('Merge Request Hook')
+    const check = (key: Uint8Array, body: string) => checkSignature({ key, webhookId: d.headers['webhook-id']!, timestamp: d.headers['webhook-timestamp']!, signature: d.headers['webhook-signature']!, body: new TextEncoder().encode(body), nowMs: now })
+    expect(check(token.key, d.body)).toBe('valid')
+    expect(check(newGitlabSigningToken().key, d.body)).toBe('mismatch')
+    expect(check(token.key, d.body.replace('3', '4'))).toBe('mismatch')
   })
 })
 

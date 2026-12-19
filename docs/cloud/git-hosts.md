@@ -38,7 +38,8 @@ everything that person can see and leaves with them.
 3. Tick the scopes **`read_api`**, **`read_repository`** and, so workspaces can push branches, **`write_repository`**.
    To open merge requests (a thread's, or a spec export's, RUN-19), tick **`api`** instead of `read_api`: GitLab has no
    narrower scope that opens one. Without it workspaces still clone and push, and the PR card and the export dialog say
-   "This GitLab token cannot open merge requests (needs the api scope)."
+   "This GitLab token cannot open merge requests (needs the api scope)." Drift checks on merge requests need **`api`**
+   too, for their commit status and note ([docs/specs/drift-checks.md](../specs/drift-checks.md#on-gitlab-merge-requests)).
 4. Create the token and copy it (GitLab shows it once).
 5. In Nexgile, an owner or admin connects it: `POST /api/v1/orgs/:orgId/git/connections` with
    `{ "provider": "gitlab", "baseUrl": "https://gitlab.com", "token": "<token>", "label": "GitLab" }`. For a

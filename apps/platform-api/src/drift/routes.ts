@@ -21,7 +21,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import { specsCheckOf, specsResolver } from '../specs/authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../specs/http.ts'
-import { wantsComment } from './comment.ts'
+import { wantsHostComment } from './comment.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { checkJson, readCheck, listChecks, type DriftCheckRow } from './store.ts'
 import { driftSettingsJson, readDriftSettings, responsibleOf } from './settings.ts'
@@ -136,7 +136,7 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
         // the comment too (it is updated in place), when the check has one: its write may be the one that failed
         const settings = await readDriftSettings(tx, row.projectId)
         const again = await readCheck(tx, row.id)
-        if (again && settings && wantsComment(again, settings.comment)) await enqueueGitHubWrite(tx, row.id, 'comment', `retry:${deps.now()}`)
+        if (again && settings && wantsHostComment(again, settings.comment)) await enqueueGitHubWrite(tx, row.id, 'comment', `retry:${deps.now()}`)
         await recordSpecsEvent(tx, specsContext(deps, ctx), {
           projectId: row.projectId,
           verb: 'specs.drift.retry_requested',

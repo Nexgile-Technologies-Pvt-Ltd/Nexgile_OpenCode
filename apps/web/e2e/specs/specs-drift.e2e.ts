@@ -26,13 +26,16 @@
  *   (**Automation "Detect code drift" (runs as <person>)** in the comments panel, axe); a push that touches no linked
  *   file starts no model turn and costs nothing; the pull request check above runs unchanged.
  */
+import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { DriftCheck, Suggestion, WorkItem } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, ScriptedModel } from '../support/fixtures.ts'
+import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -289,9 +292,150 @@ test.describe('drift checks with runner containers', () => {
 
     const owner = team.owner.page
     await owner.goto(specsPaths.settings(team.orgSlug, 'DC', 'drift-checks'))
-    await expect(driftTab(owner).locator('[data-drift-check]')).toHaveCount(1)
     await expect(driftTab(owner).locator(`[data-drift-check="${first.id}"] [data-drift-state]`)).toHaveText('Success')
+    // one row for the head; the only other row there can be is the pull request's first commit's, canceled by the push
+    // (when GitHub's "opened" arrived before the push's "synchronize"; after it, "opened" is skipped as outdated)
+    await expect(driftTab(owner).locator('[data-drift-check]').filter({ hasText: head.slice(0, 7) })).toHaveCount(1)
+    await expect(driftTab(owner).locator('[data-drift-check]:not([data-drift-status="canceled"])')).toHaveCount(1)
     await expectNoSeriousViolations(owner)
+  })
+
+  test('SYNC-6: a GitLab merge request naming a work item gets the commit status pending, then success "(information only)", and one note; a new commit updates the same note; its Details link opens the Drift checks tab on that check (keyboard, 320 px, axe)', async ({ browser, specsTeam, scriptedModel }) => {
+    test.skip(!(await fakeGitlabAnswers()), NEEDS_FAKE_GITLAB)
+    test.setTimeout(600_000)
+    const asked: Array<{ number: number; keys: string[]; title: boolean }> = []
+    const model = await scriptedModel(body => {
+      const job = driftAsked(body)
+      if (!job) return undefined
+      asked.push({ number: job.number, keys: job.keys, title: job.text.includes('Lock the account') })
+      // the first head differs from the design; the second matches it
+      const verdict = asked.length === 1 ? 'differs' : 'matches'
+      return { content: fencedJson({ items: [{ key: job.keys[0], verdict, evidence: `src/lockout.ts:1 ${verdict === 'differs' ? 'locks after 3 failures, the design says 5' : 'locks after 5 failures'}` }], specUpdates: [], unexpected: [] }) }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, model)
+    const client = clientOf(team)
+    const token = fakeGitlabToken()
+    const project = encodeURIComponent(FAKE_GITLAB_PROJECT)
+
+    // the fake's project through PLT-06's connection, with a signing token for its webhook
+    const connected = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' } })
+    const repository = connected.repositories.find(r => r.fullName === FAKE_GITLAB_PROJECT)
+    expect(repository, `the connection lists ${FAKE_GITLAB_PROJECT}`).toBeTruthy()
+    const signing = newGitlabSigningToken()
+    await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: connected.installation.id }, body: { signingToken: signing.text } })
+    const target = await editorSpec(team, {}, 'DG')
+    await seedDocument(team, target.documents.design!, DESIGN)
+    await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: target.project.id }, body: { gitRepositoryId: repository!.id } })
+    const item = await client.call('specs.workItems.create', {
+      params: { orgId: team.orgId, projectId: target.project.id },
+      body: { title: 'Lock the account after repeated failed sign-ins', specId: target.spec.id, status: 'ready', description: { purpose: 'Lock the account as the design says.' } },
+    })
+
+    // a branch with the change and its merge request, as a person makes them in GitLab
+    const branch = `drift-${randomBytes(4).toString('hex')}`
+    const commit = async (content: string, message: string, first: boolean): Promise<string> => {
+      const r = await fakeGitlabRequest('POST', `/api/v4/projects/${project}/repository/commits`, {
+        token,
+        body: { branch, commit_message: message, ...(first ? { start_branch: 'main' } : {}), actions: [{ action: first ? 'create' : 'update', file_path: 'src/lockout.ts', content }] },
+      })
+      expect(r.status, `the commit "${message}"`).toBe(201)
+      return (r.body as { id: string }).id
+    }
+    const head = await commit(LOCKOUT_TS, 'Lock after 3 failures', true)
+    const opened = await fakeGitlabRequest('POST', `/api/v4/projects/${project}/merge_requests`, { token, body: { source_branch: branch, target_branch: 'main', title: `${item.key} Lock the account`, description: 'Locks accounts.' } })
+    expect(opened.status).toBe(201)
+    const iid = (opened.body as { iid: number }).iid
+    const projectId = (opened.body as { project_id: number }).project_id
+
+    // GitLab's webhook (the fake sends none): a signed "Merge Request Hook"
+    const deliver = async (attributes: Record<string, unknown>) => {
+      const d = signedGitlabDelivery('Merge Request Hook', { object_kind: 'merge_request', event_type: 'merge_request', project: { id: projectId, path_with_namespace: FAKE_GITLAB_PROJECT, visibility_level: 0 }, object_attributes: { iid, id: 50_000 + iid, state: 'opened', ...attributes } }, signing.key)
+      const res = await fetch(`${stack.api}/api/v1/webhooks/gitlab/${connected.installation.id}`, { method: 'POST', headers: d.headers, body: d.body })
+      expect(res.status).toBe(202)
+    }
+    type Status = { name: string; status: string; ref: string; description: string | null; target_url: string | null }
+    const statuses = async (sha: string): Promise<Status[]> => {
+      const r = await fakeGitlabRequest('GET', `/api/v4/projects/${project}/repository/commits/${sha}/statuses?all=true`, { token })
+      expect(r.status).toBe(200)
+      return (r.body as Status[]).filter(x => x.name === CHECK_NAME)
+    }
+    type Note = { id: number; body: string; system: boolean }
+    const notes = async (): Promise<Note[]> => {
+      const r = await fakeGitlabRequest('GET', `/api/v4/projects/${project}/merge_requests/${iid}/notes?per_page=100`, { token })
+      expect(r.status).toBe(200)
+      return (r.body as Note[]).filter(n => !n.system && n.body.startsWith('<!-- nexgile-drift-check -->'))
+    }
+
+    await deliver({ action: 'open', last_commit: { id: head } })
+    // pending on the head, on the source branch, linked to the check in Nexgile
+    await expect.poll(async () => (await statuses(head)).length, { message: 'a commit status on the head', timeout: 30_000, intervals: [500] }).toBeGreaterThan(0)
+    expect((await statuses(head))[0]).toMatchObject({ ref: branch })
+    const check = await finalCheck(team, target.project.id, head)
+    expect(check).toMatchObject({ status: 'completed', conclusion: 'neutral', reason: null, repository: { fullName: FAKE_GITLAB_PROJECT, provider: 'gitlab' }, pullRequest: { number: iid }, checkRunUrl: null })
+    expect(check.pullRequest.url).toBe(`${stack.fakeGitlab}/${FAKE_GITLAB_PROJECT}/-/merge_requests/${iid}`)
+    expect(asked[0]).toEqual({ number: iid, keys: [item.key], title: true })
+    // GitLab has no neutral: success, "(information only)"; the pending status became success (GitLab updates a pending
+    // or running status of the same name and ref instead of adding one)
+    await expect.poll(async () => (await statuses(head))[0]?.status, { message: 'the status completes on GitLab', timeout: 30_000, intervals: [500] }).toBe('success')
+    const shown = await statuses(head)
+    expect(shown.map(x => x.status)).toEqual(['success'])
+    expect(shown[0]).toMatchObject({ ref: branch, description: '0 of 1 work item matches the spec (information only)' })
+    const details = shown[0]!.target_url!
+    expect(details).toContain(`/specs/DG/settings/drift-checks?check=${check.id}`)
+    // one note: the verdict table of a private project
+    await expect.poll(async () => (await notes()).length, { message: 'the note on the merge request', timeout: 30_000, intervals: [500] }).toBe(1)
+    const [note] = await notes()
+    expect(note!.body).toContain('### Nexgile drift check: 0 of 1 work item matches the spec')
+    expect(note!.body).toContain(`| [${item.key}](`)
+    expect(note!.body).toContain('| Differs |')
+
+    // a new commit: the same row of the list gets a second check; the same note is updated in place
+    const head2 = await commit(LOCKOUT_TS.replace('MAX_FAILURES = 3', 'MAX_FAILURES = 5').replace('LOCK_MINUTES = 60', 'LOCK_MINUTES = 15'), 'Lock after 5 failures', false)
+    await deliver({ action: 'update', oldrev: head, last_commit: { id: head2 } })
+    const second = await finalCheck(team, target.project.id, head2)
+    expect(second).toMatchObject({ status: 'completed', conclusion: 'success' })
+    await expect.poll(async () => (await statuses(head2))[0]?.description, { message: 'the second status completes', timeout: 30_000, intervals: [500] }).toBe('1 of 1 work item matches the spec')
+    await expect.poll(async () => (await notes())[0]?.body.includes('1 of 1 work item matches the spec'), { message: 'the note is updated', timeout: 30_000, intervals: [500] }).toBe(true)
+    const after = await notes()
+    expect(after.map(n => n.id)).toEqual([note!.id])
+    // a label change is not a new commit: nothing more
+    await deliver({ action: 'update', changes: { labels: { previous: [], current: [{ id: 1, title: 'backend' }] } }, last_commit: { id: head2 } })
+    await new Promise(r => setTimeout(r, 5_000))
+    expect(asked).toHaveLength(2)
+    expect((await statuses(head2)).map(x => x.status)).toEqual(['success'])
+    expect((await statuses(head)).map(x => x.status)).toEqual(['success'])
+
+    // the Details link: the Drift checks tab with that check marked and in view; the rows read group/project!iid
+    const owner = team.owner.page
+    const url = new URL(details)
+    await owner.goto(`${url.pathname}${url.search}`)
+    const row = driftTab(owner).locator(`[data-drift-check="${check.id}"]`)
+    await expect(row).toHaveAttribute('aria-current', 'true')
+    await expect(row).toBeInViewport()
+    await expect(driftTab(owner).locator('[aria-current="true"]')).toHaveCount(1)
+    await expect(row.locator('[data-drift-pr]')).toHaveText(`${FAKE_GITLAB_PROJECT}!${iid}`)
+    await expect(row.locator('[data-drift-pr]')).toHaveAttribute('href', check.pullRequest.url!)
+    await expect(row.locator('[data-drift-state]')).toHaveText('Neutral')
+    await expect(row.locator('[data-drift-run]')).toHaveCount(0)
+    await expect(driftTab(owner).locator(`[data-drift-check="${second.id}"] [data-drift-state]`)).toHaveText('Success')
+    await expect(driftTab(owner).locator('[data-drift-gitlab]')).toContainText('commit status "Nexgile drift check"')
+    await expectNoSeriousViolations(owner)
+    // keyboard: the merge request's link is reachable with Tab
+    await row.locator('[data-drift-pr]').focus()
+    await expect(row.locator('[data-drift-pr]')).toBeFocused()
+    // at 320 px the list stays inside the page
+    const size = owner.viewportSize()
+    await owner.setViewportSize({ width: 320, height: 800 })
+    await row.scrollIntoViewIfNeeded()
+    const box = (await row.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(320)
+    expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    if (size) await owner.setViewportSize(size)
+    // a reload keeps the mark (the address keeps ?check=)
+    await owner.reload()
+    await expect(driftTab(owner).locator(`[data-drift-check="${check.id}"]`)).toHaveAttribute('aria-current', 'true')
+    console.log(`[sync-6] GitLab: !${iid} pending then success in ${Date.parse(check.completedAt!) - Date.parse(check.createdAt)} ms; second head ${Date.parse(second.completedAt!) - Date.parse(second.createdAt)} ms; one note`)
   })
 
   /**

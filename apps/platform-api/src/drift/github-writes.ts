@@ -15,6 +15,16 @@
  * GitHub should show, so Retry (`specs.drift.retry`) writes it again.
  *
  * Logged `drift.github_write_failed` (op, status; ids only) and counted in `drift_github_requests_total{op,status}`.
+ *
+ * SYNC-6: a GitLab merge request's check is the commit status "Nexgile drift check" on its head commit (on its source
+ * branch), written with the connection's token (`writeToGitLab`); the `comment` op writes its note (`comment.ts`).
+ * GitLab has no `queued`, `in progress` or `neutral`: queued and running are `pending`, and a state GitLab shows
+ * already is not written again (`GET` of the commit's statuses first: GitLab refuses `pending` on `pending`, and
+ * adds a second status for a finished one), success is `success`, failure `failed`, a cancelled check `canceled`, a check that compared
+ * nothing (a reason, or `skipped`) `skipped`, and a verdict whose differences the project does not fail on (`neutral`)
+ * `success` with "(information only)", so it never fails a pipeline the project did not ask it to. The description is
+ * the check run's title (at most 255 characters) and the link is the check in Nexgile. The same errors end in the same
+ * states (`github_access_lost`, `github_unavailable`), named for GitHub but meaning the repository's host.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -22,6 +32,7 @@ import { RetryJobAt, type JobContext } from '../jobs/registry.ts'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, type GitLabCommitState } from '../specs/repo-sync/gitlab-host-client.ts'
 import type { DriftEnv } from './env.ts'
 import { cancelledOutput, outcomeOf, reasonOutput, type CheckOutput } from './output.ts'
 import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
@@ -55,7 +66,7 @@ export async function detailsUrlOf(env: Pick<DriftEnv, 'publicUrl'>, tx: OrgTx, 
   const found = rows[0]
   const base = env.publicUrl.replace(/\/+$/, '')
   if (!found) return base
-  return `${base}/o/${encodeURIComponent(found.slug)}/specs/${encodeURIComponent(found.key)}/settings/drift?check=${row.id}`
+  return `${base}/o/${encodeURIComponent(found.slug)}/specs/${encodeURIComponent(found.key)}/settings/drift-checks?check=${row.id}`
 }
 
 /** Every string that reaches GitHub is masked and cut to GitHub's limit. */
@@ -95,7 +106,14 @@ async function stateOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl:
   return { status: 'completed', conclusion, completed_at: completedAt, output: forGitHub(output) }
 }
 
-const statusLabel = (err: unknown): string => (err instanceof GitHubError && err.status ? String(err.status) : 'error')
+const statusLabel = (err: unknown): string => {
+  if (err instanceof GitHubError && err.status) return String(err.status)
+  if (err instanceof GitLabHostRequestError && err.status) return String(err.status)
+  if (err instanceof GitLabHostRateLimitError) return String(err.status)
+  if (err instanceof GitLabAccessError) return '401'
+  if (err instanceof GitLabScopeError) return '403'
+  return 'error'
+}
 
 /** The row's writes failed for good: `stale`, keeping the state GitHub should show. */
 async function markStale(env: DriftEnv, orgId: string, id: string, why: 'github_access_lost' | 'github_unavailable'): Promise<void> {
@@ -114,6 +132,7 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
   const first = await env.db.withOrg(orgId, (tx) => readCheck(tx, driftCheckId), { name: 'drift.write_read' })
   if (!first || first.status === 'stale') return
   if (op === 'comment') return writeComment(env, ctx, orgId, first)
+  if (first.provider === 'gitlab') return writeToGitLab(env, ctx, orgId, first)
   const tokens = env.github.tokens
   if (!tokens) return
   const repo = await env.db.withOrg(
@@ -157,6 +176,77 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, driftCheckId, opName, err)
+  }
+}
+
+/** SYNC-6: the GitLab commit state of a completed check's conclusion (GitLab has no `neutral`). */
+export function gitlabStateOf(conclusion: string, reason: string | null): GitLabCommitState {
+  if (conclusion === 'failure') return 'failed'
+  if (conclusion === 'cancelled') return 'canceled'
+  if (conclusion === 'skipped' || reason !== null) return 'skipped'
+  return 'success'
+}
+
+/** SYNC-6: the commit status a row's state shows on GitLab, its description, and whether it is the completed state. */
+async function gitlabStatusOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<{ state: GitLabCommitState; description: string; completed: boolean }> {
+  const shown = shownStatus(row)
+  if (shown === 'queued') return { state: 'pending', description: 'The drift check is queued.', completed: false }
+  if (shown === 'running') return { state: 'pending', description: 'The drift check is running.', completed: false }
+  if (shown === 'canceled') return { state: 'canceled', description: forGitHub(cancelledOutput(detailsUrl)).title, completed: true }
+  const conclusion = row.conclusion ?? 'neutral'
+  const output = row.reason ? reasonOutput(row.reason, detailsUrl, env.perRepositoryPerHour) : await verdictOutput(env, tx, row, detailsUrl)
+  const state = gitlabStateOf(conclusion, row.reason)
+  const title = forGitHub(output).title
+  return { state, description: state === 'success' && conclusion === 'neutral' ? `${title} (information only)` : title, completed: true }
+}
+
+/** GitLab keeps a status's link at 255 characters: the check's page, else the project's drift settings, else none. */
+export function statusUrlOf(detailsUrl: string): string | null {
+  if (detailsUrl.length <= 255) return detailsUrl
+  const page = detailsUrl.split('?')[0]!
+  return page.length <= 255 ? page : null
+}
+
+/** SYNC-6: one write of a GitLab merge request's commit status (the `sync` op). */
+async function writeToGitLab(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, first: DriftCheckRow): Promise<void> {
+  const gitlab = env.gitlab
+  if (!gitlab) return
+  const repo = await env.db.withOrg(
+    orgId,
+    async (tx) => (await tx.named('drift.write_repository')<{ installationId: string | null; removed: boolean }>`
+      select installation_id as "installationId", removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${first.repositoryId}`)[0] ?? null,
+    { name: 'drift.write_repository' },
+  )
+  if (!repo || repo.removed || !repo.installationId) return markStale(env, orgId, first.id, 'github_access_lost')
+  const client = gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: first.repositoryId })
+  const op = 'gitlab_status'
+  try {
+    // the source branch is the ref GitLab shows the status on (a fork's merge request is never checked)
+    const mr = await client.driftMergeRequest(first.prNumber)
+    if (!mr) throw new GitLabHostRequestError('merge_requests.get', 404, 'The merge request is gone.', false)
+    const ref = mr.fork ? null : mr.sourceBranch
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        // locked while GitLab is called: two writes of one check never run at once
+        const row = await readCheck(tx, first.id, { lock: true })
+        if (!row || row.status === 'stale') return
+        const detailsUrl = await detailsUrlOf(env, tx, row)
+        const status = await gitlabStatusOf(env, tx, row, detailsUrl)
+        // written once: queued and running look the same on GitLab, and two writes of a finished check (the running
+        // one ran late) show the same state; GitLab would add a second status for it
+        const current = await client.latestCommitStatus(row.headSha, CHECK_NAME, ref)
+        const shown = status.state === 'pending' ? current?.status === 'pending' || current?.status === 'running' : current?.status === status.state && current.description === status.description
+        if (!shown) {
+          const done = await client.setCommitStatus(row.headSha, { state: status.state, name: CHECK_NAME, ref, targetUrl: statusUrlOf(detailsUrl), description: status.description })
+          env.metrics?.githubRequests.inc({ op, status: done === 'set' ? '201' : '400' })
+        }
+        if (status.completed) await onCompletedWrite(env, tx, row)
+      },
+      { name: 'drift.write_gitlab' },
+    )
+  } catch (err) {
+    return staleAfterFailure(env, ctx, orgId, first.id, op, err)
   }
 }
 
@@ -207,11 +297,15 @@ export async function staleAfterFailure(env: DriftEnv, ctx: Pick<JobContext, 'at
   env.logger.warn('A drift check write to GitHub failed', { event: 'drift.github_write_failed', org_id: orgId, drift_check_id: id, op, status: statusLabel(err), attempt: ctx.attempt })
   const last = ctx.attempt >= ctx.maxAttempts
   // a rate limit is a 403 or 429 too: it waits for its reset, it never means the access is lost
-  if (err instanceof GitHubRateLimitError) {
+  if (err instanceof GitHubRateLimitError || err instanceof GitLabHostRateLimitError) {
     if (last) return markStale(env, orgId, id, 'github_unavailable')
-    throw new RetryJobAt(new Date(err.resetAt), 'GitHub rate limit')
+    throw new RetryJobAt(new Date(err.resetAt), err instanceof GitLabHostRateLimitError ? 'GitLab rate limit' : 'GitHub rate limit')
   }
   if (err instanceof GitHubNotFoundError || err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || (err instanceof GitHubError && (err.status === 401 || err.status === 403 || err.status === 404))) {
+    return markStale(env, orgId, id, 'github_access_lost')
+  }
+  // SYNC-6: GitLab refused the token, its scope, or the merge request or project is gone
+  if (err instanceof GitLabAccessError || err instanceof GitLabScopeError || (err instanceof GitLabHostRequestError && (err.status === 401 || err.status === 403 || err.status === 404))) {
     return markStale(env, orgId, id, 'github_access_lost')
   }
   if (last) return markStale(env, orgId, id, 'github_unavailable')

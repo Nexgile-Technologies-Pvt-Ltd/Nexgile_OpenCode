@@ -75,7 +75,8 @@ export type DriftCounts = z.infer<typeof DriftCounts>
 
 export const DriftCheck = z.strictObject({
   id: Id,
-  repository: z.strictObject({ id: Id, fullName: z.string().max(512) }),
+  /** SYNC-6: `provider` says whether `pullRequest` is a GitHub pull request or a GitLab merge request (`number` is its `iid`). */
+  repository: z.strictObject({ id: Id, fullName: z.string().max(512), provider: z.enum(['github', 'gitlab']).optional() }),
   pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().max(2048) }),
   headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
   status: z.enum(DRIFT_CHECK_STATUSES),

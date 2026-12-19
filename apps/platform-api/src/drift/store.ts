@@ -15,8 +15,12 @@ export interface DriftCheckRow {
   orgId: string
   projectId: string
   repositoryId: string
-  /** `owner/name` of the repository now. */
+  /** `owner/name` of the repository now (GitLab: the project's path with its namespace). */
   fullName: string
+  /** SYNC-6: the repository's host: a GitHub pull request, or a GitLab merge request (`prNumber` is its `iid`). */
+  provider: 'github' | 'gitlab'
+  /** The repository's page on its host. */
+  htmlUrl: string
   prNumber: number
   headSha: string
   baseRef: string
@@ -44,7 +48,7 @@ export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
   const rows = opts.lock
     ? await tx.named('drift.check_lock')<DriftCheckRow>`
-        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName",
+        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
           d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
           d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
           d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
@@ -52,7 +56,7 @@ export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } 
         where d.org_id = ${tx.orgId} and d.id = ${id}
         for update of d`
     : await tx.named('drift.check')<DriftCheckRow>`
-        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName",
+        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName", r.provider, r.html_url as "htmlUrl",
           d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
           d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
           d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
@@ -94,19 +98,20 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
   return { rows, nextCursor }
 }
 
-/** A row as the list and Retry answer it. */
+/** A row as the list and Retry answer it (a GitLab merge request has no check run: its commit status has no page of its own). */
 export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typeof DriftCheck> {
   const web = githubWebUrl.replace(/\/+$/, '')
+  const gitlab = row.provider === 'gitlab'
   return {
     id: row.id,
-    repository: { id: row.repositoryId, fullName: row.fullName },
-    pullRequest: { number: row.prNumber, url: `${web}/${row.fullName}/pull/${row.prNumber}` },
+    repository: { id: row.repositoryId, fullName: row.fullName, provider: row.provider },
+    pullRequest: { number: row.prNumber, url: gitlab ? `${row.htmlUrl.replace(/\/+$/, '')}/-/merge_requests/${row.prNumber}` : `${web}/${row.fullName}/pull/${row.prNumber}` },
     headSha: row.headSha,
     status: row.status,
     conclusion: row.conclusion,
     reason: row.status === 'stale' ? row.githubError : row.reason,
     counts: row.counts,
-    checkRunUrl: row.checkRunId ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
+    checkRunUrl: row.checkRunId && !gitlab ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
     jobId: row.jobId,
     retryable: row.status === 'stale',
     createdAt: row.createdAt.toISOString(),

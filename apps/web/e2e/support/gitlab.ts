@@ -11,6 +11,7 @@
  *
  * A plain module (no Playwright), so `bun test` checks it.
  */
+import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request } from 'node:https'
 import { join } from 'node:path'
@@ -53,6 +54,14 @@ export interface FakeGitLabAnswer {
  * the path and the status only.
  */
 export function fakeGitlabGet(path: string, options: { token?: string; base?: string; files?: FakeGitLabFiles; timeoutMs?: number } = {}): Promise<FakeGitLabAnswer> {
+  return fakeGitlabRequest('GET', path, options)
+}
+
+/**
+ * SYNC-6: `method` `path` on the fake with a JSON `body`, as a person's script would call GitLab (opening a branch and a
+ * merge request); an error names the method, the path and the status only.
+ */
+export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT', path: string, options: { token?: string; base?: string; files?: FakeGitLabFiles; timeoutMs?: number; body?: unknown } = {}): Promise<FakeGitLabAnswer> {
   const files = options.files ?? fakeGitlabFiles()
   const url = new URL(path, `${options.base ?? stack.fakeGitlab}/`)
   return new Promise<FakeGitLabAnswer>((resolve, reject) => {
@@ -63,10 +72,11 @@ export function fakeGitlabGet(path: string, options: { token?: string; base?: st
       reject(new Error(`the fake GitLab's certificate is not at ${files.certFile}`))
       return
     }
+    const payload = options.body === undefined ? null : JSON.stringify(options.body)
     const req = request(url, {
-      method: 'GET',
+      method,
       ca,
-      headers: { accept: 'application/json', ...(options.token ? { 'private-token': options.token } : {}) },
+      headers: { accept: 'application/json', ...(payload ? { 'content-type': 'application/json' } : {}), ...(options.token ? { 'private-token': options.token } : {}) },
       timeout: options.timeoutMs ?? 15_000,
     }, (res) => {
       const chunks: Buffer[] = []
@@ -83,9 +93,9 @@ export function fakeGitlabGet(path: string, options: { token?: string; base?: st
       })
       res.on('error', reject)
     })
-    req.on('timeout', () => req.destroy(new Error(`GET ${url.pathname} on the fake GitLab: no answer within ${options.timeoutMs ?? 15_000} ms`)))
-    req.on('error', (error: Error) => reject(new Error(`GET ${url.pathname} on the fake GitLab: ${error.message}`)))
-    req.end()
+    req.on('timeout', () => req.destroy(new Error(`${method} ${url.pathname} on the fake GitLab: no answer within ${options.timeoutMs ?? 15_000} ms`)))
+    req.on('error', (error: Error) => reject(new Error(`${method} ${url.pathname} on the fake GitLab: ${error.message}`)))
+    req.end(payload ?? undefined)
   })
 }
 
@@ -115,4 +125,26 @@ export async function fakeGitlabMergeRequests(token: string, project = FAKE_GITL
   const r = await fakeGitlabGet(`/api/v4/projects/${encodeURIComponent(project)}/merge_requests?state=all&per_page=100`, { ...options, token })
   if (r.status !== 200 || !Array.isArray(r.body)) throw new Error(`the fake GitLab answered the merge requests of ${project} with ${r.status}`)
   return r.body as FakeMergeRequest[]
+}
+
+/**
+ * SYNC-6: one GitLab webhook delivery signed as GitLab signs it with a signing token (Standard Webhooks: `webhook-id`,
+ * `webhook-timestamp`, `webhook-signature` `v1,<base64 HMAC-SHA256 of "<id>.<timestamp>.<body>">`), for PLT-06's
+ * `POST /api/v1/webhooks/gitlab/:installationId`. The fake GitLab sends no webhooks of its own.
+ */
+export function signedGitlabDelivery(event: string, body: unknown, signingKey: Uint8Array, now = Date.now()): { headers: Record<string, string>; body: string } {
+  const text = JSON.stringify(body)
+  const id = `msg_${randomBytes(12).toString('hex')}`
+  const ts = String(Math.floor(now / 1000))
+  const mac = createHmac('sha256', signingKey).update(`${id}.${ts}.`).update(text).digest('base64')
+  return {
+    headers: { 'content-type': 'application/json', 'x-gitlab-event': event, 'webhook-id': id, 'idempotency-key': id, 'webhook-timestamp': ts, 'webhook-signature': `v1,${mac}`, 'user-agent': 'GitLab/19.1.0' },
+    body: text,
+  }
+}
+
+/** A new signing token as GitLab shows it (`whsec_` and base64 of 32 bytes), with its key. */
+export function newGitlabSigningToken(): { text: string; key: Uint8Array } {
+  const key = new Uint8Array(randomBytes(32))
+  return { text: `whsec_${Buffer.from(key).toString('base64')}`, key }
 }

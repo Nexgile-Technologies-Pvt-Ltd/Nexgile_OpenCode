@@ -9,11 +9,11 @@
  *   `could_not_run:<code>`. No runner is woken for any of them.
  * - The request (dispatcher's transaction): the row goes `running`; the linked items (key, title, acceptance lines),
  *   the documents of the spec most of them belong to (requirements, bugfix, design), and the checkout
- *   `{ repositoryPath, ref: 'refs/pull/<n>/head', diffBase: <base branch>, maxFiles: 300 }`, whose changed files the
- *   runner puts where the prompt holds `{{DIFF_STAT}}`. With `specs.drift_checks` off by then, the row completes
+ *   `{ repositoryPath, ref: 'refs/pull/<n>/head', diffBase: <base branch>, maxFiles: 300 }` (SYNC-6, GitLab:
+ *   `refs/merge-requests/<iid>/head`), whose changed files the runner puts where the prompt holds `{{DIFF_STAT}}`. With `specs.drift_checks` off by then, the row completes
  *   `neutral` `turned_off` and the job ends.
  * - The prompt is made outside that transaction (`prepare`): the pull request's title and body are read from GitHub
- *   with the `drift_check` token and never stored (the job's `instruction` is shown to its viewers, so it holds none).
+ *   with the `drift_check` token (a GitLab merge request's with its connection's token) and never stored (the job's `instruction` is shown to its viewers, so it holds none).
  *   A pull request that is gone, closed, or whose head moved ends the job (`target_gone`).
  * - The answer (`parseDriftCheckReply`): each item's verdict and evidence (masked), the unexpected changes, the
  *   changed files no document covers (SYNC-6, `uncovered.ts`: read from the host, information only), and each
@@ -59,7 +59,7 @@ import type { SuggestionActor } from '../specs/suggestions.ts'
 import { driftConclusion, driftCounts } from './conclusion.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
-import { DRIFT_MAX_FILES, pullRequestDataOf, type CheckStarter, type JobCanceller } from './pull-request-job.ts'
+import { DRIFT_MAX_FILES, pullRequestDataOf, readMergeRequestForDrift, type CheckStarter, type JobCanceller, type PullRequestData } from './pull-request-job.ts'
 import { driftHeadings, driftSectionRange, replaceDriftSection } from './sections.ts'
 import { readDriftSettings } from './settings.ts'
 import { readUncoveredFiles } from './uncovered.ts'
@@ -208,8 +208,22 @@ export function chooseSpec(items: ReadonlyArray<Pick<WorkItemRow, 'specId'>>): s
 
 const driftItemOf = (item: WorkItemRow): DriftItem => ({ id: item.id, key: keyOf(item), title: item.title, acceptance: item.acceptance })
 
-/** The pull request's title and body, read with the `drift_check` token (never stored). */
-async function readPullRequestText(env: DriftEnv, orgId: string, c: { installationId: string; repositoryId: string; fullName: string; prNumber: number; headSha: string }): Promise<{ title: string; body: string }> {
+/** The pull request that is still the one checked: open, at the checked head; else the job ends. */
+function stillChecked(pr: PullRequestData | null, headSha: string): { title: string; body: string } {
+  if (!pr) throw new AgentJobTargetGone('pull_request_gone')
+  if (pr.state !== 'open') throw new AgentJobTargetGone('pull_request_closed')
+  if (pr.headSha !== headSha) throw new AgentJobTargetGone('head_moved')
+  return { title: pr.title, body: pr.body }
+}
+
+/** The pull request's title and body, read with the `drift_check` token, or a GitLab merge request's with its connection's (never stored). */
+async function readPullRequestText(env: DriftEnv, orgId: string, c: { provider: 'github' | 'gitlab'; installationId: string; repositoryId: string; fullName: string; prNumber: number; headSha: string }): Promise<{ title: string; body: string }> {
+  if (c.provider === 'gitlab') {
+    const read = await readMergeRequestForDrift(env, orgId, c)
+    if (read === 'not_found') throw new AgentJobTargetGone('pull_request_gone')
+    if (typeof read === 'string') throw new AgentJobTargetGone(read === 'no_app' ? 'gitlab_unconfigured' : 'gitlab_access_lost')
+    return stillChecked(read, c.headSha)
+  }
   const tokens = env.github.tokens
   if (!tokens) throw new AgentJobTargetGone('github_app_missing')
   try {
@@ -217,11 +231,7 @@ async function readPullRequestText(env: DriftEnv, orgId: string, c: { installati
     const [owner, name] = c.fullName.split('/') as [string, string]
     const res = await env.github.client.request<unknown>({ endpoint: 'drift.pull_request', path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${c.prNumber}`, auth: { kind: 'token', token } })
     env.metrics?.githubRequests.inc({ op: 'read_pull', status: String(res.status) })
-    const pr = pullRequestDataOf(res.data)
-    if (!pr) throw new AgentJobTargetGone('pull_request_gone')
-    if (pr.state !== 'open') throw new AgentJobTargetGone('pull_request_closed')
-    if (pr.headSha !== c.headSha) throw new AgentJobTargetGone('head_moved')
-    return { title: pr.title, body: pr.body }
+    return stillChecked(pullRequestDataOf(res.data), c.headSha)
   } catch (err) {
     if (err instanceof AgentJobTargetGone) throw err
     if (err instanceof GitHubNotFoundError) throw new AgentJobTargetGone('pull_request_gone')
@@ -299,10 +309,11 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
         throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       }
       const repo = (
-        await tx.named('drift.job_repository')<{ installationId: string | null; removed: boolean }>`
-          select installation_id as "installationId", removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${row.repositoryId}`
+        await tx.named('drift.job_repository')<{ installationId: string | null; removed: boolean; provider: string }>`
+          select installation_id as "installationId", removed_at is not null as removed, provider from repositories where org_id = ${tx.orgId} and id = ${row.repositoryId}`
       )[0]
-      if (!repo || repo.removed || !repo.installationId) throw new AgentJobTargetGone('repository_gone', 'no_repository')
+      if (!repo || repo.removed || !repo.installationId || (repo.provider !== 'github' && repo.provider !== 'gitlab')) throw new AgentJobTargetGone('repository_gone', 'no_repository')
+      const provider: 'github' | 'gitlab' = repo.provider
       const items = await liveItems(tx, job.projectId, Array.isArray(report.itemIds) ? report.itemIds : [])
       if (items.length === 0) throw new AgentJobTargetGone('no_linked_items')
       const spec = job.specId ? await readSpec(tx, job.projectId, job.specId) : null
@@ -329,11 +340,13 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
         pullRequest: { repository: row.fullName, number: row.prNumber, headSha: row.headSha },
       }
       const driftItems = items.map(driftItemOf)
-      const pr = { installationId: repo.installationId, repositoryId: row.repositoryId, fullName: row.fullName, prNumber: row.prNumber, headSha: row.headSha }
+      const pr = { provider, installationId: repo.installationId, repositoryId: row.repositoryId, fullName: row.fullName, prNumber: row.prNumber, headSha: row.headSha }
+      // GitLab keeps each merge request's head at `refs/merge-requests/<iid>/head`
+      const ref = provider === 'gitlab' ? `refs/merge-requests/${row.prNumber}/head` : `refs/pull/${row.prNumber}/head`
       return {
         prompt: '',
         context,
-        checkout: { repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${row.fullName}`, ref: `refs/pull/${row.prNumber}/head`, diffBase: row.baseRef, maxFiles: DRIFT_MAX_FILES },
+        checkout: { repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${row.fullName}`, ref, diffBase: row.baseRef, maxFiles: DRIFT_MAX_FILES },
         prepare: async () => {
           const text = await readPullRequestText(drift, job.orgId, pr)
           return buildDriftCheckPrompt({ pr: { number: row.prNumber, title: text.title, body: text.body }, items: driftItems, documents: prompted })

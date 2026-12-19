@@ -168,6 +168,19 @@ describe('prepareAgentJobCheckout', () => {
     expect(worktrees(f)).toBe(1)
   })
 
+  it("SYNC-6: checks out a GitLab merge request's head (refs/merge-requests/<iid>/head) with its changed files", async () => {
+    const f = fixture()
+    write(f.work, 'mr.txt', 'merge request\n')
+    const head = f.push('mr', 'refs/merge-requests/4/head')
+    const d = deps(f)
+    const r = await prepareAgentJobCheckout(d, 'job-mr', { repositoryPath: f.clone, ref: 'refs/merge-requests/4/head', diffBase: 'main' })
+    expect(r).toMatchObject({ ok: true, commit: head })
+    if (!r.ok) return
+    expect(existsSync(join(r.path, 'mr.txt'))).toBe(true)
+    await removeAgentJobCheckout(d, 'job-mr', f.clone)
+    expect(tempRefs(f)).toBe('')
+  })
+
   it('refuses a bad ref, diff base, file cap or repository before any git process', async () => {
     const f = fixture()
     const outside = join(tmp, `outside-${n}`)

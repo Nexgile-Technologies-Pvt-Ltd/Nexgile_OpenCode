@@ -14,7 +14,8 @@ It works for repositories that the organisation's GitHub App installation can re
 settings, Git) and that are connected to the project (project settings, Repositories). Nexgile reads and writes with
 the App's installation token, never with a person's GitHub sign-in. The App needs the permissions listed in
 [docs/cloud/github-app.md](../cloud/github-app.md) (checks write for the check run, issues write for the optional
-comment).
+comment). GitLab merge requests get the same check as a commit status and a note: see
+[On GitLab merge requests](#on-gitlab-merge-requests).
 
 ## When a pull request is checked
 
@@ -41,6 +42,42 @@ and every comment while drift checks are turned off change nothing, and nothing 
 that is still queued or running is left as it is; the rules above (linked items, the project's settings, forks) and the
 repository's hourly limit still apply. The GitHub App must be subscribed to the **Issue comment** event
 ([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
+
+### On GitLab merge requests
+
+A repository of a GitLab connection (organisation settings, Git; [docs/cloud/git-hosts.md](../cloud/git-hosts.md)) that is
+connected to the project gets the same check on its merge requests (SYNC-6). The connection's webhook must be set up,
+and its token needs the **api** scope: Nexgile reads and writes with that token, never with a person's GitLab sign-in.
+A token without **api** (for example `read_api`) cannot write a status or a note, so its merge requests are not
+checked at all.
+
+- **When**: a merge request is opened or reopened, gets a new commit, or is marked ready (no longer a draft), and
+  names a work item as above (its title, description or source branch). The rules above apply, with one difference:
+  a merge request from a fork is never checked, whatever **Check pull requests from forks** says, because its head
+  commit is in another project, whose statuses the connection cannot set. `/nexgile drift` and **Re-run** are
+  GitHub's: on GitLab, push a commit, or close and reopen the merge request after its head changed.
+- **The commit status** "Nexgile drift check" on the head commit, on the merge request's source branch, links to the
+  check in Nexgile. GitLab has no queued, in progress or neutral state, so:
+
+  | The check | GitLab shows |
+  |---|---|
+  | queued, running | **pending** |
+  | everything matches (success) | **success** |
+  | differences, with **When the code and the spec differ** on Neutral | **success**, its description ending "(information only)" |
+  | differences, with Failure | **failed** |
+  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **skipped**, with the reason |
+  | a newer commit is checked instead | **canceled** |
+
+  Its description is the result's title ("1 of 2 work items match the spec"). A status shows in the merge request's
+  pipeline; a project whose merge requests must have a passing pipeline is blocked only by **failed**, which a project
+  Admin or Owner chose with Failure, and by **skipped** when it is the pipeline's only job and GitLab does not count
+  skipped pipelines as passing.
+- **The note**: a status holds one line, so after every check that compared something the merge request gets one note
+  (written by the token's user, updated in place by later checks) with what GitHub's check run page shows: the table
+  of items, verdicts and evidence and the changed files no document covers on a private or internal project, the
+  counts and the link only on a public one. It does not depend on **Comment on pull requests**.
+- GitLab 15.7 or later lists a merge request's changed files for "Not covered by any document"; an older GitLab gives
+  the check no list (the rest of the check is unchanged).
 
 ## What is read, and where it goes
 
@@ -141,11 +178,14 @@ and no agent runs, until a project Admin or Owner changes a setting (and so beco
 
 The tab lists the project's checks, newest first: the pull request, its head commit, the result or why nothing was
 compared, what was found (for example "1 of 2 items match · 1 differs · 2 suggestions to review"), and a link to the
-check run on GitHub.
+check run on GitHub. The **Details** link of a check run or of a GitLab commit status opens this tab with that check
+marked and scrolled into view (`…/settings/drift-checks?check=<id>`).
 
 When GitHub refused or did not answer the check's updates four times, the row says **GitHub not updated**: GitHub
 still shows the check as it last was. **Retry** (Admins and Owners) sends the updates again. When GitHub refused
-access, check the App's installation first (organisation settings, Git).
+access, check the App's installation first (organisation settings, Git). A GitLab merge request reads
+`group/project!12`, links to the merge request and has no check run link; its row says **GitLab not updated** when
+GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer.
 
 ## Turning it off
 

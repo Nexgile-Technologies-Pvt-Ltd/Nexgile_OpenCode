@@ -118,6 +118,8 @@ export interface FakeGitLabNote {
   body: string
   /** The author's user name; `bot` for a bot user. */
   author: string
+  /** SYNC-6: the author's user id, when the note was written through the API (the token's user, as `GET /user` says). */
+  authorId?: number
   bot?: boolean
   /** A diff note on a line of a file. */
   position?: { path: string; line: number }
@@ -135,6 +137,8 @@ export interface FakeGitLabMergeRequest {
   description: string
   sourceBranch: string
   targetBranch: string
+  /** SYNC-6: the project the source branch is in, when it is a fork's (another project than `projectId`). */
+  sourceProjectId?: number
   state: 'opened' | 'closed' | 'locked' | 'merged'
   draft: boolean
   author: string
@@ -151,6 +155,19 @@ export interface FakeGitLabMergeRequest {
   squash: boolean | null
   createdAt: string
   updatedAt: string
+}
+
+/** SYNC-6: one commit status (`POST /projects/:id/statuses/:sha`), as GitLab's external job keeps it. */
+export interface FakeGitLabCommitStatus {
+  id: number
+  sha: string
+  ref: string
+  name: string
+  status: 'created' | 'pending' | 'running' | 'success' | 'failed' | 'canceled' | 'skipped'
+  description: string | null
+  targetUrl: string | null
+  /** Who wrote it: the token's user id. */
+  userId: number
 }
 
 export interface FakeGitLab {
@@ -181,7 +198,7 @@ export interface FakeGitLab {
   /** RUN-19: one merge request (throws when there is none). */
   mergeRequest(projectId: number, iid: number): FakeGitLabMergeRequest
   /** RUN-19: opens a merge request as a person would (not through the API). */
-  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string }): FakeGitLabMergeRequest
+  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number }): FakeGitLabMergeRequest
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
   approve(projectId: number, iid: number, username: string): void
@@ -194,6 +211,15 @@ export interface FakeGitLab {
   commitOnBranch(projectId: number, branch: string, message: string): string
   /** RUN-19: the next `count` API calls (matching `path`, when given) answer `status` (with `Retry-After` when given). */
   failNext(count: number, status: number, o?: { retryAfter?: string; path?: RegExp }): void
+  /**
+   * SYNC-6: a commit on `branch` of a seeded project that writes `files` (a null removes the file), made from the
+   * branch's head, or from `from` (a branch) for a new branch; its id.
+   */
+  commitFiles(projectId: number, branch: string, files: Record<string, string | null>, message: string, from?: string): string
+  /** SYNC-6: the commit statuses written through the API, oldest first. */
+  statuses(projectId: number): FakeGitLabCommitStatus[]
+  /** SYNC-6: a merge request's notes, oldest first (the discussions' notes in order). */
+  notes(projectId: number, iid: number): FakeGitLabNote[]
   /** RUN-19: the most API calls answered at once since the last reset; `reset` starts again. */
   maxConcurrentApi(reset?: boolean): number
   /** RUN-19: every write to a seeded repository through the API (`branch <name>`, `commit <branch>`), in order. */
@@ -248,6 +274,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   let apiMax = 0
   let nextNoteId = 1
   let nextPipelineId = 100
+  /** SYNC-6: commit statuses by project. */
+  const statusesOf = new Map<number, FakeGitLabCommitStatus[]>()
+  let nextStatusId = 1
+  /** The user `GET /user` names for a token (the author of what it writes). */
+  const tokenUser = (tok: FakeGitLabToken) => {
+    const bot = tok.bot !== false
+    return { id: 1000 + tok.targetId, username: bot ? `${tok.kind}_${tok.targetId}_bot_${'0'.repeat(8)}` : 'a-person', bot }
+  }
 
   const groupPath = (id: number | null) => (id === null ? 'users' : (groups.get(id)?.fullPath ?? `group-${id}`))
   const fullPathOf = (p: FakeGitLabProject) => `${groupPath(p.groupId)}/${p.path}`
@@ -333,6 +367,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         return new Response('HTTP Basic: Access denied', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitLab"' } })
       }
       if (seeded.has(project.id) && gitRoot) {
+        if (!push) syncMergeRequestRefs(project)
         const response = await gitHttpBackend(req, { gitRoot, pathInfo: `/${fullPathOf(project)}.git/${rest}`, remoteUser: cred.user })
         if (push && rest === 'git-receive-pack') syncBranches(project)
         return response
@@ -360,8 +395,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     if (!tok.scopes.includes('api') && !tok.scopes.includes('read_api')) return insufficientScope()
     if (api === '/user') {
-      const bot = tok.bot !== false
-      return json({ id: 1000 + tok.targetId, username: bot ? `${tok.kind}_${tok.targetId}_bot_${'0'.repeat(8)}` : 'a-person', name: bot ? 'nexgile' : 'A Person', bot, state: 'active' })
+      const u = tokenUser(tok)
+      return json({ id: u.id, username: u.username, name: u.bot ? 'nexgile' : 'A Person', bot: u.bot, state: 'active' })
     }
     if (api === '/groups') {
       if (tok.kind !== 'group') return page([], url)
@@ -373,11 +408,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const p = projectOf(m[1]!)
       return p && reached(tok).includes(p) ? json(projectJson(p)) : notFound()
     }
-    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|discussions|merge))?)?$/.exec(api)
+    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|discussions|merge|diffs|notes)(?:\/(\d+))?)?)?$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
-      return mergeRequestRoute(req, url, tok, p, m[2] === undefined ? null : Number(m[2]), m[3] ?? null)
+      if (m[4] !== undefined && m[3] !== 'notes') return notFound('Not')
+      return mergeRequestRoute(req, url, tok, p, m[2] === undefined ? null : Number(m[2]), m[3] ?? null, m[4] === undefined ? null : Number(m[4]))
+    }
+    // SYNC-6: commit statuses
+    m = /^\/projects\/([^/]+)\/(?:statuses\/([^/]+)|repository\/commits\/([^/]+)\/statuses)$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      return m[2] !== undefined ? setStatusRoute(req, tok, p, decodeURIComponent(m[2])) : listStatusesRoute(req, url, p, decodeURIComponent(m[3]!))
     }
     m = /^\/groups\/(\d+)\/projects$/.exec(api)
     if (m) {
@@ -631,7 +674,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       id: mr.projectId * 1000 + mr.iid,
       iid: mr.iid,
       project_id: mr.projectId,
-      source_project_id: mr.projectId,
+      source_project_id: mr.sourceProjectId ?? mr.projectId,
       target_project_id: mr.projectId,
       title: mr.title,
       description: mr.description,
@@ -671,7 +714,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       id: n.id,
       type: n.position ? 'DiffNote' : reply ? 'DiscussionNote' : null,
       body: n.body,
-      author: user(n.author, n.bot === true),
+      author: n.authorId !== undefined ? { ...user(n.author, n.bot === true), id: n.authorId } : user(n.author, n.bot === true),
       created_at: n.createdAt,
       updated_at: n.createdAt,
       system: n.system === true,
@@ -748,7 +791,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   }
   const asBool = (v: unknown) => v === true || v === 'true'
 
-  async function mergeRequestRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, iid: number | null, rest: string | null): Promise<Response> {
+  async function mergeRequestRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, iid: number | null, rest: string | null, noteId: number | null = null): Promise<Response> {
     const writes = req.method !== 'GET'
     if (writes && !tok.scopes.includes('api')) return insufficientScope()
     if (iid === null) {
@@ -808,6 +851,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const shas = shasOf(mr)
       return page(mr.discussions.map((d) => ({ id: d.id, individual_note: d.notes.length === 1 && !d.notes[0]!.position, notes: d.notes.map((n, i) => noteJson(mr, n, i > 0, shas)) })), url)
     }
+    if (rest === 'diffs') {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      return page(diffsOf(p, mr), url)
+    }
+    if (rest === 'notes') return notesRoute(req, url, tok, mr, noteId)
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     const b = await readBody(req)
@@ -828,6 +876,141 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     mr.state = 'merged'
     touch(mr)
     return json(mrJson(mr))
+  }
+
+  // ─── SYNC-6: diffs, notes and commit statuses ─────────────────────────────
+
+  /** The files a merge request changes since its merge base (a seeded project's repository; none otherwise). */
+  const diffsOf = (p: FakeGitLabProject, mr: FakeGitLabMergeRequest) => {
+    if (!seeded.has(p.id)) return []
+    const head = headOf(mr)
+    const base = branchHead(p, mr.targetBranch)
+    if (!base) return []
+    const r = git(['diff', '--name-status', '-z', '--no-renames', `${base}...${head}`], { cwd: repoDir(p) })
+    if (r.code !== 0) return []
+    const parts = r.stdout.split('\0').filter(Boolean)
+    const out: Array<Record<string, unknown>> = []
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const status = parts[i]!
+      const path = parts[i + 1]!
+      out.push({ old_path: path, new_path: path, new_file: status === 'A', renamed_file: false, deleted_file: status === 'D', diff: '' })
+    }
+    return out
+  }
+  const allNotes = (mr: FakeGitLabMergeRequest) => mr.discussions.flatMap((d) => d.notes)
+  async function notesRoute(req: Request, url: URL, tok: FakeGitLabToken, mr: FakeGitLabMergeRequest, noteId: number | null): Promise<Response> {
+    const me = tokenUser(tok)
+    if (noteId === null) {
+      if (req.method === 'GET') {
+        const list = [...allNotes(mr)]
+        const desc = (url.searchParams.get('sort') ?? 'desc') === 'desc'
+        list.sort((a, b) => (a.createdAt === b.createdAt ? a.id - b.id : a.createdAt < b.createdAt ? -1 : 1))
+        if (desc) list.reverse()
+        const shas = shasOf(mr)
+        return page(list.map((n) => noteJson(mr, n, false, shas)), url)
+      }
+      if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const b = await readBody(req)
+      if (typeof b.body !== 'string' || !b.body.trim()) return json({ error: 'body is missing' }, { status: 400 })
+      if (b.body.length > 1_000_000) return json({ message: { note: ['is too long (maximum is 1000000 characters)'] } }, { status: 400 })
+      const n: FakeGitLabNote = { id: nextNoteId++, body: b.body, author: me.username, authorId: me.id, bot: me.bot, createdAt: new Date().toISOString() }
+      mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [n] })
+      touch(mr)
+      return json(noteJson(mr, n, false), { status: 201 })
+    }
+    const n = allNotes(mr).find((x) => x.id === noteId)
+    if (!n) return notFound('Note')
+    if (req.method === 'GET') return json(noteJson(mr, n, false))
+    if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+    // only its author edits a note
+    if ((n.authorId ?? user(n.author, n.bot === true).id) !== me.id) return json({ message: '403 Forbidden' }, { status: 403 })
+    const b = await readBody(req)
+    if (typeof b.body !== 'string' || !b.body.trim()) return json({ error: 'body is missing' }, { status: 400 })
+    n.body = b.body
+    touch(mr)
+    return json(noteJson(mr, n, false))
+  }
+
+  const statusList = (projectId: number) => {
+    let list = statusesOf.get(projectId)
+    if (!list) statusesOf.set(projectId, (list = []))
+    return list
+  }
+  /** A commit of the project: a seeded repository's, or a branch head of an unseeded one. */
+  const knownCommit = (p: FakeGitLabProject, sha: string): string | null => {
+    if (!/^[0-9a-f]{7,64}$/i.test(sha)) return null
+    if (seeded.has(p.id)) return commitOf(p, sha.toLowerCase())
+    const all = [...Object.values(p.branches), ...mrsOf(p.id).map((mr) => mr.sha)]
+    return all.find((c) => c === sha.toLowerCase()) ?? null
+  }
+  /** GitLab's `ref` when none is given: the first branch that holds the commit. */
+  const firstBranchOf = (p: FakeGitLabProject, sha: string): string | null => {
+    if (seeded.has(p.id)) {
+      const r = git(['for-each-ref', '--format=%(refname:short)', '--contains', sha, 'refs/heads/'], { cwd: repoDir(p) })
+      return r.code === 0 ? (r.stdout.split('\n').map((x) => x.trim()).filter(Boolean).sort()[0] ?? null) : null
+    }
+    return Object.keys(p.branches).sort().find((b) => p.branches[b] === sha) ?? null
+  }
+  /** GitLab's state machine of an external job: the event a state asks for, and the states it may start from. */
+  const TRANSITIONS: Record<string, { event: string; from: string[] }> = {
+    pending: { event: 'enqueue', from: ['created', 'skipped'] },
+    running: { event: 'run', from: ['pending'] },
+    success: { event: 'success', from: ['created', 'pending', 'running'] },
+    failed: { event: 'drop', from: ['created', 'pending', 'running'] },
+    canceled: { event: 'cancel', from: ['created', 'pending', 'running'] },
+    skipped: { event: 'skip', from: ['created', 'pending'] },
+  }
+  async function setStatusRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject, shaParam: string): Promise<Response> {
+    if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+    if (!tok.scopes.includes('api')) return insufficientScope()
+    const b = await readBody(req)
+    const sha = knownCommit(p, shaParam)
+    if (!sha) return notFound('Commit')
+    const state = typeof b.state === 'string' ? b.state : ''
+    if (!state) return json({ message: 'State is required' }, { status: 400 })
+    if (!TRANSITIONS[state]) return json({ error: 'state does not have a valid value' }, { status: 400 })
+    for (const f of ['ref', 'target_url', 'description'] as const) {
+      if (b[f] !== undefined && (typeof b[f] !== 'string' || (b[f] as string).length > 255)) return json({ message: { [f]: ['is too long (maximum is 255 characters)'] } }, { status: 400 })
+    }
+    const ref = typeof b.ref === 'string' && b.ref ? b.ref : firstBranchOf(p, sha)
+    if (!ref) return notFound('References for commit')
+    const name = typeof b.name === 'string' && b.name ? b.name : typeof b.context === 'string' && b.context ? b.context : 'default'
+    const me = tokenUser(tok)
+    const list = statusList(p.id)
+    let job = list.find((s) => s.sha === sha && s.ref === ref && s.name === name && s.userId === me.id && (s.status === 'pending' || s.status === 'running'))
+    const made = !job
+    if (!job) job = { id: nextStatusId++, sha, ref, name, status: 'created', description: null, targetUrl: null, userId: me.id }
+    let from = job.status
+    // `running` enqueues first (from created) and then runs
+    if (state === 'running' && (from === 'created' || from === 'skipped')) from = 'pending'
+    const t = TRANSITIONS[state]!
+    if (!t.from.includes(from)) return json({ message: `Cannot transition status via :${t.event} from :${job.status} (Reason(s): Status cannot transition via "${t.event}")` }, { status: 400 })
+    job.status = state as FakeGitLabCommitStatus['status']
+    if (typeof b.description === 'string') job.description = b.description
+    if (typeof b.target_url === 'string') job.targetUrl = b.target_url
+    if (made) list.push(job)
+    return json({ id: job.id, sha, ref, status: job.status, name, description: job.description, target_url: job.targetUrl, author: { id: me.id, username: me.username } }, { status: made ? 201 : 200 })
+  }
+  function listStatusesRoute(req: Request, url: URL, p: FakeGitLabProject, shaParam: string): Response {
+    if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+    const sha = knownCommit(p, shaParam)
+    if (!sha) return notFound('Commit')
+    const name = url.searchParams.get('name')
+    const ref = url.searchParams.get('ref')
+    const all = url.searchParams.get('all') === 'true'
+    let list = statusList(p.id).filter((s) => s.sha === sha && (!name || s.name === name) && (!ref || s.ref === ref))
+    // the latest of each name unless `all`
+    if (!all) list = list.filter((s) => !list.some((o) => o.name === s.name && o.ref === s.ref && o.id > s.id))
+    return page([...list].reverse().map((s) => ({ id: s.id, sha: s.sha, ref: s.ref, status: s.status, name: s.name, description: s.description, target_url: s.targetUrl })), url)
+  }
+
+  /** GitLab keeps `refs/merge-requests/<iid>/head` at each merge request's head (a seeded repository's, before a fetch). */
+  const syncMergeRequestRefs = (p: FakeGitLabProject) => {
+    if (!seeded.has(p.id)) return
+    for (const mr of mrsOf(p.id)) {
+      const head = headOf(mr)
+      if (/^[0-9a-f]{40}$/.test(head) && commitOf(p, head)) git(['update-ref', `refs/merge-requests/${mr.iid}/head`, head], { cwd: repoDir(p) })
+    }
   }
 
   const repoDir = (p: FakeGitLabProject) => join(gitRoot!, `${fullPathOf(p)}.git`)
@@ -914,7 +1097,9 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     openMergeRequest(projectId, o) {
       const p = projects.get(projectId)
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
-      return open(p, { source: o.source, target: o.target ?? p.defaultBranch ?? 'main', title: o.title, description: o.description ?? '', draft: o.draft ?? false, author: o.author ?? 'a-person' })
+      const mr = open(p, { source: o.source, target: o.target ?? p.defaultBranch ?? 'main', title: o.title, description: o.description ?? '', draft: o.draft ?? false, author: o.author ?? 'a-person' })
+      if (o.sourceProjectId !== undefined) mr.sourceProjectId = o.sourceProjectId
+      return mr
     },
     setPipeline(projectId, iid, status) {
       const mr = mrOrThrow(projectId, iid)
@@ -954,6 +1139,41 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     failNext(count, status, o = {}) {
       failures.push({ count, status, ...o })
+    },
+    commitFiles(projectId, branch, files, message, from) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId)) throw new Error(`fake GitLab: project ${projectId} has no repository`)
+      const dir = repoDir(p)
+      const current = revParse(dir, `refs/heads/${branch}`)
+      const parent = current ?? revParse(dir, `refs/heads/${from ?? p.defaultBranch ?? 'main'}`)
+      if (!parent) throw new Error(`fake GitLab: no branch ${from ?? branch}`)
+      const work = mkdtempSync(join(tmpdir(), 'fake-gitlab-files-'))
+      const env = gitEnv({ GIT_INDEX_FILE: join(work, 'index'), GIT_AUTHOR_NAME: 'A Person', GIT_AUTHOR_EMAIL: 'person@gitlab.test', GIT_COMMITTER_NAME: 'A Person', GIT_COMMITTER_EMAIL: 'person@gitlab.test' })
+      try {
+        if (gitBytes(dir, ['read-tree', parent], { env }).code !== 0) throw new Error('fake GitLab: could not read the parent')
+        for (const [path, text] of Object.entries(files)) {
+          if (text === null) {
+            // mode 0 takes the path out of the index (a bare repository has no work tree for `--force-remove`)
+            if (gitBytes(dir, ['update-index', '--index-info'], { env, input: Buffer.from(`0 ${'0'.repeat(40)}\t${path}\n`) }).code !== 0) throw new Error(`fake GitLab: could not remove ${path}`)
+            continue
+          }
+          const blob = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(text, 'utf8') }).stdout.toString('utf8').trim()
+          if (gitBytes(dir, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env }).code !== 0) throw new Error(`fake GitLab: could not add ${path}`)
+        }
+        const tree = gitBytes(dir, ['write-tree'], { env }).stdout.toString('utf8').trim()
+        const sha = git(['commit-tree', tree, '-p', parent, '-F', '-'], { cwd: dir, env, input: message }).stdout.trim()
+        if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir }).code !== 0) throw new Error('fake GitLab: the branch moved')
+        syncBranches(p)
+        return sha
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
+    statuses(projectId) {
+      return [...statusList(projectId)]
+    },
+    notes(projectId, iid) {
+      return [...allNotes(mrOrThrow(projectId, iid))]
     },
     maxConcurrentApi(reset = false) {
       const max = apiMax

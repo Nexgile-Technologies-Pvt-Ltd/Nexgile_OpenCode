@@ -731,7 +731,7 @@ export function parseSpecAgentDocumentReply(text: string): { markdown: string } 
 export interface SpecAgentCheckoutRequest {
   /** The repository's `mountPath` (PLT-15's `WorkspaceInfo`, RUN-03): one of the runner's connected checkouts. */
   repositoryPath: string;
-  /** `refs/heads/<default branch>` for SAG-08's checks; `refs/pull/<n>/head` for SAG-06. */
+  /** `refs/heads/<default branch>` for SAG-08's checks; `refs/pull/<n>/head` for SAG-06 (SYNC-6, GitLab: `refs/merge-requests/<iid>/head`). */
   ref: string;
   /** SAG-06: the base branch; when set, the runner fills `SPEC_AGENT_DIFF_STAT_PLACEHOLDER` in the prompt. */
   diffBase?: string;
@@ -747,7 +747,7 @@ export const SPEC_AGENT_DIFF_MAX_FILES_DEFAULT = 300;
 export const SPEC_AGENT_DIFF_MAX_FILES_LIMIT = 1000;
 
 const CHECKOUT_BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,200}$/;
-const CHECKOUT_PULL_REF = /^refs\/pull\/[0-9]{1,9}\/head$/;
+const CHECKOUT_PULL_REF = /^refs\/(?:pull|merge-requests)\/[0-9]{1,9}\/head$/;
 const BRANCH_NAME = /^[A-Za-z0-9._/-]{1,200}$/;
 
 /**
@@ -770,7 +770,7 @@ function refFormatProblem(name: string): string | null {
 
 /**
  * Why a checkout request cannot be used, before any Git command runs (the runner then ends the job `ref_not_found`):
- * `ref` must be `refs/heads/<name>` or `refs/pull/<n>/head` and pass Git's ref rules; `diffBase` a branch name;
+ * `ref` must be `refs/heads/<name>`, `refs/pull/<n>/head` or GitLab's `refs/merge-requests/<n>/head` and pass Git's ref rules; `diffBase` a branch name;
  * `maxFiles` 1 to 1,000. Whether `repositoryPath` is one of the runner's checkouts only the runner knows.
  */
 export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): string | null {

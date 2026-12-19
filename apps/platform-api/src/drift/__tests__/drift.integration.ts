@@ -322,7 +322,7 @@ describe('a pull request naming a linked item', () => {
     const [row] = await rowsOf(REPO.alpha, n)
     expect(row).toMatchObject({ projectId: project.nex, status: 'queued', conclusion: null, checkRunId: runs[0]!.id, repositoryPrivate: true, requestedBy: P.owner.userId })
     expect(runs[0]).toMatchObject({ status: 'queued', conclusion: null, externalId: row!.id })
-    expect(runs[0]!.detailsUrl).toBe(`${BASE}/o/${c.orgA.slug}/specs/NEX/settings/drift?check=${row!.id}`)
+    expect(runs[0]!.detailsUrl).toBe(`${BASE}/o/${c.orgA.slug}/specs/NEX/settings/drift-checks?check=${row!.id}`)
     expect(seen.requests).toContain('read_pull:200')
     expect(seen.requests).toContain('create:201')
     expect(log.lines.some((l) => l.includes('"event":"drift.check_queued"') && l.includes(row!.id))).toBe(true)
@@ -832,7 +832,7 @@ describe('the agent job and its verdict (M2)', () => {
     const items = `${BASE}/o/${c.orgA.slug}/specs/NEX/items`
     expect(summary).toContain(`| [${k1}](${items}/${k1}) | Matches | \`src/${k1.toLowerCase()}.ts:12 shows it\` |`)
     expect(summary).toContain(`| [${k2}](${items}/${k2}) | Matches |`)
-    expect(summary).toContain(`[Details in Nexgile](${BASE}/o/${c.orgA.slug}/specs/NEX/settings/drift?check=${row!.id})`)
+    expect(summary).toContain(`[Details in Nexgile](${BASE}/o/${c.orgA.slug}/specs/NEX/settings/drift-checks?check=${row!.id})`)
     // the job: the responsible person's, on the spec of its items, at the pull request's head with its base
     expect(await agentJob(row!.jobId!)).toMatchObject({ kind: 'drift_check', status: 'succeeded', source: 'automation', requested_by: P.owner.userId, automation_id: null, spec_id: lockout.specId, base_commit: headOf(REPO.alpha, n) })
     const req = requests.find((r) => r.jobId === row!.jobId)!
@@ -1016,7 +1016,7 @@ describe('the agent job and its verdict (M2)', () => {
     // SYNC-6: the changed files no document covers as a count only (the head's one empty commit changes none)
     expect(checkRun!.output!.summary).toContain('; 0 changed files no document covers.')
     expect(checkRun!.output!.summary).not.toContain('Not covered by any document')
-    expect(checkRun!.output!.summary).toContain(`[Details in Nexgile](${BASE}/o/${c.orgA.slug}/specs/OPS/settings/drift?check=${row!.id})`)
+    expect(checkRun!.output!.summary).toContain(`[Details in Nexgile](${BASE}/o/${c.orgA.slug}/specs/OPS/settings/drift-checks?check=${row!.id})`)
     expect(gh.state.pull(REPO.beta, n)!.comments).toEqual([])
     // the project's members still read the evidence in Nexgile
     expect((await agentJob(row!.jobId!)).result.verdict.items[0].evidence).toContain('rotate.ts:9')

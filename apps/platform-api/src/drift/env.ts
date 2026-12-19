@@ -13,8 +13,22 @@ import { specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
 import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
 import { gitlabHost } from '../specs/repo-sync/routes.ts'
 
-/** What drift checks call on GitLab (SYNC-6): a merge request's changed files. */
-export type DriftGitLab = Pick<GitLabHostClient, 'listMergeRequestFiles'>
+/**
+ * What drift checks call on GitLab (SYNC-6): the merge request and its changed files, the `api` scope, the commit
+ * status and the merge request's note.
+ */
+export type DriftGitLab = Pick<
+  GitLabHostClient,
+  | 'listMergeRequestFiles'
+  | 'assertApiScope'
+  | 'driftMergeRequest'
+  | 'latestCommitStatus'
+  | 'setCommitStatus'
+  | 'currentUserId'
+  | 'listMergeRequestNotes'
+  | 'createMergeRequestNote'
+  | 'updateMergeRequestNote'
+>
 
 /** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20

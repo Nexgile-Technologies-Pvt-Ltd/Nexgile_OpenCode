@@ -1,10 +1,12 @@
 /**
- * SAG-06's drift checks: the jobs of the worker role and the Git event subscriber. The routes are in `routes.ts`
+ * SAG-06's drift checks (on GitHub pull requests and, SYNC-6, GitLab merge requests): the jobs of the worker role and
+ * the Git event subscriber. The routes are in `routes.ts`
  * (served with the specs routes), the resolver `spec_drift_check` too.
  *
  * - `drift.pull_request`: one pull request head commit (`pull-request-job.ts`).
  * - `drift.command`: SYNC-6's `/nexgile drift` comment, the commenter's permission checked (`command.ts`).
- * - `drift.github_write`: one GitHub write of a check, `sync` or `comment` (`github-writes.ts`, `comment.ts`).
+ * - `drift.github_write`: one write of a check, `sync` or `comment` (`github-writes.ts`, `comment.ts`): GitHub's check
+ *   run and comment, or GitLab's commit status and note.
  * - the `drift_check` agent job kind (`drift-check-kind.ts`), on SAG-01's jobs.
  */
 import type { GitEventBus } from '../modules/git/event-bus.ts'

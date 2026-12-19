@@ -185,7 +185,7 @@ describe('checkout request', () => {
   const repo = '/data/workspace/acme/app';
 
   it('accepts branch and pull refs that pass Git\'s rules', () => {
-    for (const ref of ['refs/heads/main', 'refs/heads/feature/x.y', 'refs/heads/release-1.2_rc', 'refs/pull/12/head']) {
+    for (const ref of ['refs/heads/main', 'refs/heads/feature/x.y', 'refs/heads/release-1.2_rc', 'refs/pull/12/head', 'refs/merge-requests/12/head']) {
       expect(specAgentCheckoutProblem({ repositoryPath: repo, ref })).toBeNull();
     }
     expect(specAgentCheckoutProblem({ repositoryPath: repo, ref: 'refs/pull/7/head', diffBase: 'main', maxFiles: 300 })).toBeNull();
@@ -194,7 +194,7 @@ describe('checkout request', () => {
   it('refuses an option-shaped, a dotted, a tag and a malformed ref before any Git command', () => {
     for (const ref of [
       'refs/heads/--upload-pack=x', 'refs/heads/a..b', 'refs/heads/-x', 'refs/heads/.hidden', 'refs/heads/a.lock', 'refs/heads/a//b', 'refs/heads/a/',
-      'refs/heads/a.', 'refs/heads/a@{1}', 'refs/tags/v1', 'refs/pull/x/head', 'refs/pull/1/merge', 'main', 'HEAD', 'refs/heads/', 'refs/heads/a b', 'refs/heads/ü',
+      'refs/heads/a.', 'refs/heads/a@{1}', 'refs/tags/v1', 'refs/pull/x/head', 'refs/pull/1/merge', 'refs/merge-requests/1/merge', 'refs/merge-requests/x/head', 'refs/merge-request/1/head', 'main', 'HEAD', 'refs/heads/', 'refs/heads/a b', 'refs/heads/ü',
     ]) {
       expect({ ref, problem: specAgentCheckoutProblem({ repositoryPath: repo, ref }) }).toEqual({ ref, problem: 'ref' });
     }

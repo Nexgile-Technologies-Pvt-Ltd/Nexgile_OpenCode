@@ -323,6 +323,82 @@ describe('the api scope, access and GitLab answers', () => {
   })
 })
 
+describe("SYNC-6: a drift check's merge request, its files, its commit status and its note", () => {
+  test('the merge request as the check reads it (null for none), its changed files (removed ones by their old path), and a fork told apart', async () => {
+    const s = setup()
+    const branch = 'feature/lock'
+    gitlab.commitFiles(s.projectId, branch, { 'src/app.ts': 'export const A = 1\n', 'src/new.ts': 'export {}\n', 'README.md': null }, 'Lock\n')
+    const mr = gitlab.openMergeRequest(s.projectId, { source: branch, title: 'RS-1 Lock the account', description: 'Body ✓' })
+    const read = await s.client.driftMergeRequest(mr.iid)
+    expect(read).toEqual({ iid: mr.iid, state: 'opened', draft: false, title: 'RS-1 Lock the account', description: 'Body ✓', sourceBranch: branch, targetBranch: 'main', sha: git(['rev-parse', `refs/heads/${branch}`], { cwd: gitlab.repositoryPath(s.projectId) }).stdout.trim(), fork: false })
+    expect(await s.client.driftMergeRequest(99)).toBeNull()
+    expect(await s.client.listMergeRequestFiles(mr.iid)).toEqual({
+      files: [
+        { path: 'README.md', removed: true },
+        { path: 'src/app.ts', removed: false },
+        { path: 'src/new.ts', removed: false },
+      ],
+      truncated: false,
+    })
+    expect(await s.client.listMergeRequestFiles(mr.iid, 2)).toEqual({ files: [{ path: 'README.md', removed: true }, { path: 'src/app.ts', removed: false }], truncated: true })
+    const fork = gitlab.openMergeRequest(s.projectId, { source: branch, target: 'develop', title: 'From a fork', sourceProjectId: s.projectId + 1, draft: true })
+    expect(await s.client.driftMergeRequest(fork.iid)).toMatchObject({ fork: true, draft: true, targetBranch: 'develop' })
+  })
+
+  test('a commit status: pending once (a second pending is "unchanged"), then success; the latest read back; description and link cut to 255', async () => {
+    const s = setup()
+    const sha = s.head()
+    expect(await s.client.latestCommitStatus(sha, 'Nexgile drift check', 'main')).toBeNull()
+    const base = { name: 'Nexgile drift check', ref: 'main', targetUrl: 'https://app.nexgile.test/o/acme/specs/RS/settings/drift-checks?check=1' }
+    expect(await s.client.setCommitStatus(sha, { ...base, state: 'pending', description: 'The drift check is queued.' })).toBe('set')
+    expect(await s.client.setCommitStatus(sha, { ...base, state: 'pending', description: 'The drift check is running.' })).toBe('unchanged')
+    expect(await s.client.latestCommitStatus(sha, 'Nexgile drift check', 'main')).toEqual({ status: 'pending', description: 'The drift check is queued.' })
+    const long = `${'é'.repeat(300)}`
+    expect(await s.client.setCommitStatus(sha, { ...base, state: 'success', description: long, targetUrl: `https://app.nexgile.test/${'x'.repeat(300)}` })).toBe('set')
+    const [status] = gitlab.statuses(s.projectId)
+    expect(status).toMatchObject({ status: 'success', ref: 'main', name: 'Nexgile drift check', targetUrl: base.targetUrl })
+    expect([...status!.description!].length).toBe(255)
+    // skipped cannot follow running (GitLab's state machine): "unchanged", not an error
+    expect(await s.client.setCommitStatus(sha, { ...base, state: 'running', description: 'r' })).toBe('set')
+    expect(await s.client.setCommitStatus(sha, { ...base, state: 'skipped', description: 's' })).toBe('unchanged')
+    // an unknown commit: GitLab's 404
+    const err = await s.client.setCommitStatus('f'.repeat(40), { ...base, state: 'pending', description: 'x' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(GitLabHostRequestError)
+    expect((err as GitLabHostRequestError).status).toBe(404)
+  })
+
+  test("GitLab's lock on a commit's statuses (409) is worth another attempt; a token without api cannot set one", async () => {
+    const s = setup()
+    gitlab.failNext(1, 409, { path: /\/statuses\// })
+    const busy = await s.client.setCommitStatus(s.head(), { state: 'pending', name: 'n', ref: 'main', targetUrl: null, description: 'd' }).catch((e: unknown) => e)
+    expect(busy).toBeInstanceOf(GitLabHostRequestError)
+    expect((busy as GitLabHostRequestError).retryable).toBe(true)
+    expect(isGitLabUnavailable(busy)).toBe(true)
+    const ro = setup({ scopes: ['read_api', 'read_repository'] })
+    expect(await ro.client.assertApiScope().catch((e: unknown) => e)).toBeInstanceOf(GitLabScopeError)
+    expect(await ro.client.setCommitStatus(ro.head(), { state: 'pending', name: 'n', ref: 'main', targetUrl: null, description: 'd' }).catch((e: unknown) => e)).toBeInstanceOf(GitLabScopeError)
+    expect(await s.client.assertApiScope()).toBeUndefined()
+  })
+
+  test("the note: made, found in the list by its author, updated; another person's note cannot be edited", async () => {
+    const s = setup()
+    const mr = gitlab.openMergeRequest(s.projectId, { source: 'main', target: 'develop', title: 'Notes' })
+    const someone = gitlab.addNote(s.projectId, mr.iid, { body: '<!-- nexgile-drift-check -->\nnot ours', author: 'a-person' })
+    const me = await s.client.currentUserId()
+    const id = await s.client.createMergeRequestNote(mr.iid, '<!-- nexgile-drift-check -->\nOurs 😀')
+    const notes = await s.client.listMergeRequestNotes(mr.iid, 1)
+    expect(notes.map((x) => [x.id, x.authorId === me, x.body])).toEqual([
+      [someone, false, '<!-- nexgile-drift-check -->\nnot ours'],
+      [id, true, '<!-- nexgile-drift-check -->\nOurs 😀'],
+    ])
+    await s.client.updateMergeRequestNote(mr.iid, id, '<!-- nexgile-drift-check -->\nUpdated')
+    expect(gitlab.notes(s.projectId, mr.iid).find((x) => x.id === id)!.body).toBe('<!-- nexgile-drift-check -->\nUpdated')
+    const err = await s.client.updateMergeRequestNote(mr.iid, someone, 'x').catch((e: unknown) => e)
+    expect((err as GitLabHostRequestError).status).toBe(403)
+    expect(await s.client.listMergeRequestNotes(mr.iid, 2)).toEqual([])
+  })
+})
+
 describe("SPC-13's check of files changed in the repository, through GitLab", () => {
   test('a file someone changed under the roots is found; files outside the roots are never read', async () => {
     const s = setup()

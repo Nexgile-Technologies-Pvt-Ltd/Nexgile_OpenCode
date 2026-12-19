@@ -5,11 +5,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { JobRegistry } from '../../jobs/registry.ts'
-import { CHECK_NAME, forGitHub, GITHUB_WRITE_JOB, OUTPUT_MAX_CHARS } from '../github-writes.ts'
+import { CHECK_NAME, forGitHub, GITHUB_WRITE_JOB, gitlabStateOf, OUTPUT_MAX_CHARS, statusUrlOf } from '../github-writes.ts'
+import { wantsHostComment } from '../comment.ts'
+import { driftMergeRequestOf } from '../../specs/repo-sync/gitlab-host-client.ts'
 import { registerDriftJobs } from '../index.ts'
 import { cancelledOutput, reasonCode, reasonOutput } from '../output.ts'
-import { chooseProject, parsePullRequestJobPayload, PULL_REQUEST_JOB, pullRequestDataOf } from '../pull-request-job.ts'
-import { DRIFT_PULL_REQUEST_ACTIONS, pullRequestHeadsOf, repositoryPrivateOf } from '../webhooks.ts'
+import { chooseProject, parsePullRequestJobPayload, PULL_REQUEST_JOB, pullRequestDataOf, pullRequestDataOfMergeRequest } from '../pull-request-job.ts'
+import { DRIFT_MERGE_REQUEST_ACTIONS, DRIFT_PULL_REQUEST_ACTIONS, handleDriftDelivery, mergeRequestHeadOf, pullRequestHeadsOf, repositoryPrivateOf } from '../webhooks.ts'
 import { COMMAND_JOB, driftCommandOf, isDriftCommand, mayWrite, parseCommandJobPayload } from '../command.ts'
 
 const SHA = 'a'.repeat(40)
@@ -104,7 +106,7 @@ describe("the job's view of the pull request", () => {
 })
 
 describe('the words of a check that compared nothing', () => {
-  const url = 'https://app.nexgile.test/o/acme/specs/NEX/settings/drift?check=1'
+  const url = 'https://app.nexgile.test/o/acme/specs/NEX/settings/drift-checks?check=1'
 
   test('each reason names itself and links to Nexgile; "could not run" names its code and says it is no verdict', () => {
     expect(reasonOutput('hourly_limit', url, 20)).toMatchObject({ title: 'Hourly limit for drift checks reached' })
@@ -193,5 +195,88 @@ describe('SYNC-6: /nexgile drift in a pull request comment', () => {
 
   test('a command trigger is kept in the pull request job payload', () => {
     expect(parsePullRequestJobPayload({ repositoryId: 'r', prNumber: 1, headSha: SHA, deliveryId: 'd', trigger: 'command' })?.trigger).toBe('command')
+  })
+})
+
+describe('SYNC-6: GitLab merge requests', () => {
+  const event = (action: string | null, attributes: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+    event: 'Merge Request Hook',
+    action,
+    payload: { object_kind: 'merge_request', project: { id: 101, visibility_level: 0 }, object_attributes: { iid: 4, action, last_commit: { id: SHA.toUpperCase() }, ...attributes }, ...more },
+  })
+
+  test('open and reopen; an update with new commits or marked ready; never a label, title, approval, close or merge', () => {
+    expect(mergeRequestHeadOf(event('open', {}))).toEqual({ prNumber: 4, headSha: SHA, private: true })
+    expect(mergeRequestHeadOf(event('reopen', {}))).toEqual({ prNumber: 4, headSha: SHA, private: true })
+    expect(mergeRequestHeadOf(event('update', { oldrev: SHA2 }))).toEqual({ prNumber: 4, headSha: SHA, private: true })
+    expect(mergeRequestHeadOf(event('update', {}, { changes: { draft: { previous: true, current: false } } }))).toEqual({ prNumber: 4, headSha: SHA, private: true })
+    // a GitLab before 13.12 says work_in_progress
+    expect(mergeRequestHeadOf(event('update', {}, { changes: { work_in_progress: { previous: true, current: false } } }))).toEqual({ prNumber: 4, headSha: SHA, private: true })
+    expect(mergeRequestHeadOf(event('update', {}, { changes: { draft: { previous: false, current: true } } }))).toBeNull()
+    expect(mergeRequestHeadOf(event('update', {}, { changes: { labels: { previous: [], current: [] }, title: { previous: 'a', current: 'b' } } }))).toBeNull()
+    expect(mergeRequestHeadOf(event('update', { oldrev: 'not a sha' }))).toBeNull()
+    for (const action of ['close', 'merge', 'approved', 'unapproved', 'approval', 'unapproval', null]) expect(mergeRequestHeadOf(event(action, {}))).toBeNull()
+    expect([...DRIFT_MERGE_REQUEST_ACTIONS].sort()).toEqual(['open', 'reopen', 'update'])
+  })
+
+  test('no iid, a global id only, no head, or another event starts nothing; only visibility 20 is public', () => {
+    expect(mergeRequestHeadOf(event('open', { iid: undefined, id: 90_004 }))).toBeNull()
+    expect(mergeRequestHeadOf(event('open', { iid: '4' }))).toBeNull()
+    expect(mergeRequestHeadOf(event('open', { last_commit: null }))).toBeNull()
+    expect(mergeRequestHeadOf({ ...event('open', {}), event: 'Push Hook' })).toBeNull()
+    expect(mergeRequestHeadOf(event('open', {}, { project: { id: 101, visibility_level: 20 } }))).toMatchObject({ private: false })
+    expect(mergeRequestHeadOf(event('open', {}, { project: { id: 101, visibility_level: 10 } }))).toMatchObject({ private: true })
+    // a delivery that does not say leaves it to the stored repository
+    expect(mergeRequestHeadOf(event('open', {}, { project: { id: 101 } }))).toMatchObject({ private: true })
+  })
+
+  test('the delivery enqueues one pull request job of ids only; a GitLab event without a repository nothing', async () => {
+    const enqueued: Array<{ kind: string; payload: Record<string, unknown>; dedupeKey?: string }> = []
+    const env = { db: {} as never, logger: { info() {}, warn() {} }, queue: { enqueue: async (j: { kind: string; payload: Record<string, unknown>; dedupeKey?: string }) => void enqueued.push(j) } as never }
+    const e = { provider: 'gitlab' as const, orgId: 'o', repositoryId: 'r', deliveryId: 'inst:msg_1', ...event('update', { oldrev: SHA2 }, { project: { id: 101, visibility_level: 20 } }) }
+    expect(await handleDriftDelivery(env, e)).toBe(1)
+    expect(enqueued).toEqual([{ kind: PULL_REQUEST_JOB, orgId: 'o', payload: { repositoryId: 'r', prNumber: 4, headSha: SHA, deliveryId: 'inst:msg_1', trigger: 'webhook', repositoryPrivate: false }, dedupeKey: `drift:r:4:${SHA}:inst:msg_1`, maxAttempts: 6 }] as never)
+    expect(await handleDriftDelivery(env, { ...e, repositoryId: null })).toBe(0)
+    expect(await handleDriftDelivery(env, { ...e, action: 'close' })).toBe(0)
+    expect(enqueued.length).toBe(1)
+  })
+
+  test("the job's view of the merge request: open (locked too), a draft, a fork, the branches", () => {
+    const mr = { iid: 4, state: 'opened' as const, draft: false, title: 'T', description: 'B', sourceBranch: 'feat', targetBranch: 'main', sha: SHA, fork: false }
+    expect(pullRequestDataOfMergeRequest(mr)).toEqual({ number: 4, state: 'open', draft: false, title: 'T', body: 'B', headRef: 'feat', headSha: SHA, baseRef: 'main', fork: false, private: null })
+    expect(pullRequestDataOfMergeRequest({ ...mr, state: 'locked' }).state).toBe('open')
+    expect(pullRequestDataOfMergeRequest({ ...mr, state: 'merged' }).state).toBe('merged')
+    expect(pullRequestDataOfMergeRequest({ ...mr, state: 'closed', draft: true, fork: true })).toMatchObject({ state: 'closed', draft: true, fork: true })
+    expect(driftMergeRequestOf({ iid: 4, state: 'opened', sha: SHA.toUpperCase(), source_branch: 'feat', target_branch: 'main', source_project_id: 1, target_project_id: 2, work_in_progress: true })).toMatchObject({ sha: SHA, fork: true, draft: true, title: '', description: '' })
+    expect(driftMergeRequestOf({ iid: 4, state: 'opened', sha: 'nope', source_branch: 'feat', target_branch: 'main' })).toBeNull()
+    expect(driftMergeRequestOf({ iid: 4, state: 'gone', sha: SHA, source_branch: 'feat', target_branch: 'main' })).toBeNull()
+  })
+
+  test('the commit state of each end: failure failed, cancelled canceled, nothing compared skipped, success and a neutral verdict success', () => {
+    expect(gitlabStateOf('success', null)).toBe('success')
+    expect(gitlabStateOf('neutral', null)).toBe('success')
+    expect(gitlabStateOf('failure', null)).toBe('failed')
+    expect(gitlabStateOf('cancelled', null)).toBe('canceled')
+    expect(gitlabStateOf('skipped', 'hourly_limit')).toBe('skipped')
+    expect(gitlabStateOf('neutral', 'responsible_missing')).toBe('skipped')
+    expect(gitlabStateOf('neutral', 'could_not_run:timeout')).toBe('skipped')
+  })
+
+  test("the status's link: the check's page, its page without the query past 255 characters, else none", () => {
+    const page = 'https://app.nexgile.test/o/acme/specs/NEX/settings/drift'
+    expect(statusUrlOf(`${page}?check=1`)).toBe(`${page}?check=1`)
+    expect(statusUrlOf(`${page}?check=${'x'.repeat(250)}`)).toBe(page)
+    expect(statusUrlOf(`https://app.nexgile.test/o/${'a'.repeat(260)}?check=1`)).toBeNull()
+  })
+
+  test('a GitLab check gets its note after any verdict, whatever the comment setting; GitHub keeps its rules', () => {
+    const verdict = { provider: 'gitlab' as const, repositoryPrivate: false, reason: null, counts: { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }, status: 'completed' as const, staleFrom: null }
+    expect(wantsHostComment(verdict, false)).toBe(true)
+    expect(wantsHostComment({ ...verdict, reason: 'hourly_limit', counts: null }, true)).toBe(false)
+    expect(wantsHostComment({ ...verdict, status: 'stale', staleFrom: 'completed' }, false)).toBe(true)
+    expect(wantsHostComment({ ...verdict, status: 'canceled' }, true)).toBe(false)
+    expect(wantsHostComment({ ...verdict, provider: 'github' }, true)).toBe(false)
+    expect(wantsHostComment({ ...verdict, provider: 'github', repositoryPrivate: true }, true)).toBe(true)
+    expect(wantsHostComment({ ...verdict, provider: 'github', repositoryPrivate: true }, false)).toBe(false)
   })
 })
