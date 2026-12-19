@@ -3,7 +3,7 @@ name: work-item-writing-rules
 description: "How this project writes work items and task lists: titles, types, priorities, each item's purpose, acceptance and out of scope, links to requirements, dependencies, and how big an item may be. Read it before creating or changing work items or a tasks.md."
 category: work_items
 rules: [work_items.write]
-version: 2
+version: 3
 ---
 
 # Work item writing rules
@@ -23,7 +23,7 @@ A work item is one piece of work that one person or one agent can pick up, finis
 
 - **Type:** `feature` for new behaviour, `bug` for behaviour that is wrong today, `chore` for work no user sees (upgrades, clean-up, tooling), `test` for tests only, `docs` for documentation only.
 - **Priority:** `urgent` when it stops people working now and other work waits, `high` when the current goal needs it, `medium` when it is planned but blocks nothing, `low` when it would be nice to have, `none` when nobody has judged it yet. If everything is high, nothing is.
-- **Status:** a new item starts in `backlog`, or in `ready` once it is described well enough to start. Then `in_progress`, `in_review` and `done`, or `canceled`. `blocked` always comes with the reason and what would unblock it.
+- **Status:** a new item starts in the project's default status (Backlog unless the project changed it), or in a `ready` status once it is described well enough to start. Then `in_progress`, `in_review` and `done`, or `canceled`. These are categories: a project names its own statuses within them, so call a status by the project's name for it. `blocked` always comes with the reason and what would unblock it.
 
 ## Description
 

@@ -99,7 +99,8 @@ describe('the rules a skill holds', () => {
       expect(fm.rules).toEqual([WRITING_RULES_DEFAULT_RULES[s.source]!]);
       expect(skillIssues(fm)).toEqual([]);
     }
-    expect(WRITING_RULES.map((s) => s.version)).toEqual([3, 2, 2]);
+    // requirements 4 and work items 3 since the text review's wording fixes (#663)
+    expect(WRITING_RULES.map((s) => s.version)).toEqual([4, 2, 3]);
   });
 });
 

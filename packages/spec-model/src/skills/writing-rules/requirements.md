@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 3
+version: 4
 ---
 
 # Requirements writing rules
@@ -33,7 +33,7 @@ When the team wants a section of its own (Non-goals, Open questions), add it her
 
 ## Stable IDs
 
-With stable IDs, a requirement is `### REQ-<PREFIX>-NNN: <title>` (`### REQ-CHK-003: Payment confirmation`): `<PREFIX>` is a short name of the feature in capitals (`CHK` for checkout), the same throughout the document, and a sub-feature adds its own part (`REQ-AUTH-PR-001` for password reset under sign-in). Its criteria are still a numbered list, and a criterion's id is the requirement's with its item: item 2 of REQ-CHK-003 is `AC-CHK-003.2`. A criterion may also be written with its id first (`- AC-CHK-003.2: WHEN …`).
+With stable IDs, a requirement is `### REQ-<PREFIX>-NNN: <title>` (`### REQ-CHK-003: Payment confirmation`): `<PREFIX>` is a short name of the feature in capitals (`CHK` for checkout), the same throughout the document, and a sub-feature adds its own part (`REQ-AUTH-PR-001` for password reset under sign-in). Its criteria are still a numbered list, and a criterion's id is the requirement's with its item: item 2 of REQ-CHK-003 is `AC-CHK-003.2`. A criterion may also be written with its id first (`2. AC-CHK-003.2: WHEN …`); a bullet (`- AC-CHK-003.2: WHEN …`) reads the same.
 
 An ID never changes once given. A requirement moved above another keeps its ID; a new one takes the next free number, the highest number written plus one, even when that leaves a gap where one was deleted. Never renumber: designs, tasks, tests and work items cite these IDs.
 
