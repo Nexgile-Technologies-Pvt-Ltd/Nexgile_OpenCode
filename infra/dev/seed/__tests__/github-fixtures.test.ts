@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path'
 import { loadFixtures } from '../../fake-github/fixtures.ts'
 import { bareRepoPath, gitEnv, revParse } from '../../fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../fake-github/server.ts'
-import { fixtureCommit, githubFixtures } from '../github-fixtures.ts'
+import { checkThroughFake, fixtureCommit, githubFixtures, installedSomewhere } from '../github-fixtures.ts'
 import type { SeedContext } from '../index.ts'
 
 // Every test here starts the fake GitHub or runs git, both slow on Windows (DSK-06): "checks every fixture repository"
@@ -88,10 +88,14 @@ describe('github-fixtures seed', () => {
   it('checks every fixture repository through the fake: API and Git show the fixture commit', async () => {
     const ctx = context()
     await githubFixtures.run(ctx)
-    for (const repo of fixtures.repositories) {
+    const installed = fixtures.repositories.filter(r => installedSomewhere(fixtures, r.fullName))
+    for (const repo of installed) {
       const sha = fixtureCommit(repo, REPO_ROOT)
       expect(ctx.lines).toContain(`${repo.fullName}: ${repo.defaultBranch} at ${sha.slice(0, 7)}, clone ${gh.webUrl}/${repo.fullName}.git (x-access-token:<installation token>)`)
     }
+    // A repository in no installation is named, not checked: no installation token reaches it
+    expect(fixtures.repositories.filter(r => !installed.includes(r)).map(r => r.fullName)).toEqual(['acme-dev/billing-demo'])
+    expect(ctx.lines).toContain("acme-dev/billing-demo: in no installation, so not checked (a test's own install copies it)")
     // The fake built them on start, so the seed kept them; the log never holds a token.
     expect(ctx.lines.some(l => /built/.test(l))).toBe(false)
     expect(ctx.lines.join('\n')).not.toMatch(/ghs_/)
@@ -99,6 +103,13 @@ describe('github-fixtures seed', () => {
     expect(paths).toContain('POST /app/installations/1001/access_tokens')
     expect(paths).toContain('GET /installation/repositories')
     expect(paths).toContain('GET /repos/acme-dev/hello-world/branches/main')
+  })
+
+  it('still refuses a repository an installation lists that the fake does not give it', async () => {
+    // An installation that names billing-demo, which the running fake's installation 1001 does not list
+    const listed = { ...fixtures, installations: fixtures.installations.map(i => (i.id === 1001 ? { ...i, repositories: [...i.repositories, 'acme-dev/billing-demo'] } : i)) }
+    const expected = new Map(fixtures.repositories.map(r => [r.fullName, fixtureCommit(r, REPO_ROOT)]))
+    await expect(checkThroughFake({ apiUrl: gh.apiUrl, webUrl: gh.webUrl, privateKeyPem: gh.privateKeyPem, fixtures: listed, expected })).rejects.toThrow('installation 1001 does not list acme-dev/billing-demo')
   })
 
   it('keeps a repository with work on top of the fixture commit', async () => {

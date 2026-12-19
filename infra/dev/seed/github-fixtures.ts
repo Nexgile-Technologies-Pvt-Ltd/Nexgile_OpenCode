@@ -75,6 +75,10 @@ const redact = (text: string, token: string) => text.split(token).join('<token>'
 
 export interface FixtureCheck { fullName: string; branch: string; commit: string; cloneUrl: string }
 
+/** Whether a fixture installation lists the repository. */
+export const installedSomewhere = (fixtures: FakeGitHubFixtures, fullName: string) =>
+  fixtures.installations.some(i => i.repositories.some(n => n.toLowerCase() === fullName.toLowerCase()))
+
 /** Checks every fixture repository through the running fake; throws naming what is wrong. */
 export async function checkThroughFake(opts: { apiUrl: string; webUrl: string; privateKeyPem: string; fixtures: FakeGitHubFixtures; expected: Map<string, string> }): Promise<FixtureCheck[]> {
   const { apiUrl, webUrl, fixtures } = opts
@@ -114,7 +118,8 @@ export async function checkThroughFake(opts: { apiUrl: string; webUrl: string; p
       checks.push({ fullName, branch: repo.defaultBranch, commit: sha, cloneUrl })
     }
   }
-  const unchecked = fixtures.repositories.filter(r => !checks.some(c => c.fullName === r.fullName))
+  // A repository in no installation (BRN-3.3's billing-demo) is reached only by a test's own install of it
+  const unchecked = fixtures.repositories.filter(r => installedSomewhere(fixtures, r.fullName) && !checks.some(c => c.fullName === r.fullName))
   if (unchecked.length) throw new Error(`no installation reaches ${unchecked.map(r => r.fullName).join(', ')}`)
   return checks
 }
@@ -149,5 +154,6 @@ export const githubFixtures: DevSeed = {
       expected: new Map(repos.map(r => [r.fullName, r.commit])),
     })
     for (const c of checks) ctx.log(`${c.fullName}: ${c.branch} at ${c.commit.slice(0, 7)}, clone ${c.cloneUrl} (x-access-token:<installation token>)`)
+    for (const r of fixtures.repositories.filter(r => !installedSomewhere(fixtures, r.fullName))) ctx.log(`${r.fullName}: in no installation, so not checked (a test's own install copies it)`)
   },
 }
