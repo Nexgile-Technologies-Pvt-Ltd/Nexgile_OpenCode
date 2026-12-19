@@ -33,6 +33,7 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../../modules/git/connections.ts'
 import { InMemoryGitEventBus } from '../../modules/git/event-bus.ts'
+import { removeRepositories } from '../../modules/git/github/store.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
@@ -537,6 +538,68 @@ describe('merge requests that get no check', () => {
     expect(notes[0]!.body).not.toContain('src/other.ts')
     expect(notes[0]!.body).not.toContain(`${g.key}-1`)
     expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'success', description: '0 of 1 work item matches the spec (information only)' }])
+  })
+})
+
+// ---- the merge request or the repository changes while the check waits ----
+
+describe('a merge request closed or deleted, or its repository removed, while the check waits', () => {
+  // one connection for the three (connections made are limited to 10 an hour for an organisation); the removal last
+  let shared: Gl | null = null
+  const sharedWorld = async () => (shared ??= await world())
+  const jobOf = async (id: string) => ((await w.t.admin`select status, error_code as "code", error_detail as "detail" from agent_jobs where id = ${id}`) as unknown as Array<{ status: string; code: string | null; detail: string | null }>)[0]!
+
+  test('closed before its job starts: no runner; the status ends skipped "could not run" and no note', async () => {
+    const g = await sharedWorld()
+    const mr = openMergeRequest(g, `${g.key}-1 Closed early`)
+    await hook(g, opened(mr))
+    await deliver()
+    expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'pending' }])
+    gitlab.mergeRequest(g.gitlabProject, mr.iid).state = 'closed'
+    answer({ [`${g.key}-1`]: 'matches' })
+    await agentRuns()
+    const [row] = await rowsOf(g, mr.iid)
+    expect([row!.status, row!.conclusion, row!.reason]).toEqual(['completed', 'neutral', 'could_not_run:target_gone'])
+    expect(await jobOf(row!.jobId!)).toMatchObject({ status: 'failed', code: 'target_gone', detail: 'pull_request_closed' })
+    expect(requests.some((r) => r.jobId === row!.jobId)).toBe(false)
+    expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'skipped', description: 'The drift check could not run' }])
+    expect(notesOf(g, mr.iid)).toEqual([])
+  })
+
+  test('deleted (GitLab answers 404) before its job starts: no runner; the status ends skipped', async () => {
+    const g = await sharedWorld()
+    const mr = openMergeRequest(g, `${g.key}-1 Deleted early`)
+    await hook(g, opened(mr))
+    await deliver()
+    gitlab.failNext(1, 404, { path: new RegExp(`/merge_requests/${mr.iid}$`) })
+    answer({ [`${g.key}-1`]: 'matches' })
+    await agentRuns()
+    const [row] = await rowsOf(g, mr.iid)
+    expect([row!.status, row!.reason]).toEqual(['completed', 'could_not_run:target_gone'])
+    expect(await jobOf(row!.jobId!)).toMatchObject({ status: 'failed', code: 'target_gone', detail: 'pull_request_gone' })
+    expect(requests.some((r) => r.jobId === row!.jobId)).toBe(false)
+    expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'skipped' }])
+  })
+
+  test('its repository gone from the connection (the token lost the project) before its job starts: no runner, nothing more written to GitLab; the row says GitLab was not updated', async () => {
+    const g = await sharedWorld()
+    const mr = openMergeRequest(g, `${g.key}-1 Repository removed`)
+    await hook(g, opened(mr))
+    await deliver()
+    expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'pending' }])
+    // as the connection's sync marks a project the token no longer reaches (GitLab connections list their projects themselves)
+    const [{ externalId }] = (await w.t.admin`select external_id as "externalId" from repositories where id = ${g.repositoryId}`) as unknown as [{ externalId: string }]
+    expect(await w.t.db.withOrg(A, (tx) => removeRepositories(tx, g.installationId, [externalId], new Date()), { userId: P.owner.userId })).toEqual([g.repositoryId])
+    answer({ [`${g.key}-1`]: 'matches' })
+    await agentRuns()
+    const [row] = await rowsOf(g, mr.iid)
+    expect(row!.reason).toBe('could_not_run:no_repository')
+    expect(await jobOf(row!.jobId!)).toMatchObject({ status: 'failed', code: 'no_repository' })
+    expect(requests.some((r) => r.jobId === row!.jobId)).toBe(false)
+    // the removed repository is not written to again: the pending status stays, the row is stale
+    expect(statusesOf(g, mr.head)).toMatchObject([{ status: 'pending' }])
+    expect(notesOf(g, mr.iid)).toEqual([])
+    expect([row!.status, row!.githubError]).toEqual(['stale', 'github_access_lost'])
   })
 })
 
