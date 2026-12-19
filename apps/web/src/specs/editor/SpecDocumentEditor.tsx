@@ -55,6 +55,7 @@ import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
+import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
@@ -209,6 +210,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
+  // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
+  useRecordOpened(!shared || documentInfo.kind === 'knowledge' ? { userId: user.id, orgId, projectId } : null, { kind: 'document', id: documentInfo.id, label: agentLabel ?? documentInfo.title })
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
   // the document (synced, or its offline copy), so the first run never competes with opening it

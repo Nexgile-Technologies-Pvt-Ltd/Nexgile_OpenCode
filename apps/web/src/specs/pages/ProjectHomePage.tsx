@@ -10,8 +10,12 @@
  * SPJ-1's **Copy project** for a person whose organisation role may create projects; EDT-6's **Download as one file**
  * (the requirements, or every document, of the specs the filter shows) is under the filters.
  * A key that does not resolve (another organisation's included) is WEB-01's not-found page.
+ *
+ * ACC-3: above the list, the question box to the project's agent with the prompt chips for what the project needs
+ * next, **Needs attention** (what waits for the person) and **Continue where you left off** (what they opened last in
+ * this browser): `home/ProjectHomeBlocks.tsx`. They are read again with the list.
  */
-import { useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -31,6 +35,11 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
+import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
+import { chatStoreFor } from '../agent/chat/store'
+import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
+import { ContinueView, HomeAsk, NeedsAttentionView, useProjectHome } from '../home/ProjectHomeBlocks'
+import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { canCreateProject, projectAllows } from '../permissions'
@@ -176,9 +185,20 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
 }
 
 function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { session } = useSession()
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
+  // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
+  const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
+  const userId = session?.user.id ?? null
+  const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
+  const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
+  // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
+  const agent = useCallback((): HomeAgent => ({
+    chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
+    openDrawer: from => openAgentDrawer(from ? { from } : {}),
+    context: () => questionContext(agentDrawerSnapshot()),
+  }), [org.orgId, project.id])
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
   )
@@ -194,6 +214,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const refreshAll = () => {
     void store.refresh()
     void activityList.refresh()
+    void refreshHome()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
@@ -208,6 +229,19 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs">
+      <HomeAsk
+        place={place}
+        prompts={home.status === 'ready' ? home.home.prompts : null}
+        onAsk={(text, from) => askFromHome(agent(), text, from)}
+        onPrompt={(prompt, from) => {
+          const words = PROMPT_WORDS[prompt].prompt
+          if (words) void fillFromHome(agent(), t(words), from)
+        }}
+      />
+      <div className="grid min-w-0 gap-6 md:grid-cols-2">
+        <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
+        <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
         {mayCopy && <SecondaryButton onClick={() => setCopying(true)} data-copy-project-open="">{t('specs.project.copy.open')}</SecondaryButton>}

@@ -54,6 +54,7 @@ import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { useAgentContext } from '../agent/chat/drawer-state'
+import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
 import { useProjectStatuses } from './use-statuses'
 import {
@@ -706,6 +707,15 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const item = state.item
   // AGT-1: the agent drawer's chip names this item
   useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}` } : null)
+  // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
+  const recentScope = session ? { userId: session.user.id, orgId: org.orgId, projectId: project.id } : null
+  useRecordOpened(recentScope, item ? { kind: 'workItem', id: item.id, label: `${item.key} ${item.title}` } : null)
+  const gone = state.status === 'notFound'
+  useEffect(() => {
+    if (gone && recentScope && typeof window !== 'undefined') forgetRecentHref(recentScope, window.location.pathname)
+    // the scope's parts say when it changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone, recentScope?.userId, recentScope?.orgId, recentScope?.projectId])
   if (state.status === 'notFound') return <NotFoundPage />
   const title = item ? <span className="flex min-w-0 flex-wrap items-baseline gap-2"><span className="font-mono">{item.key}</span><span className="min-w-0 break-words" {...nameProps(item.title, 300)} /></span> : itemKey
   const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined

@@ -25,6 +25,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { forgetRecentHref } from '../home/recent'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -156,6 +157,12 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     // the lock: an approval locks the document, a reopen unlocks it
     void loadDocument(true)
   }, [loadSpec, loadDocument])
+  // ACC-3: a spec or document that is gone leaves the project home's Continue where you left off (this browser's list)
+  const gone = spec.status === 'notFound' || doc.status === 'notFound'
+  const userId = session?.user.id ?? null
+  useEffect(() => {
+    if (gone && userId && typeof window !== 'undefined') forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, window.location.pathname)
+  }, [gone, userId, org.orgId, project.id])
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
