@@ -251,6 +251,21 @@ describe('the draft of an agent prompt and the body it sends', () => {
     expect(bodyOf(base({ agentSkill: 'Not A Skill' }))).toEqual({ ok: false, fields: ['agentSkill'] })
   })
 
+  test('SYNC-5: the knowledge file it checks against round-trips; none sends none; one that is not an id is named under the field', () => {
+    const FILE = '00000000-0000-4000-8000-00000000f001'
+    const a = automation({ action: { ...(automation().action as Extract<Automation['action'], { type: 'agent_prompt' }>), knowledgeFileId: FILE } })
+    const d = draftOf(a, ANN, 'UTC')
+    expect(d.agentKnowledgeFile).toBe(FILE)
+    const checked = bodyOf(d)
+    expect(checked.ok && checked.body.action).toMatchObject({ type: 'agent_prompt', knowledgeFileId: FILE })
+    // taken away: the body names none, so the automation checks against none
+    const cleared = bodyOf({ ...d, agentKnowledgeFile: '' })
+    expect(cleared.ok && 'knowledgeFileId' in cleared.body.action).toBe(false)
+    expect(draftOf(null, ANN, 'UTC').agentKnowledgeFile).toBe('')
+    expect(bodyOf(base({ agentKnowledgeFile: 'not-an-id' }))).toEqual({ ok: false, fields: ['agentKnowledgeFile'] })
+    expect(fieldOfPath(['body', 'action', 'knowledgeFileId'])).toBe('agentKnowledgeFile')
+  })
+
   test("the server's paths name the agent prompt's fields", () => {
     expect(fieldOfPath(['body', 'action', 'instructions'])).toBe('agentInstructions')
     expect(fieldOfPath(['body', 'action', 'skill'])).toBe('agentSkill')
@@ -310,6 +325,31 @@ describe('the editor of an agent prompt', () => {
     expect(text).toContain('0 of 8,000 characters')
     expect(text).toContain('Reads')
     expect(text).toContain('Writes')
+  })
+
+  test('SYNC-5: a labelled Knowledge file picker after the skill: None, then the files (the organisation\'s marked); a file gone or not read yet stays chosen and says so', () => {
+    const FILE = '00000000-0000-4000-8000-00000000f001'
+    const ORG_FILE = '00000000-0000-4000-8000-00000000f002'
+    const files = [
+      { id: FILE, name: 'Architecture standards', origin: 'project' as const },
+      { id: ORG_FILE, name: 'Company standards <b>', origin: 'organisation' as const },
+    ]
+    const html = form({ agentKnowledgeFile: FILE }, { knowledgeFiles: files })
+    expect(html).toContain('data-automation-field="agentKnowledgeFile"')
+    expect(html.indexOf('data-automation-field="agentKnowledgeFile"')).toBeGreaterThan(html.indexOf('data-automation-field="agentSkill"'))
+    expect(html.indexOf('data-automation-field="agentKnowledgeFile"')).toBeLessThan(html.indexOf('data-automation-field="agentTools"'))
+    const text = textOf(html)
+    expect(text).toContain(en('specs.automations.editor.agentKnowledgeFile'))
+    expect(text).toContain(en('specs.automations.editor.agentKnowledgeFileHint'))
+    expect(html).toContain(`<option value="${FILE}" selected="">Architecture standards</option>`)
+    // a name is text, never markup
+    expect(html).toContain(`<option value="${ORG_FILE}">Company standards &lt;b&gt; (organisation)</option>`)
+    expect(html).toContain(`<option value="">${en('specs.automations.editor.agentKnowledgeFileNone')}</option>`)
+    // the file is no longer listed: kept, and said so; while the list is read, kept as chosen
+    expect(form({ agentKnowledgeFile: FILE }, { knowledgeFiles: [] })).toContain(`<option value="${FILE}" selected="">${en('specs.automations.editor.agentKnowledgeFileMissing').replaceAll("'", '&#x27;')}</option>`)
+    expect(form({ agentKnowledgeFile: FILE }, { knowledgeFiles: null })).toContain(`<option value="${FILE}" selected="">${en('specs.automations.editor.agentKnowledgeFileUnread')}</option>`)
+    // none chosen: None is
+    expect(form({}, { knowledgeFiles: files })).toContain(`<option value="" selected="">${en('specs.automations.editor.agentKnowledgeFileNone')}</option>`)
   })
 
   test('every tool is a radio group named by the tool, each radio inside its label; the defaults are checked', () => {

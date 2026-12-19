@@ -4,7 +4,7 @@
  * entry shows (its entry, its version and whether a newer one waits). Pure: `recommended.ts` adds and updates.
  */
 import { CreateAutomationBody, UpdateAutomationBody, type Automation } from '@nexgile/platform-client'
-import { entryAction, entryNeedsRepository, listedEntries, RECOMMENDED_AUTOMATIONS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
+import { entryAction, entryNeedsKnowledgeFile, entryNeedsRepository, listedEntries, RECOMMENDED_AUTOMATIONS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import type { z } from 'zod'
 import type { AutomationRow } from './store.ts'
@@ -31,17 +31,22 @@ export const SHIPPED_CATALOGUE: RecommendedCatalogue = { entries: RECOMMENDED_AU
 export const listedOf = (catalogue: RecommendedCatalogue): RecommendedAutomationEntry[] => listedEntries(catalogue.entries, (name) => catalogue.skillShips(name))
 
 /**
- * The create body an entry makes: its name, trigger (a code push on `repositoryId`), action and restrictions, turned
- * off. Throws on an entry the API's schemas refuse (the catalogue's unit test parses every entry).
+ * The create body an entry makes: its name, trigger (a code push on `repositoryId`), action (SYNC-5: naming
+ * `knowledgeFileId` for an entry that checks against a knowledge file) and restrictions, turned off. Throws on an entry
+ * the API's schemas refuse (the catalogue's unit test parses every entry).
  */
-export function entryCreateBody(e: RecommendedAutomationEntry, repositoryId: string | null = null): z.output<typeof CreateAutomationBody> {
+export function entryCreateBody(e: RecommendedAutomationEntry, repositoryId: string | null = null, knowledgeFileId: string | null = null): z.output<typeof CreateAutomationBody> {
   const trigger = entryNeedsRepository(e) ? { ...e.trigger, repositoryId } : e.trigger
-  return CreateAutomationBody.parse({ name: e.name, enabled: false, trigger, action: entryAction(e), restrictions: e.restrictions ?? {} })
+  const action = entryNeedsKnowledgeFile(e) ? { ...entryAction(e), knowledgeFileId } : entryAction(e)
+  return CreateAutomationBody.parse({ name: e.name, enabled: false, trigger, action, restrictions: e.restrictions ?? {} })
 }
 
-/** The update an entry makes to an automation added from it: its action only (instructions, skill and tools). */
-export function entryUpdateBody(e: RecommendedAutomationEntry): z.output<typeof UpdateAutomationBody> {
-  return UpdateAutomationBody.parse({ action: entryAction(e) })
+/**
+ * The update an entry makes to an automation added from it: its action only (instructions, skill and tools). SYNC-5:
+ * the knowledge file the automation checks against (`knowledgeFileId`, the person's choice) stays.
+ */
+export function entryUpdateBody(e: RecommendedAutomationEntry, knowledgeFileId: string | null = null): z.output<typeof UpdateAutomationBody> {
+  return UpdateAutomationBody.parse({ action: knowledgeFileId ? { ...entryAction(e), knowledgeFileId } : entryAction(e) })
 }
 
 /** What an automation shows of its entry (null: made from scratch). Pure. */

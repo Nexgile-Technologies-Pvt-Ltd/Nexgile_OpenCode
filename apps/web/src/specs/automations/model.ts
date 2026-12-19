@@ -55,6 +55,7 @@ import {
   type AutomationsPause,
   type RecommendedAutomation,
   type SpecsRole,
+  type PlatformClient,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, listFormat } from '../../format'
@@ -714,6 +715,8 @@ export interface AutomationDraft extends TriggerDraft {
   /** AUTO-1.3: an `agent_prompt` action's instructions, its project skill by name ('' none) and every tool's policy. */
   agentInstructions: string
   agentSkill: string
+  /** SYNC-5: the knowledge file the instructions check against, by id ('' none). */
+  agentKnowledgeFile: string
   agentTools: Record<string, AgentPromptToolPolicy>
   maxCostUsdPerRun: string
   maxRunsPerDay: string
@@ -750,6 +753,7 @@ export const DRAFT_FIELDS = [
   'bodyTemplate',
   'agentInstructions',
   'agentSkill',
+  'agentKnowledgeFile',
   'agentTools',
   'maxCostUsdPerRun',
   'maxRunsPerDay',
@@ -800,6 +804,7 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   bodyTemplate: 'specs.automations.editor.bodyTemplate',
   agentInstructions: 'specs.automations.editor.agentInstructions',
   agentSkill: 'specs.automations.editor.agentSkill',
+  agentKnowledgeFile: 'specs.automations.editor.agentKnowledgeFile',
   agentTools: 'specs.automations.editor.agentTools',
   maxCostUsdPerRun: 'specs.automations.editor.maxCost',
   maxRunsPerDay: 'specs.automations.editor.maxRuns',
@@ -895,6 +900,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     bodyTemplate: act?.type === 'webhook' ? act.bodyTemplate : '',
     agentInstructions: act?.type === 'agent_prompt' ? act.instructions : '',
     agentSkill: act?.type === 'agent_prompt' ? (act.skill ?? '') : '',
+    agentKnowledgeFile: act?.type === 'agent_prompt' ? (act.knowledgeFileId ?? '') : '',
     agentTools: toolsDraftOf(act?.type === 'agent_prompt' ? act.tools : null),
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
@@ -963,7 +969,13 @@ function actionInput(d: AutomationDraft): unknown {
         bodyTemplate: d.bodyTemplate,
       }
     case 'agent_prompt':
-      return { type: 'agent_prompt', instructions: d.agentInstructions.trim(), tools: toolsBodyOf(d.agentTools), ...(d.agentSkill ? { skill: d.agentSkill } : {}) }
+      return {
+        type: 'agent_prompt',
+        instructions: d.agentInstructions.trim(),
+        tools: toolsBodyOf(d.agentTools),
+        ...(d.agentSkill ? { skill: d.agentSkill } : {}),
+        ...(d.agentKnowledgeFile ? { knowledgeFileId: d.agentKnowledgeFile } : {}),
+      }
   }
 }
 
@@ -994,6 +1006,7 @@ export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null
       target: 'target',
       instructions: 'agentInstructions',
       skill: 'agentSkill',
+      knowledgeFileId: 'agentKnowledgeFile',
       tools: 'agentTools',
     }
     return (second && map[second]) || null
@@ -1211,6 +1224,41 @@ export function firstRunPlan(entry: Pick<RecommendedAutomation, 'firstRun' | 'tr
 /** Whether adding the entry asks for one of the project's repositories (its trigger is a code push). */
 export const entryNeedsRepository = (entry: Pick<RecommendedAutomation, 'trigger'>): boolean => entry.trigger.type === 'code_push'
 
+/** SYNC-5: whether Add asks for a knowledge file, which the added automation checks against. */
+export const entryNeedsKnowledgeFile = (entry: Pick<RecommendedAutomation, 'knowledgeFileRequired'>): boolean => entry.knowledgeFileRequired === true
+
+/** SYNC-5: a knowledge file an automation may check against: the project's own, or its organisation's. */
+export interface KnowledgeFileOption {
+  id: string
+  name: string
+  origin: 'project' | 'organisation'
+}
+
+/** SYNC-5: how many of the project's files, and of the organisation's, the pickers list (the newest first). */
+export const KNOWLEDGE_FILE_OPTIONS_PER_LIST = 100
+
+/**
+ * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
+ * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
+ * The server checks the one picked again.
+ */
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string): Promise<KnowledgeFileOption[] | null> {
+  const query = { limit: KNOWLEDGE_FILE_OPTIONS_PER_LIST }
+  const [own, org] = await Promise.all([
+    client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query }).catch(() => null),
+    client.call('specs.knowledge.org.list', { params: { orgId }, query }).catch(() => null),
+  ])
+  if (!own && !org) return null
+  const seen = new Set<string>()
+  const out: KnowledgeFileOption[] = []
+  for (const f of [...(own?.items ?? []), ...(org?.items ?? [])]) {
+    if (f.status !== 'ready' || seen.has(f.id)) continue
+    seen.add(f.id)
+    out.push({ id: f.id, name: f.name, origin: f.projectId === null ? 'organisation' : 'project' })
+  }
+  return out
+}
+
 /**
  * The project's repositories an entry may still be added for: a code push entry is added once per repository (the
  * automations made from it, read from the project's list, name theirs). Others: none asked.
@@ -1237,8 +1285,11 @@ export function mayAdd(entry: Pick<RecommendedAutomation, 'trigger' | 'added'>, 
   return entryNeedsRepository(entry) ? repositoriesLeft > 0 : entry.added.length === 0
 }
 
-/** The sentence of a failed Add; `automationId` when the project has the entry already, `repository` for the picker. */
-export function addRecommendedProblem(error: unknown): SpecsProblem & { automationId?: string; repository?: boolean; offered?: false } {
+/**
+ * The sentence of a failed Add; `automationId` when the project has the entry already, `repository` for the picker,
+ * `knowledgeFile` (SYNC-5) for the knowledge file picker.
+ */
+export function addRecommendedProblem(error: unknown): SpecsProblem & { automationId?: string; repository?: boolean; knowledgeFile?: boolean; offered?: false } {
   const code = codeOf(error)
   if (code === 'conflict' && reasonOf(error) === 'already_added') {
     const automationId = detailString(error, 'automationId')
@@ -1249,6 +1300,8 @@ export function addRecommendedProblem(error: unknown): SpecsProblem & { automati
     const details = (error as { details?: unknown } | null)?.details
     const onRepository = Array.isArray(details) && details.some((d: { path?: unknown } | null) => d?.path === 'body.repositoryId')
     if (onRepository) return { key: 'specs.automations.recommended.errors.repository', repository: true }
+    const onFile = Array.isArray(details) && details.some((d: { path?: unknown } | null) => d?.path === 'body.knowledgeFileId')
+    if (onFile) return { key: 'specs.automations.recommended.errors.knowledgeFile', knowledgeFile: true }
   }
   return automationProblem(error)
 }

@@ -13,21 +13,24 @@
  *   repository for another trigger.
  * - SYNC-1.2: an entry with a first run lists its estimate for the project (`firstRun`), and Add with `firstRun: true`
  *   starts it; an entry whose kill switch is off for the organisation is not listed, added nor updated.
+ * - SYNC-5: an entry that checks against a knowledge file (`knowledgeFileRequired`) takes one at Add
+ *   (`knowledgeFileId`): a file of the project or of its organisation that the caller may read; 400 when it is missing,
+ *   not such a file, or given for another entry. The added automation's action names it.
  * - Update: the action becomes the entry's newer version's, which the person confirmed (`version`); the name, trigger,
- *   restrictions and run-as person stay, and every check of an edit applies (updateAutomation: an Allow the run-as
+ *   restrictions, run-as person and (SYNC-5) knowledge file stay, and every check of an edit applies (updateAutomation: an Allow the run-as
  *   person may not use is refused). 409 `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
  *   the entry's `latestVersion`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AutomationRestrictions, AutomationTrigger, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type RecommendedAutomation, type RecommendedFirstRun } from '@nexgile/platform-client'
-import { entryAction, entryNeedsRepository, FIRST_RUN_DOCUMENT_KINDS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
+import { entryAction, entryNeedsKnowledgeFile, entryNeedsRepository, FIRST_RUN_DOCUMENT_KINDS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import { addBuiltinSkill, shippedSkills } from '../specs/builtin-skills.ts'
 import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking.ts'
 import { projectSkillBody } from './actions/run.ts'
 import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { audit, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
+import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
 import { countForCreate, listRecommendedAutomations, repositoryOfProject, saveAutomation, type AutomationRow, type RunRow } from './store.ts'
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -100,6 +103,7 @@ export async function listRecommended(
         .slice(0, 100)
         .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion! })),
       firstRun: firstRuns.get(e.id) ?? null,
+      knowledgeFileRequired: entryNeedsKnowledgeFile(e),
     }))
 }
 
@@ -116,7 +120,7 @@ export async function addRecommended(
   callerId: string,
   projectId: string,
   entryId: string,
-  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined } | undefined,
+  body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined } | undefined,
 ): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
   const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === entryId)
@@ -125,9 +129,13 @@ export async function addRecommended(
   if (entryNeedsRepository(entry) && !repositoryId) throw invalid('body.repositoryId', "is required: this automation runs on pushes to one of the project's repositories")
   if (!entryNeedsRepository(entry) && repositoryId) throw invalid('body.repositoryId', 'is only for an automation that runs on code pushes')
   if (body?.firstRun && !entry.firstRun) throw invalid('body.firstRun', 'is only for a recommended automation with a first run')
+  const knowledgeFileId = body?.knowledgeFileId ?? null
+  if (entryNeedsKnowledgeFile(entry) && !knowledgeFileId) throw invalid('body.knowledgeFileId', 'is required: this automation checks designs against a knowledge file of the project or its organisation')
+  if (!entryNeedsKnowledgeFile(entry) && knowledgeFileId) throw invalid('body.knowledgeFileId', 'is only for a recommended automation that checks against a knowledge file')
   // the project's row is locked here (as createAutomation's count locks it again), so two adds wait for each other
   if ((await countForCreate(tx, projectId)) === null) throw new ApiError('not_found')
   if (repositoryId && !(await repositoryOfProject(tx, projectId, repositoryId))) throw invalid('body.repositoryId', 'is not a repository connected to this project')
+  if (knowledgeFileId) await checkKnowledgeFile(tx, env, callerId, projectId, knowledgeFileId, 'body.knowledgeFileId')
   const added = (await listRecommendedAutomations(tx, projectId, entry.id)).find(
     (r) => repositoryId === null || r.triggers.some((t) => t.type === 'code_push' && t.repositoryId === repositoryId),
   )
@@ -136,7 +144,7 @@ export async function addRecommended(
       automationId: added.id,
     })
   }
-  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId), { entryId: entry.id, version: entry.version })
+  const row = await createAutomation(tx, env, callerId, projectId, entryCreateBody(entry, repositoryId, knowledgeFileId), { entryId: entry.id, version: entry.version })
   if (entry.skill) await addSkillCopy(tx, env, callerId, projectId, entry.skill)
   if (!body?.firstRun) return { row, firstRun: null }
   // an entry added for a repository checks the documents whose links point into it
@@ -190,7 +198,7 @@ export async function updateRecommended(
   if (body.version !== entry.version) {
     throw conflict('version_changed', 'The recommended automation changed since you looked at it; review its latest version first.', { latestVersion: entry.version })
   }
-  const updated = await updateAutomation(tx, env, callerId, row.id, entryUpdateBody(entry))
+  const updated = await updateAutomation(tx, env, callerId, row.id, entryUpdateBody(entry, row.action.type === 'agent_prompt' ? (row.action.knowledgeFileId ?? null) : null))
   const saved = await saveAutomation(tx, updated, { recommendedVersion: entry.version, updatedBy: callerId, updatedAt: new Date(env.now()) })
   await audit(tx, env, 'automations.recommended_updated', personActor(callerId), { type: 'automation', id: row.id }, {
     project_id: row.projectId,

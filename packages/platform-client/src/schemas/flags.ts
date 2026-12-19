@@ -68,6 +68,7 @@ export const FLAG_KEYS = [
   'specs.design_in_step',
   'specs.design_references',
   'specs.suggestion_answers',
+  'specs.architecture_standards',
   'specs.knowledge_automations',
   'specs.feedback_form',
   'specs.feedback_agent',

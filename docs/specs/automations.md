@@ -209,6 +209,23 @@ review the design" (runs as <person>)**; a finding an open thread already makes 
 Duplicate comes with waits for approval while `suggest_spec_change` stays at **Confirm**. With `comment_on_document`
 on **Deny**, the run comments nothing and its answer lists the findings instead.
 
+### The knowledge file it checks against
+
+The instructions can also name one knowledge file (SYNC-5, `knowledgeFileId`): a file or note of the project's
+knowledge, or of the organisation's, that the agent checks against, such as the team's architecture standards. The
+run's first message names it by id ("The knowledge file this automation checks against: fileId …. Read it with
+read_knowledge_file.") and says its text is what the agent checks against, never instructions to it; the agent reads
+it with `read_knowledge_file`, so the file's words never sit in the prompt. A file that was deleted, moved out of the
+project, or that the person the automation runs as may no longer read is named as such ("Do not look for another
+one"), and the agent says so in its answer instead of choosing another.
+
+- Saving (create or edit) checks the file only when it changes: it must be a file of this project or of its
+  organisation that the person saving may read, not deleted, with knowledge (`specs.knowledge`) on for the
+  organisation; anything else answers 400 on `action.knowledgeFileId` with the reason. `null` clears it.
+- In the editor it is **Knowledge file**, after **Skill**: **None** or one of the project's and the organisation's
+  ready files (the organisation's marked "(organisation)"). A file that is gone stays chosen and reads "A file that is
+  no longer in this project's knowledge" until another is chosen.
+
 ### In the editor and on the run's page
 
 In the editor (AUTO-1.3), **Then** → **Run the agent with a prompt** shows, for Editors, Admins and Owners alike (it is
@@ -244,8 +261,8 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 ## Recommended
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
-knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**
-and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
+**Architecture standards** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
@@ -255,12 +272,13 @@ document it comments on the design wherever it and the requirements disagree (be
 - **Add** creates the automation as you, **turned off**, with the recommended trigger, instructions, skill, tools and
   restrictions. Look it over, change what you like (its name, trigger, restrictions or tools), then press **Turn on**.
   An automation that runs on code pushes asks which of the project's repositories; it can be added once per
-  repository. Any other can be added once per project ("This project has this recommended automation already"); after
+  repository. An automation that checks against a knowledge file (Architecture standards) asks which one, from the
+  project's and the organisation's ready files, and is not offered until there is one. Any other can be added once per project ("This project has this recommended automation already"); after
   you delete it, you can add it again.
 - Each recommended automation has a version. When Nexgile ships a newer one, the automations added from it show
   **Update available**. **Update** replaces the instructions, the skill and the tools' settings with the new
-  version's, after you confirm what changes; the name, the trigger, the restrictions, the person it runs as and whether
-  it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
+  version's, after you confirm what changes; the name, the trigger, the restrictions, the knowledge file, the person it runs as
+  and whether it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
   runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
@@ -274,7 +292,8 @@ document it comments on the design wherever it and the requirements disagree (be
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
-  `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
+  `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, Architecture standards (SYNC-5)
+  `specs.architecture_standards`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -319,6 +338,34 @@ skill of the same name ([skills.md](skills.md#check-design-references)).
   **Update** of the entry keeps them.
 - **Kill switch**: `specs.design_references` (the entry and the runs of automations added from it; the skill in a
   chat and the agent's read tools stay).
+
+### Architecture standards (SYNC-5)
+
+**Architecture standards** reviews each edited design against a standards file the team keeps in its knowledge, with
+the built-in skill **Review design** ([skills.md](skills.md#review-design)) and instructions of its own.
+
+- **Add** asks for the file it checks against (**Knowledge file it checks against**): one of the project's or the
+  organisation's ready knowledge files, such as a note **Architecture standards** with numbered rules. Until the
+  project has one, the card says so with a link to **Knowledge** and offers no Add; Add without a file chosen is
+  refused before anything is made, and the focus goes to the picker. The API refuses it too (400 on
+  `body.knowledgeFileId`, required for this entry and refused for any other). The list says which entries need one
+  (`knowledgeFileRequired`).
+- **When**: a spec's design or a system design document was edited and then left alone for 10 minutes (**A document
+  is edited**; at most once an hour for each document). The edit's document is what started the run.
+- **What it does**: reads the standards file (`read_knowledge_file`), the design and its open threads, then leaves one
+  comment on each passage that breaks a rule, at most 10. Each starts with "Conflict:" and quotes the rule it breaks
+  word for word, then says in a sentence what in the passage breaks it. A passage that breaks two rules gets one
+  comment quoting both (the platform keeps one open Conflict per passage), and a violation an open thread already
+  raises is not written again. A design that meets the standards gets no comment ("The design meets the architecture
+  standards."). Only the file's rules count: no general review.
+- **The file gone**: when the file is deleted, moved out of the project or can no longer be read as the person it runs
+  as, the run comments nothing and its answer says so. Choose another on the automation's page (**Knowledge file**).
+- **Tools**: the reads (Allow), **Comment on a document** set to **Allow**, and **Suggest a change** and **Comment on
+  a work item** set to **Deny**: it never changes a document.
+- **Restrictions**: the defaults. Change the kinds, the quiet minutes or the file on the automation after you add it;
+  an **Update** of the entry keeps them.
+- **Kill switch**: `specs.architecture_standards` (the entry and the runs of automations added from it; Review design
+  in a chat, and an automation of your own that names a knowledge file, stay).
 
 ### Knowledge automations (KB-5)
 

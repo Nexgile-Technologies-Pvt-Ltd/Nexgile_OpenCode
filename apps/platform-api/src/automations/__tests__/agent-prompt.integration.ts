@@ -43,6 +43,13 @@
  * KB-4 skill; the agent's reads (list_done_work_items, the note, the resolved threads) and its one write, a suggestion
  * at the end of the team's note made at once and marked Test run; comments refused; the note unchanged until a person
  * accepts; a project whose copy of the skill was deleted told it is missing.
+ * SYNC-5: the Recommended automation Architecture standards on the fixture `greenfield-standards`: listed for every
+ * member as needing a knowledge file; Add without one, or with one of another project or organisation, deleted or made
+ * up, answers 400, and with the project's standards note (or an organisation's file) makes the automation with the file
+ * in its action; turned on, an edit of the fixture design runs it once its quiet minutes passed; the first message names
+ * the file by id and carries the project's Review design; the agent reads the standards and the design and leaves two
+ * comments, each quoting the rule broken, as the automation, and none on the rule kept; the same violation again is not
+ * written; a file deleted since is named as missing; the editor's change of the file is checked; the kill switch.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -65,6 +72,8 @@ import { applyServerChange, startCollab, type CollabService } from '../../specs/
 import { changeFlag } from '../../flags/store.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createNote } from '../../knowledge/files.ts'
+import { createDocumentIndexHandler } from '../../knowledge/documents.ts'
+import { DOCUMENT_INDEX_JOB } from '../../knowledge/queue.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { automationActionsOf } from '../actions/env.ts'
 import { registerAutomationActionJobs } from '../actions/index.ts'
@@ -73,6 +82,7 @@ import { APPROVING_STALE_MS, STALE_APPROVAL_TEXT } from '../pending-calls.ts'
 import { automationsEnvOf } from '../routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from '../triggers/index.ts'
 import { DEBOUNCE_JOB, EVENT_JOB } from '../triggers/queue.ts'
+import { loadSkillFixture } from '../../../test/skill-harness/fixtures.ts'
 
 setDefaultTimeout(60_000)
 
@@ -2356,5 +2366,299 @@ describe('Triage feedback (FB-3)', () => {
     await feedbackItem(p.id, 'Third', 'The checkout spinner again.')
     await deliver()
     expect((await runsOf(a.id)).at(-1)).toMatchObject({ status: 'queued' })
+  })
+})
+
+// ── SYNC-5: Architecture standards ────────────────────────────────────────────
+
+describe('Recommended Architecture standards (SYNC-5)', () => {
+  const ENTRY = 'architecture-standards'
+  const NAME = 'Architecture standards'
+  const fixture = loadSkillFixture('greenfield-standards')
+  const STANDARDS = fixture.knowledge.find((n) => n.name === 'Architecture standards')!
+  const DESIGN_MD = fixture.documents.find((d) => d.spec?.slug === 'courier-tracking' && d.kind === 'design')!.markdown
+  const REQUIREMENTS_MD = fixture.documents.find((d) => d.spec?.slug === 'courier-tracking' && d.kind === 'requirements')!.markdown
+  /** The standards' three rules, each as its line says it (without its number). */
+  const RULES = STANDARDS.markdown.split('\n').filter((l) => /^[0-9]\. /.test(l)).map((l) => l.slice(3))
+  const OWN_DATABASE = "To know which customer an order belongs to, TrackingService reads the `orders` table of OrderService's database directly."
+  const US_REGION = "Positions, the courier's phone number and the delivery address are stored in the tracking database in the US region, next to the maps provider."
+  const TIMEOUT = 'It asks MapsService for the estimated arrival time, with a timeout of 1.5 seconds'
+  const conflict = (rule: string, what: string) => `Conflict: breaks the rule "${rule}" of the standards file "Architecture standards". ${what}`
+  const ON_DATABASE = conflict(RULES[0]!, "TrackingService reads OrderService's table itself. Ask OrderService's API for the order's customer instead.")
+  const ON_REGION = conflict(RULES[2]!, 'The phone number and the address are personal data stored in the US. Store them in the EU region.')
+
+  const add = (who: Person, projectId: string, body: Record<string, unknown> = {}, entry = ENTRY) =>
+    w.call(who, 'POST', `${org()}/spec-projects/${projectId}/recommended-automations/${entry}/add`, body)
+  const enable = (id: string) => w.call(P.editor, 'POST', `${org()}/automations/${id}/enable`, {})
+  const listOf = async (who: Person, projectId: string) => w.call(who, 'GET', `${org()}/spec-projects/${projectId}/recommended-automations`)
+  const pathOf = (a: { body: any }) => [a.body?.error?.code, a.body?.error?.details?.[0]?.path]
+  const runsWithSummary = async (automationId: string) =>
+    (await w.t.admin`
+      select id, status, skipped_reason as "skippedReason", trigger_summary as "summary" from automation_runs where automation_id = ${automationId} order by created_at, id`) as Array<Record<string, any>>
+
+  const indexNote = createDocumentIndexHandler(() => ({ enabled: () => true, auditSink: w.deps.auditSink }))
+
+  /** A knowledge note as New note makes it (of the project, or of the organisation: `projectId` null), indexed: Ready. */
+  async function note(projectId: string | null, name: string, markdown: string, orgId = A, by: Person = P.owner): Promise<string> {
+    const made = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: by.userId }, { orgId, projectId, name, markdown, documents: true })
+    expect(await indexNote({ fileId: made.id }, jobContext(DOCUMENT_INDEX_JOB, { id: Bun.randomUUIDv7(), orgId, attempt: 1, maxAttempts: 3 }, Date.now()))).toBe('ready')
+    return made.id
+  }
+
+  /** The fixture's spec Courier tracking in a project: its requirements and the design that breaks two rules. */
+  async function courierSpec(p: Project): Promise<{ requirementsId: string; designId: string }> {
+    const spec = await w.t.db.withOrg(
+      A,
+      (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: `Courier tracking ${p.key}`, type: 'feature', markdown: { requirements: REQUIREMENTS_MD, design: DESIGN_MD } }),
+      { userId: P.owner.userId },
+    )
+    const of = (kind: string) => spec.documents.find((d) => d.kind === kind)!.id
+    return { requirementsId: of('requirements'), designId: of('design') }
+  }
+
+  /** A person's edit through the co-editing service (as typing saves it), and the activity row of its revision. */
+  async function edit(documentId: string, more: string): Promise<{ at: number }> {
+    const last = async () =>
+      ((await w.t.admin`select id::text as id, at from spec_activity where object_id = ${documentId} and verb = 'specs.document.changed' order by id desc limit 1`) as Array<{ id: string; at: Date }>)[0] ?? null
+    const before = (await last())?.id ?? null
+    await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind).trimEnd()}\n\n${more}\n`, kind, 'server'))
+    const row = await until(last, (r) => r !== null && r.id !== before, 10_000, 'the revision of the edit')
+    return { at: row!.at.getTime() }
+  }
+
+  /** The automation's quiet-period job of a document, run as the worker would at `at`, then marked done. */
+  async function quietPeriodEnds(automationId: string, documentId: string, at: number): Promise<void> {
+    const job = (await queued(DEBOUNCE_JOB, 'automationId', automationId)).find((j) => j.payload.documentId === documentId)
+    if (!job) throw new Error(`no quiet period job for ${documentId}`)
+    await registry.get(DEBOUNCE_JOB)!.handler(job.payload, jobContext(DEBOUNCE_JOB, { ...job, attempt: 1 }, at))
+    await w.t.admin`update jobs set status = 'done', finished_at = now() where id = ${job.id}`
+  }
+
+  /** An edit of the design, then its run once the 10 quiet minutes passed: the run, started. */
+  async function editedRun(automationId: string, designId: string, more: string): Promise<StartedRun> {
+    const before = (await runsWithSummary(automationId)).length
+    const e = await edit(designId, more)
+    await runAll(ACTIVITY_JOB)
+    await quietPeriodEnds(automationId, designId, e.at + 10 * 60_000 + 1_000)
+    const runs = await runsWithSummary(automationId)
+    expect(runs.length).toBe(before + 1)
+    expect([runs.at(-1)!.status, runs.at(-1)!.summary.type, runs.at(-1)!.summary.documentId]).toEqual(['queued', 'document_edited', designId])
+    return started(runs.at(-1)!.id)
+  }
+
+  async function architectureStandards(on: boolean): Promise<void> {
+    await changeFlag(
+      w.t.db,
+      'specs.architecture_standards',
+      (before) => {
+        const { denyOrgs, enabled: _enabled, ...rest } = before ?? { enabled: true }
+        const deny = (denyOrgs ?? []).filter((id) => id !== A)
+        if (!on) deny.push(A)
+        return { ...rest, enabled: true, ...(deny.length > 0 ? { denyOrgs: deny } : {}) }
+      },
+      { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SYNC-5 test: ${on ? 'on' : 'off'}` },
+    )
+    await w.deps.flags.refresh()
+  }
+
+  test('the fixture: three rules, one per line, and a design that breaks the first and the third on lines of their own and keeps the second', () => {
+    expect(RULES).toEqual([
+      "A service reads and writes only its own database; it reaches another service's data through that service's API.",
+      'Every call from one service to another sets a timeout of at most 2 seconds.',
+      'Personal data (names, phone numbers, addresses) is stored only in the EU region.',
+    ])
+    for (const passage of [OWN_DATABASE, US_REGION, TIMEOUT]) expect(DESIGN_MD.split('\n').some((l) => l.startsWith(passage))).toBe(true)
+  })
+
+  test('listed for every member as needing a knowledge file; Add refuses a missing, another project\'s, another organisation\'s, deleted or made-up file (400) and a Viewer or Commenter (403); an Editor adds it with the project\'s standards: off, as them, the file in its action; another entry refuses a file', async () => {
+    const p = await project()
+    for (const who of [P.viewer, P.commenter, P.editor]) {
+      const listed = await listOf(who, p.id)
+      expect(listed.status).toBe(200)
+      const ids = listed.body.items.map((e: { id: string }) => e.id)
+      expect(ids.indexOf(ENTRY)).toBe(ids.indexOf('check-design-references') + 1)
+      const entry = listed.body.items.find((e: { id: string }) => e.id === ENTRY)
+      expect([entry.name, entry.skill, entry.trigger, entry.knowledgeFileRequired, entry.added]).toEqual([NAME, 'review-design', { type: 'document_edited', kinds: ['design', 'system_design'], quietMinutes: 10 }, true, []])
+      expect(entry.action.knowledgeFileId).toBeUndefined()
+      // no other entry needs one
+      expect(listed.body.items.filter((e: { knowledgeFileRequired: boolean }) => e.knowledgeFileRequired).map((e: { id: string }) => e.id)).toEqual([ENTRY])
+    }
+    expect((await listOf(P.outsider, p.id)).status).toBe(404)
+
+    const standards = await note(p.id, STANDARDS.name, STANDARDS.markdown)
+    const other = await project()
+    const othersFile = await note(other.id, 'Other standards', '# Other standards\n\n1. Something else.\n')
+    const bOrg = (await w.t.admin`select org_id::text as id from memberships where user_id = ${P.outsider.userId} limit 1`) as Array<{ id: string }>
+    const bFile = await note(null, 'Their standards', '# Their standards\n\n1. Theirs.\n', bOrg[0]!.id, P.outsider)
+    const gone = await note(p.id, 'Old standards', '# Old standards\n\n1. Old.\n')
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${gone}`
+
+    for (const who of [P.viewer, P.commenter]) expect((await add(who, p.id, { knowledgeFileId: standards })).status).toBe(403)
+    const missing = await add(P.editor, p.id)
+    expect([missing.status, ...pathOf(missing)]).toEqual([400, 'validation_failed', 'body.knowledgeFileId'])
+    expect(missing.body.error.details[0].message).toContain('is required')
+    for (const id of [othersFile, bFile, gone, Bun.randomUUIDv7()]) {
+      const refused = await add(P.editor, p.id, { knowledgeFileId: id })
+      expect([refused.status, ...pathOf(refused), refused.body.error.details[0].message]).toEqual([400, 'validation_failed', 'body.knowledgeFileId', 'is not a knowledge file of this project or its organisation that you may read'])
+    }
+    expect((await add(P.editor, p.id, { knowledgeFileId: 'not-an-id' })).status).toBe(400)
+    // a file is only for the entry that checks against one
+    const wrong = await add(P.editor, p.id, { knowledgeFileId: standards }, 'check-design-references')
+    expect([wrong.status, ...pathOf(wrong)]).toEqual([400, 'validation_failed', 'body.knowledgeFileId'])
+    // nothing was made by the refusals
+    expect(((await w.t.admin`select count(*)::int as n from automations where project_id = ${p.id}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+
+    const made = await add(P.editor, p.id, { knowledgeFileId: standards })
+    expect(made.status).toBe(201)
+    expect(made.body.automation).toMatchObject({
+      name: NAME,
+      enabled: false,
+      runAs: { userId: P.editor.userId },
+      trigger: { type: 'document_edited', kinds: ['design', 'system_design'], quietMinutes: 10 },
+      action: { type: 'agent_prompt', skill: 'review-design', knowledgeFileId: standards, tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
+      recommended: { entryId: ENTRY, version: 1, latestVersion: 1, updateAvailable: false },
+    })
+    const again = await add(P.editor, p.id, { knowledgeFileId: standards })
+    expect([again.status, again.body.error?.details?.reason]).toEqual([409, 'already_added'])
+    // an organisation's own file does too (in another project)
+    const orgFile = await note(null, `Company standards ${p.key}`, STANDARDS.markdown)
+    expect((await add(P.editor, other.id, { knowledgeFileId: orgFile })).status).toBe(201)
+  })
+
+  test('the acceptance criterion: turned on, an edit of the fixture design runs the review once its quiet minutes passed; the agent reads the standards and leaves two comments, each quoting the rule broken, as the automation; none on the rule kept; the same violation again is not written; its comments start no other run', async () => {
+    const p = await project()
+    const s = await courierSpec(p)
+    const standards = await note(p.id, STANDARDS.name, STANDARDS.markdown)
+    await deliver()
+    const a = (await add(P.editor, p.id, { knowledgeFileId: standards })).body.automation
+    // turned off, an edit runs nothing
+    await edit(s.designId, 'Positions are sent over TLS.')
+    await deliver()
+    expect(await runsWithSummary(a.id)).toEqual([])
+    expect((await enable(a.id)).status).toBe(200)
+    // the requirements are not one of its kinds
+    await edit(s.requirementsId, '4. WHEN the order is delivered THEN the map SHALL disappear.')
+    await deliver()
+    expect(await runsWithSummary(a.id)).toEqual([])
+
+    const run = await editedRun(a.id, s.designId, 'Positions older than 24 hours are never shown.')
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This message comes from the automation "${NAME}" of project ${p.key}`)
+    expect(question!.text).toContain(`The knowledge file this automation checks against: fileId ${standards}. Read it with read_knowledge_file.`)
+    expect(question!.text).toContain('The instructions follow the project\'s skill "review-design".')
+    expect(question!.text).toContain('<skill>\n# Review design\n')
+    expect(question!.text).toContain(`documentId: ${s.designId}`)
+    expect(question!.text).toContain('Start the body with "Conflict:", then quote the rule broken word for word')
+    expect(question!.text).toContain('never call them, and say so in your answer when the instructions need one: suggest_spec_change, add_comment.')
+    // the file's name and text are not in the message: the agent reads them
+    expect(question!.text).not.toContain(RULES[0]!)
+    expect(await chatRow(run.chatId)).toMatchObject({ title: NAME, context: { kind: 'document', documentId: s.designId }, automationId: a.id })
+
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      for (const name of ['read_knowledge_file', 'read_spec_document', 'list_document_comments', 'comment_on_document']) expect(names).toContain(name)
+      expect(names).not.toContain('suggest_spec_change')
+      const read = await tool(c, 'read_knowledge_file', { fileId: standards })
+      expect(codeOf(read)).toBeNull()
+      expect(read.structuredContent.name).toBe('Architecture standards')
+      for (const rule of RULES) expect(JSON.stringify(read.structuredContent)).toContain(JSON.stringify(rule).slice(1, -1))
+      expect(codeOf(await tool(c, 'read_spec_document', { document: s.designId }))).toBeNull()
+      expect(codeOf(await tool(c, 'list_document_comments', { document: s.designId }))).toBeNull()
+      const one = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: OWN_DATABASE }, body: ON_DATABASE })
+      const three = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: US_REGION }, body: ON_REGION })
+      expect([codeOf(one), codeOf(three), one.structuredContent.existing, three.structuredContent.existing]).toEqual([null, null, undefined, undefined])
+      // the same violation again, in other words and on part of the passage: its open thread is answered, nothing written
+      const repeat = await tool(c, 'comment_on_document', { document: s.designId, quote: { exact: 'stored in the tracking database in the US region' }, body: conflict(RULES[2]!, 'Still in the US.') })
+      expect([codeOf(repeat), repeat.structuredContent.existing, repeat.structuredContent.thread?.id]).toEqual([null, true, three.structuredContent.thread.id])
+      // the automation may not suggest a change
+      expect(codeOf(await tool(c, 'suggest_spec_change', { document: s.designId, kind: 'replace', quote: { exact: 'in the US region' }, text: 'in the EU region' }))).toBe('forbidden')
+    })
+    const comments = await commentsOf(s.designId)
+    expect(comments.length).toBe(2)
+    expect(comments.map((x) => x.body).sort()).toEqual([ON_DATABASE, ON_REGION].sort())
+    for (const x of comments) {
+      expect(x).toMatchObject({ source: 'automation', author: P.editor.userId, ref: { automationId: a.id, automationName: NAME, runId: run.runId, agentChatId: run.chatId } })
+      // each quotes the rule broken, word for word, in quotation marks
+      expect(RULES.filter((r) => x.body.includes(`"${r}"`)).length).toBe(1)
+    }
+    // the rule the design keeps (the timeout) has no comment
+    expect(comments.some((x) => x.body.includes(RULES[1]!))).toBe(false)
+    expect(await commentsOf(s.requirementsId)).toEqual([])
+    finish(run.turn, { done: true, costUsd: 0.02 })
+    expect((await ended(run.messageId)).status).toBe('done')
+    await answerCheck(run.runId)
+    expect(await runRow(run.runId)).toMatchObject({ status: 'succeeded', costUsd: 0.02 })
+    // its comments save no revision: nothing more runs
+    await deliver()
+    expect((await runsWithSummary(a.id)).length).toBe(1)
+  })
+
+  test('the standards file deleted since: the first message says so and does not send the agent to read it; read_knowledge_file of it is not found', async () => {
+    const p = await project()
+    const s = await courierSpec(p)
+    const standards = await note(p.id, STANDARDS.name, STANDARDS.markdown)
+    await deliver()
+    const a = (await add(P.editor, p.id, { knowledgeFileId: standards })).body.automation
+    expect((await enable(a.id)).status).toBe(200)
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${standards}`
+    const run = await editedRun(a.id, s.designId, 'Positions are sent over TLS.')
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toContain(`This automation checks against a knowledge file (fileId: ${standards}) that was deleted, moved out of the project or can no longer be read as the person it runs as.`)
+    expect(question!.text).not.toContain('Read it with read_knowledge_file')
+    await asAgent(run.turn, async (c) => {
+      expect(codeOf(await tool(c, 'read_knowledge_file', { fileId: standards }))).toBe('not_found')
+    })
+    expect(await commentsOf(s.designId)).toEqual([])
+    finish(run.turn, { done: true, costUsd: 0.01 })
+    await ended(run.messageId)
+    await answerCheck(run.runId)
+  })
+
+  test("the editor's change of the file is checked: another project's or a deleted file is 400; another file of the project is saved, and null takes it away; the rest of the action stays", async () => {
+    const p = await project()
+    const standards = await note(p.id, STANDARDS.name, STANDARDS.markdown)
+    const security = await note(p.id, 'Security standards', '# Security standards\n\n1. Every page needs a signed-in person.\n')
+    const other = await project()
+    const othersFile = await note(other.id, 'Other standards', '# Other standards\n\n1. Else.\n')
+    const a = (await add(P.editor, p.id, { knowledgeFileId: standards })).body.automation
+    const patch = (knowledgeFileId: string | null, who: Person = P.editor) => w.call(who, 'PATCH', `${org()}/automations/${a.id}`, { action: { ...a.action, knowledgeFileId } })
+    const refused = await patch(othersFile)
+    expect([refused.status, ...pathOf(refused)]).toEqual([400, 'validation_failed', 'body.action.knowledgeFileId'])
+    const changed = await patch(security)
+    expect(changed.status).toBe(200)
+    expect(changed.body.automation.action).toEqual({ ...a.action, knowledgeFileId: security })
+    // a scratch automation may name one too, through create
+    const scratch = await save(p.id, { name: 'Security review', trigger: { type: 'document_edited', kinds: ['design'] }, action: { ...agentPrompt({ comment_on_document: 'allow' }), knowledgeFileId: othersFile } })
+    expect([scratch.status, ...pathOf(scratch)]).toEqual([400, 'validation_failed', 'body.action.knowledgeFileId'])
+    const cleared = await patch(null)
+    expect(cleared.status).toBe(200)
+    expect(cleared.body.automation.action.knowledgeFileId ?? null).toBeNull()
+  })
+
+  test('the kill switch specs.architecture_standards off: not listed nor added (404); an added one is kept but its runs are skipped feature_disabled with no chat; Check design references stays; back on, it is listed again', async () => {
+    const p = await project()
+    const s = await courierSpec(p)
+    const standards = await note(p.id, STANDARDS.name, STANDARDS.markdown)
+    await deliver()
+    const a = (await add(P.editor, p.id, { knowledgeFileId: standards })).body.automation
+    expect((await enable(a.id)).status).toBe(200)
+    await architectureStandards(false)
+    try {
+      const ids = (await listOf(P.editor, p.id)).body.items.map((e: { id: string }) => e.id)
+      expect(ids).toContain('check-design-references')
+      expect(ids).not.toContain(ENTRY)
+      const other = await project()
+      const refused = await add(P.editor, other.id, { knowledgeFileId: standards })
+      expect([refused.status, refused.body.error?.code]).toEqual([404, 'not_found'])
+      const e = await edit(s.designId, 'Positions are sent over TLS.')
+      await runAll(ACTIVITY_JOB)
+      await quietPeriodEnds(a.id, s.designId, e.at + 10 * 60_000 + 1_000)
+      const runs = await runsWithSummary(a.id)
+      expect(runs.map((r) => [r.status, r.skippedReason])).toEqual([['skipped', 'feature_disabled']])
+      expect(((await w.t.admin`select count(*)::int as n from spec_agent_chats where automation_run_id = ${runs[0]!.id}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    } finally {
+      await architectureStandards(true)
+    }
+    expect((await listOf(P.editor, p.id)).body.items.map((e: { id: string }) => e.id)).toContain(ENTRY)
   })
 })

@@ -414,6 +414,13 @@ export const AutomationAction = z.discriminatedUnion('type', [
      * skill's text. Left out or null: none. A skill the project no longer has is named as missing.
      */
     skill: AgentPromptSkill.nullable().optional(),
+    /**
+     * SYNC-5: a knowledge file (of the project, or of its organisation) that the instructions check against, such as the
+     * team's architecture standards: the run's first message names it, for the agent to read with
+     * `read_knowledge_file`. Saved only when the person saving may read it; a file the run-as person can no longer read
+     * is named as missing. Left out or null: none.
+     */
+    knowledgeFileId: Uuid.nullable().optional(),
   }),
   z.strictObject({
     type: z.literal('webhook'),

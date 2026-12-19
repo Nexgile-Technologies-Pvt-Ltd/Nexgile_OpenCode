@@ -376,6 +376,11 @@
  * (`DRIFT_UNCOVERED_LISTED_MAX`), which the "Drift checks" list reads, add 214 bytes minified and 50 gzip
  * (403,554 and 94,315 on Linux before them, with UX-3; 403,768 and 94,365 with them). 395 KB minified and 93 KB gzip
  * hold.
+ *
+ * SYNC-5 (2026-12-19): an agent prompt's `knowledgeFileId`, the Recommended list's `knowledgeFileRequired`, Add's
+ * `knowledgeFileId` and the `specs.architecture_standards` flag, which the Automations page and the automation editor
+ * read, add 135 bytes minified and 56 gzip (403,768 and 94,365 on Linux before them, with SYNC-6; 403,903 and 94,421
+ * with them). 395 KB minified and 93 KB gzip hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

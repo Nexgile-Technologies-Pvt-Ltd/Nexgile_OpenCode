@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Nineteen small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Twenty-one small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -131,6 +131,13 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   other design. **Notifications** changed only its first sentence and its owner (since `versions/notifications.md`);
   Checkout calls its `sendReceipt`, which is the same. **Search** depends on nothing and has no history. Passages the
   checks look for are each on one line.
+- `greenfield-standards/`: **Food delivery** (`DLV`, no repository), for the Recommended automation **Architecture
+  standards** (SYNC-5): its product document, the knowledge note **Architecture standards** with three numbered rules
+  (a service reaches another's data only through its API; every call between services sets a timeout of at most 2
+  seconds; personal data is stored only in the EU region), and the spec `courier-tracking`, whose design breaks two of
+  them: TrackingService reads the `orders` table of OrderService's database directly (rule 1), and the courier's phone
+  number and the delivery address are stored in the US region (rule 3). Its call to MapsService has a timeout of 1.5
+  seconds, which keeps rule 2. Each rule and each passage the checks look for is on one line.
 
 ## Layout
 

@@ -570,6 +570,10 @@ The agent:
   limit of "too many requests", and nothing said when an email cannot be sent though both senders delete their
   alerts), "Review this document"; a second chat that must repeat none of them; and a clean run on the `order-receipt`
   design, which must say "Nothing that blocks building" and write nothing.
+- The Recommended automation **Architecture standards** (SYNC-5,
+  [automations.md](automations.md#architecture-standards-sync-5)) runs it on each edited design with instructions of
+  its own: check the design only against the rules of a knowledge file the team chose, one "Conflict:" comment quoting
+  the rule on each passage that breaks one, and nothing else. Its fixture is `greenfield-standards` (below).
 
 ### Review with agent
 
@@ -1242,7 +1246,9 @@ and nightly with a real model scored by a rubric.
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements
   and design in step, `greenfield-marketplace` (**Craft market**, `MKT`: six system design documents, among them
   **Payments**, whose component's interface changed since its version in `versions/`, and three documents that depend
-  on it, two of which use what changed), used by Check design references, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
+  on it, two of which use what changed), used by Check design references, `greenfield-standards` (**Food delivery**, `DLV`: the knowledge note **Architecture
+  standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
+  third), used by the Recommended automation Architecture standards, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same
   thing, THM-3 is stale, and four new items wait for triage, one of which tries to instruct the agent), used by the
   three feedback skills. Every project also has a copy of each shipped built-in skill, as a new project does.

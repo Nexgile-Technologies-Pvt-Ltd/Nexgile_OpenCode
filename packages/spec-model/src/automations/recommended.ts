@@ -8,7 +8,8 @@
  * automation starts with. An entry whose skill does not ship yet is not listed.
  *
  * The entries themselves come with the stories that ship their skills: **Detect code drift** (SYNC-1.2),
- * **Requirements and design in step** (SYNC-2.2), **Check design references** (SYNC-3) and **Triage feedback** (FB-3);
+ * **Requirements and design in step** (SYNC-2.2), **Check design references** (SYNC-3), **Architecture standards**
+ * (SYNC-5) and **Triage feedback** (FB-3);
  * KB-5 ships **Weekly decision log** and **Release notes each Friday** (the skills Decision log and Release notes of
  * KB-4), which suggest knowledge at the end of the project's notes; FB-3 ships **Triage feedback**, whose changes wait
  * for a person (Confirm).
@@ -19,6 +20,7 @@
  * Pure and browser-safe: platform-api checks each entry against `CreateAutomationBody` (its unit test) and adds from
  * it; the web app shows the catalogue the API lists.
  */
+import { ARCHITECTURE_STANDARDS_ENTRY } from './recommended/architecture-standards.ts';
 import { CHECK_DESIGN_REFERENCES_ENTRY } from './recommended/check-design-references.ts';
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
@@ -62,6 +64,12 @@ export interface RecommendedAutomationEntry {
    * added, and the runs of automations added from it are skipped `feature_disabled`.
    */
   readonly flag?: string;
+  /**
+   * SYNC-5: Add needs a knowledge file of the project or its organisation, which the person picks (Architecture
+   * standards: the team's standards). The added automation's action names it (`knowledgeFileId`), its runs' first
+   * message names it, and an update keeps it.
+   */
+  readonly knowledgeFile?: 'required';
 }
 
 /** What a first run checks: every design document (`design`, `system_design`) of the project with code links. */
@@ -79,6 +87,7 @@ export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
   DETECT_CODE_DRIFT_ENTRY,
   REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY,
   CHECK_DESIGN_REFERENCES_ENTRY,
+  ARCHITECTURE_STANDARDS_ENTRY,
   WEEKLY_DECISION_LOG,
   RELEASE_NOTES_EACH_FRIDAY,
   TRIAGE_FEEDBACK_ENTRY,
@@ -101,6 +110,8 @@ export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]
       problems.push(`${e.id}: the first run's scope is not known, or its cost per document is not above 0 and at most 10`);
     }
     if (e.flag !== undefined && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(e.flag)) problems.push(`${e.id}: the flag is not a flag key`);
+    if (e.knowledgeFile !== undefined && e.knowledgeFile !== 'required') problems.push(`${e.id}: knowledgeFile is not 'required'`);
+    if (e.knowledgeFile === 'required' && e.trigger.type === 'code_push') problems.push(`${e.id}: a code push entry cannot also ask for a knowledge file`);
   }
   return problems;
 }
@@ -117,6 +128,9 @@ export function entryOf(entries: readonly RecommendedAutomationEntry[], id: stri
 
 /** Whether adding the entry needs the project's repository (its trigger is a code push). Pure. */
 export const entryNeedsRepository = (e: Pick<RecommendedAutomationEntry, 'trigger'>): boolean => e.trigger.type === 'code_push';
+
+/** SYNC-5: whether adding the entry needs a knowledge file, which its automation checks against. Pure. */
+export const entryNeedsKnowledgeFile = (e: Pick<RecommendedAutomationEntry, 'knowledgeFile'>): boolean => e.knowledgeFile === 'required';
 
 /** The `agent_prompt` action an entry makes (what an update replaces). Pure. */
 export function entryAction(e: RecommendedAutomationEntry): { type: 'agent_prompt'; instructions: string; tools: Record<string, RecommendedToolPolicy>; skill: string | null } {

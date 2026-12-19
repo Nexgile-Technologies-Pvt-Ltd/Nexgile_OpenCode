@@ -53,6 +53,7 @@ import {
   type AutomationDraft,
   type FieldKey,
   type HeaderDraft,
+  type KnowledgeFileOption,
   type TriggerDraft,
   type TriggerField,
 } from './model'
@@ -75,6 +76,8 @@ export interface AutomationFormProps {
   repositories: readonly { id: string; fullName: string }[]
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
   skills?: readonly { name: string; title: string }[] | null
+  /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
+  knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
   busy: boolean
@@ -440,6 +443,26 @@ export function AutomationForm(p: AutomationFormProps) {
               )}
               {(p.skills ?? []).map((s) => (
                 <option key={s.name} value={s.name}>{s.title && s.title !== s.name ? t('specs.automations.editor.agentSkillOption', { title: s.title, name: s.name }) : s.name}</option>
+              ))}
+            </Select>
+            <Select
+              id={`${uid}-knowledge-file`}
+              field="agentKnowledgeFile"
+              label={t('specs.automations.editor.agentKnowledgeFile')}
+              hint={t('specs.automations.editor.agentKnowledgeFileHint')}
+              value={d.agentKnowledgeFile}
+              disabled={off}
+              error={problem('agentKnowledgeFile')}
+              onChange={(v) => set({ agentKnowledgeFile: v })}
+            >
+              <option value="">{t('specs.automations.editor.agentKnowledgeFileNone')}</option>
+              {d.agentKnowledgeFile && !(p.knowledgeFiles ?? []).some((f) => f.id === d.agentKnowledgeFile) && (
+                <option value={d.agentKnowledgeFile}>{t(p.knowledgeFiles == null ? 'specs.automations.editor.agentKnowledgeFileUnread' : 'specs.automations.editor.agentKnowledgeFileMissing')}</option>
+              )}
+              {(p.knowledgeFiles ?? []).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {t(f.origin === 'organisation' ? 'specs.automations.recommended.knowledgeFileOrg' : 'specs.automations.recommended.knowledgeFileProject', { name: f.name })}
+                </option>
               ))}
             </Select>
             <ToolTable id={`${uid}-tools`} tools={d.agentTools} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />

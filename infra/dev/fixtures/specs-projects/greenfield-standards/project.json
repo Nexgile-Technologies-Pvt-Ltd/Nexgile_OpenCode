@@ -1,0 +1,6 @@
+{
+  "name": "Food delivery",
+  "key": "DLV",
+  "description": "Order from local restaurants and follow the courier to your door.",
+  "kind": "greenfield"
+}

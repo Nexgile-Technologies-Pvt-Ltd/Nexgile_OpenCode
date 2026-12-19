@@ -46,7 +46,7 @@ import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { projectRoleOf } from '../authz.ts'
-import { endRun, type AutomationsEnv } from '../service.ts'
+import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
@@ -263,6 +263,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     triggerSummary: run.triggerSummary,
     tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
     skill: a.skill ? { name: a.skill, body: await projectSkillBody(tx, automation.projectId, a.skill) } : null,
+    knowledgeFile: a.knowledgeFileId ? { id: a.knowledgeFileId, readable: await knowledgeFileReadable(tx, env, runAs, automation.projectId, a.knowledgeFileId) } : null,
   })
   return {
     projectId: automation.projectId,

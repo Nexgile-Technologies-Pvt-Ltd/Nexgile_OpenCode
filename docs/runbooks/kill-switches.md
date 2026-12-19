@@ -560,6 +560,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.suggestion_answers --enabled true`; suggestions made while it was off answer no thread.
   Docs: [drift-checks.md](../specs/drift-checks.md#fix-design-from-drift).
 
+### specs.architecture_standards
+
+- **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
+  designs, quote rules that are not in the team's standards file, or their runs cost too much.
+- **What people see**: the Recommended automation **Architecture standards** is not listed on the Automations page
+  (Add and its update answer 404 or `not_offered`), and every run of an automation added from it is skipped
+  `feature_disabled` (the run's page says the feature is turned off). **Keeps working**: the automations themselves
+  (people can still edit, turn off or delete them), comments already made, other automations, **Review design** in a
+  chat (`specs.agent_chat_skills` turns that off), the knowledge files, and an automation of a team's own that names
+  a knowledge file.
+- **Command and back on**: `kill specs.architecture_standards` (or `set specs.architecture_standards --deny-org <slug>`
+  for one organisation), then `set specs.architecture_standards --enabled true`; the next edit runs again. Docs:
+  [automations.md](../specs/automations.md#architecture-standards-sync-5).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**
