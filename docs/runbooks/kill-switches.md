@@ -247,6 +247,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_writes` (or `set specs.agent_writes --deny-org <slug>` for one organisation), then
   `set specs.agent_writes --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_chat_references
+
+- **When**: the references of Ask the agent questions (AGT-4: items picked with @, Add to chat) misbehave: a reference
+  that lets someone read what they should not, prompts that grow too large or cost too much, or a planted text in a
+  referenced item that the agent acts on.
+- **What people see**: a question that points the agent at items answers 403 `feature_disabled` ("This feature is
+  turned off for now"); a turn that starts leaves the items of its question out of the prompt, and a new session no
+  longer names earlier ones. **Keeps working**: the chat itself, questions without references, AGT-1's context (the
+  page or item the person is on), and the references already stored (they stay on their questions, and in the
+  person's export).
+- **Command and back on**: `kill specs.agent_chat_references` (or `set specs.agent_chat_references --deny-org <slug>`
+  for one organisation), then `set specs.agent_chat_references --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

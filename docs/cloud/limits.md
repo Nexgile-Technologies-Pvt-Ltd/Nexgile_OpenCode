@@ -576,7 +576,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.decideChanges` | request | 16 KiB | — | 413 `payload_too_large` | EDT-1 |
-| A request body of `specs.agentChats.send` | request | 64 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.send` | request | 512 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentJobs.create` | request | 32 KiB | — | 413 `payload_too_large` | SAG-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -729,6 +729,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Messages of an Ask the agent chat (questions and answers) | chat | 200 | — | 409 `chat_full`: start a new chat | SAG-09 |
 | Documents an Ask the agent chat's changes list, and one decision on them goes through | chat | 200 | — | the first changed are listed (`truncated: true`) and decided; 400 `validation_failed` for more `documentIds` | EDT-1 |
 | A question to Ask the agent | message | 4,000 characters | — | 400 `validation_failed` | SAG-09 |
+| Items a question to Ask the agent points at (the @ picker, Add to chat) | message | 30 | — | 400 `validation_failed` | AGT-4 |
+| Passages a question to Ask the agent adds (Add to chat), in all | message | 65,536 bytes | — | 400 `validation_failed` | AGT-4 |
+| Text of a question's references in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |

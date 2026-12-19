@@ -33,6 +33,7 @@ import {
   type AgentChatErrorCode,
   type AgentChatProposal,
   type AgentChatMessageContext,
+  type AgentChatReference,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
 import { agentChatChangeForms, extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -56,6 +57,7 @@ import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJ
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
+import { checkedReferences } from './references.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyTargetChange,
@@ -120,8 +122,11 @@ export interface AgentChatEnv {
   now: () => number
   logger: Logger
   metrics: AgentChatMetrics
-  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's context and a proposed knowledge note. */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /**
+   * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
+   * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references.
+   */
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -204,9 +209,13 @@ export interface SentMessage {
   answer: AgentChatMessageRow
 }
 
-/** AGT-1: what a question is about: absent, the chat's own context (when the person may still read it); null, none. */
+/**
+ * AGT-1: what a question is about: absent, the chat's own context (when the person may still read it); null, none.
+ * AGT-4: the items it points the agent at (references.ts).
+ */
 export interface SendOptions {
   context?: AgentChatMessageContext | null | undefined
+  references?: readonly AgentChatReference[] | undefined
 }
 
 /**
@@ -234,6 +243,12 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         await requireReadableContext(tx, reader, opts.context)
         context = opts.context
       }
+      // AGT-4: each reference read as the person (404 for one they cannot read), behind its own kill switch
+      const asked = opts.references ?? []
+      if (asked.length > 0 && !env.flagEnabled('specs.agent_chat_references', { orgId, userId: actor.userId })) {
+        throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_references' } })
+      }
+      const references = asked.length > 0 ? await checkedReferences(tx, reader, asked) : []
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
       // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
       await refuseWhenNotReady(tx, chat.projectId)
@@ -260,8 +275,9 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
-          values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb, ${at}, ${at})`
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, created_at, finished_at)
+          values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
+                  ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${at}, ${at})`
         await tx.named('specs.agent_chat.insert_answer')`
           insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
           values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`

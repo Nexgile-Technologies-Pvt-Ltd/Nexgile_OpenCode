@@ -206,6 +206,16 @@ export const FLAGS = [
     enforcedIn: "specs/agent-chat/turns.ts (the scope of a turn's token) and mcp/agent-turn.ts (each write of a turn's token)",
   },
   {
+    key: 'specs.agent_chat_references',
+    description:
+      "Ask the agent's references (AGT-4): while off, a question that points the agent at items (the @ picker's chips, Add to chat) answers 403 feature_disabled, and a turn that starts leaves the items of its question out of the prompt. Questions without them, and the chat itself, keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/service.ts (the send path) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

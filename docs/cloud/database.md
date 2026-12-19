@@ -438,6 +438,11 @@ The base tables:
   public) that keeps `status_id` a status of the item's project and category, or the category's first when none is
   given. A project without rows keeps the built-in statuses and `status_id` null. Everything goes with its project.
   RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
+- `0100_agent_chat_message_references.sql` (AGT-4.1) adds `refs` (jsonb, null for none) to `spec_agent_chat_messages`:
+  the items a question pointed the agent at (at most 30: a document, a heading or a passage of one, a work item, a
+  feedback item, a theme, a knowledge file, a member of the project), each with what its chip showed when the question
+  was sent, and the passages the person added (64 KB at most). A check keeps it an array of 1 to 30 entries.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

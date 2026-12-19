@@ -114,7 +114,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SENDS,
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
-        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text, { context: body.context })
+        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text, { context: body.context, references: body.references })
         traceProject(ctx, sent.chat.projectId)
         return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer) }
       },

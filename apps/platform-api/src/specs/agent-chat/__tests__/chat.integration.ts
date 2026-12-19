@@ -18,6 +18,10 @@
  * AGT-1 (#638): the chat's typed context (a document with its heading, a work item, a feedback item, a theme, a
  * knowledge file, a list page; the shape chats had before), the read checks that answer 404 for a target the person
  * cannot read, a question's own context, and `[item:KEY]` citations.
+ *
+ * AGT-4.1 (#650): a question's references (each kind, the chips stored with them, duplicates, the limits, a reference
+ * the person may not read answering 404 with nothing stored, the kill switch `specs.agent_chat_references`), and that
+ * they are in the person's export.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -88,7 +92,7 @@ const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '',
 let repoFullName = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
-const flag = { on: true, knowledge: true }
+const flag = { on: true, knowledge: true, references: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 const started: AgentChatTurnStart[] = []
@@ -211,7 +215,7 @@ beforeAll(async () => {
     ...base,
     config: cfg,
     now: () => w.clock.now,
-    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : flag.on),
+    flagEnabled: (key) => (key === 'specs.knowledge' ? flag.knowledge : key === 'specs.agent_chat_references' ? flag.references : flag.on),
     get startTurn() {
       return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
     },
@@ -532,6 +536,203 @@ describe('AGT-1: the context of a chat and of a question', () => {
     ])
     for (const gone of [T.otherItemKey, 'AGC-999999999', T.deletedSpecItemKey, 'not a key']) expect(message.text).not.toContain(gone)
     expect(message.text).toContain(`[item:${T.itemKey}]`)
+  })
+})
+
+// ── AGT-4: what a question points the agent at ──────────────────────────────
+
+describe('AGT-4: the references of a question', () => {
+  const messageCount = async (chatId: string) => ((await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${chatId}`) as Array<{ n: number }>)[0]!.n
+  const finish = async (messageId: string) => {
+    if (!(await finishTurn(env, { orgId: A, messageId, status: 'done', text: 'OK', usage: { costUsd: 0.001 } }))) throw new Error('the turn did not finish')
+  }
+  const withRefs = (who: Person, chatId: string, references: unknown, text = kept(`Question ${Bun.randomUUIDv7()}`)) => send(who, chatId, text, undefined, api, { references })
+
+  test('each kind is taken for a viewer too, stored with what its chip shows, the same item twice once; the answer carries none', async () => {
+    const passage = kept(`The system SHALL ask for a one-time code ${'é😀'.repeat(1200)}`)
+    const refs = [
+      { kind: 'document', id: docId },
+      { kind: 'document', id: docId, headingId: 'requirement-1-two-steps' },
+      { kind: 'document', id: docId, headingId: 'requirement-1-two-steps', passage },
+      // a heading the document does not have is the whole document: the first one again
+      { kind: 'document', id: docId, headingId: 'no-such-heading' },
+      { kind: 'workItem', id: T.itemId },
+      { kind: 'feedbackItem', id: T.feedbackId },
+      { kind: 'theme', id: T.themeId },
+      { kind: 'knowledgeFile', id: knowledgeId },
+      { kind: 'knowledgeFile', id: T.orgFileId },
+      { kind: 'member', id: P.editor.userId },
+      // the organisation's owner has a role on every project: a member too
+      { kind: 'member', id: P.owner.userId },
+      { kind: 'workItem', id: T.itemId },
+      { kind: 'member', id: P.editor.userId },
+    ]
+    const chatId = await newChat(P.viewer)
+    const res = await withRefs(P.viewer, chatId, refs)
+    expect(res.status).toBe(202)
+    const body = SentAgentChatMessage.parse(res.body)
+    const chip = { title: 'Requirements', documentKind: 'requirements', specId, specSlug: 'sign-in', documentName: null }
+    const expected = [
+      { kind: 'document', id: docId, headingId: null, heading: null, ...chip, passage: null },
+      { kind: 'document', id: docId, headingId: 'requirement-1-two-steps', heading: 'Requirement 1: Two steps', ...chip, passage: null },
+      {
+        kind: 'document',
+        id: docId,
+        headingId: 'requirement-1-two-steps',
+        heading: 'Requirement 1: Two steps',
+        ...chip,
+        passage: { quote: passage.slice(0, AGENT_CHAT_LIMITS.passageQuoteChars).replace(/[\uD800-\uDBFF]$/, ''), chars: [...passage].length },
+      },
+      { kind: 'workItem', id: T.itemId, key: T.itemKey, title: 'Ask for the code' },
+      { kind: 'feedbackItem', id: T.feedbackId, number: expect.any(Number), title: 'My code took a minute' },
+      { kind: 'theme', id: T.themeId, number: expect.any(Number), title: 'Slow codes' },
+      { kind: 'knowledgeFile', id: knowledgeId, name: 'Glossary.md' },
+      { kind: 'knowledgeFile', id: T.orgFileId, name: 'Style guide.md' },
+      { kind: 'member', id: P.editor.userId, name: expect.any(String) },
+      { kind: 'member', id: P.owner.userId, name: expect.any(String) },
+    ]
+    expect(body.question.references as unknown).toEqual(expected)
+    expect(body.answer.references).toBeUndefined()
+    const got = await detail(P.viewer, chatId)
+    expect(got.messages.find((m) => m.role === 'person')!.references as unknown).toEqual(expected)
+    // the passage's text is stored for the prompt, and never in the API's answer
+    expect(JSON.stringify(got)).not.toContain(passage.slice(0, 300))
+    const [row] = (await w.t.admin`select refs from spec_agent_chat_messages where id = ${body.question.id}`) as Array<{ refs: Array<{ passageText?: string }> }>
+    expect(row!.refs.filter((r) => r.passageText).map((r) => r.passageText)).toEqual([passage])
+    // a question without references stores none
+    await finish(body.messageId)
+    const plain = SentAgentChatMessage.parse((await withRefs(P.viewer, chatId, [])).body)
+    expect(plain.question.references).toBeUndefined()
+    expect(((await w.t.admin`select refs from spec_agent_chat_messages where id = ${plain.question.id}`) as Array<{ refs: unknown }>)[0]!.refs).toBeNull()
+  })
+
+  test("one the person may not read, of another project or organisation, deleted or made up is 404 with its index, and nothing is stored", async () => {
+    const stranger = await w.signIn(`agc-stranger-${Date.now().toString(36)}@a.test`)
+    // in the organisation, with no role on the private project
+    await addMember(w, A, stranger, 'editor')
+    const chatId = await newChat(P.editor)
+    const count = await messageCount(chatId)
+    const refused = [
+      { kind: 'document', id: otherDocId },
+      { kind: 'document', id: T.orgBDocId, passage: 'Theirs' },
+      { kind: 'document', id: Bun.randomUUIDv7() },
+      { kind: 'workItem', id: T.otherItemId },
+      { kind: 'workItem', id: T.deletedSpecItemId },
+      { kind: 'workItem', id: T.feedbackId },
+      { kind: 'feedbackItem', id: T.otherFeedbackId },
+      { kind: 'feedbackItem', id: T.itemId },
+      { kind: 'theme', id: T.otherThemeId },
+      { kind: 'knowledgeFile', id: T.otherFileId },
+      { kind: 'knowledgeFile', id: T.deletedFileId },
+      { kind: 'member', id: stranger.userId },
+      { kind: 'member', id: P.outsider.userId },
+      { kind: 'member', id: Bun.randomUUIDv7() },
+    ]
+    for (const ref of refused) {
+      // the readable one first: the refused one's index is 1
+      const res = await withRefs(P.editor, chatId, [{ kind: 'workItem', id: T.itemId }, ref], 'Should not be stored')
+      expect([ref, res.status, res.body.error?.code, res.body.error?.details]).toEqual([ref, 404, 'not_found', { reason: 'reference_not_found', index: 1 }])
+    }
+    // knowledge files while specs.knowledge is off for the person
+    flag.knowledge = false
+    try {
+      const res = await withRefs(P.editor, chatId, [{ kind: 'knowledgeFile', id: knowledgeId }], 'Should not be stored')
+      expect([res.status, res.body.error?.details]).toEqual([404, { reason: 'reference_not_found', index: 0 }])
+    } finally {
+      flag.knowledge = true
+    }
+    expect(await messageCount(chatId)).toBe(count)
+    // a person of another organisation does not learn that the chat exists
+    expect((await withRefs(P.outsider, chatId, [{ kind: 'workItem', id: T.itemId }])).status).toBe(404)
+  })
+
+  test('the wrong shape, more than 30, or more than 64 KB of passages is refused with 400 and stores nothing', async () => {
+    const chatId = await newChat(P.editor)
+    const count = await messageCount(chatId)
+    const half = 'p'.repeat(AGENT_CHAT_LIMITS.passageBytes / 2)
+    const bad: unknown[] = [
+      Array.from({ length: AGENT_CHAT_LIMITS.referencesPerMessage + 1 }, () => ({ kind: 'workItem', id: T.itemId })),
+      [{ kind: 'document', id: docId, passage: `${half}x` }, { kind: 'document', id: docId, passage: half }],
+      [{ kind: 'document', id: docId, passage: '€'.repeat(Math.floor(AGENT_CHAT_LIMITS.passageBytes / 3) + 1) }],
+      [{ kind: 'document', id: docId, passage: '' }],
+      [{ kind: 'document', id: docId, passage: ' \n\t ' }],
+      [{ kind: 'document', id: docId, passage: 'a\u0000b' }],
+      [{ kind: 'document', id: docId, passage: 'half \uD83D' }],
+      [{ kind: 'document', id: docId, headingId: '../etc/passwd' }],
+      [{ kind: 'workItem', id: T.itemId, headingId: 'requirement-1-two-steps' }],
+      [{ kind: 'workItem', id: T.itemKey }],
+      [{ kind: 'spreadsheet', id: docId }],
+      [{ kind: 'member' }],
+      [{ kind: 'theme', id: T.themeId, extra: 1 }],
+      { kind: 'theme', id: T.themeId },
+      'all',
+    ]
+    for (const references of bad) {
+      const res = await withRefs(P.editor, chatId, references, 'Should not be stored')
+      expect([JSON.stringify(references).slice(0, 80), res.status, res.body.error?.code]).toEqual([JSON.stringify(references).slice(0, 80), 400, 'validation_failed'])
+    }
+    expect(await messageCount(chatId)).toBe(count)
+  })
+
+  test('the largest question fits: 30 references, 64 KB of passages written six bytes to a character, and the longest text', async () => {
+    const chatId = await newChat(P.editor)
+    const small = Array.from({ length: AGENT_CHAT_LIMITS.referencesPerMessage - 2 }, (_, i) => `p${i}`)
+    const room = AGENT_CHAT_LIMITS.passageBytes - small.join('').length
+    const passages = ['\u0001'.repeat(Math.floor(room / 2)), '\u0002'.repeat(Math.ceil(room / 2))]
+    const refs = [
+      ...passages.map((passage) => ({ kind: 'document', id: docId, headingId: 'requirement-1-two-steps', passage })),
+      ...small.map((passage) => ({ kind: 'document', id: docId, passage })),
+    ]
+    const res = await withRefs(P.editor, chatId, refs, '"'.repeat(AGENT_CHAT_LIMITS.messageChars))
+    expect(res.status).toBe(202)
+    expect(SentAgentChatMessage.parse(res.body).question.references).toHaveLength(AGENT_CHAT_LIMITS.referencesPerMessage)
+  })
+
+  test('the kill switch specs.agent_chat_references refuses a question with references, 403 feature_disabled; one without goes', async () => {
+    const chatId = await newChat(P.editor)
+    flag.references = false
+    try {
+      const count = await messageCount(chatId)
+      const res = await withRefs(P.editor, chatId, [{ kind: 'workItem', id: T.itemId }], 'Should not be stored')
+      expect([res.status, res.body.error?.code, res.body.error?.details]).toEqual([403, 'feature_disabled', { flag: 'specs.agent_chat_references' }])
+      expect(await messageCount(chatId)).toBe(count)
+      const plain = await withRefs(P.editor, chatId, [])
+      expect(plain.status).toBe(202)
+      await finish(SentAgentChatMessage.parse(plain.body).messageId)
+    } finally {
+      flag.references = true
+    }
+    const back = await withRefs(P.editor, chatId, [{ kind: 'workItem', id: T.itemId }])
+    expect(back.status).toBe(202)
+  })
+
+  test("references are in the person's export, with the passages they added", async () => {
+    const person = await w.signIn(`agc-refexport-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, person, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, person.userId, 'editor'), { userId: P.owner.userId })
+    const chatId = await newChat(person)
+    const passage = kept(`Exported passage ${Bun.randomUUIDv7()}`)
+    expect((await withRefs(person, chatId, [{ kind: 'document', id: docId, passage }, { kind: 'workItem', id: T.itemId }], 'Export my references')).status).toBe(202)
+    const files: Record<string, unknown> = {}
+    const ctx = {
+      exportId: Bun.randomUUIDv7(),
+      kind: 'personal',
+      orgId: null,
+      userId: person.userId,
+      db: w.t.db,
+      archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
+      count: () => undefined,
+      note: () => undefined,
+      log: w.deps.logger,
+      signal: new AbortController().signal,
+      now: new Date(w.clock.now),
+      deps: {},
+    } as unknown as ExportPartContext
+    await agentChatsPersonalPart(ctx)
+    const chats = files['agent-chats.json'] as Array<{ id: string; messages: Array<{ role: string; references: Array<Record<string, unknown>> | null }> }>
+    const messages = chats.find((x) => x.id === chatId)!.messages
+    expect(messages.map((m) => m.references?.map((r) => r.kind) ?? null)).toEqual([['document', 'workItem'], null])
+    expect(messages[0]!.references![0]!.passageText).toBe(passage)
   })
 })
 

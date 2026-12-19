@@ -28,6 +28,7 @@ import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   agentChatContextLines,
   agentChatHeadingSlugs,
+  agentChatReferenceLines,
   buildAgentChatInstructions,
   renderAgentChatTurn,
   type AgentChatPromptContext,
@@ -44,6 +45,7 @@ import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dis
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
+import { promptReferencesOf, referenceSummaryOf } from './references.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
@@ -259,9 +261,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const askedBefore = before ? (before.context === undefined ? chat.context : before.context) : null
       const changed = !sameContext(askedBefore, asked) || (asked !== null && context === null)
       const contextNow = before && changed ? contextChange(context, askedBefore) : null
+      // AGT-4: what the question points the agent at, read again as the person (unless the kill switch is off); an
+      // earlier question's references go by name into the conversation a new session gets
+      const referencesOn = env.flagEnabled('specs.agent_chat_references', { orgId: turn.orgId, userId: turn.userId })
+      const refs = referencesOn && question.references.length > 0 ? await promptReferencesOf(tx, reader, question.references) : { references: [], unavailable: 0 }
+      const referenceLines = (withTools: boolean) => agentChatReferenceLines(refs.references, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable })
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
-        .map((m) => ({ role: m.role, text: m.text }))
+        .map((m) => ({ role: m.role, text: m.text, ...(referencesOn && m.references.length > 0 ? { references: referenceSummaryOf(m.references) } : {}) }))
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
@@ -275,9 +282,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
-        prompt: renderAgentChatTurn({ instructions: withTools, messages, continued: false }),
-        promptWithoutTools: renderAgentChatTurn({ instructions: withoutTools, messages, continued: false }),
-        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow }),
+        prompt: renderAgentChatTurn({ instructions: withTools, messages, continued: false, references: referenceLines(true) }),
+        promptWithoutTools: renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references: referenceLines(false) }),
+        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references: referenceLines(true) }),
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: env.config.chatTimeoutMs,
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there

@@ -47,6 +47,7 @@ import {
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
+import { AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -1008,6 +1009,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Messages of an Ask the agent chat (questions and answers)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.messagesPerChat), window: '—', over: '409 `chat_full`: start a new chat', owner: 'SAG-09' },
     { what: "Documents an Ask the agent chat's changes list, and one decision on them goes through", key: 'chat', limit: num(AGENT_CHAT_LIMITS.changedDocuments), window: '—', over: 'the first changed are listed (`truncated: true`) and decided; 400 `validation_failed` for more `documentIds`', owner: 'EDT-1' },
     { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
+    { what: 'Items a question to Ask the agent points at (the @ picker, Add to chat)', key: 'message', limit: num(AGENT_CHAT_LIMITS.referencesPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
+    { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
+    { what: "Text of a question's references in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },

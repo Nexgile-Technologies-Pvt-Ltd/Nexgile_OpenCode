@@ -20,6 +20,11 @@ person may see. With AGT-2's `specs.agent_writes` on, the token also holds `spec
 may suggest changes, comment on documents and comment on work items as that person, in the chat's project, until the
 answer ends (source `agent`; kill switch [`specs.agent_writes`](kill-switches.md#specsagent_writes)). The answer cites its sources; the platform turns the citations into links and drops any the person
 cannot read. Changes the answer proposes become suggestions or work items only when the person presses the button.
+A question may also point the agent at up to 30 items the person can read (AGT-4: documents, headings and passages of
+them, work items, feedback, themes, knowledge files, members); the turn reads them again as the person and puts their
+text before the question, 200,000 characters in all (kill switch
+[`specs.agent_chat_references`](kill-switches.md#specsagent_chat_references)). A prompt that is too large for the
+model shows as `turn_failed`: turn the switch off for the organisation while it is looked at.
 Chats are personal: nobody else, project admins included, reads them.
 
 An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or the kill switch was turned off), or

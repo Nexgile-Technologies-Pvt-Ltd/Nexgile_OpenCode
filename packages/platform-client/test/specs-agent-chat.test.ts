@@ -10,6 +10,7 @@ import {
   AgentChatChanges,
   AgentChatCitation,
   AgentChatMessage,
+  AgentChatMessageReference,
   AgentChatProposal,
   AgentChatsQuery,
   ApplyAgentChatProposalBody,
@@ -47,7 +48,8 @@ describe('the routes', () => {
   test('sending, starting and applying take an Idempotency-Key; bodies are small', () => {
     const r = SPECS_AGENT_CHAT_ROUTES
     expect([r['specs.agentChats.create'].idempotency, r['specs.agentChats.send'].idempotency, r['specs.agentChats.apply'].idempotency]).toEqual(['supported', 'supported', 'supported'])
-    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 65_536, 1024])
+    // AGT-4: a question carries up to 64 KB of passages, which JSON may write six bytes to a character
+    expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 524_288, 1024])
   })
 
   test('the answer stream is Server-Sent Events, resumed from `<messageId>:<seq>`', () => {
@@ -79,6 +81,59 @@ describe('a message', () => {
 
   test('nothing but the text', () => {
     expect(SendAgentChatMessageBody.safeParse({ text: 'hi', model: 'other' }).success).toBe(false)
+  })
+})
+
+describe('AGT-4: the references of a question', () => {
+  const ok = (references: unknown) => SendAgentChatMessageBody.safeParse({ text: 'Draft requirements from these', references }).success
+
+  test('each kind by id; a document with a heading or a passage; none at all', () => {
+    expect(ok([])).toBe(true)
+    expect(
+      ok([
+        { kind: 'document', id: ID },
+        { kind: 'document', id: ID, headingId: 'requirement-1-größe' },
+        { kind: 'document', id: ID, headingId: 'requirement-1', passage: 'Ask for a code 😀' },
+        { kind: 'workItem', id: ID },
+        { kind: 'feedbackItem', id: ID },
+        { kind: 'theme', id: ID },
+        { kind: 'knowledgeFile', id: ID },
+        { kind: 'member', id: ID },
+      ]),
+    ).toBe(true)
+  })
+
+  test('at most 30, and 64 KB of passages in all, in UTF-8 bytes', () => {
+    expect(ok(Array.from({ length: AGENT_CHAT_LIMITS.referencesPerMessage }, () => ({ kind: 'theme', id: ID })))).toBe(true)
+    expect(ok(Array.from({ length: AGENT_CHAT_LIMITS.referencesPerMessage + 1 }, () => ({ kind: 'theme', id: ID })))).toBe(false)
+    const max = AGENT_CHAT_LIMITS.passageBytes
+    expect(ok([{ kind: 'document', id: ID, passage: 'a'.repeat(max) }])).toBe(true)
+    expect(ok([{ kind: 'document', id: ID, passage: 'a'.repeat(max + 1) }])).toBe(false)
+    // three bytes a character
+    expect(ok([{ kind: 'document', id: ID, passage: '€'.repeat(Math.floor(max / 3)) }])).toBe(true)
+    expect(ok([{ kind: 'document', id: ID, passage: '€'.repeat(Math.floor(max / 3) + 1) }])).toBe(false)
+    expect(ok([{ kind: 'document', id: ID, passage: 'a'.repeat(max / 2) }, { kind: 'document', id: ID, passage: 'b'.repeat(max / 2) }])).toBe(true)
+    expect(ok([{ kind: 'document', id: ID, passage: 'a'.repeat(max / 2) }, { kind: 'document', id: ID, passage: 'b'.repeat(max / 2 + 1) }])).toBe(false)
+  })
+
+  test('a passage with text PostgreSQL can store; nothing else on a reference', () => {
+    for (const passage of ['', '  \n ', 'a\u0000b', 'half \uD83D', '\uDE00 half']) expect(ok([{ kind: 'document', id: ID, passage }])).toBe(false)
+    expect(ok([{ kind: 'workItem', id: ID, passage: 'x' }])).toBe(false)
+    expect(ok([{ kind: 'workItem', id: ID, headingId: 'x' }])).toBe(false)
+    expect(ok([{ kind: 'document', id: ID, headingId: '../x' }])).toBe(false)
+    expect(ok([{ kind: 'document', id: 'NC-12' }])).toBe(false)
+    expect(ok([{ kind: 'page', id: ID }])).toBe(false)
+    expect(ok([{ kind: 'theme', id: ID, title: 'mine' }])).toBe(false)
+    expect(ok({ kind: 'theme', id: ID })).toBe(false)
+  })
+
+  test("a sent question's chips: a passage's start and length, never its text", () => {
+    const chip = { kind: 'document', id: ID, headingId: null, heading: null, title: 'Requirements', documentKind: 'requirements', specId: ID, specSlug: 'sign-in', documentName: null }
+    expect(AgentChatMessageReference.safeParse({ ...chip, passage: { quote: 'Ask for', chars: 7 } }).success).toBe(true)
+    expect(AgentChatMessageReference.safeParse({ ...chip, passage: { quote: 'Ask for', chars: 7, text: 'Ask for' } }).success).toBe(false)
+    expect(AgentChatMessageReference.safeParse({ ...chip, passage: null, passageText: 'x' }).success).toBe(false)
+    expect(AgentChatMessageReference.safeParse({ kind: 'workItem', id: ID, key: 'NC-12', title: 'Lock' }).success).toBe(true)
+    expect(AgentChatMessageReference.safeParse({ kind: 'member', id: ID, name: '' }).success).toBe(true)
   })
 })
 

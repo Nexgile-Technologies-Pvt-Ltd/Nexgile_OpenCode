@@ -27,6 +27,13 @@
  * its counts; **decideChanges** accepts or rejects the pending ones across documents, each document through SPC-04's
  * bulk decision (all or nothing in that document; a suggestion someone typed in since is left pending and reported).
  *
+ * AGT-4: a question may also point the agent at up to 30 items (`references`: the @ picker and Add to chat): a document,
+ * a heading of one, a passage of one (up to 64 KB of its text in all), a work item, a feedback item, a theme, a knowledge
+ * file or a member of the project. The platform checks each with the person's rights (404 `reference_not_found`
+ * otherwise, nothing stored), keeps what each chip shows (`AgentChatMessageReference`), reads them again as the person
+ * when the turn starts and puts their text in the prompt inside `<untrusted_reference>` tags (200,000 characters in all;
+ * the agent reads the rest with its tools). Kill switch `specs.agent_chat_references` (403 `feature_disabled`).
+ *
  * AGT-2 (decision SD-2): with `specs.agent_writes` on, the agent also proposes through its Specs tools a new document
  * (`document`: a spec, a product, steering or system design document, or a knowledge note, created with its starter
  * text and the agent's Markdown as suggestions), work items (`work_items`), a new title (`rename`), a new parent
@@ -36,7 +43,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
-import { AgentJobSelection } from './specs-agent-jobs.ts'
+import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
@@ -74,6 +81,12 @@ export const AGENT_CHAT_LIMITS = {
   sectionsPerDocument: 50,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
+  /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
+  referencesPerMessage: 30,
+  /** AGT-4: UTF-8 bytes of the passages one question adds, in all (SPC-04's suggestion text limit, `SUGGESTION_LIMITS.textBytes`). */
+  passageBytes: SUGGESTION_LIMITS.textBytes,
+  /** AGT-4: characters of a passage a sent question's chip shows (its start). */
+  passageQuoteChars: 200,
 } as const
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
@@ -315,6 +328,63 @@ export type AgentChatMessageContext = z.infer<typeof AgentChatMessageContext>
 /** The context as chats were created before AGT-1 (`{ documentId? }`); still taken, and stored as a `document` context. */
 export const LegacyAgentChatContext = z.strictObject({ documentId: Id.optional() })
 
+/** AGT-4: what a question may point the agent at. */
+export const AGENT_CHAT_REFERENCE_KINDS = ['document', 'workItem', 'feedbackItem', 'theme', 'knowledgeFile', 'member'] as const
+export type AgentChatReferenceKind = (typeof AGENT_CHAT_REFERENCE_KINDS)[number]
+
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
+
+/** A passage a person adds with Add to chat: text PostgreSQL can store, at most `passageBytes` in UTF-8. */
+const Passage = z
+  .string()
+  .min(1)
+  .max(AGENT_CHAT_LIMITS.passageBytes)
+  .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+  .refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+  .refine((t) => utf8Bytes(t) <= AGENT_CHAT_LIMITS.passageBytes, { message: `must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes` })
+
+/**
+ * AGT-4: an item a question points the agent at. A `document` is the whole document, or the section under `headingId`
+ * (a heading's slug, as citations name it), or `passage`: text the person selected in it (Add to chat). The others name
+ * a work item, a feedback item, a theme, a knowledge file, or a member of the project (a person with a role on it), by id.
+ */
+export const AgentChatReference = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('document'), id: Id, headingId: HeadingSlug.optional(), passage: Passage.optional() }),
+  z.strictObject({ kind: z.literal('workItem'), id: Id }),
+  z.strictObject({ kind: z.literal('feedbackItem'), id: Id }),
+  z.strictObject({ kind: z.literal('theme'), id: Id }),
+  z.strictObject({ kind: z.literal('knowledgeFile'), id: Id }),
+  z.strictObject({ kind: z.literal('member'), id: Id }),
+])
+export type AgentChatReference = z.infer<typeof AgentChatReference>
+
+/**
+ * AGT-4: a reference of a sent question as its chip shows it: what the item was called when the question was sent, and
+ * what its link needs. A document's `passage` is the start of the text the person added (`quote`) and its length.
+ */
+export const AgentChatMessageReference = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('document'),
+    id: Id,
+    /** The section's heading: its slug and its text (null: the whole document). */
+    headingId: HeadingSlug.nullable(),
+    heading: z.string().max(300).nullable(),
+    title: z.string().max(300),
+    documentKind: z.string().max(40),
+    /** A spec document's spec, and where its page is; a project document's name (product, steering, system design). */
+    specId: Id.nullable(),
+    specSlug: z.string().max(100).nullable(),
+    documentName: z.string().max(64).nullable(),
+    passage: z.strictObject({ quote: z.string().max(AGENT_CHAT_LIMITS.passageQuoteChars), chars: z.number().int().min(1) }).nullable(),
+  }),
+  z.strictObject({ kind: z.literal('workItem'), id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }),
+  z.strictObject({ kind: z.literal('feedbackItem'), id: Id, number: z.number().int().min(1), title: z.string().max(300) }),
+  z.strictObject({ kind: z.literal('theme'), id: Id, number: z.number().int().min(1), title: z.string().max(300) }),
+  z.strictObject({ kind: z.literal('knowledgeFile'), id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS) }),
+  z.strictObject({ kind: z.literal('member'), id: Id, name: z.string().max(200) }),
+])
+export type AgentChatMessageReference = z.infer<typeof AgentChatMessageReference>
+
 export const AgentChatMessage = z.strictObject({
   id: Id,
   chatId: Id,
@@ -334,6 +404,8 @@ export const AgentChatMessage = z.strictObject({
    * asked before AGT-1.
    */
   context: AgentChatMessageContext.nullable().optional(),
+  /** AGT-4: what a question pointed the agent at, as its chips show it. Absent on answers and on questions without any. */
+  references: z.array(AgentChatMessageReference).max(AGENT_CHAT_LIMITS.referencesPerMessage).optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,
@@ -389,6 +461,14 @@ export const SendAgentChatMessageBody = z.strictObject({
     .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
   /** AGT-1: what this question is about; absent: the chat's own context; null: none (the person removed the chip). */
   context: AgentChatMessageContext.nullable().optional(),
+  /** AGT-4: the items the question points the agent at (the same one twice counts once); their passages `passageBytes` in all. */
+  references: z
+    .array(AgentChatReference)
+    .max(AGENT_CHAT_LIMITS.referencesPerMessage)
+    .refine((refs) => refs.reduce((n, r) => n + (r.kind === 'document' && r.passage ? utf8Bytes(r.passage) : 0), 0) <= AGENT_CHAT_LIMITS.passageBytes, {
+      message: `the passages must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes in all`,
+    })
+    .optional(),
 })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
@@ -546,7 +626,8 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
-    maxBodyBytes: 65_536,
+    /** AGT-4: 30 references with 64 KB of passages, even when JSON writes each character of them as six (`\u0001`). */
+    maxBodyBytes: 524_288,
   }),
   'specs.agentChats.events': defineRoute({
     id: 'specs.agentChats.events',

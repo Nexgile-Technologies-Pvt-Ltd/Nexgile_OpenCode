@@ -17,6 +17,7 @@ import type {
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
 export interface AgentChatRow {
   id: string
@@ -56,13 +57,16 @@ export interface AgentChatMessageRow {
   model: string | null
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
+  /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
+  references: StoredReference[]
   createdAt: Date
   finishedAt: Date | null
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references'> & {
   context: unknown
+  refs: unknown
   maxCostUsd: string | null
   costUsd: string | null
   citations: unknown
@@ -73,13 +77,14 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = (r: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
   citations: Array.isArray(r.citations) ? (r.citations as AgentChatCitation[]) : [],
   proposals: Array.isArray(r.proposals) ? (r.proposals as AgentChatProposal[]) : [],
   maxCostUsd: num(r.maxCostUsd),
   costUsd: num(r.costUsd),
   context: r.role === 'person' ? messageContextOf(r.context) : undefined,
+  references: r.role === 'person' ? storedReferencesOf(refs) : [],
 })
 
 /** AUTO-1: the chat's automation, its name, its run and the run's turn (a chat of `c`). */
@@ -161,7 +166,7 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
 export async function readMessages(tx: OrgTx, chatId: string): Promise<AgentChatMessageRow[]> {
   const rows = await tx.named('specs.agent_chat.messages')<RawMessage>`
     select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context,
+               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
                created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages
     where org_id = ${tx.orgId} and chat_id = ${chatId}
     order by created_at, id`
@@ -173,11 +178,11 @@ export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: b
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.message_lock')<RawMessage>`
         select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context,
+               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
                created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} for update`
     : await tx.named('specs.agent_chat.message')<RawMessage>`
         select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context,
+               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
                created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
   return rows[0] ? messageOf(rows[0]) : null
 }
@@ -187,11 +192,11 @@ export async function streamingMessage(tx: OrgTx, chatId: string, opts: { lock?:
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.streaming_lock')<RawMessage>`
         select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context,
+               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
                created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming' for update`
     : await tx.named('specs.agent_chat.streaming')<RawMessage>`
         select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context,
+               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
                created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming'`
   return rows[0] ? messageOf(rows[0]) : null
 }
@@ -233,6 +238,7 @@ export function messageJson(m: AgentChatMessageRow): AgentChatMessage {
     proposals: m.proposals,
     toolsUnreachable: m.toolsUnreachable,
     ...(m.context !== undefined ? { context: m.context } : {}),
+    ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
     costUsd: m.costUsd,
     model: m.model,
     createdAt: iso(m.createdAt),

@@ -778,7 +778,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
@@ -815,6 +815,24 @@ the same as a chat that is not there, to project members, admins and other organ
   description, a feedback item with its theme (never its submitter), a theme with its newest 20 items, a knowledge
   file's text, a page's name; a heading the document no longer has is left out. A follow-up (`followUp`) carries the
   context only when it changed since the person's previous question, or when they may no longer read it.
+- **References** (AGT-4.1, references.ts): what a question points the agent at besides its context (the web app's @
+  picker and Add to chat). `AgentChatReference` is `{ kind: 'document', id, headingId?, passage? }` (the whole
+  document, the section under a heading, or text the person selected in it), `{ kind: 'workItem' | 'feedbackItem' |
+  'theme' | 'knowledgeFile', id }` or `{ kind: 'member', id }` (a person with a role on the project); 30 at most and
+  65,536 bytes of passages in all (400 `validation_failed`). `checkedReferences` reads each as the person with
+  `readableContext`'s rules, a member by their role on the project: one that is not there or not theirs to read answers
+  404 `not_found` with `details` `{ reason: 'reference_not_found', index }` (the first refused) and nothing is stored;
+  the same item twice is kept once; a heading the document lacks is dropped. The question stores them in
+  `spec_agent_chat_messages.refs` (migration 0100) with what each chip shows as sent (`AgentChatMessageReference`: a
+  title, a heading's text, a key, a number, a name; a passage's first 200 characters and its length), and the passages'
+  text, which the API never answers. The turn reads them again as the person (`promptReferencesOf`) and puts them right
+  before the question inside `<untrusted_reference>` tags (`agentChatReferenceLines`): a document's text or its
+  heading's section, a passage, a work item's description, a feedback item's text (never its submitter), a theme with
+  its newest items, a knowledge file's text, a member's name and role; their texts 200,000 characters in all
+  (`AGENT_CHAT_PROMPT_SOURCE_CHARS`; the shorter kept whole, the longer cut evenly, saying which tool reads the rest);
+  one the person may no longer read is left out and counted. A new session's conversation names an earlier question's
+  references, without their text. Kill switch `specs.agent_chat_references`: off, a question with references answers 403
+  `feature_disabled` and a turn leaves them out. They are in the person's export, and go with the chat.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
