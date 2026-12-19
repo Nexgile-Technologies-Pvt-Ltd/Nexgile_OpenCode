@@ -29,9 +29,10 @@
  *   is opened on each remote caret move), which costs about 30 ms a time on a 200 KB document.
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
- * - Tables (EDT-4): SPC-15's table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a
- *   paste into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView` (its widths are the editor's
- *   alone, never in the Markdown). A column is not resized while Suggesting: a suggestion holds text only.
+ * - Tables (EDT-4): the table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a paste
+ *   into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView`. A dragged width is a cell attribute
+ *   of the shared document (everyone in it sees it, and a reload keeps it), never in the Markdown. A column is not
+ *   resized while Suggesting: a suggestion holds text only.
  */
 import { Extension, type AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -420,10 +421,6 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
   })
 
 /**
- * EDT-4: a table drawn by prosemirror-tables' view (a scrolling wrapper, and the column widths a person dragged in a
- * `colgroup`), with the attributes of a whole-block suggestion on the wrapper, as the schema draws them on other blocks.
- */
-/**
  * A table wider than the page scrolls in its own box (`.tableWrapper`), which the keyboard has to reach too (WCAG
  * 2.1.1, axe's scrollable-region-focusable). While the document can be edited, the caret goes into every cell and the
  * box scrolls to it: `contenteditable` on the box says so (the box inherits it anyway, so the editor behaves the
@@ -439,6 +436,10 @@ export function markTableRegion(wrapper: HTMLElement, editable: boolean, label: 
   }
 }
 
+/**
+ * EDT-4: a table drawn by prosemirror-tables' view (a scrolling wrapper, and the column widths a person dragged in a
+ * `colgroup`), with the attributes of a whole-block suggestion on the wrapper, as the schema draws them on other blocks.
+ */
 export class SpecTableView extends TableView {
   constructor(node: ProseMirrorNode, cellMinWidth: number, view?: EditorView, regionLabel = '') {
     super(node, cellMinWidth)

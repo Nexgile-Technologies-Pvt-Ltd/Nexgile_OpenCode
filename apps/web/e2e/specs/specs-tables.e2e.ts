@@ -20,7 +20,8 @@
  *   column width is not in the Markdown; reload; 320 px (the table scrolls in its own box, the page does not, and the
  *   caret takes the box along); a Viewer sees the table with no menu, cannot type in it, and at 320 px reaches its box
  *   as a region in the tab order and scrolls it with the arrow keys. A long word wraps inside its cell; a paste over
- *   256 KB into a cell is refused; a double click on Insert table inserts two tables.
+ *   256 KB into a cell is refused; a double click on Insert table inserts two tables. A dragged column width shows for
+ *   the other person and a reload keeps it (the shared document holds it), and the Markdown has none.
  *
  * Firefox and WebKit are not run in the development container.
  */
@@ -346,7 +347,7 @@ test('corner cases: Insert table, scripts and emoji, a typed pipe, pastes, keys 
   await expect(table(page, 1).locator('th')).toHaveText(['Region', 'Users'])
   await expect(table(page, 1).locator('td')).toHaveText(['EU west', '12 400'])
 
-  // a dragged column width is the editor's alone: not in the Markdown
+  // a dragged column width is not in the Markdown
   markdown = await editorMarkdown(page, 'design')
   const firstHeader = table(page).locator('th').first()
   const box = (await firstHeader.boundingBox())!
@@ -457,4 +458,34 @@ test('a cell: a long word wraps inside it, a paste over 256 KB into it is refuse
   const markdown = await editorMarkdown(page, 'design')
   expect(markdown.endsWith('End.\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n')).toBe(true)
   expect(marked.lexer(markdown).filter(t => t.type === 'table')).toHaveLength(3)
+})
+
+test('a dragged column width: the other person sees it, a reload keeps it, and the Markdown has none', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(90_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await designSpec(team, { [EDITOR]: 'editor' }, OWNERS)
+  const other = team.people[EDITOR]!.page
+  await openDocument(page, team, target, 'design')
+  await openDocument(other, team, target, 'design')
+  const firstHeader = (p: Page) => table(p).locator('th').first()
+  const width = async (p: Page) => Math.round((await firstHeader(p).boundingBox())!.width)
+  const before = await width(page)
+  expect(await width(other)).toBe(before)
+
+  await caretAtEndOf(page, 'Part')
+  const box = (await firstHeader(page).boundingBox())!
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2)
+  await expect(editorContent(page)).toHaveClass(/resize-cursor/)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width + 120, box.y + box.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(() => width(page)).toBeGreaterThan(before + 80)
+  const dragged = await width(page)
+  await expect.poll(() => width(other), { timeout: 10_000 }).toBe(dragged)
+
+  await other.reload()
+  await expect(other.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => width(other), { timeout: 10_000 }).toBe(dragged)
+  expect(await editorMarkdown(other, 'design')).toBe(OWNERS)
+  expect(await storedMarkdown(team, documentId)).toBe(OWNERS)
 })

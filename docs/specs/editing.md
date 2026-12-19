@@ -103,8 +103,10 @@ someone writes, imports or pastes at the top level of a document. A table inside
 - **The first row is the header row**, and a column's alignment is its header cell's, as in the Markdown: a row
   inserted above the header becomes the header, deleting the header row makes the next row the header, and the
   columns keep their alignment either way.
-- **Column widths** are dragged at a column's right edge. They are the editor's own, until the page is reloaded:
-  Markdown has no column widths, so they are not saved and nobody else sees them.
+- **Column widths** are dragged at a column's right edge. Everyone in the document sees the new width, and it is
+  still there after a reload: it is kept with the document's live copy. Markdown has no column widths, so the
+  Markdown, and anything made from it (an export, the repository's copy, a document imported or restored from
+  Markdown), has even columns.
 - **What the Markdown holds.** A table nobody changes is written back exactly as it was (its spacing, a row with a
   cell missing or one too many, the delimiter row as written), however much is edited around it. Once a cell of it
   changes, the table is written in one form: `| a | b |` with a space each side, every row as wide as the widest,

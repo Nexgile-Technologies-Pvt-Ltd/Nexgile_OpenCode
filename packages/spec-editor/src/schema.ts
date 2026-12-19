@@ -270,7 +270,7 @@ const cellAlign = {
 /**
  * The attributes prosemirror-tables' commands read on every cell. Spans are always 1 (GFM has no merged cells; one
  * pasted from HTML is read as 1); `colwidth` is the width a person dragged a column to, kept in the shared document
- * for the editor only: neither is drawn as an attribute, written to the Markdown or hashed.
+ * (everyone in it sees it) but not in the Markdown: none is drawn as an attribute, written to the Markdown or hashed.
  */
 const cellAttributes = () => ({
   align: cellAlign,
