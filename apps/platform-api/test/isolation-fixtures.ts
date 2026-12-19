@@ -1902,6 +1902,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+  // ACC-3: the project home
+  'specs.projects.home': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // EDT-7: a document shared with one member of A
   'specs.shares.list': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.shares.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId }, body: { role: 'commenter' } })),

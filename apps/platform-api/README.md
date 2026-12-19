@@ -110,6 +110,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET`, `PATCH`, `DELETE /specs/:specId`, `POST /specs/:specId/restore` | `specs.specs.get`, `.update`, `.delete`, `.restore` | `specs.document.read`, `specs.document.edit`, `specs.spec.delete` (delete and restore) |
 | `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
 | `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |
+| `GET …/:projectId/home` | `specs.projects.home` (ACC-3: the project home, session only. `needsAttention`: review requests asking the person that they may still approve, documents with pending suggestions of others (people who may decide them), documents with comment threads of the person's that others wrote in since they opened them, open status proposals (people who may change work items) and the person's blocked work items, each its count and first 10; `prompts`: the prompt chips that apply and the person may act on. `packages/platform-client/src/schemas/specs-home.ts`) | `specs.project.view` |
 
 Lists are cursor-paginated (`?cursor=&limit=`, 1 to 100, default 25). Limits are `SPECS_MAX_*`
 ([docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration); 422 `limit_reached`), and rate limits

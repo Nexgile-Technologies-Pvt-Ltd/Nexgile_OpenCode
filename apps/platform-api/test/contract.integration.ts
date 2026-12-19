@@ -535,6 +535,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
     return out
   },
+  // ACC-3: the owner's home of a project with a spec: no review asked of them, and no "first spec" prompt
+  'specs.projects.home': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.home', { params: { orgId: s.orgId, projectId: s.projectId } })
+    expect(out.needsAttention.approvals).toEqual({ count: 0, items: [] })
+    expect(out.prompts).not.toContain('first_spec')
+    return out
+  },
   // PLT-17. The process's store is its own memory and no consumer route creates an upload yet, so the objects are rows:
   // a pending upload of the owner to complete, a ready one to describe and sign, and the owner's personal export.
   'objects.complete': async () => {

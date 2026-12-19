@@ -368,8 +368,8 @@ describe("AGT-4.2: a chat's files", () => {
     expect(body({ name: '' })).toBe(false)
     expect(body({ name: 'n'.repeat(201) })).toBe(false)
     expect(body({ extra: true })).toBe(false)
-    for (const t of ['application/pdf', 'text/markdown', 'image/png', 'image/webp']) expect(AGENT_CHAT_ATTACHMENT_TYPES).toContain(t)
-    expect(AGENT_CHAT_ATTACHMENT_TYPES).not.toContain('image/svg+xml')
+    for (const t of ['application/pdf', 'text/markdown', 'image/png', 'image/webp'] as const) expect(AGENT_CHAT_ATTACHMENT_TYPES).toContain(t)
+    expect(AGENT_CHAT_ATTACHMENT_TYPES as readonly string[]).not.toContain('image/svg+xml')
   })
 
   test('a question sends at most 20 files, each once', () => {

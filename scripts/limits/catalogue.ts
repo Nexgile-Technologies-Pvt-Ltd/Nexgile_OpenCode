@@ -189,6 +189,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.keepBuiltin', 'SSK-3.1'],
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
+  ['specs.projects.home', 'ACC-3'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],

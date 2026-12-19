@@ -245,6 +245,11 @@
  * TST-2.1 (2026-12-19): the `test_cases` proposal of an Ask the agent answer (its cases with their steps and criteria,
  * `testCases` on an applied proposal, the `specs.agent_test_cases` flag), which the chat's Create drafts card shows,
  * add 870 bytes minified and 344 gzip (measured on AGT-3.1's 359,582 and 85,298), within the budgets above.
+ *
+ * ACC-3.1 (2026-12-19): the project home's route and its answer (five needs-attention lists, the six prompt ids), which
+ * the project home page calls, add 1,823 bytes minified and 485 gzip (362,218 and 86,012 on Linux before them, with
+ * SPJ-1 and TST-2.1; 364,041 and 86,497 with them), past 354 KB by 1,545 bytes and 84 KB by 481. The budgets are now
+ * 356 KB and 85 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -260,7 +265,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 354 * 1024, gzipBytes: 84 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 356 * 1024, gzipBytes: 85 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

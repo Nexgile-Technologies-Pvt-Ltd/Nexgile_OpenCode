@@ -30,6 +30,7 @@ import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
+import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
@@ -85,6 +86,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...SPECS_ROUTES,
+  ...SPECS_HOME_ROUTES,
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
