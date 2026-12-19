@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
+import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles, SUPERSEDED_SHA256 } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -330,6 +330,49 @@ describe('bun run db:migrate', () => {
     const run = await migrateCli(['up'], t.url)
     expect(run.code).toBe(0)
     expect(run.stdout).toContain(`note: migration ${String(fileCount + 1).padStart(4, '0')}_from_the_future is applied but not in this release`)
+  })
+
+  test("a developer's database that ran AGT-9's first 0140 records the current copy, and 0145 rebuilds its index (#800)", async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const current = readMigrationFiles().find((f) => f.id === 140)!
+    // The state such a database is in: the first 0140 recorded, its index built inside the transaction, no 0145 yet.
+    await t.admin`delete from schema_migrations where id = 145`
+    await t.admin.unsafe('drop index spec_agent_chat_messages_waiting_idx')
+    await t.admin.unsafe(
+      "create index spec_agent_chat_messages_waiting_idx on spec_agent_chat_messages (org_id, chat_id, queued_at, id) where status in ('queued', 'steering')",
+    )
+    await t.admin`update schema_migrations set sha256 = ${SUPERSEDED_SHA256[140]![0]!} where id = 140`
+    expect((await migrateCli(['status'], t.url)).stdout).toContain('applied 0140_agent_chat_queue.sql (an earlier copy; up records the current one)')
+
+    const run = await migrateCli(['up'], t.url)
+    expect(run.stderr).toBe('')
+    expect(run.code).toBe(0)
+    expect(run.stdout).toContain('note: this database ran an earlier copy of 0140_agent_chat_queue.sql; recorded the current copy')
+    expect(run.stdout).toMatch(/^applied 0145_agent_chat_queue_index\.sql in \d+ ms \(outside a transaction\)$/m)
+    expect((await t.admin`select sha256 from schema_migrations where id = 140`) as unknown).toEqual([{ sha256: current.sha256 }])
+    const [index] = await t.admin`
+      select i.indisvalid as valid, pg_get_indexdef(i.indexrelid) as def from pg_index i
+      where i.indexrelid = 'spec_agent_chat_messages_waiting_idx'::regclass`
+    expect(index.valid).toBe(true)
+    expect(index.def).toContain('(org_id, chat_id, queued_at, id) WHERE (status = ANY')
+
+    const again = await migrateCli(['up'], t.url)
+    expect(again.code).toBe(0)
+    expect(again.stdout.trim()).toBe('nothing to apply')
+    const status = await migrateCli(['status'], t.url)
+    expect(status.code).toBe(0)
+    expect(status.stdout).not.toContain('earlier copy')
+    expect(status.stdout).not.toContain('changed since')
+  })
+
+  test('a copy of a superseded migration that is not listed still stops the run', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    await t.admin`update schema_migrations set sha256 = ${'0'.repeat(64)} where id = 140`
+    const run = await migrateCli(['up'], t.url)
+    expect(run.code).toBe(2)
+    expect(run.stdout).toContain('error: 0140_agent_chat_queue.sql was changed after it was applied')
   })
 
   test('status lists applied and pending files', async () => {

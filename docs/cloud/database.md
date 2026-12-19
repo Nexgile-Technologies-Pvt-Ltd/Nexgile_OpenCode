@@ -699,12 +699,16 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
 - A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.
   The run prints `failed <file>: <PostgreSQL's message> (SQLSTATE …)`, exits 1, and the next run retries the file.
 - Each applied file is recorded with its sha256. An applied file that was edited stops the run with exit 2 naming the
-  file. So does a missing or duplicated number.
+  file. So does a missing or duplicated number. The one exception is `SUPERSEDED_SHA256` in `migrate.ts`: a migration
+  edited after it merged but before staging or production ran it, with the sha256 of its earlier copy. A developer's
+  database that ran that copy has the current copy recorded instead (`migration_superseded`), and a later migration
+  repairs the difference. It lists only 0140, whose first copy built its index inside the transaction (#800); 0145
+  drops and rebuilds that index concurrently.
 - Output: `applied 0001_base.sql in 41 ms` per file, or `nothing to apply`. With `--json`, and by default in staging
   and production, each line is a JSON log line instead (`service: "nexgile-migrate"`, the text line as `msg`) with the
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
-  `migration_changed`, `migration_unknown`, `database_created` or `migrate_error`; `--text` forces the plain lines. The
-  connection string never appears in either.
+  `migration_changed`, `migration_unknown`, `migration_superseded`, `database_created` or `migrate_error`; `--text`
+  forces the plain lines. The connection string never appears in either.
 - A file whose first line is `-- migrate: no-transaction` (only for `CREATE INDEX CONCURRENTLY` and its kin, OPS-03)
   runs one statement at a time outside a transaction, and is recorded once every statement succeeded; after a failure
   the next run starts it again from the top. See [deploy.md](deploy.md#migration-rules) for what it may hold.

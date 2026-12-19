@@ -105,21 +105,42 @@ export function pad(id: number): string {
   return String(id).padStart(4, '0')
 }
 
+/**
+ * The one exception to "an applied file never changes": a migration edited after it merged but before staging or
+ * production ran it, by number, with the sha256 of each earlier copy. Only a developer's own database (`--local-db`,
+ * the Docker stack, a test database kept between runs) can hold such a copy; `up` records the current copy for it
+ * instead of stopping, and a later migration repairs what the earlier copy did differently. Never list a migration
+ * that staging or production ran.
+ */
+export const SUPERSEDED_SHA256: Readonly<Record<number, readonly string[]>> = {
+  // AGT-9's first 0140 built its partial index inside the transaction (#800); 0145 drops it and builds it concurrently.
+  140: ['e6456a1a8867c294a9d9c1225c637feaab95d4694f3d13fb1dfbd84f52e28cea'],
+}
+
 export interface MigrationPlan {
   pending: MigrationFile[]
   /** Applied rows whose file changed since. */
   changed: MigrationFile[]
+  /** Applied rows that hold an earlier copy listed in SUPERSEDED_SHA256: `up` records the current copy. */
+  superseded: MigrationFile[]
   /** Applied ids with no file here (a newer release migrated this database). */
   unknown: AppliedMigration[]
 }
 
 /** Compare the files with the applied rows. */
-export function planMigrations(files: MigrationFile[], applied: AppliedMigration[]): MigrationPlan {
+export function planMigrations(
+  files: MigrationFile[],
+  applied: AppliedMigration[],
+  supersededSha256: Readonly<Record<number, readonly string[]>> = SUPERSEDED_SHA256,
+): MigrationPlan {
   const byId = new Map(applied.map((a) => [a.id, a]))
   const fileIds = new Set(files.map((f) => f.id))
+  const differs = files.filter((f) => byId.has(f.id) && byId.get(f.id)!.sha256 !== f.sha256)
+  const earlierCopy = (f: MigrationFile) => supersededSha256[f.id]?.includes(byId.get(f.id)!.sha256) ?? false
   return {
     pending: files.filter((f) => !byId.has(f.id)),
-    changed: files.filter((f) => byId.has(f.id) && byId.get(f.id)!.sha256 !== f.sha256),
+    changed: differs.filter((f) => !earlierCopy(f)),
+    superseded: differs.filter(earlierCopy),
     unknown: applied.filter((a) => !fileIds.has(a.id)).sort((a, b) => a.id - b.id),
   }
 }
@@ -143,6 +164,7 @@ export interface MigrationEvent {
     | 'migration_failed'
     | 'migration_changed'
     | 'migration_unknown'
+    | 'migration_superseded'
     | 'migrations_up_to_date'
     | 'database_created'
     | 'migrate_error'
@@ -240,6 +262,11 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
         report({ level: 'error', event: 'migration_changed', msg: `error: ${f.file} was changed after it was applied (sha256 differs); add a new migration instead`, migration: f.file })
       }
       return { code: 2, applied }
+    }
+    for (const f of plan.superseded) {
+      const earlier = rows.find((r) => r.id === f.id)!.sha256
+      await conn`update schema_migrations set sha256 = ${f.sha256} where id = ${f.id} and sha256 = ${earlier}`
+      report({ level: 'info', event: 'migration_superseded', msg: `note: this database ran an earlier copy of ${f.file}; recorded the current copy (a later migration repairs the difference)`, migration: f.file })
     }
     for (const u of plan.unknown) {
       const migration = `${pad(u.id)}_${u.name}.sql`
@@ -361,7 +388,8 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
     const exists = (await sql`select to_regclass('public.schema_migrations') as t`)[0]?.t
     const rows = exists ? ((await sql`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]) : []
     const plan = planMigrations(files, rows)
-    for (const r of rows) print(`applied ${pad(r.id)}_${r.name}.sql${plan.changed.some((c) => c.id === r.id) ? ' (file changed since)' : ''}`)
+    const note = (id: number) => (plan.changed.some((c) => c.id === id) ? ' (file changed since)' : plan.superseded.some((c) => c.id === id) ? ' (an earlier copy; up records the current one)' : '')
+    for (const r of rows) print(`applied ${pad(r.id)}_${r.name}.sql${note(r.id)}`)
     for (const p of plan.pending) print(`pending ${p.file}`)
     if (rows.length === 0 && plan.pending.length === 0) print('no migrations')
     return { code: plan.changed.length > 0 ? 2 : 0, applied: rows, pending: plan.pending }

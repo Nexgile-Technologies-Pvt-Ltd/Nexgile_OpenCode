@@ -12,6 +12,7 @@ import {
   readGlobalTables,
   readMigrationFiles,
   sha256,
+  SUPERSEDED_SHA256,
   wantsJson,
   type MigrationFile,
 } from '../migrate.ts'
@@ -118,6 +119,44 @@ describe('planMigrations', () => {
     expect(plan.unknown.map((u) => u.id)).toEqual([2, 3])
     expect(plan.pending).toEqual([])
     expect(plan.changed).toEqual([])
+  })
+
+  test('an applied earlier copy listed as superseded is not a change; any other copy still is', () => {
+    const files = [file(1, 'm1', 'select 10;'), file(2, 'm2', 'select 20;')]
+    const superseded = { 1: [sha256('select 1;')], 2: [sha256('select 2;')] }
+    const plan = planMigrations(
+      files,
+      [
+        { id: 1, name: 'm1', sha256: sha256('select 1;') },
+        { id: 2, name: 'm2', sha256: sha256('select 2 -- edited by hand;') },
+      ],
+      superseded,
+    )
+    expect(plan.superseded.map((f) => f.file)).toEqual(['0001_m1.sql'])
+    expect(plan.changed.map((f) => f.file)).toEqual(['0002_m2.sql'])
+    expect(plan.pending).toEqual([])
+  })
+
+  test('the current copy of a superseded migration is neither superseded nor changed', () => {
+    const files = [file(1, 'm1', 'select 10;')]
+    const plan = planMigrations(files, [{ id: 1, name: 'm1', sha256: files[0]!.sha256 }], { 1: [sha256('select 1;')] })
+    expect(plan.superseded).toEqual([])
+    expect(plan.changed).toEqual([])
+  })
+
+  test('SUPERSEDED_SHA256 lists only earlier copies, and 0145 repairs the one copy of 0140 it lists', () => {
+    const files = new Map(readMigrationFiles().map((f) => [f.id, f]))
+    expect(Object.keys(SUPERSEDED_SHA256)).toEqual(['140'])
+    for (const [id, earlier] of Object.entries(SUPERSEDED_SHA256)) {
+      const current = files.get(Number(id))
+      expect(current).toBeDefined()
+      expect(earlier).not.toContain(current!.sha256)
+    }
+    // The first 0140 built spec_agent_chat_messages_waiting_idx in its transaction; 0145 drops it and builds it again.
+    const repair = files.get(145)!
+    expect(repair.noTransaction).toBe(true)
+    expect(repair.sql).toContain('drop index concurrently if exists spec_agent_chat_messages_waiting_idx')
+    expect(repair.sql).toContain('create index concurrently spec_agent_chat_messages_waiting_idx')
   })
 })
 
