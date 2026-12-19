@@ -24,6 +24,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
+import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -223,6 +224,8 @@ beforeAll(async () => {
   }
   // the agent part (M2): a fake runner that checks out the pull request's head and answers as `script` says
   api = w.app()
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  await shareAiConnection(api, P.owner, A)
   collab = await startCollab({
     db: w.t.db,
     config: { ...api.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },

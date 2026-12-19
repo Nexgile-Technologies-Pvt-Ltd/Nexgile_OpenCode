@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
+import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
@@ -60,6 +61,8 @@ beforeAll(async () => {
   registerDocumentJobKinds()
   // SPC-04: suggestions change live documents through this process's co-editing service, as main.ts starts it
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  // ACC-2: agent jobs and Ask the agent work on the organisation's default shared AI connection
+  await shareAiConnection(w, c.members.A.owner, A)
 }, 120_000)
 afterAll(async () => {
   await collab?.close()
@@ -449,6 +452,8 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.agentJobs.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agent-jobs`) },
   'specs.agentJobs.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/agent-jobs/${s.agentJobId}`) },
+  // ACC-2 (the rest of its cases: src/specs/agent-jobs/__tests__/readiness.integration.ts)
+  'specs.agentJobs.readiness': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agent-readiness`) },
   // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
   'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
   // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)

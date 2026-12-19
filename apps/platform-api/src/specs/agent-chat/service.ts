@@ -41,6 +41,7 @@ import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../
 import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
+import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
@@ -179,6 +180,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+      // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
+      await refuseWhenNotReady(tx, chat.projectId)
       if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
       const nowMs = env.now()
       await lockOrgAgentJobs(tx)

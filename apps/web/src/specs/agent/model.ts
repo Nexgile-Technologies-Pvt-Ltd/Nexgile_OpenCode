@@ -161,6 +161,12 @@ export interface AgentProblem {
   silent?: boolean
 }
 
+/** ACC-2: the sentence of each reason of 409 `agent_not_ready` (`no_default_connection` is ERROR_CODES' own). */
+const NOT_READY_KEYS: Readonly<Record<string, string>> = {
+  connection_not_shared: 'specs.agent.errors.agentNotShared',
+  connection_failing: 'specs.agent.errors.agentConnectionFailing',
+}
+
 /** The create route's own refusals, with the sentence `ERROR_CODES` names for each. */
 const CREATE_CODES = ['invalid_target', 'document_too_large', 'phase_gate', 'phase_approved'] as const
 
@@ -170,6 +176,11 @@ export function agentProblem(error: unknown): AgentProblem {
   const code = codeOf(error)
   const status = statusOf(error)
   if (code && (CREATE_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CREATE_CODES)[number]].i18nKey }
+  // ACC-2: no AI connection the agent can use, for a job and for Ask the agent's question alike
+  if (code === 'agent_not_ready') {
+    const reason = detailString(error, 'reason')
+    return { key: reason && Object.hasOwn(NOT_READY_KEYS, reason) ? NOT_READY_KEYS[reason]! : ERROR_CODES.agent_not_ready.i18nKey }
+  }
   if (code === 'job_running') {
     const name = detailString(error, 'requestedByName')
     return name ? { key: 'specs.agent.errors.jobRunningBy', values: { name } } : { key: ERROR_CODES.job_running.i18nKey }

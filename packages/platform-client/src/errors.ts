@@ -137,6 +137,11 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  /**
+   * ACC-2: the project's agent has no AI connection to work with, so nothing was queued (`details.reason`, one of
+   * `AGENT_NOT_READY_REASONS`; `GET …/agent-readiness` says the same before anyone presses a button).
+   */
+  agent_not_ready: { status: 409, i18nKey: 'specs.agent.errors.agentNotReady' },
   // SAG-09: Ask the agent.
   /** An answer of this chat is still streaming: wait for it or cancel it. */
   turn_in_progress: { status: 409, i18nKey: 'specs.agent.chat.errors.turnInProgress' },

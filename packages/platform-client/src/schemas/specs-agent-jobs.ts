@@ -6,6 +6,7 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs   specs.agentJobs.list     specs.project.view
  * GET    /api/v1/orgs/:orgId/agent-jobs/:jobId                      specs.agentJobs.get      specs.project.view
  * POST   /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel               specs.agentJobs.cancel   the person who asked, or an Admin
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness  specs.agentJobs.readiness  specs.project.view (ACC-2)
  *
  * The web app polls `specs.agentJobs.get` every 2 seconds until the job is final; the suggestions reach every open
  * editor through SPC-02's sync.
@@ -70,6 +71,8 @@ export const AGENT_JOB_ERRORS = {
   checkout_failed: 'specs.agent.errors.checkoutFailed',
   /** SAG-08: the project has no connected repository any more. */
   no_repository: 'specs.agent.errors.noRepository',
+  /** ACC-2: an automation's job found no AI connection the project's agent can use (`errorDetail`: the reason). */
+  no_ai_connection: 'specs.agent.errors.noAiConnection',
 } as const
 export type AgentJobErrorCode = keyof typeof AGENT_JOB_ERRORS
 export const AGENT_JOB_ERROR_CODES = Object.keys(AGENT_JOB_ERRORS) as AgentJobErrorCode[]
@@ -314,6 +317,46 @@ export const AgentJobList = z.strictObject({
   next: z.string().min(1).max(512).nullable(),
 })
 
+/**
+ * ACC-2: why the project's agent cannot work now. `no_default_connection`: the organisation's AI policy names no shared
+ * connection as the workspaces' default (or names one that is gone). `connection_not_shared`: the default connection is
+ * shared with selected workspaces only, and the project's agent workspace is not one of them (or does not exist yet).
+ * `connection_failing`: a workspace reported an error of the default connection that lasts until a person changes it
+ * (`AGENT_BLOCKING_CONNECTION_ERRORS`; replacing the key or editing the models clears it). `feature_disabled`: the kill
+ * switch `specs.agent_drafting` is off.
+ */
+export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled'] as const
+export type AgentNotReadyReason = (typeof AGENT_NOT_READY_REASONS)[number]
+
+/**
+ * The connection errors (`AI_CONNECTION_ERROR_CODES`) that stop the agent: a refused or expired key or a model the
+ * provider does not offer fails every turn until a person replaces the key or edits the models, and either clears the
+ * error (`docs/cloud/organisation-ai.md`, "What clears it"). The others (a rate limit, an outage, the network, billing
+ * or a data policy settled at the provider) may pass without a change of the connection, so they do not stop it.
+ */
+export const AGENT_BLOCKING_CONNECTION_ERRORS = ['invalid_api_key', 'invalid_credentials', 'expired_oauth_token', 'token_expired', 'invalid_model', 'model_no_tool_support'] as const
+
+/**
+ * `GET …/agent-readiness`: whether the project's agent can work, and who can fix it. `connection` names the default
+ * connection when there is one; its `lastError` (the newest error a workspace reported, WEB-17) only for those who may
+ * change the connection (`canFix`), as the AI settings page shows it. Only an error of
+ * `AGENT_BLOCKING_CONNECTION_ERRORS` stops the agent (`connection_failing`); any other is shown and the agent goes on.
+ * Never a key, its last four characters or an address.
+ */
+export const AgentReadiness = z.strictObject({
+  ready: z.boolean(),
+  reason: z.enum(AGENT_NOT_READY_REASONS).nullable(),
+  /** The person may set up the organisation's AI connections (`secret.org.manage`: owners and admins). */
+  canFix: z.boolean(),
+  connection: z
+    .strictObject({
+      name: z.string(),
+      lastError: z.strictObject({ code: z.string(), at: Timestamp }).nullable(),
+    })
+    .nullable(),
+})
+export type AgentReadiness = z.infer<typeof AgentReadiness>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const JobParams = z.strictObject({ orgId: Id, jobId: Id })
 
@@ -347,6 +390,15 @@ export const SPECS_AGENT_JOB_ROUTES = {
     path: '/api/v1/orgs/:orgId/agent-jobs/:jobId',
     params: JobParams,
     response: AgentJobAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.agentJobs.readiness': defineRoute({
+    id: 'specs.agentJobs.readiness',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness',
+    params: ProjectParams,
+    response: AgentReadiness,
     auth: 'session',
     scope: 'org',
   }),

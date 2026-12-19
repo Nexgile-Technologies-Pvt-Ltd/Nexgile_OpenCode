@@ -267,6 +267,22 @@ describe('the sentence of a refused request', () => {
     expect(agentProblem(err('document_too_large', 422, { max: 200000 }))).toEqual({ key: 'specs.agent.errors.documentTooLarge' })
   })
 
+  test('ACC-2: no AI connection the agent can use: the sentence says who sets one up, never a retry', () => {
+    const problem = agentProblem(err('agent_not_ready', 409, { reason: 'no_default_connection' }))
+    expect(problem).toEqual({ key: 'specs.agent.errors.agentNotReady' })
+    expect(en(problem.key)).toBe("The agent has no AI connection to work with. Ask an organisation owner or admin to set one up in the organisation's AI settings.")
+    expect(en('specs.agent.errors.agentNotReady_personalSpace')).toBe("The agent has no AI connection to work with. Set one up in your personal space's AI settings.")
+    // each reason has its sentence; an unknown reason, none, or one that names an Object property gets the general one
+    expect(agentProblem(err('agent_not_ready', 409, { reason: 'connection_not_shared' }))).toEqual({ key: 'specs.agent.errors.agentNotShared' })
+    expect(agentProblem(err('agent_not_ready', 409, { reason: 'connection_failing' }))).toEqual({ key: 'specs.agent.errors.agentConnectionFailing' })
+    for (const details of [{ reason: 'something_new' }, {}, undefined, { reason: 'constructor' }, { reason: '__proto__' }, { reason: 7 }]) {
+      expect(agentProblem(err('agent_not_ready', 409, details))).toEqual({ key: 'specs.agent.errors.agentNotReady' })
+    }
+    expect(en('specs.agent.errors.agentConnectionFailing')).toBe("The organisation's AI connection is failing, so the agent can't work. Ask an organisation owner or admin to check it in the organisation's AI settings.")
+    // an automation's job refused by the dispatcher
+    expect(jobErrorKey({ status: 'refused', errorCode: 'no_ai_connection' })).toBe('specs.agent.errors.noAiConnection')
+  })
+
   test('job_running names who started it when the server says (A10)', () => {
     expect(agentProblem(err('job_running', 409, { requestedByName: 'Ann Owner' }))).toEqual({ key: 'specs.agent.errors.jobRunningBy', values: { name: 'Ann Owner' } })
     expect(agentProblem(err('job_running', 409, {}))).toEqual({ key: 'specs.agent.errors.jobRunning' })

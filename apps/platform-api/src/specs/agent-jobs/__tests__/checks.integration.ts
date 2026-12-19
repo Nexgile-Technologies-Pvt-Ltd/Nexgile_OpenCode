@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { analyzeRequirements, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -110,6 +111,8 @@ beforeAll(async () => {
 
   api = w.app()
   apps.push(api)
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  await shareAiConnection(api, P.owner, A)
   collab = await startCollab({
     db: w.t.db,
     config: collabConfig(api.config.specsCollab),

@@ -35,6 +35,7 @@ import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from 
 import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, type AgentLimit } from './limits.ts'
+import { refuseWhenNotReady } from './readiness.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
 
 export const DISPATCH_JOB = 'specs.agent_job.dispatch'
@@ -299,6 +300,9 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
 
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
+  // ACC-2: a person learns now that the agent has no AI connection, and nothing is queued or counted. An automation's
+  // job is queued, and the dispatcher ends it `refused` / `no_ai_connection` (its run shows why).
+  if (input.source !== 'automation') await refuseWhenNotReady(tx, input.projectId)
 
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)

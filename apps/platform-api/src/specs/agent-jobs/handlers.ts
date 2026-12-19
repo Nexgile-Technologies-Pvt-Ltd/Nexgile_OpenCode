@@ -7,6 +7,8 @@
  * - `specs.agentJobs.get` and `.list` (`specs.project.view`; 120 a minute, as a panel polls every 2 seconds).
  * - `specs.agentJobs.cancel` (`specs.project.view` to see it; the person who asked or an Admin may cancel; 30 a
  *   minute): the job ends `canceled` in its own transaction, then the runner is told to stop its turn.
+ * - `specs.agentJobs.readiness` (ACC-2; `specs.project.view`; 120 a minute): whether the project's agent has an AI
+ *   connection it can use (`readiness.ts`), with `canFix` for owners and admins (`secret.org.manage`).
  * Audit rows are the module's own (`specs.agent_job.*`, written with the change by `recordSpecsEvent`).
  */
 import type { SPECS_AGENT_JOB_ROUTES } from '@nexgile/platform-client'
@@ -15,12 +17,13 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { specsResolver } from '../authz.ts'
+import { mayManageOrgAi, specsResolver } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
 import { runnerWorkspaceId } from './runner-workspace.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { agentJobsEnvOf } from './env.ts'
+import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
 import { actingForOf, cancelAgentJobWith, configuredAgentJobsEnv, createAgentJobWith, observeFinished, stopRunnerJob, type AgentJobsEnv } from './service.ts'
 import { jobJson, listJobs, readJob, type ListJobsQuery } from './store.ts'
@@ -96,6 +99,21 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
           if (err instanceof RangeError) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
           throw err
         }
+      },
+    },
+
+    'specs.agentJobs.readiness': {
+      // ACC-2: anyone who sees the project learns whether its agent can work; owners and admins also see why it fails
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: AGENT_JOB_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const scope = orgScope(ctx)
+        const actor = actorOf(ctx)
+        return agentReadiness(scope.tx, params.projectId, {
+          flagOn: envOf().flagEnabled('specs.agent_drafting', { orgId: params.orgId, userId: actor.userId }),
+          canFix: mayManageOrgAi(scope.role),
+        })
       },
     },
 

@@ -18,6 +18,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage } from '@nexgile/platform-client'
+import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -63,6 +64,7 @@ let collab: CollabService
 let env: AgentChatEnv
 let sctx: SpecsContext
 let A = ''
+let aiSlug = ''
 let B = ''
 let projectId = ''
 let otherProjectId = ''
@@ -136,6 +138,8 @@ beforeAll(async () => {
 
   api = w.app()
   apps.push(api)
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  aiSlug = (await shareAiConnection(api, P.owner, A)).slug
   collab = await startCollab({
     db: w.t.db,
     config: collabConfig(api.config.specsCollab),
@@ -387,6 +391,23 @@ describe('sending a message', () => {
     } finally {
       runnerOn = true
     }
+  })
+
+  test('ACC-2: with no AI connection the agent can use, a question is 409 agent_not_ready: nothing is stored and no turn starts', async () => {
+    const chatId = await newChat(P.editor)
+    const before = started.length
+    await setDefaultAiConnection(api, P.owner, A, null)
+    try {
+      const res = await send(P.editor, chatId, 'Is there a connection?')
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'agent_not_ready', { reason: 'no_default_connection' }])
+      expect(started.length).toBe(before)
+      expect((await detail(P.editor, chatId)).messages).toHaveLength(0)
+    } finally {
+      await setDefaultAiConnection(api, P.owner, A, aiSlug)
+    }
+    const s = await sent(P.editor, chatId, 'Is there a connection now?')
+    expect(s.answer.status).toBe('streaming')
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'canceled' })
   })
 })
 

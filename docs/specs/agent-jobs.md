@@ -66,6 +66,16 @@ Operators can turn agent drafting off for everyone with the `specs.agent_draftin
 queued jobs end without starting, and running ones are cancelled within about 10 seconds. Suggestions already made
 stay for people to decide.
 
+### When the agent cannot start
+
+| The page says | What is missing | Who fixes it |
+|---|---|---|
+| "The agent has no AI connection to work with." | The organisation's AI policy names no shared connection as the default (or the default was deleted). | An organisation owner or admin, on the AI settings page ([organisation-ai.md](../cloud/organisation-ai.md)). |
+| "The organisation's AI connection isn't shared with the workspace the agent works in." | The default connection is shared with selected workspaces only. | An owner or admin shares it with every workspace. |
+| "The organisation's AI connection is failing, so the agent can't work." | A workspace reported a refused or expired key, or a model the provider does not offer. | An owner or admin replaces the key or edits the models; either clears the error. |
+
+In a personal space the sentences name your personal space's AI settings instead, and you fix them yourself.
+
 ### When a job ends without suggestions
 
 | The Agent tab says | What happened | What to do |
@@ -73,6 +83,7 @@ stay for people to decide.
 | "The agent's answer held no document, so nothing was suggested." | The model answered without a document, or with one cut off. | Try again; a more specific instruction helps. |
 | "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down). | Try again, or ask an organisation admin to check the organisation's shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)). |
 | "The agent could not be reached." | The project's agent workspace did not answer after 4 attempts. | Try again in a few minutes. |
+| "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | Ask an organisation owner or admin to check the organisation's AI settings. |
 | "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 
@@ -170,7 +181,12 @@ name the items and themes it was given; anything else in its answer is dropped a
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or
   admin shared with every workspace and made the default ([organisation-ai.md](../cloud/organisation-ai.md)).
   Its model and its costs apply. The agent workspace has no connection of its own (nobody opens it), so without a
-  shared connection every job ends with "The agent stopped with an error before it finished."
+  shared connection the agent cannot work: **Draft with agent**, **Refine with agent** and **Ask agent** answer at once
+  with what is missing, and nothing is queued or counted (ACC-2). The same happens when the default connection is
+  shared with selected workspaces that do not include the project's agent workspace, and when a workspace reported a
+  refused or expired key or a model the provider does not offer, until an owner or admin replaces the key or edits
+  the models. A rate limit, an outage or a billing error reported earlier does not stop the agent, as it may have
+  passed; a job that meets it fails as before.
   The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
 - It is given the document to write, the spec's other documents (approved ones marked), the project's steering

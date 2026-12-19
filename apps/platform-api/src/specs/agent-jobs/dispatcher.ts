@@ -4,7 +4,9 @@
  *
  * - `specs.agent_job.dispatch` (`{ jobId }`, dedupe key `agent-job:<jobId>`, 4 attempts): in the job's organisation it
  *   locks the row and does nothing unless it is `queued` (a job PLT-02's sweeper put back runs twice without a second
- *   runner call). With `specs.agent_drafting` off the job ends `refused` / `feature_disabled` with no runner call.
+ *   runner call). With `specs.agent_drafting` off the job ends `refused` / `feature_disabled` with no runner call, and
+ *   without a default AI connection that reaches the project's agent workspace (ACC-2, `readiness.ts`) it ends
+ *   `refused` / `no_ai_connection` (the reason in `error_detail`) with no runner call.
  *   Under the organisation's agent-jobs lock it counts the jobs `dispatched` or `running`: at
  *   `SPECS_AGENT_ORG_CONCURRENT_JOBS` the job stays `queued` and the same kind is enqueued again 10 seconds later
  *   (`agent-job:<jobId>:<n>`). Otherwise it builds the prompt from the stored Markdown (pending suggestions excluded),
@@ -39,6 +41,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
+import { agentReadiness } from './readiness.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
 import {
   actingForOf,
@@ -225,6 +228,11 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'feature_disabled' }) }
       }
       if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
+      // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
+      const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false })
+      if (!readiness.ready) {
+        return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'no_ai_connection', ...(readiness.reason ? { errorDetail: readiness.reason } : {}) }) }
+      }
       await lockOrgAgentJobs(tx)
       if ((await activeRunningJobs(tx)) >= env.config.orgConcurrentJobs) {
         const n = wait + 1
@@ -254,7 +262,16 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
   )
   if (one.kind === 'ended') {
     observeFinished(env, one.row)
-    if (one.row.status === 'refused') ctx.log.info('Agent job refused: the kill switch is off', { event: 'specs.agent_job.refused', job_id: jobId, org_id: orgId, limit: 'feature_disabled' })
+    if (one.row.status === 'refused') {
+      const noConnection = one.row.errorCode === 'no_ai_connection'
+      ctx.log.info(noConnection ? 'Agent job refused: the project has no AI connection to use' : 'Agent job refused: the kill switch is off', {
+        event: 'specs.agent_job.refused',
+        job_id: jobId,
+        org_id: orgId,
+        limit: noConnection ? 'no_ai_connection' : 'feature_disabled',
+        ...(noConnection && one.row.errorDetail ? { reason: one.row.errorDetail } : {}),
+      })
+    }
     return
   }
   if (one.kind !== 'go') return

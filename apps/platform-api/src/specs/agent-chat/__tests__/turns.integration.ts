@@ -20,6 +20,7 @@ import { AgentChatDeltaEvent, AgentChatDoneEvent, SentAgentChatMessage, type Age
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
@@ -155,6 +156,8 @@ beforeAll(async () => {
 
   api = w.app()
   apps.push(api)
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  await shareAiConnection(api, P.owner, A)
   const deps: AgentChatTurnsDeps = {
     runnerCalls: runner.deps,
     runners: {

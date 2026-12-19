@@ -145,6 +145,39 @@ const columns = (tx: OrgTx) =>
   tx.fragment`id, slug, name, provider_type, preset_id, base_url, models, default_model, key_last4, workspace_scope, version, created_at, updated_at,
     last_error_code, last_error_at, last_error_workspace_id`
 
+/** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
+export async function readAiPolicy(tx: OrgTx): Promise<AiPolicy> {
+  const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
+    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at
+    from org_ai_policies where org_id = ${tx.orgId}`
+  return policyOf(rows[0])
+}
+
+/**
+ * ACC-2: the organisation's default shared connection as the Specs agent's readiness reads it, with no key data: its
+ * name, whether it reaches `workspaceId` (a scope of `all`, or `selected` with that workspace; never without a
+ * workspace), and the last error a workspace reported. Null when the policy names no connection, or one that is gone.
+ */
+export async function defaultConnectionFacts(
+  tx: OrgTx,
+  workspaceId: string | null,
+): Promise<{ name: string; reachesWorkspace: boolean; lastError: { code: AiConnectionErrorCode; at: string } | null } | null> {
+  const policy = await readAiPolicy(tx)
+  if (policy.defaultConnectionSlug === null) return null
+  const rows = await tx.named('ai_settings.default_connection')<{ id: string; name: string; workspace_scope: AiWorkspaceScope; last_error_code: string | null; last_error_at: Date | null }>`
+    select id, name, workspace_scope, last_error_code, last_error_at from org_ai_connections where org_id = ${tx.orgId} and slug = ${policy.defaultConnectionSlug}`
+  const row = rows[0]
+  if (!row) return null
+  let reachesWorkspace = row.workspace_scope === 'all'
+  if (!reachesWorkspace && workspaceId) {
+    const held = await tx.named('ai_settings.default_connection_workspace')`
+      select 1 from org_ai_connection_workspaces where org_id = ${tx.orgId} and connection_id = ${row.id} and workspace_id = ${workspaceId}`
+    reachesWorkspace = held.length > 0
+  }
+  const lastError = row.last_error_code && row.last_error_at && ERROR_CODES.has(row.last_error_code) ? { code: row.last_error_code as AiConnectionErrorCode, at: iso(row.last_error_at) } : null
+  return { name: row.name, reachesWorkspace, lastError }
+}
+
 /** The organisation's `aiSettingsVersion` (0 before its first change), in the caller's transaction. */
 export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
   const rows = await tx.named('ai_settings.version')<{ version: number }>`select version from org_ai_settings where org_id = ${tx.orgId}`
@@ -297,11 +330,8 @@ export class AiSettingsService {
     await this.record(tx, actor, 'ai_connection.deleted', connectionId, { slug: row.slug })
   }
 
-  async getPolicy(tx: OrgTx): Promise<AiPolicy> {
-    const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
-      select allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_at
-      from org_ai_policies where org_id = ${tx.orgId}`
-    return policyOf(rows[0])
+  getPolicy(tx: OrgTx): Promise<AiPolicy> {
+    return readAiPolicy(tx)
   }
 
   async putPolicy(tx: OrgTx, actor: AiSettingsActor, body: PutAiPolicyBody): Promise<AiPolicy> {

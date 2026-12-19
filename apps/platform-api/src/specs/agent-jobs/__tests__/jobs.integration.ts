@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
+import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
@@ -69,6 +70,7 @@ let sctx: SpecsContext
 let A = ''
 let B = ''
 let projectId = ''
+let aiSlug = ''
 let otherProjectId = ''
 const registry = new JobRegistry()
 const apps: WorldApp[] = []
@@ -129,6 +131,8 @@ beforeAll(async () => {
 
   api = w.app()
   apps.push(api)
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  aiSlug = (await shareAiConnection(api, P.owner, A)).slug
   collab = await startCollab({
     db: w.t.db,
     config: collabConfig(api.config.specsCollab),
@@ -1339,6 +1343,66 @@ describe('the kill switch specs.agent_drafting', () => {
     const next = await created(P.editor, { kind: 'draft', target: 'requirements', specId: queued.specId })
     await dispatchAll()
     expect((await jobRow(next))!.status).toBe('succeeded')
+  })
+})
+
+// ── ACC-2: the agent needs an AI connection ─────────────────────────────────
+
+describe('ACC-2: the AI connection the agent works on', () => {
+  const jobCount = async () => ((await w.t.admin`select count(*)::int as n from agent_jobs where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+  const dispatches = async () => ((await w.t.admin`select count(*)::int as n from jobs where kind = ${DISPATCH_JOB}`) as Array<{ n: number }>)[0]!.n
+
+  test("no default connection: a person's job is refused 409 agent_not_ready and nothing is queued; an automation's job ends refused / no_ai_connection with no runner call", async () => {
+    // a fresh app: the route's rule (30 an hour per person) counts this test's requests only
+    const app = freshApp()
+    const spec = await newSpec()
+    await setDefaultAiConnection(api, P.owner, A, null)
+    try {
+      const [jobs, queued, calls] = [await jobCount(), await dispatches(), callsOf('specs:runAgentJob').length]
+      const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, undefined, app)
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'agent_not_ready', { reason: 'no_default_connection' }])
+      await expect(createDirect({ requestedBy: P.owner.userId, target: 'requirements', specId: spec.specId })).rejects.toMatchObject({ code: 'agent_not_ready' })
+      expect([await jobCount(), await dispatches()]).toEqual([jobs, queued])
+      // the permission is checked first: a viewer still gets 403
+      expect((await create(P.viewer, { kind: 'draft', target: 'requirements', specId: spec.specId }, undefined, app)).status).toBe(403)
+
+      const auto = await createDirect({ requestedBy: P.owner.userId, source: 'automation', automationId: Bun.randomUUIDv7(), target: 'requirements', specId: spec.specId })
+      expect(auto.status).toBe('queued')
+      await dispatchAll()
+      expect(await jobRow(auto.id)).toMatchObject({ status: 'refused', errorCode: 'no_ai_connection', errorDetail: 'no_default_connection' })
+      expect(callsOf('specs:runAgentJob').length).toBe(calls)
+    } finally {
+      await setDefaultAiConnection(api, P.owner, A, aiSlug)
+    }
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nWith a connection again.\n`) })
+    const next = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+    await dispatchAll()
+    expect((await jobRow(next))!.status).toBe('succeeded')
+  })
+
+  test("a default connection shared with selected workspaces only: refused connection_not_shared until it names the project's agent workspace", async () => {
+    const [{ ws }] = (await w.t.admin`select agent_workspace_id::text as ws from spec_projects where id = ${projectId}`) as Array<{ ws: string | null }>
+    expect(ws).toBeTruthy()
+    const other = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${other}, ${A}, ${`agj-ws-${Date.now().toString(36)}`}, ${P.owner.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+    const selected = await shareAiConnection(api, P.owner, A, { workspaceScope: 'selected', workspaceIds: [other] })
+    const app = freshApp()
+    const spec = await newSpec()
+    try {
+      const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, undefined, app)
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'agent_not_ready', { reason: 'connection_not_shared' }])
+      const patched = await api.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/ai-connections/${selected.id}`, { expectedVersion: selected.version, workspaceIds: [other, ws] })
+      expect(patched.status).toBe(200)
+      script = () => ({ reply: replyWith(`${ONE_LINE}\nShared with the agent's workspace.\n`) })
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+      await dispatchAll()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    } finally {
+      await setDefaultAiConnection(api, P.owner, A, aiSlug)
+    }
   })
 })
 

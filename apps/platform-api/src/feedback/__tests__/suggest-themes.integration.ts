@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -100,6 +101,8 @@ beforeAll(async () => {
   configureAgentJobs(env)
   registerAgentJobJobs(registry)
   queue = createJobQueue(w.t.db)
+  // ACC-2: the agent works on the organisation's default shared AI connection
+  await shareAiConnection(w, P.owner, A)
 }, 120_000)
 
 // Suggest themes allows 10 an hour per person: each test asks through an app of its own

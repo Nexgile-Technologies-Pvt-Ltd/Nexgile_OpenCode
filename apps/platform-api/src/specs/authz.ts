@@ -23,6 +23,7 @@ import type { OrgTx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, type OrgRole, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { decide, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { roleAllows } from '../authz/policy.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 
@@ -84,6 +85,14 @@ export const SPECS_MATRIX: Readonly<Record<SpecsAction, readonly SpecsRole[]>> =
 }
 
 const RANK: Readonly<Record<SpecsRole, number>> = { owner: 5, admin: 4, editor: 3, commenter: 2, viewer: 1 }
+
+/**
+ * ACC-2: whether a person of the organisation may set up its AI connections (PLT-04's `secret.org.manage`: owners and
+ * admins), so that the agent's readiness tells them how to fix it. An organisation editor who is a project Admin may not.
+ */
+export function mayManageOrgAi(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'secret.org.manage')
+}
 
 export function isSpecsRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && (SPECS_ROLES as readonly string[]).includes(value)

@@ -501,6 +501,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
+| `GET /spec-projects/:projectId/agent-readiness` | `specs.agentJobs.readiness` (`{ ready, reason, canFix, connection }`, ACC-2) | `specs.project.view` |
 | `GET /agent-jobs/:jobId/status-proposals` | `specs.statusProposals.list` | `specs.project.view` |
 | `POST /status-proposals/:proposalId/accept` | `specs.statusProposals.accept` | `specs.workItem.write` |
 | `POST /status-proposals/:proposalId/reject` | `specs.statusProposals.reject` | `specs.workItem.write` |
@@ -511,11 +512,13 @@ by the person who asked. Nothing is applied until a person accepts it.
   `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
   it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
-  per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
+  per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; a person's job also needs an AI connection
+  the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); then the row (`queued`), the
   `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
   `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
 - **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
-  `refused`; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
+  `refused`; without an AI connection the agent can use (an automation's job) it ends `refused` / `no_ai_connection`
+  with the reason in `error_detail`, and no runner is woken; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
   marks the job `dispatched`, enqueues its watchdog, opens `specs:agentJobFinished` and calls `specs:runAgentJob`
   (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
   ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
@@ -526,9 +529,20 @@ by the person who asked. Nothing is applied until a person accepts it.
   skipped (`skipped_count`); with a selection only the blocks it touches are proposed.
 - **Final statuses**: `succeeded`, `failed` (`runner_unavailable`, `turn_failed`, `cost_limit`, `timeout`,
   `no_document`, `lost`, `too_many_pending`, `target_gone`), `canceled` (`canceled`, `feature_disabled`) and `refused`
-  (`feature_disabled`). The job keeps the model, tokens and cost; its instruction and selection are set to null.
+  (`feature_disabled`, `no_ai_connection`). The job keeps the model, tokens and cost; its instruction and selection are set to null.
   `specs.agent_job.watchdog` ends a job still running `SPECS_AGENT_JOB_TIMEOUT_MS + 60 s` after dispatch `lost`;
   `specs.agent_job.retention` deletes rows after a year.
+
+**The AI connection (ACC-2, readiness.ts)**: the agent works in the project's agent workspace on the organisation's
+default shared connection (WEB-17's AI settings, `org_ai_policies.default_connection_slug`). `agentReadiness` answers
+the first reason that holds: `feature_disabled` (the kill switch), `no_default_connection` (the policy names none, or
+one that is gone), `connection_not_shared` (the default is shared with selected workspaces and the project's agent
+workspace is not one of them, or does not exist yet), `connection_failing` (its last reported error is one of
+`AGENT_BLOCKING_CONNECTION_ERRORS`: a refused or expired key or a missing model, which replacing the key or editing the
+models clears). Any other error (a rate limit, an outage, billing) does not stop the agent: errors are kept until the
+connection changes, and those may pass by themselves. `GET …/agent-readiness` answers `canFix` for
+organisation owners and admins (`secret.org.manage`) and gives them the connection's last error; nobody gets key data.
+`createAgentJob` (a person's jobs) and Ask the agent's `sendMessage` refuse with 409 `agent_not_ready`.
 
 **Limits** (env, [platform-api.md](../../docs/cloud/platform-api.md)): `SPECS_AGENT_JOB_MAX_COST_USD` (1),
 `SPECS_AGENT_JOB_TIMEOUT_MS` (600000), `SPECS_AGENT_ORG_DAILY_COST_USD` (25; 402 `quota_exceeded`,
@@ -596,11 +610,13 @@ agent** and **Refine with agent** in the document toolbar, **Ask agent** in the 
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"
 (SPC-04's bulk decision with the run's suggestion ids).
 
-Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and `alerts.test.ts`, and
+Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts`, `alerts.test.ts` and `readiness.test.ts`,
+`readiness.integration.ts` (ACC-2: each reason, who sees what, the refusals), and
 `jobs.integration.ts` (PostgreSQL, SPC-02's rooms, PLT-02's queue and a fake runner: every target, the gates and
 refusals, idempotency, two requests at once, Ask agent, the runner's failures and retries, the day's cost with 10
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
-usage, and no instruction or answer text in a log, an audit row or a job payload).
+usage, no AI connection (409, and an automation's job refused with no runner call), and no instruction or answer text
+in a log, an audit row or a job payload).
 
 ## Ask the agent
 
@@ -626,7 +642,8 @@ the same as a chat that is not there, to project members, admins and other organ
 
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
-  chat (409 `turn_in_progress`; a partial unique index holds it too), 200 messages per chat (409 `chat_full`),
+  chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
+  409 `agent_not_ready`, see agent jobs above), 200 messages per chat (409 `chat_full`),
   `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a

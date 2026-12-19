@@ -70,6 +70,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   phase_gate: "The spec's flow does not let this document be written yet.",
   phase_approved: 'This document is approved: reopen it first.',
   job_running: 'An agent job of this document is still running.',
+  agent_not_ready: "The project's agent has no AI connection to work with: an organisation owner or admin sets one up.",
   turn_in_progress: 'An answer of this chat is still streaming.',
   chat_full: 'This chat is full. Start a new chat.',
   proposal_applied: 'This proposal was applied already.',

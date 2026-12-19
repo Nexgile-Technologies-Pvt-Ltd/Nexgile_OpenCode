@@ -12,6 +12,9 @@ describe('a refused request', () => {
   test("the chat routes' own refusals use their registry sentence", () => {
     expect(chatProblem(err('turn_in_progress', 409))).toEqual({ key: ERROR_CODES.turn_in_progress.i18nKey })
     expect(chatProblem(err('chat_full', 409, { max: 200 }))).toEqual({ key: ERROR_CODES.chat_full.i18nKey })
+    // ACC-2: a question with no AI connection the agent can use
+    expect(chatProblem(err('agent_not_ready', 409, { reason: 'no_default_connection' }))).toEqual({ key: ERROR_CODES.agent_not_ready.i18nKey })
+    expect(chatProblem(err('agent_not_ready', 409, { reason: 'connection_not_shared' }))).toEqual({ key: 'specs.agent.errors.agentNotShared' })
     expect(chatProblem(err('proposal_applied', 409))).toEqual({ key: ERROR_CODES.proposal_applied.i18nKey })
     expect(en(ERROR_CODES.turn_in_progress.i18nKey)).toBe('The agent is still answering. Wait for the answer or cancel it.')
   })

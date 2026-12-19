@@ -85,6 +85,11 @@ When the agent thinks something should change, the answer carries a proposal wit
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
 
+The agent answers on the organisation's shared AI connection, as [agent drafting](agent-jobs.md#what-the-agent-sees-and-keeps)
+does. Without one it can use, a question is refused at once with what is missing ("The agent has no AI connection to
+work with", and the other sentences of [When the agent cannot start](agent-jobs.md#when-the-agent-cannot-start)); the
+question stays in the box and is not stored.
+
 ## Keeping and deleting chats
 
 - A deleted chat is gone for you at once and removed for good within 24 hours.
