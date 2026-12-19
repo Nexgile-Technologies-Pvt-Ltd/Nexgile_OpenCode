@@ -1,13 +1,14 @@
 /**
  * `get_work_item` (HND-01 step 4): one item by key or id with what an agent needs to start: its fields, SPC-10's
- * Markdown brief (also the text answer), the acceptance criteria, what it waits for, its links, its spec with the
- * spec's documents, and the project's connected repositories.
+ * Markdown brief (also the text answer), the acceptance criteria, what it waits for, its links, its Context (WI-3:
+ * what the person may read of it), its spec with the spec's documents, and the project's connected repositories.
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { getRepository, listRepositories, specView } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
+import { contextReader, readContext } from '../../specs/work-items/context.ts'
 import { readItem } from '../../specs/work-items/records.ts'
 import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -31,6 +32,8 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
   const specDocs = spec ? (await specView(tx, spec)).documents : []
   const specRepo = spec?.repositoryId ? await getRepository(tx, spec.repositoryId) : null
   const repos = await listRepositories(tx, row.projectId, { limit: 100 })
+  // WI-3: the Context the person may read (the brief's "Context" and "Reference files" name the same)
+  const context = await readContext(tx, await contextReader(tx, ctx.principal.userId, row.projectId), { id: row.id, projectId: row.projectId })
   const key = detail.key
   return {
     organisation: org.slug,
@@ -56,6 +59,16 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
           ? { kind: l.kind, url: l.ref.url, state: null, title: l.ref.title }
           : { kind: l.kind, url: l.ref.url ?? null, state: null, title: null },
     ),
+    context: context.links.map((l) => ({
+      kind: l.kind,
+      id: l.targetId,
+      title: l.title,
+      key: l.key,
+      status: l.status,
+      documentKind: l.document?.kind ?? null,
+      spec: l.document?.specSlug ?? null,
+      heading: l.heading?.text ?? null,
+    })),
     spec: spec
       ? {
           slug: spec.slug,

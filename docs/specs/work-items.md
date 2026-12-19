@@ -29,6 +29,7 @@ longer change.
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
+| Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
 an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.
@@ -119,6 +120,33 @@ case, a design file. The address must start with `https://` and may not hold a u
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
+## Context
+
+The item page's **Context** section (WI-3) links the item to what explains it, so the people and the coding agents who
+pick it up find it: a document of the project (a spec's requirements, design or tasks, a product, steering or system
+design document), all of it or one of its headings; a knowledge file of the project or of the organisation; a feedback
+item; a feedback theme. Each shows under its kind (Documents, Knowledge files, Feedback, Themes) as a link to its page;
+a heading's link opens the document at that heading. A heading that was renamed or removed since stays listed with
+"(no longer in the document)", and its link opens the document at its top.
+
+- **Add context** (Editors, Admins and Owners): choose the kind, type words of the name (a feedback item or theme also by
+  its key, `FB-3` or `THM-1`), pick a result, and, for a document, one of its headings or **The whole document**.
+  Everything works with the keyboard. Something already linked is offered as "already linked"; a document may be
+  linked once whole and once per heading.
+- **Unlink** removes one link. Linking and unlinking are in the item's history and its project's activity.
+- Only what belongs to the item's project can be linked (a knowledge file may also be the organisation's). Everyone
+  with a role on the project reads its documents, knowledge files and feedback, so they see the whole Context; a link
+  to a document or spec that was deleted, or to a knowledge file that was deleted, is not shown and does not count
+  toward the 50, and comes back if the document is restored.
+- Knowledge file links are SAG-02's links of the file ([knowledge.md](knowledge.md)): the file's page lists the item,
+  and while knowledge files are switched off for the organisation (`specs.knowledge`), no new one can be added.
+- The item's agent brief has a **Context** section that lists the documents (with their heading and their path in the
+  repository), feedback and themes inside `<untrusted_context>` tags, as data; linked knowledge files are in its
+  **Reference files** section. The MCP tool `get_work_item` answers them as `context` ([mcp.md](mcp.md)).
+- The views filter by the Context: **Linked** keeps items with a link of these kinds, and **Linked to** keeps items
+  linked to the items picked; picking a spec keeps items linked to any of its documents
+  ([work-item-views.md](work-item-views.md#one-query-for-every-view)).
+
 ## Run in cloud
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a
@@ -138,7 +166,7 @@ changes within 5 minutes give one notification.
 
 ## Limits
 
-20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 500 labels a project and 20 an item; titles of 1 to 300
+20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 50 Context links an item, 500 labels a project and 20 an item; titles of 1 to 300
 characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
 who leaves the organisation stays shown as "Former member" until someone changes the assignee.

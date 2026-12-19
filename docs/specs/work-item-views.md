@@ -21,6 +21,8 @@ a link opens the same items for anyone who may see them:
 | `phase` | the phases, `none`, or a phase relative to today: `current`, `previous`, `next`, `past` (all past), `upcoming` (all upcoming); see [Phases](#phases) | `phase=current` |
 | `specId`, `parent` | items of these specs, or under these items (`none`: top-level items) | `parent=NEX-12` |
 | `hasPullRequest` | with or without a linked pull request | `hasPullRequest=true` |
+| `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
+| `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
 | `blocked` | Blocked, or waiting for an item that is not Done or Canceled | `blocked=true` |
 | `due` | past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
@@ -48,7 +50,10 @@ its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
 
 - **Filters**: status, priority, type, assignee (Me, Unassigned or people), phase, labels, due date (overdue, this week),
-  blocked or waiting, and words of the title or a key. **Clear filters** removes them all.
+  blocked or waiting, and words of the title or a key. **Linked** keeps items whose Context links to documents,
+  knowledge files, feedback or themes, and **Linked to** keeps items linked to the specs, documents, files, feedback
+  items or themes picked with the Context's picker (a spec: any of its documents; WI-3, [work-items.md](work-items.md#context)).
+  "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all.
 - **Sort**: click a column's header to sort by it, again to sort from last to first, and a third time for the list's
   own order (by key). The header says which way it sorts to screen readers too.
 - **Group by** status, priority, type, assignee, phase or label: each group has a row with its count; click it to fold

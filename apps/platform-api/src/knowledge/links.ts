@@ -7,7 +7,9 @@
  * - Adding needs `specs.workItem.write` on the item or `specs.document.edit` on the document (the route's check) and
  *   `knowledge.read` on the file (404 otherwise, as for a file that does not exist). The file must be one of the
  *   target's project or of the organisation (400 `validation_failed` for another project's). Linking a file that is
- *   linked already answers that link. At most 50 links per target (422 `limit_reached`, `knowledge_links`).
+ *   linked already answers that link. At most 50 links per target (422 `limit_reached`, `knowledge_links`); a work
+ *   item's files count in its Context too (WI-3), 50 links with its documents, feedback items and themes
+ *   (`context_links_per_item`).
  * - Removing needs `knowledge.read` on the file (the route's check) and the write right on the target.
  * - Reading lists only the links to files the reader may read: a link to another file is left out, never shown with
  *   its name. Links to deleted files are gone with their rows (the purge) and left out before that.
@@ -15,9 +17,10 @@
  * Each change writes `specs.knowledge.link_added` or `specs.knowledge.link_removed` (ids only) in its transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_LINKS_PER_TARGET, type KnowledgeLink, type KnowledgeLinkTargetType, type WorkItem } from '@nexgile/platform-client'
+import { KNOWLEDGE_LINKS_PER_TARGET, WORK_ITEM_LIMITS, type KnowledgeLink, type KnowledgeLinkTargetType, type WorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { briefSectionIds, registerBriefSection } from '../specs/work-items/brief.ts'
+import { liveContextCount } from '../specs/work-items/context-count.ts'
 import { knowledgeReadScopes, mayOnKnowledgeFile } from './authz.ts'
 import type { KnowledgeActor, KnowledgeContext } from './files.ts'
 
@@ -136,6 +139,12 @@ export async function createLink(
   if (count >= KNOWLEDGE_LINKS_PER_TARGET) {
     ctx.onLimit?.('knowledge_links')
     throw new ApiError('limit_reached', `The limit knowledge_links (${KNOWLEDGE_LINKS_PER_TARGET}) is reached.`, { details: { limit: 'knowledge_links', max: KNOWLEDGE_LINKS_PER_TARGET } })
+  }
+  // WI-3: a work item's files count in its Context, 50 links together (the lock above is the Context's too)
+  if (target.type === 'work_item' && (await liveContextCount(tx, target.id)) >= WORK_ITEM_LIMITS.contextLinksPerItem) {
+    ctx.onLimit?.('context_links_per_item')
+    const max = WORK_ITEM_LIMITS.contextLinksPerItem
+    throw new ApiError('limit_reached', `The limit context_links_per_item (${max}) is reached.`, { details: { limit: 'context_links_per_item', max } })
   }
   const id = Bun.randomUUIDv7()
   await tx.named('knowledge.links.insert')`

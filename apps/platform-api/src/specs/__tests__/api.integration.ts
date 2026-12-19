@@ -27,6 +27,7 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
+import { addContext } from '../work-items/context.ts'
 import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
@@ -121,6 +122,8 @@ interface Scene {
   otherKey: string | null
   thirdKey: string | null
   linkId: string | null
+  /** WI-3: the first item's Context link to the requirements document, when asked for work items. */
+  contextLinkId: string | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -192,6 +195,7 @@ async function scene(
         otherKey: null as string | null,
         thirdKey: null as string | null,
         linkId: null as string | null,
+        contextLinkId: null as string | null,
         versionId: version?.versionId ?? null,
         // SPC-11: a view shared by the owner and a phase
         viewId: opts.views ? (await createView(tx, wctx(), owner, project.id, { name: 'Team board', kind: 'board', query: {}, shared: true })).id : null,
@@ -277,7 +281,10 @@ async function readyAttachment(projectId: string, targetType: 'document' | 'work
  * SPC-10: three items of the scene's spec made by the owner (the second waits for the first, the third is alone and,
  * when asked, canceled) and a thread linked to the first.
  */
-async function workItemScene(s: { projectId: string; key: string; specId: string }, cancelThird: boolean): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string }> {
+async function workItemScene(
+  s: { projectId: string; key: string; specId: string; requirementsId: string },
+  cancelThird: boolean,
+): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string; contextLinkId: string }> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
   return w.t.db.withOrg(
@@ -288,8 +295,10 @@ async function workItemScene(s: { projectId: string; key: string; specId: string
       const third = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Sign out everywhere', status: 'ready' })
       await addDependency(tx, wctx, owner, second.id, first.id)
       const { link } = await addLink(tx, wctx, owner, first.id, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() })
+      // WI-3: the first item's Context holds the spec's requirements document
+      const context = await addContext(tx, wctx, { audit: w.deps.auditSink }, owner, first.id, { kind: 'document', targetId: s.requirementsId }, { knowledgeEnabled: true })
       if (cancelThird) await cancelWorkItem(tx, wctx, owner, third.id)
-      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id }
+      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id, contextLinkId: context.link.id }
     },
     { userId: P.owner.userId },
   )
@@ -542,6 +551,21 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() }),
   },
   'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
+  // WI-3: the Context (the rest of its cases: src/specs/work-items/__tests__/context.integration.ts)
+  'specs.workItems.context': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/context`) },
+  'specs.workItems.addContext': {
+    action: 'workItem.write',
+    ok: 201,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/context`, { kind: 'document', targetId: s.designId }),
+  },
+  'specs.workItems.removeContext': {
+    action: 'workItem.write',
+    ok: 204,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/context/${s.contextLinkId}`),
+  },
+  'specs.workItems.contextTargets': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/context-targets?kind=document&q=design`) },
   'specs.workItems.events': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/events`) },
   'specs.workItems.comments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/comments`) },
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
@@ -619,6 +643,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.exports.create': { action: 'repo.export', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/exports`, { repositoryId: crypto.randomUUID() }) },
   'specs.exports.get': { action: 'project.view', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-exports/${await anExport(s)}`) },
   'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
+  // EDT-6: a page's documents as one Markdown file (its other cases: src/specs/repo-sync/__tests__/combined.integration.ts)
+  'specs.downloads.combined': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/download/combined?module=requirements`) },
   'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
   // the import (src/specs/repo-sync/__tests__/apply.integration.ts): preview and apply answer 503 here too
   'specs.imports.create': { action: 'repo.import', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/imports`, { repositoryId: crypto.randomUUID() }) },

@@ -33,6 +33,9 @@ export const URL_FILTER_KEYS = [
   'specId',
   'parent',
   'hasPullRequest',
+  // WI-3: items whose Context links to these kinds, or to these targets (a spec: any of its documents)
+  'linked',
+  'linkedTo',
   'blocked',
   'due',
   'dates',

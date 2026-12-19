@@ -13,13 +13,17 @@
  * - WI-7: an Editor links a web address with the keyboard (an `http:` or `javascript:` address leaves Add off); it
  *   shows its title and host, opens in a new tab without a referrer, is named in the history, and the same address
  *   typed another way is still one link; a Viewer reads it without Add or Unlink; Unlink removes it; axe.
+ * - WI-3: an Editor adds a requirement heading and a knowledge file to an item's Context with the keyboard; both show
+ *   in the section (the heading's link opens the document at it) and in the item's agent brief; the table's "Linked
+ *   to" filter (the spec) and "Linked" filter (knowledge files) list that item only, from the address too; a Viewer
+ *   reads the Context without Add or Unlink; Unlink removes a link and the history names it; axe on both pages.
  */
 import type { Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -252,4 +256,118 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(row).toHaveCount(1)
   await expect(row.first().locator('[data-item-link-host]')).toHaveText('www.figma.com')
   expect((await itemOf(team, made.key)).links.map(l => l.kind === 'external' ? l.ref.url : null)).toEqual(['https://www.figma.com/file/abc?node-id=1'])
+})
+
+/** WI-3: the requirements of the Context test, with the heading an item links to. */
+const CONTEXT_REQUIREMENTS = ['# Requirements', '', '## Introduction', '', 'Dark mode.', '', '### Requirement 1: Pay by card', '', '1. THE SYSTEM SHALL accept a card', ''].join('\n')
+
+test('WI-3: an Editor links a requirement heading and a knowledge file to an item; both reach its Context and brief; the table filters by them; a Viewer only reads; Unlink', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'WC')
+  await seedDocument(team, target.documents.requirements!, CONTEXT_REQUIREMENTS)
+  const client = clientOf(team)
+  const projectParams = { orgId: team.orgId, projectId: target.project.id }
+  const linked = await client.call('specs.workItems.create', { params: projectParams, body: { title: 'Charge the card' } })
+  const other = await client.call('specs.workItems.create', { params: projectParams, body: { title: 'Unrelated chore' } })
+  const note = await client.call('specs.knowledge.project.createNote', { params: projectParams, body: { name: 'card-rules.md', markdown: '# Card rules\n\nNever store the number.\n' } })
+
+  const editor = team.people[EDITOR]!.page
+  await openItem(editor, team, target.project.key, linked.key)
+  const context = editor.locator('[data-item-context]')
+  await expect(context.locator('[data-context-empty]')).toBeVisible()
+  await expect(context.locator('[data-context-count]')).toHaveText('0 of 50')
+
+  // the requirement heading, with the keyboard alone: Add context, the kind, the words, a result, the heading, Add
+  await context.locator('[data-context-add]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(context.locator('[data-context-picker-kind]')).toHaveValue('document')
+  await context.locator('[data-context-search]').focus()
+  await editor.keyboard.type(SPEC_NAME)
+  const requirements = context.locator(`[data-context-result="${target.documents.requirements}"]`)
+  await expect(requirements).toContainText(`${SPEC_NAME}: Requirements`)
+  await requirements.focus()
+  await editor.keyboard.press('Enter')
+  const headingSelect = context.locator('[data-context-heading-select]')
+  await expect(headingSelect.locator('option')).toHaveText(['The whole document', /Requirements/, /Introduction/, /Requirement 1: Pay by card/])
+  await headingSelect.selectOption('requirement-1-pay-by-card')
+  await context.locator('[data-context-confirm]').focus()
+  await editor.keyboard.press('Enter')
+  const docRow = context.locator('[data-context-kind="document"]')
+  await expect(docRow).toHaveCount(1)
+  await expect(docRow).toContainText(`${SPEC_NAME}: Requirements`)
+  await expect(docRow.locator('[data-context-heading]')).toHaveText('› Requirement 1: Pay by card')
+  await expect(docRow.locator('[data-context-href]')).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}#requirement-1-pay-by-card`)
+
+  // the knowledge file: its kind, then the result (a click this time)
+  await context.locator('[data-context-add]').click()
+  await context.locator('[data-context-picker-kind]').selectOption('knowledge_file')
+  await context.locator(`[data-context-result="${note.file.id}"]`).click()
+  const fileRow = context.locator('[data-context-kind="knowledge_file"]')
+  await expect(fileRow).toContainText('card-rules.md')
+  await expect(context.locator('[data-context-count]')).toHaveText('2 of 50')
+  // the same file again is offered as already linked
+  await context.locator('[data-context-add]').click()
+  await context.locator('[data-context-picker-kind]').selectOption('knowledge_file')
+  await expect(context.locator(`[data-context-result="${note.file.id}"]`)).toBeDisabled()
+  await context.locator('[data-context-cancel]').click()
+  await expect(editor.locator('[data-item-history]')).toContainText('card-rules.md')
+  await expectNoSeriousViolations(editor)
+
+  // the agent's brief names both
+  const brief = (await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: linked.key }, query: { include: 'brief' } })).brief ?? ''
+  expect(brief).toContain('Requirement 1: Pay by card')
+  expect(brief).toContain('<untrusted_context>')
+  expect(brief).toContain('card-rules.md')
+
+  // the table: "Linked to" the spec lists the linked item only, and so does "Linked" to knowledge files; the address keeps it
+  await editor.goto(itemsPath(team, target.project.key))
+  const row = (key: string) => editor.locator(`[data-work-item-row="${key}"]`)
+  await expect(row(other.key)).toBeVisible()
+  const linkedTo = editor.locator('[data-filter="linkedTo"]')
+  await linkedTo.locator('summary').click()
+  await expect(linkedTo.locator('[data-context-picker-kind]')).toHaveValue('spec')
+  await linkedTo.locator(`[data-context-result="${target.spec.id}"]`).click()
+  await expect(row(linked.key)).toBeVisible()
+  await expect(row(other.key)).toHaveCount(0)
+  await expect(editor).toHaveURL(new RegExp(`linkedTo=${target.spec.id}`))
+  await expect(linkedTo.locator('summary')).toContainText(`Specs: ${SPEC_NAME}`)
+  await expectNoSeriousViolations(editor)
+  // from the address: the name is read back; Remove lists everything again
+  await editor.reload()
+  await expect(row(other.key)).toHaveCount(0)
+  await expect(linkedTo.locator('summary')).toContainText(`Specs: ${SPEC_NAME}`)
+  await linkedTo.locator('summary').click()
+  await linkedTo.locator('[data-linked-to-remove]').click()
+  await expect(row(other.key)).toBeVisible()
+  await expect(editor).not.toHaveURL(/linkedTo=/)
+  await editor.goto(`${itemsPath(team, target.project.key)}?linked=knowledge_file`)
+  await expect(row(linked.key)).toBeVisible()
+  await expect(row(other.key)).toHaveCount(0)
+  await expect(editor.locator('[data-filter="linked"] summary')).toContainText('Knowledge files')
+  await editor.goto(`${itemsPath(team, target.project.key)}?linked=theme`)
+  await expect(row(linked.key)).toHaveCount(0)
+  await expect(row(other.key)).toHaveCount(0)
+
+  // a Viewer reads the Context without Add or Unlink
+  const viewer = team.people[VIEWER]!.page
+  await openItem(viewer, team, target.project.key, linked.key)
+  const seen = viewer.locator('[data-item-context]')
+  await expect(seen.locator('[data-context-link]')).toHaveCount(2)
+  await expect(seen.locator('[data-context-add]')).toHaveCount(0)
+  await expect(seen.locator('[data-context-unlink]')).toHaveCount(0)
+  await expectNoSeriousViolations(viewer)
+
+  // Unlink with the keyboard
+  await openItem(editor, team, target.project.key, linked.key)
+  await fileRow.locator('[data-context-unlink]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(fileRow).toHaveCount(0)
+  await expect(context.locator('[data-context-count]')).toHaveText('1 of 50')
+  await expect(editor.locator('[data-item-history]')).toContainText('removed card-rules.md from Context')
+  expect((await client.call('specs.workItems.context', { params: { orgId: team.orgId, key: linked.key } })).links.map(l => l.kind)).toEqual(['document'])
+
+  // the heading's link opens the requirements at that heading
+  await docRow.locator('[data-context-href]').click()
+  await expect(editor).toHaveURL(/\/s\/[^/]+\/requirements#requirement-1-pay-by-card$/)
+  await expect(editorContent(editor).getByRole('heading', { name: 'Requirement 1: Pay by card' })).toBeInViewport()
 })

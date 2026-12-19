@@ -21,6 +21,7 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
+import { addContext } from '../src/specs/work-items/context.ts'
 import { createPhase, createView } from '../src/specs/work-items/views.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
 import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync/store.ts'
@@ -680,7 +681,7 @@ function statusProposalFixture(make: (r: { jobId: string; proposalId: string }, 
 }
 
 /** SPC-10: two work items of A's project (the second waits for the first) and a thread link on the first. */
-async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; projectId: string; ids: string[] }> {
+async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; projectId: string; documentId: string; contextLinkId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
@@ -692,16 +693,27 @@ async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: s
       const second = await createWorkItem(tx, wctx, actor, p.projectId, { title: 'A secret second item' })
       await addDependency(tx, wctx, actor, second.id, first.id)
       const { link } = await addLink(tx, wctx, actor, first.id, { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() })
+      // WI-3: a Context link to A's document
+      const documentId = p.documentIds[0] as string
+      const context = await addContext(tx, wctx, { audit: ctx.world.deps.auditSink }, actor, first.id, { kind: 'document', targetId: documentId }, { knowledgeEnabled: true })
       const key = `${p.key}-${first.number}`
       const otherKey = `${p.key}-${second.number}`
-      return { key, otherKey, linkId: link.id, projectId: p.projectId, ids: [...p.ids, first.id, second.id, key, otherKey, link.id, 'A secret work item', 'A secret purpose'] }
+      return {
+        key,
+        otherKey,
+        linkId: link.id,
+        projectId: p.projectId,
+        documentId,
+        contextLinkId: context.link.id,
+        ids: [...p.ids, first.id, second.id, key, otherKey, link.id, context.link.id, 'A secret work item', 'A secret purpose'],
+      }
     },
     { userId: owner },
   )
 }
 
 /** A fixture of a route that names A's work item (by key) in its path. */
-function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string; projectId: string; documentId: string; contextLinkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const i = await aWorkItem(ctx)
@@ -1820,6 +1832,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.addLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() } })),
   'specs.workItems.removeLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.linkId } })),
   'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
+  // WI-3: the Context of A's item, a link to A's document, and the picker's targets of A's project
+  'specs.workItems.context': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.workItems.addContext': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey }, body: { kind: 'document', targetId: i.documentId } })),
+  'specs.workItems.removeContext': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.contextLinkId } })),
+  'specs.workItems.contextTargets': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { kind: 'document' } })),
   'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),

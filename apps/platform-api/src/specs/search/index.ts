@@ -44,7 +44,14 @@ export const SEARCH_ACTIVITY_VERBS = [
  * items, comments on an item). A new verb of SPC-05 or SPC-10 must be added to one of the two lists
  * (`search-verbs.test.ts`).
  */
-export const SEARCH_IGNORED_VERBS = ['specs.work_item.linked', 'specs.work_item.unlinked', 'specs.work_item.commented'] as const
+export const SEARCH_IGNORED_VERBS = [
+  'specs.work_item.linked',
+  'specs.work_item.unlinked',
+  // WI-3: an item's Context links to other things; the item's own text does not change
+  'specs.work_item.context_linked',
+  'specs.work_item.context_unlinked',
+  'specs.work_item.commented',
+] as const
 
 export interface SearchIndexEnv {
   db: Db

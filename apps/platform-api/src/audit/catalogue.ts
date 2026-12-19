@@ -60,6 +60,7 @@ import {
   THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
@@ -133,6 +134,7 @@ const WorkItemDetails = z.strictObject({
 const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
 const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
 const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
+const WorkItemContextDetails = WorkItemDetails.extend({ linkId: Uuid, contextKind: z.enum(WORK_ITEM_CONTEXT_KINDS), targetId: Uuid })
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
   document_id: z.uuid(),
@@ -1368,6 +1370,18 @@ export const AUDIT_ACTIONS = {
     details: WorkItemLinkDetails,
     description: 'A pull request or a cloud thread was unlinked from a work item.',
     sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'thread', origin: 'thread' },
+  },
+  'specs.work_item.context_linked': {
+    targetType: 'work_item',
+    details: WorkItemContextDetails,
+    description: "A document (or one of its headings), a knowledge file, a feedback item or a theme was added to a work item's Context.",
+    sample: { item: 'NEX-12', fields: ['context'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', contextKind: 'document', targetId: '01a2273d-97a2-7000-9e62-918f72541ca2' },
+  },
+  'specs.work_item.context_unlinked': {
+    targetType: 'work_item',
+    details: WorkItemContextDetails,
+    description: "A link was removed from a work item's Context.",
+    sample: { item: 'NEX-12', fields: ['context'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', contextKind: 'theme', targetId: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
   'specs.work_item.commented': {
     targetType: 'work_item',

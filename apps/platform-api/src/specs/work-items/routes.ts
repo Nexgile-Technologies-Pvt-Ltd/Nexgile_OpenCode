@@ -21,6 +21,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { buildBrief } from './brief.ts'
+import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
 import { workItemViewHandlers } from './view-routes.ts'
@@ -112,6 +113,15 @@ const write = { action: 'specs.workItem.write', orgFrom: 'params.orgId', resourc
 const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource } as const
 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
+  // WI-3: the brief lists the item's Context ("Context")
+  registerContextBriefSection()
+  const knowledgeContext = (ctx: RequestContext) => ({
+    audit: deps.auditSink,
+    onLimit: (limit: string) => {
+      deps.metrics.specsLimitReached.inc({ limit })
+      ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
+    },
+  })
   return {
     ...workItemViewHandlers(deps),
 
@@ -233,6 +243,58 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         await removeLink(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, params.linkId)
         return undefined
+      },
+    },
+
+    'specs.workItems.context': {
+      authz: view,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        const reader = await contextReader(tx, actorOf(ctx).userId, loc.projectId)
+        const { links, total } = await readContext(tx, reader, { id: loc.id, projectId: loc.projectId })
+        return { links: links.map(contextLinkJson), total }
+      },
+    },
+
+    'specs.workItems.addContext': {
+      authz: write,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        const actor = actorOf(ctx)
+        const knowledgeEnabled = deps.flags.isEnabled('specs.knowledge', { orgId: params.orgId, userId: actor.userId })
+        const { link, created } = await addContext(tx, workItemsContext(deps, ctx), knowledgeContext(ctx), actor, loc.id, body, { knowledgeEnabled })
+        // the same target (and heading) linked already: 200 with that link, not a second one
+        return created ? link : new WithStatus(200, link)
+      },
+    },
+
+    'specs.workItems.removeContext': {
+      authz: write,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        await removeContext(tx, workItemsContext(deps, ctx), knowledgeContext(ctx), actorOf(ctx), loc.id, params.linkId)
+        return undefined
+      },
+    },
+
+    'specs.workItems.contextTargets': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const reader = await contextReader(tx, actorOf(ctx).userId, params.projectId)
+        return { items: await contextTargets(tx, reader, params.projectId, query) }
       },
     },
 

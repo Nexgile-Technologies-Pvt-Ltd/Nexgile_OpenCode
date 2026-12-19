@@ -51,6 +51,7 @@ import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fi
 import { connectRepository } from '../src/specs/store.ts'
 import { commentJson, eventJson, findItem, listComments, listEvents, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
 import { addLink, updateWorkItem } from '../src/specs/work-items/service.ts'
+import { addContext } from '../src/specs/work-items/context.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
@@ -324,6 +325,18 @@ describe('reading work items', () => {
       const k4 = items.items[K[4]!]!.id
       await w.t.db.withOrg(f.orgA.id, (tx) => addLink(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.dana.userId, source: 'person' }, k4, { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1', title: 'ABC-1 in Jira' }), { userId: P.dana.userId })
       expect((await call(c, 'get_work_item', { item: K[4]! })).structuredContent.links).toEqual([{ kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1', state: null, title: 'ABC-1 in Jira' }])
+      // WI-3: its Context reaches the agent too, a document with the heading it points at, and the brief names it
+      expect((await call(c, 'get_work_item', { item: K[4]! })).structuredContent.context).toEqual([])
+      await w.t.db.withOrg(
+        f.orgA.id,
+        (tx) =>
+          addContext(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { audit: w.deps.auditSink }, { userId: P.dana.userId, source: 'person' }, k4, { kind: 'document', targetId: doc('requirements').id, heading: 'requirement-1-sign-in' }, { knowledgeEnabled: true }),
+        { userId: P.dana.userId },
+      )
+      const withContext = (await call(c, 'get_work_item', { item: K[4]! })).structuredContent
+      expect(withContext.context).toEqual([{ kind: 'document', id: doc('requirements').id, title: expect.any(String), key: null, status: null, documentKind: 'requirements', spec: f.spec.slug, heading: 'Requirement 1: Sign in' }])
+      expect(withContext.brief).toContain('<untrusted_context>')
+      expect(withContext.brief).toContain('Requirement 1: Sign in')
     })
   })
 

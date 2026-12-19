@@ -7,6 +7,7 @@ import {
   agentChatChangeForms,
   agentChatHeadingSlug,
   agentChatHeadingSlugs,
+  agentChatHeadings,
   buildAgentChatInstructions,
   extractAgentChatProposals,
   parseAgentChatCitations,
@@ -38,6 +39,22 @@ describe('agentChatHeadingSlug', () => {
   it('lists the headings of a document once each, skipping fenced code', () => {
     const md = ['# Login', '', '## Requirement 1: Lockout', 'text', '```md', '# Not a heading', '```', '## Requirement 1: Lockout', '### Closing ###'].join('\n');
     expect(agentChatHeadingSlugs(md)).toEqual(['login', 'requirement-1-lockout', 'closing']);
+  });
+
+  it('gives each heading its text without inline marks and its level (WI-3)', () => {
+    const md = ['# Login', '## Requirement 1: **Lockout** after `5` tries', '```', '## In code', '```', '### See [the design](design.md) ###', '## Requirement 1: Lockout after 5 tries', '#### _Notes_'].join('\n');
+    expect(agentChatHeadings(md)).toEqual([
+      { slug: 'login', text: 'Login', level: 1 },
+      { slug: 'requirement-1-lockout-after-5-tries', text: 'Requirement 1: Lockout after 5 tries', level: 2 },
+      { slug: 'see-the-design', text: 'See the design', level: 3 },
+      { slug: 'notes', text: 'Notes', level: 4 },
+    ]);
+    expect(agentChatHeadings('no headings\n\n#not one either')).toEqual([]);
+    // the slug of the text the editor shows: a link's address, an image and escapes are not in it
+    expect(agentChatHeadings('## ![logo](logo.png) Setup \\*fast\\* <https://x.test/a>')).toEqual([{ slug: 'setup-fast-https-x-test-a', text: 'Setup *fast* https://x.test/a', level: 2 }]);
+    expect(agentChatHeadings('# ![only an image](a.png)')).toEqual([]);
+    // the citations' slugs keep slugging the Markdown as written
+    expect(agentChatHeadingSlugs('### See [the design](design.md)')).toEqual(['see-the-design-design-md']);
   });
 });
 

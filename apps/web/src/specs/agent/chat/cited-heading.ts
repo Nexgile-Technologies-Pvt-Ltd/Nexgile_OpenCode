@@ -2,7 +2,7 @@
  * Going to the heading an Ask the agent citation names (SAG-09 step 8). A doc citation's block is the slug of a
  * heading (`agentChatHeadingSlug`, the prompt's ids); its chip leads to `<document>#<slug>`.
  *
- * - `moveToHeading` puts the editor's caret at the start of that heading and scrolls it into view (a chip of the
+ * - `moveToHeading` puts the editor's caret at the start of that heading and scrolls it into view, focused or not (a chip of the
  *   document already open does this instead of leaving the page).
  * - `followCitedHeading` is called by the editor of each document: with `#<slug>` in the address it goes there once
  *   the heading has arrived (the document's text comes from the collaboration server after the editor is ready), at
@@ -50,7 +50,17 @@ export function moveToHeading(editor: Editor, slug: string, options: { focus?: b
   const inside = Math.min(at + 1, editor.state.doc.content.size)
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(inside))).scrollIntoView())
   if (options.focus) editor.view.focus()
+  // ProseMirror scrolls to the selection only when the page's selection is in the editor: a document opened at
+  // `#<slug>` (a link from another page, WI-3's Context) is not focused yet, so the heading is scrolled to itself
+  else scrollToNode(editor, at)
   return true
+}
+
+/** Scrolls the heading's element into view, when the editor has one (its view in a page). */
+function scrollToNode(editor: Editor, at: number): void {
+  const view = editor.view as Partial<Pick<Editor['view'], 'nodeDOM'>>
+  const dom = (typeof view.nodeDOM === 'function' ? view.nodeDOM(at) : null) as { scrollIntoView?: (options: ScrollIntoViewOptions) => void } | null
+  if (typeof dom?.scrollIntoView === 'function') dom.scrollIntoView({ block: 'start' })
 }
 
 /** Goes to the heading `hash` names once it is in the document; returns the stop. */

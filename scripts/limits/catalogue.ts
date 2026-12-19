@@ -697,6 +697,15 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Items a work item waits for', key: 'work item', limit: num(WORK_ITEM_LIMITS.dependenciesPerItem), window: '—', over: reached('dependencies_per_item'), owner: 'SPC-10' },
       { what: 'Pull requests, threads and external links linked to a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.linksPerItem), window: '—', over: reached('links_per_item'), owner: 'SPC-10' },
       { what: 'External links (`https` addresses) of a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.externalLinksPerItem), window: '—', over: reached('external_links_per_item'), owner: 'WI-7' },
+      {
+        what: 'Context links of a work item (documents, knowledge files, feedback and themes together; links to deleted ones do not count)',
+        key: 'work item',
+        limit: num(WORK_ITEM_LIMITS.contextLinksPerItem),
+        window: '—',
+        over: reached('context_links_per_item'),
+        owner: 'WI-3',
+      },
+      { what: 'Context picker results (`context-targets`)', key: 'request', limit: num(WORK_ITEM_LIMITS.contextTargetsPage), window: '—', over: 'the first ones by name; the search narrows them', owner: 'WI-3' },
       { what: 'Work item labels', key: 'spec project', limit: num(WORK_ITEM_LIMITS.labelsPerProject), window: '—', over: reached('labels_per_project'), owner: 'SPC-10' },
       {
         what: 'One work item',

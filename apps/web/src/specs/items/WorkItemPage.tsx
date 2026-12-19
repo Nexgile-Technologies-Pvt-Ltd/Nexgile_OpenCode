@@ -23,6 +23,8 @@
  *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
  * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links; then "Mentioned in" (DOC-4): the documents whose
  *   text mentions the item.
+ * - Context (WI-3): `ItemContext.tsx`, before the links: documents (and headings), knowledge files, feedback and
+ *   themes of the project; read again with the item's history when the project's events say something changed.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -50,6 +52,7 @@ import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPan
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
+import { ItemContext } from './ItemContext'
 import {
   historyWords,
   ITEM_TYPE_KEYS,
@@ -101,6 +104,8 @@ export interface WorkItemViewProps {
   onComment(body: string): void
   /** SPC-17: the Attachments section, shown after the links. */
   attachments?: ReactNode
+  /** WI-3: the Context section (documents, knowledge files, feedback and themes), shown before the links. */
+  context?: ReactNode
 }
 
 const field = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm disabled:opacity-70'
@@ -460,6 +465,8 @@ export function WorkItemView(props: WorkItemViewProps) {
         </section>
       )}
 
+      {props.context}
+
       <section aria-labelledby={id('links-h')} className="flex flex-col gap-2" data-item-links="">
         <h2 id={id('links-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.links')}</h2>
         {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
@@ -637,8 +644,11 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     void load()
   }, [load])
 
+  // WI-3: the Context section reads its links again when this changes
+  const [contextTick, setContextTick] = useState(0)
   const refreshAll = () => {
     void load()
+    setContextTick(n => n + 1)
     void eventList.refresh()
     void commentList.refresh()
     void cloudRuns.reload()
@@ -774,6 +784,19 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
               <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
             </>
+          }
+          context={
+            <ItemContext
+              orgId={org.orgId}
+              orgSlug={org.slug}
+              projectId={project.id}
+              projectKey={project.key}
+              itemKey={item.key}
+              canWrite={itemRights(project.allowed).edit}
+              client={client}
+              reload={contextTick}
+              onChanged={() => void eventList.refresh()}
+            />
           }
           onChange={change => void run(() => client.call('specs.workItems.update', { params, body: { ...change, version: item.version } }), change)}
           onRetry={() => failed && void run(failed, pending)}

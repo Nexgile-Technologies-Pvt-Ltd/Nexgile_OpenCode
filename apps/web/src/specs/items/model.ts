@@ -85,6 +85,7 @@ export const FIELD_KEYS: Readonly<Record<string, string>> = {
   dependencies: 'specs.workItems.field.dependencies',
   links: 'specs.workItems.field.links',
   detached: 'specs.workItems.field.detached',
+  context: 'specs.workItems.field.context',
 }
 
 /** The statuses the status menu offers, in the order of the work: Canceled is its own button (cancel and restore). */
@@ -160,6 +161,14 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       return { key: 'specs.workItems.history.edited', values: { field } }
     case 'detached':
       return { key: event.new === true ? 'specs.workItems.history.detached' : 'specs.workItems.history.attached', values: {} }
+    case 'context': {
+      // WI-3: `{ kind, title, key? }` of the link added or removed ("FB-3 Checkout is slow", "Checkout: Requirements › Login")
+      const added = event.new !== null && event.new !== undefined
+      const v = (added ? event.new : event.old) as Record<string, unknown> | null
+      const title = typeof v?.title === 'string' ? v.title : ''
+      const value = typeof v?.key === 'string' && v.key ? `${v.key} ${title}`.trim() : title
+      return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value } }
+    }
     case 'dependencies':
     case 'links': {
       const added = event.new !== null && event.new !== undefined

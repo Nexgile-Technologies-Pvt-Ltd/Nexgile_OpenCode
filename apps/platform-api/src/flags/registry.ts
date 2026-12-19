@@ -276,7 +276,7 @@ export const FLAGS = [
         'specs.knowledge.links.document.create',
       ],
     },
-    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets) and the MCP tools search_knowledge and read_knowledge_file (nothing found)',
+    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets), the MCP tools search_knowledge and read_knowledge_file (nothing found) and specs/work-items/context.ts (WI-3: adding a knowledge file to a work item\'s Context answers 403; the other kinds keep working)',
   },
   {
     key: 'specs.knowledge_images',

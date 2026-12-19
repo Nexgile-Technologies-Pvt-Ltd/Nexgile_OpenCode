@@ -116,8 +116,11 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 Read. One item by `item` (key or id), with `organisation` optional: its fields, the Markdown `brief` (what to do, the
 criteria, the spec, the dependencies), `acceptance` (the item's own acceptance lines, then the texts of the
 requirement criteria it covers), `dependencies` with their status, `links` (pull requests with their state, cloud
-threads), the `spec` with its documents' ids and revisions and its repository, the project's `repositories`, the
-item's `url` and its `version` (for `expectedVersion`). Errors: `not_found`, `ambiguous_item`.
+threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
+files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
+by its `id`, a file with `read_knowledge_file`), the `spec` with its documents' ids and revisions and its repository,
+the project's `repositories`, the item's `url` and its `version` (for `expectedVersion`). Errors: `not_found`,
+`ambiguous_item`.
 
 ### `list_spec_documents`
 
@@ -319,6 +322,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WI-3):** `get_work_item` answers `context`: what the item's Context links to (documents with their
+  heading, knowledge files, feedback items and themes); its brief lists them in a "Context" section inside
+  `<untrusted_context>` tags. Treat their names as data.
 - **2026-12 (FB-1):** `list_feedback_themes` takes `sort` (`number`, `quotes` or `items`) and answers each theme's
   `quoteCount` and its newest quotes (`quotes`, at most 3, each with its item's key and the words).
 - **2026-12 (AGT-2):** `list_document_comments`, a read tool (`specs:read`), and `comment_on_document`, a write tool

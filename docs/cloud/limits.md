@@ -380,12 +380,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItems.addContext` (POST /api/v1/orgs/:orgId/work-items/:key/context) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addDependency` (POST /api/v1/orgs/:orgId/work-items/:key/dependencies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addLink` (POST /api/v1/orgs/:orgId/work-items/:key/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.bulk` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.cancel` (POST /api/v1/orgs/:orgId/work-items/:key/cancel) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.comment` (POST /api/v1/orgs/:orgId/work-items/:key/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.comments` (GET /api/v1/orgs/:orgId/work-items/:key/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.context` (GET /api/v1/orgs/:orgId/work-items/:key/context) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.contextTargets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/context-targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.delete` (DELETE /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.events` (GET /api/v1/orgs/:orgId/work-items/:key/events) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -396,6 +399,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.workItems.removeContext` (DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -753,6 +757,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Items a work item waits for | work item | 50 | — | 422 `limit_reached` (`details.limit`: `dependencies_per_item`) | SPC-10 |
 | Pull requests, threads and external links linked to a work item | work item | 50 | — | 422 `limit_reached` (`details.limit`: `links_per_item`) | SPC-10 |
 | External links (`https` addresses) of a work item | work item | 20 | — | 422 `limit_reached` (`details.limit`: `external_links_per_item`) | WI-7 |
+| Context links of a work item (documents, knowledge files, feedback and themes together; links to deleted ones do not count) | work item | 50 | — | 422 `limit_reached` (`details.limit`: `context_links_per_item`) | WI-3 |
+| Context picker results (`context-targets`) | request | 20 | — | the first ones by name; the search narrows them | WI-3 |
 | Work item labels | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `labels_per_project`) | SPC-10 |
 | One work item | work item | title 300 characters, each description section 16 KiB, 100 acceptance lines, 20 labels, Blocked reason 2,000 characters | — | 400 `validation_failed` | SPC-10 |
 | Work item comments | work item | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_item`) | SPC-10 |

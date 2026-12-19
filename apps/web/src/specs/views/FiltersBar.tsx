@@ -5,11 +5,30 @@
  * swimlanes). Each change writes the address
  * (`viewSearch`), so a copied link shows the same rows. The lists open in place (`<details>`): on a narrow screen they
  * open below the bar rather than over the page's edge.
+ *
+ * WI-3: **Linked** ticks kinds of an item's Context (documents, knowledge files, feedback, themes); **Linked to** (a
+ * project's views) picks targets with the Context's picker, a spec standing for any of its documents, and names those of
+ * the address by reading them (`context-targets?id=`).
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BOARD_SWIMLANES, WORK_ITEM_GROUP_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_RELATIVE_PHASES, WORK_ITEM_STATUSES, WORK_ITEM_TYPES, type WorkItemGroupField, type WorkItemRelativePhase } from '@nexgile/platform-client'
+import {
+  BOARD_SWIMLANES,
+  WORK_ITEM_CONTEXT_KINDS,
+  WORK_ITEM_GROUP_FIELDS,
+  WORK_ITEM_PRIORITIES,
+  WORK_ITEM_QUERY_LIMITS,
+  WORK_ITEM_RELATIVE_PHASES,
+  WORK_ITEM_STATUSES,
+  WORK_ITEM_TYPES,
+  type WorkItemContextTarget,
+  type WorkItemContextTargetKind,
+  type WorkItemGroupField,
+  type WorkItemRelativePhase,
+} from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ContextPicker, type ContextTargetSearch } from '../items/ContextPicker'
+import { CONTEXT_KIND_KEYS, targetWords } from '../items/context-model'
 import { ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { BOARD_FIELDS, boardField, LANE_KEYS, type BoardField } from './model/board-model'
 import { COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
@@ -117,6 +136,77 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** The "Linked to" filter's picker kinds: a spec first (items linked to any of its documents), then the Context's own. */
+export const LINKED_TO_KINDS: readonly WorkItemContextTargetKind[] = ['spec', ...WORK_ITEM_CONTEXT_KINDS]
+
+/** Reads the project's targets: the picker's search, and the names of the address's ids. */
+export interface ContextTargetsSource {
+  search: ContextTargetSearch
+  resolve(ids: readonly string[]): Promise<readonly WorkItemContextTarget[]>
+}
+
+/** "Linked to": the targets picked (each removable) and the picker that adds one; it closes on a click outside or Escape. */
+function LinkedToFilter({ value, source, onChange }: { value: readonly string[]; source: ContextTargetsSource; onChange(next: string[]): void }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDetailsElement>(null)
+  useClickOutside(ref)
+  // the picker reads targets only while the list is open
+  const [open, setOpen] = useState(false)
+  const [named, setNamed] = useState<ReadonlyMap<string, WorkItemContextTarget>>(new Map())
+  const missing = value.filter((id) => !named.has(id))
+  const missingKey = missing.join(',')
+  useEffect(() => {
+    if (!missingKey) return
+    let live = true
+    source.resolve(missingKey.split(',')).then(
+      (found) => live && setNamed((before) => new Map([...before, ...found.map((f) => [f.id, f] as const)])),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [missingKey, source])
+  const words = (id: string) => {
+    const target = named.get(id)
+    return target ? `${t(CONTEXT_KIND_KEYS[target.kind])}: ${targetWords(target, t)}` : t('specs.views.filters.linkedToUnknown')
+  }
+  const shown = value.length === 0 ? t('specs.views.filters.any') : value.length === 1 ? words(value[0]!) : t('specs.views.filters.many', { count: value.length })
+  const full = value.length >= WORK_ITEM_QUERY_LIMITS.valuesPerFilter
+  return (
+    <details ref={ref} className="relative" data-filter="linkedTo" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className={`${SELECT} flex cursor-pointer list-none items-center gap-1`}>
+        <span className="font-medium">{t('specs.views.filters.linkedTo')}:</span> <span className="max-w-48 truncate">{shown}</span> <span aria-hidden="true">▾</span>
+      </summary>
+      <div className="z-20 mt-1 flex w-full flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-modal-small sm:absolute sm:left-0 sm:top-full sm:w-[28rem]">
+        {value.length > 0 && (
+          <ul className="flex flex-col gap-1" aria-label={t('specs.views.filters.linkedToChosen')}>
+            {value.map((id) => (
+              <li key={id} className="flex items-center gap-2 text-label-sm" data-linked-to={id}>
+                <span className="min-w-0 flex-1 truncate">{words(id)}</span>
+                <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onChange(value.filter((v) => v !== id))} aria-label={t('specs.views.filters.linkedToRemove', { name: words(id) })} data-linked-to-remove="">
+                  {t('specs.views.filters.remove')}
+                </SecondaryButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {open && !full && (
+          <ContextPicker
+            kinds={LINKED_TO_KINDS}
+            search={source.search}
+            label={t('specs.views.filters.linkedTo')}
+            taken={new Set(value)}
+            onPick={(target) => {
+              setNamed((before) => new Map([...before, [target.id, target]]))
+              onChange([...value, target.id])
+            }}
+          />
+        )}
+      </div>
+    </details>
+  )
+}
+
 export interface FiltersBarProps {
   state: ViewState
   onChange(next: ViewState): void
@@ -130,9 +220,11 @@ export interface FiltersBarProps {
   onToggleColumn(id: TableColumnId): void
   /** The page: the table groups rows and chooses columns; the board chooses its columns' field and swimlanes. */
   kind?: ViewKind
+  /** WI-3: the project's Context targets ("Linked to"); absent on "My work". */
+  contextTargets?: ContextTargetsSource
 }
 
-export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table' }: FiltersBarProps) {
+export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets }: FiltersBarProps) {
   const { t } = useTranslation()
   const f = state.filters
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
@@ -163,6 +255,8 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
             onChange={(v) => set('phase', v as ViewFilters['phase'])}
           />
         )}
+        <ChoiceMenu name="linked" label={t('specs.views.filters.linked')} choices={WORK_ITEM_CONTEXT_KINDS.map((k) => ({ value: k, label: t(CONTEXT_KIND_KEYS[k]) }))} selected={f.linked ?? []} onChange={(v) => set('linked', v as ViewFilters['linked'])} />
+        {contextTargets && <LinkedToFilter value={f.linkedTo ?? []} source={contextTargets} onChange={(v) => set('linkedTo', v)} />}
         <TextFilter name="label" label={t('specs.workItems.field.labels')} value={(f.label ?? []).join(', ')} onCommit={(v) => set('label', parseLabels(v))} />
         <Labelled label={t('specs.views.filters.due')}>
           <select className={SELECT} value={f.due === 'overdue' || f.due === 'this_week' ? f.due : f.due ? 'other' : ''} onChange={(e) => set('due', (e.target.value || undefined) as ViewFilters['due'])} data-filter="due">

@@ -932,6 +932,9 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `DELETE /work-items/:key` | `specs.workItems.delete` (204) | `specs.workItem.delete` |
 | `POST /work-items/:key/dependencies` `{ waitsFor }`, `DELETE …/dependencies/:otherKey` | `specs.workItems.addDependency`, `.removeDependency` | `specs.workItem.write` |
 | `POST /work-items/:key/links` `{ kind: 'pull_request', url }`, `{ kind: 'thread', workspaceId, threadId, url? }` or (WI-7) `{ kind: 'external', url, title? }` (an `https` address, at most 20 an item, never fetched), `DELETE …/links/:linkId` | `specs.workItems.addLink` (201, or 200 with the link already there; 422 `limit_reached` `external_links_per_item`), `.removeLink` (204) | `specs.workItem.write` |
+| `GET /work-items/:key/context` (WI-3) | `specs.workItems.context` → `{ links, total }` | `specs.project.view` |
+| `POST /work-items/:key/context` `{ kind: 'document' \| 'knowledge_file' \| 'feedback_item' \| 'theme', targetId, heading? }`, `DELETE …/context/:linkId` | `specs.workItems.addContext` (201, or 200 with the same link already there; `Idempotency-Key`; 422 `limit_reached` `context_links_per_item`; 403 `feature_disabled` for a knowledge file while `specs.knowledge` is off), `.removeContext` (204) | `specs.workItem.write` |
+| `GET /spec-projects/:projectId/context-targets?kind=&q=` or `?id=` | `specs.workItems.contextTargets` → `{ items }` (at most 20 a kind; one document by id comes with its headings) | `specs.project.view` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
 | `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked }` | `specs.workItem.write` |
@@ -965,6 +968,21 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   reads the pull request). A pull request or thread is linked to an item once at a time: linking it again answers 200
   with that link. At most 50 links (422). Unlinking keeps the row with `unlinked_at`. Deleting an item with links is 409
   `work_item_linked`.
+- **Context** (WI-3, `context.ts`, migration `0092_work_item_context_links.sql`). An item links to a document of its
+  project (all of it, or a heading: the slug of `agentChatHeadings`, the text the editor shows, checked against the
+  document when linked and marked `missing` when it is gone), a feedback item or a theme (`work_item_context_links`),
+  or a knowledge file of the project or the organisation (SAG-02's `knowledge_links`, created and deleted by
+  `knowledge/links.ts`, so the file's page lists the item). Another project's target is 400 for someone who may read
+  it there and 404 for anyone else; a target missing, deleted or not readable is 404. The 50 count the links whose
+  target is live, both tables together, under the item's row lock and the `knowledge-links:work_item:<id>` advisory
+  lock (`context-count.ts`), so the two routes cannot pass the limit between them. The list shows only what the reader
+  may read (`contextReader`: `document.read`, `feedback.read`, `knowledgeReadScopes`), sorted by when linked, with
+  `total` counting every live link. The brief gets a "Context" section (documents with their heading and repository
+  path, feedback and themes inside `<untrusted_context>`, text escaped with `escapeUntrustedData`; knowledge files stay
+  in "Reference files"); MCP `get_work_item` answers `context`. History field `context`, activity and audit
+  `specs.work_item.context_linked|context_unlinked` (`linkId`, `contextKind`, `targetId`; never names). The list's
+  filters `linked` (kinds) and `linkedTo` (target ids, a spec's id for any of its documents, a knowledge file's id)
+  keep items with a live link.
 - **Comments.** Markdown of at most 4,000 characters, 200 an item, 30 a minute per person (SPC-05's limits); a body
   that looks like a credential is 422 `secret_in_comment` naming the rule, and nothing is stored.
 - **History** (`work_item_events`): one row per field changed, with the source (`person`, a program, `tasks_md`,
@@ -999,7 +1017,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
-- **Limits.** 20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item (422
+- **Limits.** 20,000 items a project, 50 dependencies, 50 links and 50 Context links an item, 500 labels a project and 20 an item (422
   `limit_reached`, `details.limit`); titles 1 to 300 characters, each description section 16 KB (400); the routes'
   own rules ([limits.md](../../docs/cloud/limits.md)).
 

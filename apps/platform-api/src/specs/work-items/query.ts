@@ -17,6 +17,7 @@ import {
   encodeWorkItemCursor,
   sortTerms,
   WORK_ITEM_ALWAYS_FIELDS,
+  WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_PRIORITIES,
   WORK_ITEM_STATUSES,
   WORK_ITEM_TYPES,
@@ -131,6 +132,33 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
   if (f.hasPullRequest !== undefined) {
     and(tx.fragment`${f.hasPullRequest} = exists (
       select 1 from work_item_links lk where lk.org_id = w.org_id and lk.item_id = w.id and lk.kind = 'pull_request' and lk.unlinked_at is null)`)
+  }
+  if (f.linked) {
+    // WI-3: the Context's kinds, each counted while its target is there (as the Context lists it)
+    const kinds = enumArray(f.linked, WORK_ITEM_CONTEXT_KINDS)
+    and(tx.fragment`(exists (
+        select 1 from work_item_context_links cl
+        left join spec_documents cd on cd.id = cl.document_id and cd.org_id = cl.org_id
+        left join specs cs on cs.id = cd.spec_id and cs.org_id = cd.org_id
+        where cl.org_id = w.org_id and cl.item_id = w.id and cl.kind = any(${kinds}::text[])
+          and (cl.document_id is null or (cd.deleted_at is null and cs.deleted_at is null)))
+      or (${f.linked.includes('knowledge_file')} and exists (
+        select 1 from knowledge_links kl join knowledge_files kf on kf.id = kl.file_id and kf.org_id = kl.org_id
+        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kf.status <> 'deleted')))`)
+  }
+  if (f.linkedTo) {
+    // WI-3: a document, feedback item, theme or knowledge file by id, or a spec's id for any of its documents
+    const ids = uuidArray(f.linkedTo.map((v) => v.toLowerCase()))
+    and(tx.fragment`(exists (
+        select 1 from work_item_context_links cl
+        left join spec_documents cd on cd.id = cl.document_id and cd.org_id = cl.org_id
+        left join specs cs on cs.id = cd.spec_id and cs.org_id = cd.org_id
+        where cl.org_id = w.org_id and cl.item_id = w.id
+          and (cl.target_id = any(${ids}::uuid[]) or cd.spec_id = any(${ids}::uuid[]))
+          and (cl.document_id is null or (cd.deleted_at is null and cs.deleted_at is null)))
+      or exists (
+        select 1 from knowledge_links kl join knowledge_files kf on kf.id = kl.file_id and kf.org_id = kl.org_id
+        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kl.file_id = any(${ids}::uuid[]) and kf.status <> 'deleted'))`)
   }
   if (f.blocked !== undefined) {
     and(tx.fragment`${f.blocked} = (w.status = 'blocked' or exists (

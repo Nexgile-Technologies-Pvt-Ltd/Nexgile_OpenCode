@@ -821,6 +821,32 @@ async function recordLink(tx: OrgTx, c: WorkItemsContext, verb: 'specs.work_item
   })
 }
 
+/**
+ * WI-3: the history row and the activity of a Context change (context.ts makes it): `summary` names the target, as the
+ * history shows it (`{ kind, title, key?, heading? }`); the activity and audit rows hold ids and the kind only.
+ */
+export async function recordContextChange(
+  tx: OrgTx,
+  c: WorkItemsContext,
+  actor: WorkItemActor,
+  item: WorkItemRow,
+  change: { verb: 'specs.work_item.context_linked' | 'specs.work_item.context_unlinked'; linkId: string; kind: string; targetId: string; summary: Record<string, unknown> },
+  at: Date,
+): Promise<void> {
+  const linked = change.verb === 'specs.work_item.context_linked'
+  await writeEvents(tx, item, actor.source, actor.userId, [{ field: 'context', old: linked ? null : change.summary, new: linked ? change.summary : null }], at, clientRefOf(actor))
+  await recordSpecsEvent(tx, c, {
+    projectId: item.projectId,
+    verb: change.verb,
+    objectType: 'work_item',
+    objectId: item.id,
+    ...(item.specId ? { specId: item.specId } : {}),
+    ...eventActor(actor),
+    data: { item: keyOf(item), fields: ['context'], linkId: change.linkId, contextKind: change.kind as never, targetId: change.targetId },
+    meta: actor.meta,
+  })
+}
+
 // ---- comments ----
 
 /** Comments (new ones) per person a minute, SPC-05's limit. */

@@ -64,6 +64,16 @@ export function agentChatHeadingSlug(text: string): string {
 /** The slugs of a Markdown document's ATX headings (`#` to `######`), in order, each once. */
 export function agentChatHeadingSlugs(markdown: string): string[] {
   const out = new Set<string>();
+  for (const h of atxHeadings(markdown)) {
+    const slug = agentChatHeadingSlug(h.raw);
+    if (slug) out.add(slug);
+  }
+  return [...out];
+}
+
+/** The ATX headings of a Markdown document as written, in order; headings inside fenced code are not. */
+function atxHeadings(markdown: string): Array<{ raw: string; level: number }> {
+  const out: Array<{ raw: string; level: number }> = [];
   let fence: string | null = null;
   for (const line of markdown.split(/\r?\n/)) {
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
@@ -73,13 +83,57 @@ export function agentChatHeadingSlugs(markdown: string): string[] {
       continue;
     }
     if (fence !== null) continue;
-    const h = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
-    if (h) {
-      const slug = agentChatHeadingSlug(h[1]!);
-      if (slug) out.add(slug);
+    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (h) out.push({ raw: h[2]!, level: h[1]!.length });
+  }
+  return out;
+}
+
+/** A heading of a Markdown document: its slug, its text without inline marks, and its level. */
+export interface AgentChatHeading {
+  slug: string;
+  text: string;
+  level: number;
+}
+
+/**
+ * A heading's text as people read it and the editor holds it: images left out, a link's text kept without its address,
+ * inline code, emphasis and escapes taken out, on one line.
+ */
+function plainHeadingText(text: string): string {
+  // an escaped mark is text: kept aside (as a private-use character and its index) while the marks are taken out
+  const escaped: string[] = [];
+  return text
+    .replace(/\\([!-/:-@[-`{-~])/g, (_m, c: string) => `\uE000${escaped.push(c) - 1}\uE001`)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<((?:https?|mailto):[^>\s]*)>/g, '$1')
+    .replace(/(\*\*|__|`+)/g, '')
+    .replace(/(^|\s)[*_]+|[*_]+(?=\s|$)/g, '$1')
+    .replace(/\uE000(\d+)\uE001/g, (_m, i: string) => escaped[Number(i)] ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The ATX headings (`#` to `######`) of a Markdown document, in order, each slug once (the first heading with it), with
+ * the text a person reads (WI-3: the headings a work item's Context may link to). Headings inside fenced code are not.
+ * The slug is the one of that text, as the editor finds it: for a heading with a link it differs from
+ * `agentChatHeadingSlugs`, which slugs the Markdown as written.
+ */
+export function agentChatHeadings(markdown: string): AgentChatHeading[] {
+  const out: AgentChatHeading[] = [];
+  const seen = new Set<string>();
+  for (const h of atxHeadings(markdown)) {
+    const text = plainHeadingText(h.raw);
+    // the slug of the text the editor shows (cited-heading.ts finds a heading by it), so a link's address is not in it
+    const slug = agentChatHeadingSlug(text);
+    if (slug && !seen.has(slug)) {
+      seen.add(slug);
+      out.push({ slug, text, level: h.level });
     }
   }
-  return [...out];
+  return out;
 }
 
 export type ParsedAgentChatCitation =

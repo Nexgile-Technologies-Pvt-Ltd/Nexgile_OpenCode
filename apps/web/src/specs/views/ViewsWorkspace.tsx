@@ -33,7 +33,7 @@ import { CheckAgainstCode } from '../agent/CheckPanel'
 import { BoardView } from './BoardView'
 import { BulkBar } from './BulkBar'
 import type { CellActions, ItemChange, TableLookups } from './cells'
-import { FiltersBar } from './FiltersBar'
+import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
 import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
 import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice } from './model/columns'
@@ -138,6 +138,15 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const kind: ViewKind = myWork ? 'table' : (props.kind ?? 'table')
   const id = useId()
   const stores = useMemo(() => props.stores ?? storesFor(client, { orgId: org.orgId, projectId: project?.id ?? null }, kind), [props.stores, client, org.orgId, project?.id, kind])
+  // WI-3: the "Linked to" filter's picker and names, of the project (none on "My work")
+  const contextTargets = useMemo<ContextTargetsSource | null>(() => {
+    if (!project) return null
+    const params = { orgId: org.orgId, projectId: project.id }
+    return {
+      search: async (k, q) => (await client.call('specs.workItems.contextTargets', { params, query: { kind: k, ...(q ? { q } : {}) } })).items,
+      resolve: async (ids) => (await client.call('specs.workItems.contextTargets', { params, query: { id: [...ids] } })).items,
+    }
+  }, [client, org.orgId, project])
   const store = stores.main
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const side = stores.unscheduled
@@ -501,6 +510,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         choices={choices}
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
         kind={kind}
+        {...(contextTargets ? { contextTargets } : {})}
       />
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (

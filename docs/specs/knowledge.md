@@ -41,9 +41,11 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
   drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
-  brief has a "Reference files" section naming the files linked to the item, with their ids. In a chat or a draft, a
-  page of `read_knowledge_file` (50,000 characters) reaches the model whole, not summarized, when it fits a quarter of
-  the model's context window.
+  brief has a "Reference files" section naming the files linked to the item, with their ids. A file is linked to an
+  item from the item's **Context** section too (WI-3, [work-items.md](work-items.md#context)): there it counts toward
+  the item's 50 Context links, with its documents, feedback and themes, and the links API refuses a new one past that
+  (`context_links_per_item`). In a chat or a draft, a page of `read_knowledge_file` (50,000 characters) reaches the
+  model whole, not summarized, when it fits a quarter of the model's context window.
 - Agents read a file's converted text, never the file itself, with one exception: **images**. `view_knowledge_image`
   gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.

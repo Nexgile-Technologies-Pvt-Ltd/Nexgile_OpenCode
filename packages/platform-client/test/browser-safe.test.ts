@@ -122,6 +122,11 @@
  * EDT-3: the prototypes and videos of a document (their types, per-type limits, `attachmentMaxBytes` and the `…/html`
  * route with its schema), which the editor's uploads and embeds use, add 961 bytes minified and 363 gzip (298,290 and
  * 73,207 on Linux before them, 299,251 and 73,570 with them), 243 bytes past 292 KB. The minified budget is now 293 KB.
+ *
+ * WI-3: a work item's Context (its four routes, the link, target and heading schemas, the `linked` and `linkedTo`
+ * filters), which the item page's Context section and the views' filters call, add 3,104 bytes minified and 646 gzip
+ * (299,251 and 73,570 on Linux before them, 302,355 and 74,216 with them), past 293 KB and 72 KB. The budgets are now
+ * 297 KB and 73 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -137,7 +142,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 293 * 1024, gzipBytes: 72 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 297 * 1024, gzipBytes: 73 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

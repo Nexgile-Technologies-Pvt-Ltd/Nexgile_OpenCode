@@ -20,10 +20,18 @@
  * DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey         specs.workItems.removeDependency  specs.workItem.write
  * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.context           specs.project.view
+ * POST   /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.addContext        specs.workItem.write
+ * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/context-targets       specs.workItems.contextTargets    specs.project.view
  * GET    /api/v1/orgs/:orgId/work-items/:key/events                         specs.workItems.events            specs.project.view
  * GET    /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comments          specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comment           specs.document.comment
  * POST   /api/v1/orgs/:orgId/specs/:specId/work-items/generate              specs.workItems.generate          specs.workItem.write
+ *
+ * WI-3: an item's **Context** links it to items of its own project that explain it: documents (a heading of one, or
+ * all of it), knowledge files (SAG-02's `knowledge_links`), feedback items and themes, at most 50 together. The list
+ * shows only what the reader may read; the views filter by them (`linked`, `linkedTo`).
  *
  * SPC-11's views query the list (and "My work") with `WorkItemQuery`: filters, one or two sort keys, the columns to
  * return and cursor pages of up to 200 items; the groups route counts the same filters by a field; bulk edit and move
@@ -36,6 +44,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ExternalLinkTitle, ExternalUrl, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Statuses, in the order of the board (SPC-11). */
@@ -54,6 +63,16 @@ export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
 /** WI-7 adds `external`: an `https` address outside Nexgile with an optional title. */
 export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread', 'external'] as const
 export type WorkItemLinkKind = (typeof WORK_ITEM_LINK_KINDS)[number]
+/**
+ * WI-3: what an item's Context links to, all of its own project: a document (a spec's or a product, steering or system
+ * design document, optionally one heading of it), a knowledge file (the project's or the organisation's), a feedback
+ * item or a feedback theme.
+ */
+export const WORK_ITEM_CONTEXT_KINDS = ['document', 'knowledge_file', 'feedback_item', 'theme'] as const
+export type WorkItemContextKind = (typeof WORK_ITEM_CONTEXT_KINDS)[number]
+/** What the views' "Linked to" filter picks: a context target, or a spec (items linked to any of its documents). */
+export const WORK_ITEM_CONTEXT_TARGET_KINDS = [...WORK_ITEM_CONTEXT_KINDS, 'spec'] as const
+export type WorkItemContextTargetKind = (typeof WORK_ITEM_CONTEXT_TARGET_KINDS)[number]
 /** `manual`: added on the item; `mention`: SPC-12 found the key in a pull request; `thread`: HND-02's cloud run; `mcp`: HND-01. */
 export const WORK_ITEM_LINK_ORIGINS = ['manual', 'mention', 'thread', 'mcp'] as const
 export type WorkItemLinkOrigin = (typeof WORK_ITEM_LINK_ORIGINS)[number]
@@ -86,6 +105,8 @@ export const WORK_ITEM_FIELDS = [
   'spec',
   'dependencies',
   'links',
+  // WI-3: the item's Context (documents, knowledge files, feedback items and themes)
+  'context',
   'detached',
   // SPC-11: the item's place in the manual order (an activity field only; history rows are not written for it)
   'order',
@@ -99,6 +120,12 @@ export const WORK_ITEM_LIMITS = {
   linksPerItem: 50,
   /** WI-7: of an item's links, the `external` ones. */
   externalLinksPerItem: 20,
+  /** WI-3: the Context of an item (documents, knowledge files, feedback items and themes together), besides `links`. */
+  contextLinksPerItem: 50,
+  /** WI-3: the targets one `context-targets` answer lists. */
+  contextTargetsPage: 20,
+  /** WI-3: the headings of one document a `context-targets` answer lists. */
+  contextHeadings: 200,
   /** Characters (code points), as PostgreSQL's `length()` counts them. */
   titleChars: 300,
   /** UTF-8 bytes of each description section (`purpose`, `outOfScope`, and all of `acceptance` together). */
@@ -578,6 +605,13 @@ export const workItemFilterShape = {
   id: valuesOf(Id, 'items').optional(),
   /** Items with (true) or without (false) a linked pull request. */
   hasPullRequest: Flag.optional(),
+  /** WI-3: items whose Context links to any of these kinds (`linked=document,theme`). */
+  linked: valuesOf(z.enum(WORK_ITEM_CONTEXT_KINDS), 'kinds').optional(),
+  /**
+   * WI-3: items whose Context links to any of these: a document, knowledge file, feedback item or theme by id, or a
+   * spec's id for a link to any of its documents (`linkedTo=<id>,<id>`).
+   */
+  linkedTo: valuesOf(Id, 'items').optional(),
   /** Blocked, or waiting for an item that is not Done or Canceled (true); neither (false). */
   blocked: Flag.optional(),
   due: DueFilter.optional(),
@@ -849,6 +883,106 @@ export const AddWorkItemLinkBody = z.discriminatedUnion('kind', [
 ])
 export type AddWorkItemLinkBody = z.infer<typeof AddWorkItemLinkBody>
 
+// ---- WI-3: the Context of an item ----
+
+/** A heading's slug as the document page's address names it (`#requirement-3-checkout`; `agentChatHeadingSlug`). */
+export const CONTEXT_HEADING_PATTERN = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u
+export const ContextHeadingSlug = z
+  .string()
+  .min(1)
+  .max(400)
+  .regex(CONTEXT_HEADING_PATTERN, { message: 'is not the slug of a heading, such as requirement-3-checkout' })
+  .refine((s) => [...s].length <= 100, { message: 'must be at most 100 characters' })
+
+/** A linked document's facts: its kind, its spec (null for a product, steering or system design document) and its name. */
+export const WorkItemContextDocument = z.strictObject({
+  kind: SpecDocumentKindSchema,
+  specId: Id.nullable(),
+  specSlug: z.string().max(64).nullable(),
+  specTitle: z.string().max(200).nullable(),
+  /** A product, steering or system design document's name (its file name); null for a spec's document. */
+  name: z.string().max(64).nullable(),
+})
+export type WorkItemContextDocument = z.infer<typeof WorkItemContextDocument>
+
+/** A heading a document link points at: its slug, its text now (or when linked) and whether the document still has it. */
+export const WorkItemContextHeading = z.strictObject({
+  slug: z.string().max(400),
+  text: z.string().max(200),
+  missing: z.boolean(),
+})
+
+/**
+ * One link of an item's Context, as the reader may see it. `title` is the document's, file's, item's or theme's own;
+ * `key` the feedback item's or theme's (`FB-12`, `THM-3`); `status` the knowledge file's, feedback item's or theme's.
+ */
+export const WorkItemContextLink = z.strictObject({
+  id: Id,
+  kind: z.enum(WORK_ITEM_CONTEXT_KINDS),
+  targetId: Id,
+  title: z.string().max(300),
+  key: z.string().max(20).nullable(),
+  status: z.string().max(20).nullable(),
+  /** A knowledge file of the organisation (not of the project). */
+  organisation: z.boolean(),
+  document: WorkItemContextDocument.nullable(),
+  heading: WorkItemContextHeading.nullable(),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type WorkItemContextLink = z.infer<typeof WorkItemContextLink>
+
+export const WorkItemContextList = z.strictObject({
+  links: z.array(WorkItemContextLink).max(WORK_ITEM_LIMITS.contextLinksPerItem),
+  /** The links of the item, those the reader may not see included (the limit counts them all). */
+  total: z.number().int().min(0),
+})
+export type WorkItemContextList = z.infer<typeof WorkItemContextList>
+
+/**
+ * `POST …/work-items/:key/context`: link a target of the item's project (a knowledge file may be the organisation's)
+ * by id; `heading` (a document only) is the slug of one of its headings. 201 with the new link, 200 with the same link
+ * already there.
+ */
+export const AddWorkItemContextBody = z
+  .strictObject({
+    kind: z.enum(WORK_ITEM_CONTEXT_KINDS),
+    targetId: Id,
+    heading: ContextHeadingSlug.optional(),
+  })
+  .refine((b) => b.heading === undefined || b.kind === 'document', { message: 'only a document link takes a heading', path: ['heading'] })
+export type AddWorkItemContextBody = z.infer<typeof AddWorkItemContextBody>
+
+/** `GET …/context-targets`: what the picker offers, of one kind, matching `q` (or the newest), or the targets `id` names. */
+export const WorkItemContextTargetsQuery = z.strictObject({
+  kind: z.enum(WORK_ITEM_CONTEXT_TARGET_KINDS).optional(),
+  q: z.string().trim().min(1).max(WORK_ITEM_LIMITS.queryChars).regex(ONE_LINE, { message: 'must not contain control characters' }).optional(),
+  /** Targets by id (the filter bar names those of its address; one document id also lists its headings). */
+  id: valuesOf(Id, 'items').optional(),
+})
+export type WorkItemContextTargetsQuery = z.input<typeof WorkItemContextTargetsQuery>
+
+/** One target the picker offers: a document (with its headings when asked for by id), file, feedback item, theme or spec. */
+export const WorkItemContextTarget = z.strictObject({
+  kind: z.enum(WORK_ITEM_CONTEXT_TARGET_KINDS),
+  id: Id,
+  title: z.string().max(300),
+  key: z.string().max(20).nullable(),
+  status: z.string().max(20).nullable(),
+  organisation: z.boolean(),
+  document: WorkItemContextDocument.nullable(),
+  /** A spec's type (`feature`, `bugfix`); null for the other kinds. */
+  specType: z.string().max(20).nullable(),
+  headings: z
+    .array(z.strictObject({ slug: z.string().max(400), text: z.string().max(200), level: z.number().int().min(1).max(6) }))
+    .max(WORK_ITEM_LIMITS.contextHeadings)
+    .optional(),
+})
+export type WorkItemContextTarget = z.infer<typeof WorkItemContextTarget>
+
+export const WorkItemContextTargets = z.strictObject({ items: z.array(WorkItemContextTarget).max(WORK_ITEM_QUERY_LIMITS.valuesPerFilter) })
+export type WorkItemContextTargets = z.infer<typeof WorkItemContextTargets>
+
 /** One change in an item's history. */
 export const WorkItemEvent = z.strictObject({
   id: Id,
@@ -1055,6 +1189,48 @@ export const SPECS_WORK_ITEM_ROUTES = {
     params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.context': defineRoute({
+    id: 'specs.workItems.context',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/context',
+    params: ItemParams,
+    response: WorkItemContextList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.addContext': defineRoute({
+    id: 'specs.workItems.addContext',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/context',
+    params: ItemParams,
+    body: AddWorkItemContextBody,
+    // 201 with a new link; 200 with the same link already there
+    response: WorkItemContextLink,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.workItems.removeContext': defineRoute({
+    id: 'specs.workItems.removeContext',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/work-items/:key/context/:linkId',
+    params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.contextTargets': defineRoute({
+    id: 'specs.workItems.contextTargets',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/context-targets',
+    params: ProjectParams,
+    query: WorkItemContextTargetsQuery,
+    response: WorkItemContextTargets,
     auth: 'session',
     scope: 'org',
   }),

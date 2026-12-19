@@ -400,6 +400,12 @@ The base tables:
   per type (unique per project and per organisation), with the Markdown (at most 256 KB), its sha256 and who last
   changed it (null once that person is deleted). A type without a row is the code's built-in text. Everything goes
   with its project and organisation. Expand only.
+- `0092_work_item_context_links.sql` (WI-3) adds `work_item_context_links`: a work item's Context links to a document
+  (optionally one heading: its slug and its text when linked), a feedback item or a theme of its project, one column
+  each with a foreign key `(org_id, id)` that deletes the link with its target, a generated `target_id`, and one row per
+  item, target and heading. Knowledge files stay in `knowledge_links`. RLS forced with `org_isolation`,
+  `platform_roles` and `backup_read`; the routes bound the count (50 with the item's knowledge links) under the row
+  lock of the item and the knowledge links' advisory lock. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
