@@ -27,6 +27,11 @@
  *   panel changes the box's counts within a second; **Reject** on one document and **Accept all** (by keyboard) decide
  *   after a confirmation naming the suggestions and documents, and the box says what was decided; axe on the box; where
  *   the drawer lies over the page (1024 px), following a link closes it so the document's panel shows.
+ * - EDT-1 (the story's criteria together): the turn suggests in three documents and the person types into the design's
+ *   suggestion in Editing mode. Lowered to Commenter while the box still shows its buttons, their **Accept all** names
+ *   each of the three documents ("Your role cannot accept suggestions in …") and changes nothing. Back to Editor,
+ *   **Accept all** accepts the other two and says the design's suggestion was changed and is still pending; the
+ *   document's own panel then accepts it alone, with what they typed.
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
@@ -42,8 +47,8 @@ import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -535,6 +540,98 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible({ timeout: 30_000 })
     console.log(`[edt-1.2] the box followed a decision in the document's panel ${followMs} ms after it was stored (${clickMs} ms after the click)`)
   })
+  test('EDT-1: Accept all leaves a suggestion someone typed into pending and says so; a Commenter\'s Accept all names each document and changes nothing', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const docs = { requirements: '', design: '', tasks: '' }
+    let suggestTool: string | undefined
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
+      suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
+      if (lastMessageRole(body) === 'tool') return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
+      if (lastMessageRole(body) !== 'user' || !suggestTool || !docs.tasks) return undefined
+      const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt1-suggest-${n}` } })
+      return {
+        toolCalls: [
+          suggest(docs.requirements, 'lock the account for 10 minutes', 'lock the account for 15 minutes', 1),
+          suggest(docs.design, 'The lock lasts 10 minutes', 'The lock lasts 15 minutes', 2),
+          suggest(docs.tasks, 'Add the lockout timer', 'Add the 15-minute lockout timer', 3),
+        ],
+      }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EA')
+    docs.requirements = target.documents.requirements!
+    docs.design = target.documents.design!
+    await seedDocument(team, docs.requirements, REQUIREMENTS)
+    await seedDocument(team, docs.design, CHANGES_DESIGN)
+    await seedDocument(team, target.documents.tasks!, CHANGES_TASKS)
+    docs.tasks = target.documents.tasks!
+    const all = [docs.requirements, docs.design, docs.tasks]
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'design')
+    await chatTab(ana).click()
+    await ask(ana, CHANGES_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    const box = changesBox(ana)
+    await expect(box.locator('[data-agent-changes-document]')).toHaveCount(3, { timeout: 15_000 })
+    for (const id of all) await expect(countsOf(ana, id)).toHaveText('1 pending · 0 accepted · 0 rejected')
+
+    // Ana types into the agent's proposed text in the design, in Editing mode: the caret inside "The lock lasts 15| minutes"
+    await ana.getByRole('radio', { name: 'Editing' }).click()
+    await selectText(ana, 'lasts 15')
+    await expect.poll(() => ana.evaluate(() => {
+      const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { state: { selection: { from: number; to: number } } } }) | null
+      const selection = element?.editor?.state.selection
+      return selection ? selection.to - selection.from : 0
+    })).toBe('lasts 15'.length)
+    await ana.keyboard.press('ArrowRight')
+    await ana.keyboard.type(' full')
+    await expect(editorContent(ana)).toContainText('The lock lasts 15 full minutes')
+    await expect(collabStatus(ana)).toHaveAttribute('data-collab-status', 'synced')
+
+    // lowered to Commenter while the box still shows its buttons: Accept all names each document and changes nothing
+    await addProjectMember(team, target.project.id, ANA, 'commenter')
+    await box.locator('[data-agent-changes-accept-all]').click()
+    const dialog = ana.getByRole('dialog')
+    await expect(dialog).toContainText('Accept 3 suggestions in 3 documents?')
+    await dialog.getByRole('button', { name: 'Accept 3 suggestions' }).click()
+    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('No suggestion was accepted.')
+    const refused = box.locator('[data-agent-changes-line]')
+    await expect(refused).toHaveCount(3)
+    for (const kind of ['Requirements', 'Design', 'Tasks']) await expect(refused.filter({ hasText: `Your role cannot accept suggestions in ${SPEC_NAME} › ${kind}.` })).toHaveCount(1)
+    for (const id of all) expect(await pending(team, id)).toHaveLength(1)
+    await expect(box.locator('[data-agent-changes-accept-all]')).toHaveCount(0)
+    await expect(box.locator('[data-agent-changes-cannot-decide]')).toBeVisible()
+
+    // Editor again (the box reads again when the window gets the focus): Accept all accepts the two the agent's text is
+    // still in, and says the design's was changed
+    await addProjectMember(team, target.project.id, ANA, 'editor')
+    await ana.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(box.locator('[data-agent-changes-accept-all]')).toBeVisible({ timeout: 10_000 })
+    await box.locator('[data-agent-changes-accept-all]').click()
+    await expect(dialog).toContainText('Accept 3 suggestions in 3 documents?')
+    await dialog.getByRole('button', { name: 'Accept 3 suggestions' }).click()
+    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Accepted 2 suggestions in 2 documents.')
+    await expect(box.locator('[data-agent-changes-line]')).toHaveText([en('specs.agent.chat.changes.outcome.changed_one', { n: 1, title: `${SPEC_NAME} › Design` })])
+    await expect(countsOf(ana, docs.requirements)).toHaveText('0 pending · 1 accepted · 0 rejected')
+    await expect(countsOf(ana, docs.tasks)).toHaveText('0 pending · 1 accepted · 0 rejected')
+    await expect(countsOf(ana, docs.design)).toHaveText('1 pending · 0 accepted · 0 rejected')
+    expect(await pending(team, docs.design)).toHaveLength(1)
+    await expectNoSeriousViolations(ana)
+
+    // the document's own panel accepts it alone, with what Ana typed
+    await linkOf(ana, docs.design).click()
+    const item = ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })
+    await expect(item).toHaveCount(1, { timeout: 30_000 })
+    await item.locator('[data-suggestion-accept]').click()
+    await expect(countsOf(ana, docs.design)).toHaveText('0 pending · 1 accepted · 0 rejected', { timeout: 5_000 })
+    expect(await untilStored(team, docs.design, md => md.includes('15 full minutes'), 'the design with what Ana typed')).toContain('The lock lasts 15 full minutes and is kept in the session store.')
+  })
+
 })
 
 // ── GRN-2: the agent asks in a Questions card ───────────────────────────────
