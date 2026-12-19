@@ -137,14 +137,41 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   ]);
   // The web app's Specs area (SPC-01, SPC-16): a spec project is that product's own word for an organisation's
   // shared set of specs, members and repositories (`/o/<org>/specs/<KEY>`), never an OpenCode Project; SPC-13's
-  // repository export and import of a spec project ("Download project", "All specs of the project") say it too
-  const isSpecProjectKey = (key: string) => key.startsWith('specs.project.') || key.startsWith('specs.members.') || key.startsWith('specs.repo.');
+  // repository export and import of a spec project ("Download project", "All specs of the project") say it too.
+  // Since the plan's Specs screens (DOC-4 on, #797) the whole `specs.*` area says it, so every `specs.*` key is the
+  // Specs area's own word, except HND-03's desktop keys (`specs.workItems.desktop.*`): those are the desktop's, where
+  // "project" is an OpenCode Project and must be in PROJECT_KEYS. The desktop's own use of `specs.*` strings is held by
+  // the second test below: none it shows may say "project".
+  const DESKTOP_SPECS_PREFIX = 'specs.workItems.desktop.';
+  const isSpecsAreaKey = (key: string) => key.startsWith('specs.') && !key.startsWith(DESKTOP_SPECS_PREFIX);
+  /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
+  const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
+
+  /**
+   * The `specs.*` strings a desktop file shows that say "project" and are not an OpenCode Project's (PROJECT_KEYS): a
+   * key named whole (`'specs.type.feature'`, with its plural forms), or every key under a template's fixed start
+   * (`` `specs.ears.pattern.${id}` ``).
+   */
+  function desktopSpecProjectStrings(files: Array<{ file: string; text: string }>, strings: Record<string, string>): string[] {
+    const keys = Object.keys(strings);
+    const found = new Set<string>();
+    for (const { file, text } of files) {
+      for (const m of text.matchAll(/(['"`])(specs\.[A-Za-z0-9_.]+?)(\1|\$\{)/g)) {
+        const named = m[2]!;
+        const template = m[3] === '${';
+        for (const key of keys) {
+          const shown = template ? key.startsWith(named) : key === named || key.startsWith(`${named}_`);
+          if (shown && saysProject(strings[key]!) && !PROJECT_KEYS.has(key)) found.add(`${file}: ${key}: ${strings[key]}`);
+        }
+      }
+    }
+    return [...found].sort();
+  }
 
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
-      // A cloud provider's "project ID" (Google Cloud) is that provider's word, not ours
-      .filter(([key, value]) => /\bprojects?\b(?!\s+ID\b)/i.test(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecProjectKey(key))
+      .filter(([, value]) => saysProject(value))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
@@ -156,6 +183,46 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
       [...new Bun.Glob('**/*.{ts,tsx}').scanSync({ cwd: join(repo, dir) })].map(file => join(dir, file)));
     expect(desktopFiles.length).toBeGreaterThan(100);
     expect(desktopFiles.filter(file => specProjectKey.test(readFileSync(join(repo, file), 'utf-8')))).toEqual([]);
+    // #797: nor any other `specs.*` string that says "project", by key or by a template's start
+    const texts = desktopFiles.map(file => ({ file, text: readFileSync(join(repo, file), 'utf-8') }));
+    expect(texts.filter(({ text }) => /['"`]specs\./.test(text)).length).toBeGreaterThan(10);
+    expect(desktopSpecProjectStrings(texts, en)).toEqual([]);
+  });
+
+  it('every Specs string may say "project" in the web app, but HND-03\'s desktop strings only for an OpenCode Project (#797)', () => {
+    expect(isSpecsAreaKey('specs.agent.getStarted.resumes')).toBe(true);
+    expect(isSpecsAreaKey('specs.project.settings.title')).toBe(true);
+    expect(isSpecsAreaKey('specs.workItems.desktop.noTarget')).toBe(false);
+    expect(isSpecsAreaKey('specsfoo.bar')).toBe(false);
+    expect(isSpecsAreaKey('settings.specs.project')).toBe(false);
+    // the HND-03 strings that say it are listed as an OpenCode Project's
+    const desktopSays = Object.keys(en).filter(key => key.startsWith(DESKTOP_SPECS_PREFIX) && saysProject(en[key]!));
+    expect(desktopSays.length).toBeGreaterThan(0);
+    for (const key of desktopSays) expect(PROJECT_KEYS.has(key), key).toBe(true);
+    expect(saysProject('Projects of the organisation')).toBe(true);
+    expect(saysProject('The Google Cloud project ID')).toBe(false);
+    expect(saysProject('A projector and a projection')).toBe(false);
+  });
+
+  it('the desktop guard catches a Specs string that says "project", by key, plural form or template, and nothing else', () => {
+    const strings: Record<string, string> = {
+      'specs.agent.pinLimit': 'Pin at most 5 chats in a project.',
+      'specs.type.feature': 'Feature',
+      'specs.count_one': 'One project',
+      'specs.count_other': '{{count}} items',
+      'specs.ears.pattern.event': 'When this project starts',
+      'specs.ears.pattern.state': 'While it runs',
+      'specs.workItems.desktop.noTarget': 'No project on this computer is a checkout of it.',
+    };
+    const file = (text: string) => [{ file: 'packages/app-ui/src/x.tsx', text }];
+    expect(desktopSpecProjectStrings(file("t('specs.type.feature')"), strings)).toEqual([]);
+    expect(desktopSpecProjectStrings(file('t("specs.agent.pinLimit")'), strings)).toEqual(['packages/app-ui/src/x.tsx: specs.agent.pinLimit: Pin at most 5 chats in a project.']);
+    expect(desktopSpecProjectStrings(file("t('specs.count', { count })"), strings)).toEqual(['packages/app-ui/src/x.tsx: specs.count_one: One project']);
+    expect(desktopSpecProjectStrings(file('t(`specs.ears.pattern.${id}`)'), strings)).toEqual(['packages/app-ui/src/x.tsx: specs.ears.pattern.event: When this project starts']);
+    // an OpenCode Project's string (HND-03) is the desktop's to show
+    expect(desktopSpecProjectStrings(file("t('specs.workItems.desktop.noTarget')"), strings)).toEqual([]);
+    // a key's longer neighbour is not the key
+    expect(desktopSpecProjectStrings(file("t('specs.agent.pin')"), strings)).toEqual([]);
   });
 
   it('the working folder, its hooks, skills and config files are called a folder', () => {
