@@ -2445,7 +2445,7 @@ export const AUDIT_ACTIONS = {
       workspaceId: Uuid.nullable(),
       highFindings: Count,
     }),
-    description: 'A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review.',
+    description: 'A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2).',
     sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', fileCount: 3, sizeBytes: 6_144, review: 'pending', source: 'project', from: 'cloud_workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90', highFindings: 0 },
   },
   'skills.version_approved': {

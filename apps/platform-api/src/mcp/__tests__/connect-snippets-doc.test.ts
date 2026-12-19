@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CODING_CLIENTS, connectSnippets, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
+import { CODING_CLIENTS, connectSnippets, SKILL_DOCS_READ_ON, skillInstalls, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const GUIDE = readFileSync(join(REPO, 'docs/specs/connect-coding-agents.md'), 'utf8')
@@ -45,5 +45,30 @@ describe('the guide shows the snippets connectSnippets() makes', () => {
     expect(GUIDE).not.toMatch(/ng[ps]_[A-Za-z0-9_-]{20,}/)
     expect(GUIDE).not.toMatch(/ngat_[A-Za-z0-9_-]{20,}/)
     expect(GUIDE).toContain('${NEXGILE_TOKEN}')
+  })
+})
+
+describe('CAG-2: the guide\'s table of where each agent reads the work item skill is the page\'s', () => {
+  const start = GUIDE.indexOf('<!-- skill-installs:start -->')
+  const end = GUIDE.indexOf('<!-- skill-installs:end -->')
+  const rows = GUIDE.slice(start, end).split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Agent') && !l.startsWith('| ---'))
+
+  test('one row per agent, in picker order, with its folders, how to start it and its documentation', () => {
+    expect(start).toBeGreaterThan(0)
+    expect(end).toBeGreaterThan(start)
+    const want = skillInstalls().map((i) =>
+      [
+        i.displayName,
+        `\`${i.projectDir}\``,
+        i.personalDir ? `\`${i.personalDir}\`` : '(its Skills settings)',
+        i.invoke ? `\`${i.invoke}\`` : '(asked in words)',
+        `<${i.docsUrl}>`,
+      ].join(' | '),
+    )
+    expect(rows.map((r) => r.slice(2, -2))).toEqual(want)
+  })
+
+  test('the guide names the date the documentation was read', () => {
+    expect(GUIDE).toContain(`as read on ${SKILL_DOCS_READ_ON}`)
   })
 })

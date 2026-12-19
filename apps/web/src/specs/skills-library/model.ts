@@ -116,6 +116,7 @@ export function publishedFromWords(
   workspaceName: (id: string) => string | null,
 ): { key: string; values: Record<string, string> } {
   if (from.kind === 'desktop') return { key: 'specs.skillsLibrary.from.desktop', values: {} }
+  if (from.kind === 'nexgile') return { key: 'specs.skillsLibrary.from.nexgile', values: {} }
   const workspace = from.workspaceId ? workspaceName(from.workspaceId) : null
   if (from.project) {
     return workspace

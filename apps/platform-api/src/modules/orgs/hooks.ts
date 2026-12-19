@@ -11,6 +11,10 @@
  * - `registerOnMemberRoleChanged(name, hook)`: called inside the transaction that changes a member's organisation role
  *   (`member.role_changed`), after the row is updated (SPC-07 withdraws the open approvals of a person who may no
  *   longer approve). A hook that throws fails the change.
+ * - `registerOnOrgCreated(name, hook)`: called inside the transaction that creates an organisation or a personal space
+ *   (`org.created`), after its owner's membership row is inserted, so what a hook writes commits or rolls back with
+ *   the new organisation (CAG-2 enqueues the seeding of the Skills Library's built-in skills). A hook that throws
+ *   fails the creation, so a hook only writes rows in the transaction and leaves slow work to a job.
  * - `registerSeatsHook(hook)`: PLT-11's plans decide whether an organisation has a free seat. Until then the limit is
  *   `PLATFORM_DEFAULT_MAX_MEMBERS`, counting members plus open, unexpired invitations.
  */
@@ -78,6 +82,39 @@ export async function runMemberRemovedHooks(tx: OrgTx, event: MemberRemoved): Pr
       await hook(tx, event)
     } catch (err) {
       throw new Error(`onMemberRemoved hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+  }
+}
+
+export interface OrgCreated {
+  orgId: string
+  /** The person who created it, its owner. */
+  createdBy: string
+  /** A person's personal space (ADR 0014). */
+  personal: boolean
+  at: Date
+}
+
+export type OrgCreatedHook = (tx: OrgTx, event: OrgCreated) => Promise<void>
+
+const CREATED_HOOKS = new Map<string, OrgCreatedHook>()
+
+/** Register an `onOrgCreated` hook under a unique name. Returns a function that removes it (tests). */
+export function registerOnOrgCreated(name: string, hook: OrgCreatedHook): () => void {
+  if (CREATED_HOOKS.has(name)) throw new Error(`an onOrgCreated hook named "${name}" is already registered`)
+  CREATED_HOOKS.set(name, hook)
+  return () => {
+    if (CREATED_HOOKS.get(name) === hook) CREATED_HOOKS.delete(name)
+  }
+}
+
+/** Runs every `onOrgCreated` hook in registration order, in the creation's transaction. */
+export async function runOrgCreatedHooks(tx: OrgTx, event: OrgCreated): Promise<void> {
+  for (const [name, hook] of CREATED_HOOKS) {
+    try {
+      await hook(tx, event)
+    } catch (err) {
+      throw new Error(`onOrgCreated hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
   }
 }

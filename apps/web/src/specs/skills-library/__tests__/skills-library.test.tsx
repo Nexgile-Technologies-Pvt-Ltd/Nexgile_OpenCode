@@ -227,6 +227,7 @@ describe('rules', () => {
     expect(publishedFromWords({ kind: 'cloud_workspace', workspaceId: WS_HIDDEN, source: 'workspace' }, names)).toEqual({ key: 'specs.skillsLibrary.from.cloudWorkspaceUnknown', values: {} })
     expect(publishedFromWords({ kind: 'cloud_workspace', workspaceId: WS_MINE, project: 'acme-app', source: 'project' }, names)).toEqual({ key: 'specs.skillsLibrary.from.cloudFolder', values: { workspace: 'Acme app', folder: 'acme-app' } })
     expect(publishedFromWords({ kind: 'cloud_workspace', workspaceId: WS_HIDDEN, project: 'acme-app', source: 'project' }, names)).toEqual({ key: 'specs.skillsLibrary.from.cloudFolderUnknown', values: { folder: 'acme-app' } })
+    expect(publishedFromWords({ kind: 'nexgile', source: 'global' }, names)).toEqual({ key: 'specs.skillsLibrary.from.nexgile', values: {} })
   })
 
   test('every key of the word tables is in en.json', () => {
@@ -472,5 +473,25 @@ describe('the skill page', () => {
     const html = skillView()
     expect(html).toMatch(/<h1[^>]*>release-notes<\/h1>/)
     expect(html).toContain('href="/o/acme-dev/specs/skills-library"')
+  })
+})
+
+describe('CAG-2: a skill Nexgile ships', () => {
+  test('its version says Shipped with Nexgile, published and approved by Nexgile, never "A former member"', () => {
+    const shipped = version(1, { publishedBy: null, reviewedBy: null, reviewedAt: '2026-12-19T10:00:00.000Z', publishedFrom: { kind: 'nexgile', source: 'global' } })
+    const html = skillView({ detail: detail({ skill: { name: 'nexgile-work-item', createdBy: null, forEveryone: true }, versions: [shipped] }) })
+    const text = textOf(html)
+    expect(html).toContain('data-library-from="nexgile"')
+    expect(text).toContain('Shipped with Nexgile')
+    expect(text).not.toContain('Shipped with Nexgile ·')
+    expect(text).toMatch(/Nexgile, /)
+    expect(text).toContain('Approved by Nexgile on')
+    expect(text).not.toContain('A former member')
+  })
+
+  test('a person\'s version of a deleted account still reads "A former member"', () => {
+    const html = skillView({ detail: detail({ versions: [version(1, { publishedBy: null, reviewedBy: null })] }) })
+    expect(textOf(html)).toContain('A former member')
+    expect(textOf(html)).not.toContain('Shipped with Nexgile')
   })
 })

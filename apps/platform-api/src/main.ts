@@ -119,6 +119,7 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
+import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -369,6 +370,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
   const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
   deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
+  // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
+  const removeSeedHook = once(() => registerBuiltinSeedHook())
+  deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())
   // PLT-18: a deleted organisation's email domains are removed, so another organisation can verify them, and its
   // identity providers with the sessions they made.
   const removeSsoHooks = once(() =>
@@ -596,6 +600,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackDeletionStep()
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
+    // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
+    registerSeedBuiltinJob(registry, () => ({
+      library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),
+      enabled: (orgId) => deps.flags.isEnabled('specs.skills_library', { orgId }),
+    }))
     // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
     // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
     registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })

@@ -73,7 +73,10 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
   const { t } = useTranslation()
   const id = useId()
   const reviewer = mayReview(p.role)
-  const person = (userId: string | null) => (userId ? p.people.get(userId) ?? t('specs.skillsLibrary.person.unknown') : t('specs.skillsLibrary.person.deleted'))
+  // A skill Nexgile ships (CAG-2) has no person: Nexgile published and approved it
+  const shipped = v.publishedFrom.kind === 'nexgile'
+  const person = (userId: string | null) =>
+    userId ? p.people.get(userId) ?? t('specs.skillsLibrary.person.unknown') : shipped ? t('specs.skillsLibrary.person.nexgile') : t('specs.skillsLibrary.person.deleted')
   const workspaceName = (workspaceId: string) => p.workspaces?.find((w) => w.id === workspaceId)?.name ?? null
   const from = publishedFromWords(v.publishedFrom, workspaceName)
   const inUse = p.detail.skill.approvedVersion === v.version && isActive(p.detail.skill)
@@ -92,7 +95,7 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
         <dt className="text-foreground/70">{t('specs.skillsLibrary.version.publishedBy')}</dt>
         <dd data-library-published-by="">{t('specs.skillsLibrary.version.publishedByValue', { person: person(v.publishedBy), when: formatShortDateTime(v.publishedAt, p.locale) ?? v.publishedAt })}</dd>
         <dt className="text-foreground/70">{t('specs.skillsLibrary.version.from')}</dt>
-        <dd data-library-from={v.publishedFrom.kind}>{t(from.key, from.values)} · {t(SOURCE_KEYS[v.publishedFrom.source])}</dd>
+        <dd data-library-from={v.publishedFrom.kind}>{shipped ? t(from.key, from.values) : `${t(from.key, from.values)} · ${t(SOURCE_KEYS[v.publishedFrom.source])}`}</dd>
         <dt className="text-foreground/70">{t('specs.skillsLibrary.version.size')}</dt>
         <dd>{t('specs.skillsLibrary.version.sizeValue', { size: sizeWords(v.sizeBytes, p.locale), count: v.fileCount })}</dd>
         <dt className="text-foreground/70">{t('specs.skillsLibrary.version.sha256')}</dt>
@@ -103,7 +106,9 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
           <>
             <dt className="text-foreground/70">{t('specs.skillsLibrary.version.reviewed')}</dt>
             <dd data-library-reviewed-by="">
-              {v.reviewedBy || v.reviewedAt
+              {shipped && !v.reviewedBy && v.reviewedAt
+                ? t('specs.skillsLibrary.version.approvedByNexgile', { when: formatShortDateTime(v.reviewedAt, p.locale) ?? v.reviewedAt })
+                : v.reviewedBy || v.reviewedAt
                 ? t('specs.skillsLibrary.version.reviewedValue', { person: person(v.reviewedBy), when: v.reviewedAt ? formatShortDateTime(v.reviewedAt, p.locale) ?? v.reviewedAt : '' })
                 : t('specs.skillsLibrary.version.reviewedAutomatically')}
             </dd>

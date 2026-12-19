@@ -10,12 +10,16 @@
  * - Library settings: the Owner, signed in again (loosening asks for a recent sign-in), keeps versions with high
  *   findings and their report; a version that would have been refused is then kept with the report. The settings form
  *   passes axe.
+ * - CAG-2: a new organisation's library holds `nexgile-work-item`, published by the seed job as Shipped with Nexgile,
+ *   approved by Nexgile, For everyone, with a clean scan; its page passes axe. An Editor and a Viewer read it without
+ *   review controls; another organisation's owner gets 404 and a signed-out caller 401. The Owner deprecates it (the
+ *   way an Admin removes it), and the page says so.
  * - In runner containers only (`NEXGILE_DEV_RUNNERS=provider`, otherwise skipped with `NEEDS_RUNNER_CONTAINERS`): a
  *   folder skill's page in a cloud workspace has Publish to <organisation>; approved and For everyone, a new session's
  *   skill list in the workspace has it with source `org`.
  */
 import { randomBytes } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import { request as playwrightRequest, type Page } from '@playwright/test'
 import { LIBRARY_BUNDLE_CONTENT_TYPE, type LibraryPublishResult, type PlatformClient } from '@nexgile/platform-client'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -24,8 +28,12 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall } from '../support/workspace.ts'
 import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { signedInRequestContext } from '../support/fixtures.ts'
+import { stack } from '../support/stack.ts'
+import { WORK_ITEM_SKILL_NAME, workItemSkillDescription } from '@nexgile/spec-model/skills/coding-agent/work-item-skill'
 
 const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
 const enc = new TextEncoder()
 const libraryPath = (orgSlug: string) => `${specsPaths.home(orgSlug)}/skills-library`
 const skillPath = (orgSlug: string, skillId: string) => `${libraryPath(orgSlug)}/${skillId}`
@@ -152,6 +160,73 @@ test('the Editor sees no settings and no Approve, and installs an approved skill
 
   await editor.page.locator('[data-library-back]').click()
   await expect(row.locator('[data-library-badge="installed-for-me"]')).toHaveText(en('specs.skillsLibrary.badge.installedForMe'))
+})
+
+test('CAG-2: a new organisation\'s library holds nexgile-work-item, shipped and approved by Nexgile, For everyone; members read it, others cannot; the Owner deprecates it', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const owner = clientOf(team)
+  // The seed job runs in the stack's worker soon after the organisation is made
+  let skillId = ''
+  await expect.poll(async () => {
+    const listed = await owner.call('skills.library.list', { params: { orgId: team.orgId }, query: {} })
+    skillId = listed.skills.find(s => s.name === WORK_ITEM_SKILL_NAME)?.id ?? ''
+    return skillId
+  }, { timeout: 30_000, message: 'the seed job publishes nexgile-work-item' }).not.toBe('')
+  const detail = await owner.call('skills.library.get', { params: { orgId: team.orgId, skillId } })
+  expect(detail.skill).toMatchObject({ name: WORK_ITEM_SKILL_NAME, description: workItemSkillDescription(), state: 'active', forEveryone: true, approvedVersion: 1, latestVersion: 1, createdBy: null })
+  expect(detail.versions).toHaveLength(1)
+  expect(detail.versions[0]).toMatchObject({ version: 1, review: 'approved', reviewedBy: null, publishedBy: null, publishedFrom: { kind: 'nexgile', source: 'global' } })
+  expect(detail.versions[0]!.scan.counts).toEqual({ high: 0, medium: 0, low: 0 })
+
+  // The Owner's list and the skill page
+  await page.goto(libraryPath(team.orgSlug))
+  const row = page.locator(`[data-library-skill="${WORK_ITEM_SKILL_NAME}"]`)
+  await expect(row.locator('[data-library-badge="for-everyone"]')).toHaveText(en('specs.skillsLibrary.badge.forEveryone'))
+  await expect(row.locator('[data-library-approved]')).toHaveText(en('specs.skillsLibrary.list.approvedVersion', { version: 1 }))
+  await row.locator('[data-library-skill-link]').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(WORK_ITEM_SKILL_NAME)
+  const v1 = page.locator('[data-library-version="1"]')
+  await expect(v1.locator('[data-library-review-badge]')).toHaveAttribute('data-library-review-badge', 'approved')
+  await expect(v1.locator('[data-library-from]')).toHaveAttribute('data-library-from', 'nexgile')
+  await expect(v1.locator('[data-library-from]')).toHaveText(en('specs.skillsLibrary.from.nexgile'))
+  await expect(v1.locator('[data-library-published-by]')).toContainText(en('specs.skillsLibrary.person.nexgile'))
+  await expect(v1.locator('[data-library-reviewed-by]')).toContainText(en('specs.skillsLibrary.version.approvedByNexgile', { when: '' }).trim())
+  await expect(v1.locator('[data-library-scan-counts]')).toHaveAttribute('data-library-scan-counts', '0/0/0')
+  await expect(page.locator('[data-library-for-everyone]')).toBeChecked()
+  await expectNoSeriousViolations(page)
+  await attachScreenshot(page, 'seeded-work-item-skill')
+
+  // An Editor and a Viewer read it, with no review controls
+  for (const email of [EDITOR, VIEWER]) {
+    const person = team.people[email]!
+    await person.page.goto(skillPath(team.orgSlug, skillId))
+    await expect(person.page.getByRole('heading', { level: 1 })).toHaveText(WORK_ITEM_SKILL_NAME)
+    await expect(person.page.locator('[data-library-version="1"] [data-library-from]')).toHaveText(en('specs.skillsLibrary.from.nexgile'))
+    await expect(person.page.locator('[data-library-review-controls]')).toHaveCount(0)
+    await expect(person.page.locator('[data-library-deprecate]')).toHaveCount(0)
+  }
+
+  // Another organisation's owner: 404; nobody signed in: 401
+  const other = await signedInRequestContext('owner@globex.test')
+  try {
+    const answer = await other.request.get(`/api/v1/orgs/${team.orgId}/skills/${skillId}`, { failOnStatusCode: false })
+    expect(answer.status()).toBe(404)
+  } finally {
+    await other.request.dispose()
+  }
+  const anonymous = await playwrightRequest.newContext({ baseURL: stack.web })
+  try {
+    expect((await anonymous.get(`/api/v1/orgs/${team.orgId}/skills/${skillId}`, { failOnStatusCode: false })).status()).toBe(401)
+  } finally {
+    await anonymous.dispose()
+  }
+
+  // The Owner deprecates it, which is how an Admin removes it: the page says so and the skill is deprecated
+  await page.locator('[data-library-deprecate]').click()
+  await page.locator('[data-library-deprecate-yes]').click()
+  await expect(page.locator('[data-library-deprecated-note]')).toHaveText(en('specs.skillsLibrary.deprecatedNote'))
+  const after = await owner.call('skills.library.get', { params: { orgId: team.orgId, skillId } })
+  expect(after.skill.state).toBe('deprecated')
 })
 
 test('library settings: the Owner, signed in again, keeps versions with high findings and their report; the form passes axe', async ({ page, browser, specsTeam, signInAs }) => {

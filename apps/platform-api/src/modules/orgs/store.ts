@@ -21,7 +21,7 @@ import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditS
 import { PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
-import { runMemberRemovedHooks, runMemberRoleChangedHooks, seatsAvailable } from './hooks.ts'
+import { runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
 
@@ -210,7 +210,9 @@ export class OrgStore {
           if (slug.length === 0) throw slugTaken()
           await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
-          return { id, slug: input.slug, name: input.name, createdAt: rows[0]?.created_at as Date, personal: false }
+          const createdAt = rows[0]?.created_at as Date
+          await runOrgCreatedHooks(tx, { orgId: id, createdBy: actor.userId, personal: false, at: createdAt })
+          return { id, slug: input.slug, name: input.name, createdAt, personal: false }
         },
         { userId: actor.userId, name: 'orgs.create' },
       )
@@ -245,7 +247,9 @@ export class OrgStore {
             if (taken.length === 0) throw slugTaken()
             await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
             await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug, personal: true })
-            return { org: { id, slug, name: PERSONAL_SPACE_NAME, createdAt: rows[0]?.created_at as Date, personal: true }, created: true }
+            const createdAt = rows[0]?.created_at as Date
+            await runOrgCreatedHooks(tx, { orgId: id, createdBy: actor.userId, personal: true, at: createdAt })
+            return { org: { id, slug, name: PERSONAL_SPACE_NAME, createdAt, personal: true }, created: true }
           },
           { userId: actor.userId, name: 'orgs.personal_create' },
         )

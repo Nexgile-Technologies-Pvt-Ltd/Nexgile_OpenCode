@@ -7,10 +7,17 @@
  *   variable ending in _TOKEN) and links to the API tokens page;
  *   Zed, whose documentation shows no token form, keeps its sign-in snippet and says why;
  * - a work item's "Work on this in your editor" opens the page, with Claude Code's line from the verification record;
- * - with the picker, the snippet and the token form open, the page has no serious or critical axe issue (WCAG 2.2 AA).
+ * - with the picker, the snippet and the token form open, the page has no serious or critical axe issue (WCAG 2.2 AA);
+ * - CAG-2: **Download the skill** saves `nexgile-work-item.zip`, the skill folder the Skills Library is seeded with, and
+ *   says so in a polite live region (twice in a row gives the same bytes); each listed agent shows its folder, its
+ *   steps and its documentation; at 320 px nothing scrolls sideways, and the section passes axe; by keyboard alone the
+ *   button downloads.
  */
-import type { Page } from '@playwright/test'
-import { connectSnippets } from '@nexgile/platform-client/connect-snippets'
+import { readFileSync } from 'node:fs'
+import type { Download, Page } from '@playwright/test'
+import { strFromU8, unzipSync } from 'fflate'
+import { connectSnippets, skillInstalls, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP } from '@nexgile/platform-client/connect-snippets'
+import { workItemSkillFiles } from '@nexgile/spec-model/skills/coding-agent/work-item-skill'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -82,5 +89,64 @@ test('a work item’s "Work on this in your editor" opens the page with the veri
   await expect(line).toHaveAttribute('data-connect-agent-verified', verified ? 'yes' : 'no')
   await expect(line).toContainText(verified ? `Claude Code ${verified.version}` : en('specs.connectAgent.notVerified'))
   await expect(page.locator('[data-connect-agent-last]')).toHaveAttribute('data-connect-agent-last', 'never')
+  await expectNoSeriousViolations(page)
+})
+
+/** The files of a downloaded zip, by path. */
+function zipFiles(download: Download): Promise<Record<string, string>> {
+  return download.path().then((path) => Object.fromEntries(Object.entries(unzipSync(readFileSync(path))).map(([name, bytes]) => [name, strFromU8(bytes)])))
+}
+
+test('CAG-2: Download the skill saves the skill folder as a zip and says so; every agent has its install steps; 320 px, keyboard and axe', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await page.goto(`${connectPath(team.orgSlug)}?client=codex-cli`)
+  const section = page.locator('[data-connect-agent-skill]')
+  await expect(section).toHaveAttribute('data-connect-agent-skill', 'codex-cli')
+  await expect(section.getByRole('heading', { level: 2 })).toHaveText(en('specs.connectAgent.skill.heading'))
+  const status = section.locator('[data-connect-agent-skill-status]')
+  await expect(status).toHaveAttribute('role', 'status')
+  await expect(status).toHaveAttribute('aria-live', 'polite')
+  await expect(status).toHaveText('')
+
+  // The zip holds exactly the folder the library is seeded with
+  const button = section.locator('[data-connect-agent-skill-download]')
+  const [first] = await Promise.all([page.waitForEvent('download'), button.click()])
+  expect(first.suggestedFilename()).toBe(WORK_ITEM_SKILL_ZIP)
+  const files = await zipFiles(first)
+  expect(files).toEqual(Object.fromEntries(workItemSkillFiles().map((f) => [`${WORK_ITEM_SKILL_FOLDER}/${f.path}`, f.text])))
+  await expect(status).toHaveText(en('specs.connectAgent.skill.downloaded', { file: WORK_ITEM_SKILL_ZIP }))
+  // A second press (as a double click) gives a second, identical file
+  const [second] = await Promise.all([page.waitForEvent('download'), button.click()])
+  expect(readFileSync(await second.path())).toEqual(readFileSync(await first.path()))
+
+  // Each agent: its project folder in the steps, its documentation
+  const picker = page.getByLabel(en('specs.connectAgent.clientLabel'))
+  for (const install of skillInstalls()) {
+    await picker.selectOption(install.client)
+    await expect(section).toHaveAttribute('data-connect-agent-skill', install.client)
+    await expect(section.getByRole('heading', { level: 3 })).toHaveText(en('specs.connectAgent.skill.installHeading', { client: install.displayName }))
+    const steps = section.locator('[data-connect-agent-skill-steps] li')
+    await expect(steps).toHaveCount(install.steps.length)
+    await expect(steps.nth(0)).toContainText(WORK_ITEM_SKILL_ZIP)
+    await expect(section.locator('[data-connect-agent-skill-steps]')).toContainText(install.projectDir)
+    if (install.personalDir) await expect(section.locator('[data-connect-agent-skill-steps]')).toContainText(install.personalDir)
+    if (install.invoke) await expect(section.locator('[data-connect-agent-skill-steps]')).toContainText(install.invoke)
+    await expect(section.locator('[data-connect-agent-skill-docs]')).toHaveAttribute('href', install.docsUrl)
+    await expect(section.locator('[data-connect-agent-skill-docs]')).toHaveAttribute('rel', 'noreferrer noopener')
+  }
+
+  // 320 px wide: nothing scrolls sideways, the button is whole on screen; then keyboard only, and axe
+  await page.setViewportSize({ width: 320, height: 720 })
+  await picker.selectOption('claude-code')
+  await button.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  const box = (await button.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+  await page.reload()
+  await expect(section.locator('[data-connect-agent-skill-status]')).toHaveText('')
+  await section.locator('[data-connect-agent-skill-download]').focus()
+  const [byKeyboard] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
+  expect(byKeyboard.suggestedFilename()).toBe(WORK_ITEM_SKILL_ZIP)
   await expectNoSeriousViolations(page)
 })

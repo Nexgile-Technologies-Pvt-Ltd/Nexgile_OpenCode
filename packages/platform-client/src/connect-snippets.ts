@@ -362,3 +362,95 @@ export function connectSnippets(opts: { mcpUrl: string; serverName?: string; aut
 export function hasTokenForm(client: CodingClient): boolean {
   return SETUPS[client].token !== undefined
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CAG-2: the `nexgile-work-item` skill, downloaded from the page and put where each client reads skill folders
+
+/** The skill the page offers (`@nexgile/spec-model`'s `WORK_ITEM_SKILL_NAME`; this package does not depend on it). */
+export const WORK_ITEM_SKILL_FOLDER = 'nexgile-work-item'
+/** The download's file name: a zip holding the folder `nexgile-work-item/`. */
+export const WORK_ITEM_SKILL_ZIP = `${WORK_ITEM_SKILL_FOLDER}.zip`
+/** When each client's skills documentation (`docsUrl`) was read for the folders below. */
+export const SKILL_DOCS_READ_ON = '2026-12-19'
+/** The item key the example prompts use. */
+export const SKILL_EXAMPLE_KEY = 'SPD-12'
+
+export interface SkillInstall {
+  client: CodingClient
+  displayName: string
+  /** The folder, relative to the top of the repository, that the skill folder goes in, so everyone in the repository gets it. */
+  projectDir: string
+  /** The folder for every repository of the person, or null where the client documents none. */
+  personalDir: string | null
+  /** What the person types to start it on an item (the client's own syntax), or null where the client starts a skill only on its own. */
+  invoke: string | null
+  /** en.json keys under `specs.connectAgent.skill.steps.*` (named in full, for the i18n lints), in order. */
+  steps: string[]
+  /** The client's documentation page on skills. */
+  docsUrl: string
+}
+
+const SKILL_UNZIP = 'specs.connectAgent.skill.steps.unzip'
+const SKILL_PROJECT = 'specs.connectAgent.skill.steps.project'
+const SKILL_PERSONAL = 'specs.connectAgent.skill.steps.personal'
+const SKILL_CONNECTED = 'specs.connectAgent.skill.steps.connected'
+const SKILL_INVOKE = 'specs.connectAgent.skill.steps.invoke'
+const SLASH = `/${WORK_ITEM_SKILL_FOLDER} ${SKILL_EXAMPLE_KEY}`
+const DOLLAR = `$${WORK_ITEM_SKILL_FOLDER} ${SKILL_EXAMPLE_KEY}`
+const COMMON = [SKILL_UNZIP, SKILL_PROJECT, SKILL_PERSONAL, SKILL_CONNECTED, SKILL_INVOKE]
+
+/**
+ * Where each client reads skill folders (a folder with SKILL.md, the Agent Skills format), from its documentation as
+ * read on `SKILL_DOCS_READ_ON`. The project folder is the client's own where it has one; `.agents/skills/` is the
+ * shared one that Codex, Zed and JetBrains AI Assistant read.
+ */
+const SKILL_SETUPS: Record<CodingClient, Omit<SkillInstall, 'client' | 'displayName'>> = {
+  'claude-code': { projectDir: '.claude/skills/', personalDir: '~/.claude/skills/', invoke: SLASH, steps: COMMON, docsUrl: 'https://code.claude.com/docs/en/skills' },
+  // cursor.com/docs/skills redirects to Cursor's Agents Window documentation on docs.grok.com
+  cursor: { projectDir: '.cursor/skills/', personalDir: '~/.cursor/skills/', invoke: SLASH, steps: COMMON, docsUrl: 'https://docs.grok.com/build/agents-window/skills' },
+  'vscode-copilot': { projectDir: '.github/skills/', personalDir: '~/.copilot/skills/', invoke: SLASH, steps: COMMON, docsUrl: 'https://code.visualstudio.com/docs/agent-customization/agent-skills' },
+  'codex-cli': { projectDir: '.agents/skills/', personalDir: '~/.agents/skills/', invoke: DOLLAR, steps: COMMON, docsUrl: 'https://developers.openai.com/codex/skills' },
+  // Windsurf's skills page now redirects to Devin Local's, which still reads `.windsurf/skills/` and `~/.agents/skills/`
+  windsurf: { projectDir: '.windsurf/skills/', personalDir: '~/.agents/skills/', invoke: SLASH, steps: COMMON, docsUrl: 'https://docs.windsurf.com/windsurf/cascade/skills' },
+  kiro: {
+    projectDir: '.kiro/skills/',
+    personalDir: '~/.kiro/skills/',
+    invoke: SLASH,
+    steps: [SKILL_UNZIP, SKILL_PROJECT, SKILL_PERSONAL, 'specs.connectAgent.skill.steps.kiroImport', SKILL_CONNECTED, SKILL_INVOKE],
+    docsUrl: 'https://kiro.dev/docs/skills/',
+  },
+  // Gemini CLI starts a skill itself when a request matches it (`activate_skill`), after asking the person
+  'gemini-cli': {
+    projectDir: '.gemini/skills/',
+    personalDir: '~/.gemini/skills/',
+    invoke: null,
+    steps: [SKILL_UNZIP, SKILL_PROJECT, SKILL_PERSONAL, SKILL_CONNECTED, 'specs.connectAgent.skill.steps.geminiAsk'],
+    docsUrl: 'https://geminicli.com/docs/cli/skills/',
+  },
+  zed: {
+    projectDir: '.agents/skills/',
+    personalDir: '~/.agents/skills/',
+    invoke: SLASH,
+    steps: [SKILL_UNZIP, SKILL_PROJECT, SKILL_PERSONAL, 'specs.connectAgent.skill.steps.zedTrust', SKILL_CONNECTED, SKILL_INVOKE],
+    docsUrl: 'https://zed.dev/docs/ai/skills',
+  },
+  // AI Assistant reads the project's `.agents/skills/`; a folder of the person's own is added in its Skills settings
+  jetbrains: {
+    projectDir: '.agents/skills/',
+    personalDir: null,
+    invoke: DOLLAR,
+    steps: [SKILL_UNZIP, SKILL_PROJECT, 'specs.connectAgent.skill.steps.jetbrainsSettings', SKILL_CONNECTED, SKILL_INVOKE],
+    docsUrl: 'https://www.jetbrains.com/help/ai-assistant/agent-skills.html',
+  },
+  cline: { projectDir: '.cline/skills/', personalDir: '~/.cline/skills/', invoke: SLASH, steps: COMMON, docsUrl: 'https://docs.cline.bot/customization/skills' },
+}
+
+/** One client's install steps for the skill. */
+export function skillInstall(client: CodingClient): SkillInstall {
+  return { client, displayName: SETUPS[client].displayName, ...SKILL_SETUPS[client] }
+}
+
+/** Every client's install steps for the skill, in picker order (required clients first). */
+export function skillInstalls(): SkillInstall[] {
+  return CODING_CLIENTS.map(skillInstall)
+}

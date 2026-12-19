@@ -8,22 +8,26 @@
  * (`GET /api/v1/me/oauth-grants`, read again on focus and every 30 s, so a client that just signed in shows within a
  * minute).
  *
+ * CAG-2: under the setup, the `nexgile-work-item` skill as a zip (made in the browser from the files the Skills
+ * Library is seeded with) and the selected agent's steps to install it (`skillInstall`).
+ *
  * Linked from the Specs home and from each work item ("Work on this in your editor"). The organisation does not change
  * the snippets: a token or grant is the person's, and a token belongs to the organisation it was made in.
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, PlatformClient } from '@nexgile/platform-client'
-import { CONNECT_TOKEN_ENV, hasTokenForm, type CodingClient, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
+import { CONNECT_TOKEN_ENV, hasTokenForm, skillInstall, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP, type CodingClient, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
 import { formatRelative } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { saveBlobAs } from '../../settings/audit-export'
 import { isHandledBySession } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { specsHomePath } from '../paths'
-import { DEFAULT_CLIENT, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, snippetsFor, stepValues, verifiedLine } from './connect-agent-model'
+import { DEFAULT_CLIENT, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, skillReferenceCount, skillStepValues, snippetsFor, stepValues, verifiedLine, workItemSkillZip } from './connect-agent-model'
 
 /** Where the person makes a personal API token (WEB-15's account tab). */
 export const API_TOKENS_PAGE = '/account/api-tokens'
@@ -48,13 +52,16 @@ export interface ConnectAgentViewProps {
   /** null while loading or when they could not be read. */
   grants: readonly OAuthGrantItem[] | null
   copied: 'yes' | 'no' | null
+  /** CAG-2: whether the skill's download started (null before the first press). */
+  skillDownload?: 'yes' | 'no' | null
   onClient(client: CodingClient): void
   onToken(wantsToken: boolean): void
   onCopy(text: string): void
+  onDownloadSkill?(): void
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsToken, grants, copied, onClient, onToken, onCopy }: ConnectAgentViewProps) {
+export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsToken, grants, copied, skillDownload = null, onClient, onToken, onCopy, onDownloadSkill }: ConnectAgentViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const heading = usePageHeadingFocus()
@@ -67,6 +74,8 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
   const verified = verifiedLine(snippet, i18n.language || undefined)
   const grant = grants ? lastConnectedGrant(grants, client) : null
   const values = stepValues(snippet)
+  const install = skillInstall(client)
+  const skillValues = skillStepValues(install)
   const option = (s: ConnectSnippet) => (
     <option key={s.client} value={s.client}>
       {s.displayName}
@@ -172,6 +181,30 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
         </p>
       </section>
 
+      <section aria-labelledby={`${id}-skill`} className="flex flex-col gap-3" data-connect-agent-skill={client}>
+        <h2 id={`${id}-skill`} className="text-label font-semibold">{t('specs.connectAgent.skill.heading')}</h2>
+        <p className="text-label-sm text-foreground/80">{t('specs.connectAgent.skill.intro', { folder: WORK_ITEM_SKILL_FOLDER })}</p>
+        <p className="text-label-sm text-foreground/80">{t('specs.connectAgent.skill.library')}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <SecondaryButton onClick={() => onDownloadSkill?.()} aria-describedby={`${id}-skill-contents ${id}-skill-status`} data-connect-agent-skill-download="">
+            {t('specs.connectAgent.skill.download')}
+          </SecondaryButton>
+          <span id={`${id}-skill-contents`} className="text-label-sm text-foreground/70">{t('specs.connectAgent.skill.contents', { folder: WORK_ITEM_SKILL_FOLDER, count: skillReferenceCount() })}</span>
+        </div>
+        <p id={`${id}-skill-status`} role="status" aria-live="polite" className="min-h-5 text-label-sm text-foreground/70" data-connect-agent-skill-status={skillDownload ?? ''}>
+          {skillDownload === 'yes' ? t('specs.connectAgent.skill.downloaded', { file: WORK_ITEM_SKILL_ZIP }) : skillDownload === 'no' ? t('specs.connectAgent.skill.downloadFailed') : ''}
+        </p>
+        <h3 className="text-label-sm font-semibold">{t('specs.connectAgent.skill.installHeading', { client: install.displayName })}</h3>
+        <ol className="flex list-decimal flex-col gap-1 pl-5 text-label-sm" data-connect-agent-skill-steps="">
+          {install.steps.map((key) => (
+            <li key={key}>{t(key, skillValues)}</li>
+          ))}
+        </ol>
+        <p className="text-label-sm">
+          <a href={install.docsUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2" data-connect-agent-skill-docs="">{t('specs.connectAgent.skill.docsLink', { client: install.displayName })}</a>
+        </p>
+      </section>
+
       <section aria-labelledby={`${id}-cannot`} className="flex flex-col gap-1 text-label-sm text-foreground/80">
         <h2 id={`${id}-cannot`} className="text-label font-semibold text-foreground">{t('specs.connectAgent.limitsHeading')}</h2>
         <p>{t('specs.connectAgent.limits')}</p>
@@ -202,6 +235,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
   const [resource, setResource] = useState<string | null>(null)
   const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const [skillDownload, setSkillDownload] = useState<'yes' | 'no' | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -252,6 +286,17 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
     }
   }
 
+  // CAG-2: the zip is made here from the same files the Skills Library is seeded with; nothing is fetched
+  function downloadSkill() {
+    try {
+      const bytes = workItemSkillZip()
+      saveBlobAs(new Blob([bytes as BlobPart], { type: 'application/zip' }), WORK_ITEM_SKILL_ZIP)
+      setSkillDownload('yes')
+    } catch {
+      setSkillDownload('no')
+    }
+  }
+
   const mcpUrl = mcpUrlOf(resource, location.origin)
   return (
     <ConnectAgentView
@@ -263,9 +308,11 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
       wantsToken={choice.wantsToken}
       grants={grants}
       copied={copied}
+      skillDownload={skillDownload}
       onClient={(client) => change({ client, wantsToken: choice.wantsToken })}
       onToken={(wantsToken) => change({ client: choice.client, wantsToken })}
       onCopy={(text) => void copy(text)}
+      onDownloadSkill={downloadSkill}
     />
   )
 }

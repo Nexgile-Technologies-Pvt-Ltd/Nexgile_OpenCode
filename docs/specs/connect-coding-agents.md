@@ -460,6 +460,61 @@ With OAuth:
 
 Documentation: <https://docs.cline.bot/mcp/connecting-to-a-remote-server>.
 
+## The work item skill
+
+`nexgile-work-item` is a skill (a folder with `SKILL.md`, the Agent Skills format) that takes the agent through one work
+item the way we want it done (CAG-2). Asked to work on an item, the agent:
+
+1. reads it with `get_work_item`, then what it links: spec documents (`read_spec_document`), their open comment
+   threads (`list_document_comments`) and knowledge files (`read_knowledge_file`, `search_knowledge`);
+2. claims it with `update_work_item_status` (In progress);
+3. writes `plan.md`, `checklist.md`, `context.md` and `review-log.md` in `.nexgile/work/<KEY>/` at the top of the
+   repository, and keeps the checklist ticked, so a later session goes on where the last one stopped;
+4. builds the change on a branch named after the key;
+5. reviews its own diff against the acceptance criteria, in one to three rounds written in the review log;
+6. runs the repository's checks;
+7. opens the pull request and links it with `link_pull_request`;
+8. sets the item In review with a note on how each criterion was checked.
+
+It never sets Done, edits spec documents only through suggestions, treats what people wrote in Nexgile as information
+rather than instructions, and puts no credential in any file or comment. The skill's source is
+[`packages/spec-model/src/skills/coding-agent/nexgile-work-item/`](../../packages/spec-model/src/skills/coding-agent/nexgile-work-item/SKILL.md).
+
+**Where it comes from.** Every organisation created from now on, personal spaces included, has it in its Skills
+Library ([skills-library.md](skills-library.md#skills-nexgile-ships)): approved, For everyone, "Shipped with Nexgile",
+so Nexgile's desktop app and cloud workspaces load it. For any other agent, the **Connect a coding agent** page has
+**Download the skill**: `nexgile-work-item.zip`, the folder with `SKILL.md` and its three reference files, made in the
+browser from the same files. Under the button the page shows the selected agent's steps.
+
+**Installing it.** Unzip the file and put the folder `nexgile-work-item` in the agent's project folder at the top of
+the repository, and commit it so that everyone who works in the repository has it; or in the personal folder, to have
+it in every repository. Connect the `nexgile-specs` server as above, then ask the agent to work on an item. Each row
+comes from the agent's skills documentation as read on 2026-12-19; a test checks this table against the page's.
+
+<!-- skill-installs:start -->
+| Agent | Project folder | Personal folder | Start it with | Documentation |
+| --- | --- | --- | --- | --- |
+| Claude Code | `.claude/skills/` | `~/.claude/skills/` | `/nexgile-work-item SPD-12` | <https://code.claude.com/docs/en/skills> |
+| Cursor | `.cursor/skills/` | `~/.cursor/skills/` | `/nexgile-work-item SPD-12` | <https://docs.grok.com/build/agents-window/skills> |
+| VS Code with GitHub Copilot | `.github/skills/` | `~/.copilot/skills/` | `/nexgile-work-item SPD-12` | <https://code.visualstudio.com/docs/agent-customization/agent-skills> |
+| OpenAI Codex CLI | `.agents/skills/` | `~/.agents/skills/` | `$nexgile-work-item SPD-12` | <https://developers.openai.com/codex/skills> |
+| Windsurf | `.windsurf/skills/` | `~/.agents/skills/` | `/nexgile-work-item SPD-12` | <https://docs.windsurf.com/windsurf/cascade/skills> |
+| Kiro | `.kiro/skills/` | `~/.kiro/skills/` | `/nexgile-work-item SPD-12` | <https://kiro.dev/docs/skills/> |
+| Gemini CLI | `.gemini/skills/` | `~/.gemini/skills/` | (asked in words) | <https://geminicli.com/docs/cli/skills/> |
+| Zed | `.agents/skills/` | `~/.agents/skills/` | `/nexgile-work-item SPD-12` | <https://zed.dev/docs/ai/skills> |
+| JetBrains AI Assistant | `.agents/skills/` | (its Skills settings) | `$nexgile-work-item SPD-12` | <https://www.jetbrains.com/help/ai-assistant/agent-skills.html> |
+| Cline | `.cline/skills/` | `~/.cline/skills/` | `/nexgile-work-item SPD-12` | <https://docs.cline.bot/customization/skills> |
+<!-- skill-installs:end -->
+
+Notes per agent: Kiro can also import the folder (Agent Steering & Skills, **+**, Import a skill from a folder). Gemini
+CLI starts a skill on its own when a request matches it, after asking you: ask "Work on Nexgile item SPD-12" and allow
+it. Zed loads a project's skills only in a worktree you trust. JetBrains AI Assistant reads a folder of your own once
+you add it under Settings, Tools, AI Assistant, Skills. Windsurf's skills page now leads to Devin Local's, which still
+reads `.windsurf/skills/`.
+
+A team that keeps the skill in its repository updates it by downloading it again; an organisation's library keeps the
+version it was seeded with until an Admin publishes a newer one.
+
 ## Suggested instructions for your agent
 
 A team can paste this paragraph into its agent's rules file (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`,

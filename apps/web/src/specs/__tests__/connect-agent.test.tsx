@@ -1,13 +1,16 @@
 /**
  * HND-04 step 4: the Connect a coding agent page (`connect-agent/ConnectAgentPage.tsx`) and its pure parts: the route,
  * the picker (required clients first), the snippet for the organisation's own cloud address, the token form, the
- * "Verified with …" or "Not verified yet" line and "Last connected" from the person's grants.
+ * "Verified with …" or "Not verified yet" line and "Last connected" from the person's grants. CAG-2: the
+ * `nexgile-work-item` skill's zip and each agent's steps to install it.
  */
 import { describe, expect, test } from 'bun:test'
 import type { OAuthGrantItem } from '@nexgile/platform-client'
-import { CODING_CLIENTS, connectSnippets, REQUIRED_CODING_CLIENTS } from '@nexgile/platform-client/connect-snippets'
+import { strFromU8, unzipSync } from 'fflate'
+import { CODING_CLIENTS, connectSnippets, REQUIRED_CODING_CLIENTS, skillInstall, skillInstalls } from '@nexgile/platform-client/connect-snippets'
+import { workItemSkillFiles } from '@nexgile/spec-model/skills/coding-agent/work-item-skill'
 import { ConnectAgentView, type ConnectAgentViewProps } from '../connect-agent/ConnectAgentPage'
-import { CLIENT_NAME_WORDS, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, verifiedLine } from '../connect-agent/connect-agent-model'
+import { CLIENT_NAME_WORDS, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, skillReferenceCount, verifiedLine, workItemSkillZip } from '../connect-agent/connect-agent-model'
 import { connectAgentPath, matchSpecsRoute } from '../paths'
 import { render, textOf } from './fixtures'
 
@@ -141,5 +144,67 @@ describe('the page', () => {
 
   test('the limits: an agent cannot mark an item Done', () => {
     expect(textOf(view())).toContain('It cannot mark an item Done')
+  })
+})
+
+describe('CAG-2: the nexgile-work-item skill', () => {
+  const zipEntries = () => unzipSync(workItemSkillZip())
+
+  test('the download is a zip of the folder nexgile-work-item/ with the files the library is seeded with, the same bytes each time', () => {
+    const entries = zipEntries()
+    expect(Object.keys(entries).sort()).toEqual(workItemSkillFiles().map((f) => `nexgile-work-item/${f.path}`).sort())
+    for (const f of workItemSkillFiles()) expect(strFromU8(entries[`nexgile-work-item/${f.path}`]!)).toBe(f.text)
+    expect(workItemSkillZip()).toEqual(workItemSkillZip())
+    expect(skillReferenceCount()).toBe(workItemSkillFiles().length - 1)
+  })
+
+  test('every listed agent has install steps: a project folder, its documentation, and a way to start it on an item', () => {
+    for (const client of CODING_CLIENTS) {
+      const install = skillInstall(client)
+      expect(install.projectDir).toMatch(/^\.[a-z]+\/skills\/$/)
+      expect(install.personalDir === null || /^~\/(\.[a-z]+\/)+skills\/$/.test(install.personalDir)).toBe(true)
+      expect(install.docsUrl).toMatch(/^https:\/\//)
+      expect(install.steps[0]).toBe('specs.connectAgent.skill.steps.unzip')
+      expect(install.steps).toContain('specs.connectAgent.skill.steps.project')
+      expect(install.steps).toContain('specs.connectAgent.skill.steps.connected')
+      expect(install.invoke === null ? install.steps.at(-1) : install.invoke).toMatch(install.invoke === null ? /geminiAsk$/ : /^[/$]nexgile-work-item SPD-12$/)
+      expect(install.personalDir === null).toBe(!install.steps.includes('specs.connectAgent.skill.steps.personal'))
+    }
+    expect(skillInstalls().map((i) => i.client)).toEqual([...CODING_CLIENTS])
+    expect(skillInstall('claude-code')).toMatchObject({ projectDir: '.claude/skills/', personalDir: '~/.claude/skills/', invoke: '/nexgile-work-item SPD-12' })
+    expect(skillInstall('codex-cli')).toMatchObject({ projectDir: '.agents/skills/', invoke: '$nexgile-work-item SPD-12' })
+    expect(skillInstall('vscode-copilot').projectDir).toBe('.github/skills/')
+  })
+
+  test('the section offers the download and follows the picker: Claude Code, Codex, Gemini CLI and JetBrains steps', () => {
+    const claude = view()
+    expect(claude).toContain('data-connect-agent-skill="claude-code"')
+    expect(claude).toContain('data-connect-agent-skill-download=""')
+    const text = textOf(claude)
+    expect(text).toContain('Work on items with the Nexgile skill')
+    expect(text).toContain('A zip of the folder nexgile-work-item: SKILL.md and 3 reference files.')
+    expect(text).toContain('Install it in Claude Code')
+    expect(text).toContain('Unzip nexgile-work-item.zip. It holds the folder nexgile-work-item.')
+    expect(text).toContain('Put the folder in .claude/skills/ at the top of your repository')
+    expect(text).toContain('Or put it in ~/.claude/skills/ to have it in every repository of yours.')
+    expect(text).toContain('Connect the nexgile-specs server as shown above')
+    expect(text).toContain('Ask the agent: "/nexgile-work-item SPD-12", with your item\'s key, or "Work on Nexgile item SPD-12".')
+    expect(claude).toContain('href="https://code.claude.com/docs/en/skills"')
+
+    expect(textOf(view({ client: 'codex-cli' }))).toContain('"$nexgile-work-item SPD-12"')
+    const gemini = textOf(view({ client: 'gemini-cli' }))
+    expect(gemini).toContain('Put the folder in .gemini/skills/')
+    expect(gemini).toContain('Gemini CLI asks before it uses the skill: allow it.')
+    expect(gemini).not.toContain('with your item\'s key')
+    const jetbrains = textOf(view({ client: 'jetbrains' }))
+    expect(jetbrains).toContain('Put the folder in .agents/skills/')
+    expect(jetbrains).toContain('Settings, Tools, AI Assistant, Skills')
+    expect(jetbrains).not.toContain('Or put it in')
+  })
+
+  test('the download says it started, or to try again, in its live region', () => {
+    expect(view()).toContain('data-connect-agent-skill-status=""')
+    expect(textOf(view({ skillDownload: 'yes' }))).toContain('Downloaded nexgile-work-item.zip.')
+    expect(textOf(view({ skillDownload: 'no' }))).toContain('The download did not start. Try again.')
   })
 })

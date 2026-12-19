@@ -128,6 +128,17 @@ changes) and tries again at its next sync, so no one loses a skill; new versions
 - platform-api's own errors (500): roll back a deploy of the last hour, or ticket the owner of SAG-03 with the
   `request_failed` lines.
 
+### A new organisation has no nexgile-work-item
+
+CAG-2: creating an organisation (or a personal space) enqueues `skills.seed_builtin` for it in the same transaction; a
+worker publishes `nexgile-work-item` version 1 from Nexgile, approved and For everyone, and logs `skills.builtin_seed`
+with `result: done` and the names it `seeded` or `kept` (already in the library: a publish of that name, or an earlier
+run). `result: disabled` means `specs.skills_library` was off for the organisation: nothing is published, and the job
+is not run again. A failure (the store, the database) fails the job, which the queue retries up to 8 times and then
+leaves `dead` (PLT-02's dead-job alert). Nothing to do for a deprecated seed: an Admin removed it, and it stays
+removed. To give an organisation the skill by hand, an Admin downloads it from Connect a coding agent and publishes it
+from the desktop app.
+
 ## When to escalate
 
 - The store down for more than an hour, or failing for other PLT-17 classes too: raise it with the owner of PLT-17's

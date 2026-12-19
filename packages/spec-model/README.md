@@ -16,6 +16,7 @@ same in the browser editor, in `platform-api` and in the desktop app. Moved here
 | `@nexgile/spec-model/steering/front-matter` | Steering front matter: `parseSteeringContent`, `serializeSteeringFile`, `isValidSteeringName`, `normalizeFileMatchPattern`, `MAX_STEERING_FILE_BYTES` |
 | `@nexgile/spec-model/steering/types` | Steering types |
 | `@nexgile/spec-model/plan-review`, `@nexgile/spec-model/mode-slugs` | The two helpers the files above need: plan review comments and the renamed mode slugs |
+| `@nexgile/spec-model/skills/coding-agent/work-item-skill` | CAG-2's `nexgile-work-item` skill for coding agents: `workItemSkillFiles()` (the folder `src/skills/coding-agent/nexgile-work-item/` as strings, from the generated module; `bun packages/spec-model/scripts/work-item-skill.ts` writes it after a change, and a test fails while it is out of date), `WORK_ITEM_SKILL_NAME`, `WORK_ITEM_STATE_DIR` and `workItemStateDir(key)` |
 | `@nexgile/spec-model/<file>` | Any other file of `src/` by its name |
 
 `@nexgile/shared/specs`, `@nexgile/shared/specs/<name>`, `@nexgile/shared/steering*`,

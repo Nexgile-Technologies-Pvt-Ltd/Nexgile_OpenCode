@@ -177,6 +177,94 @@ export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input
   return out
 }
 
+/** The version a seed wrote, or null when the library holds a skill of that name already. */
+export interface SeededVersion {
+  skillId: string
+  version: LibraryPublishResult['version']
+}
+
+/** A seed found the skill made meanwhile: nothing is written, and the upload is given up. */
+class AlreadySeeded extends Error {}
+
+/**
+ * CAG-2: a skill Nexgile ships, as version 1 of a new skill of the organisation's library. The checks and the storage
+ * are a publish's (the bundle rules, the secret check and the scan at the organisation's level, the canonical tar as a
+ * `skill_bundle` object); the version is then approved without a review (`reviewedBy` null) and the skill is For
+ * everyone, from `{ kind: 'nexgile', source: 'global' }` with no person (`publishedBy` and the skill's `createdBy`
+ * null), audited `skills.version_published` with the system actor `skills.seed_builtin`.
+ *
+ * When the library holds a skill of that name already, in any state, nothing is written and the answer is null: an
+ * Admin who deprecated it keeps it deprecated, and the job may run again.
+ */
+export async function seedSkill(env: LibraryEnv, input: { orgId: string; tar: Uint8Array; actorId: string }): Promise<SeededVersion | null> {
+  const settings = await env.db.withOrg(input.orgId, (tx) => librarySettings(tx), { name: 'skills_library.seed_settings' })
+  const bundle = checked(env, input.orgId, input.tar, settings)
+  // An organisation deleted before the job ran gets nothing
+  const [state] = await env.db.withOrg(
+    input.orgId,
+    (tx) => tx.named('skills_library.seed_state')<{ held: boolean; live: boolean }>`
+      select exists (select 1 from library_skills where org_id = ${tx.orgId} and name = ${bundle.name}) as held,
+        coalesce((select deleted_at is null from organizations where id = ${tx.orgId}), false) as live`,
+    { name: 'skills_library.seed_state' },
+  )
+  if (!state || state.held || !state.live) return null
+  const from: LibraryPublishedFrom = { kind: 'nexgile', source: 'global' }
+  const sizeBytes = bundle.tar.byteLength
+  const ref = await env.objects.beginServerUpload({ orgId: input.orgId, class: SKILL_BUNDLE_CLASS, contentType: LIBRARY_BUNDLE_CONTENT_TYPE })
+  let result: SeededVersion | null = null
+  try {
+    await env.objects.putServerPart(ref, 1, bundle.tar, sizeBytes)
+    await env.objects.finishServerUpload(
+      { ...ref, partCount: 1, sizeBytes, sha256: bundle.sha256, fileName: `${bundle.name}.tar`, contentType: LIBRARY_BUNDLE_CONTENT_TYPE, createdBy: null },
+      async (tx, object) => {
+        const next = await nextVersionOf(tx, { name: bundle.name, description: bundle.description, userId: null })
+        // Made by a publish or another seed since the check above: leave it as it is
+        if (!next.created) throw new AlreadySeeded()
+        await tx.named('skills_library.bundle_owner')`update objects set owner_ref = ${skillBundleOwnerRef(next.skillId, next.version)} where id = ${object.id} and org_id = ${tx.orgId}`
+        const version = await insertVersion(tx, {
+          skillId: next.skillId,
+          version: next.version,
+          objectId: object.id,
+          sha256: bundle.sha256,
+          sizeBytes,
+          fileCount: bundle.fileCount,
+          scan: bundle.scan,
+          review: 'approved',
+          reviewedBy: null,
+          publishedBy: null,
+          publishedFrom: from,
+        })
+        await setForEveryone(tx, next.skillId, true)
+        await env.audit.record(
+          {
+            action: 'skills.version_published',
+            orgId: tx.orgId,
+            actor: { type: 'system', id: input.actorId },
+            target: skillTarget(next.skillId),
+            outcome: 'success',
+            details: { version: next.version, sha256: bundle.sha256, fileCount: bundle.fileCount, sizeBytes, review: 'approved', source: from.source, from: from.kind, workspaceId: null, highFindings: bundle.scan.counts.high },
+            requestId: null,
+            ip: null,
+            userAgent: null,
+          },
+          tx,
+        )
+        await enqueueLibraryChanged(tx, { all: true })
+        result = { skillId: next.skillId, version: publicVersion(version) }
+      },
+    )
+  } catch (err) {
+    await env.objects.abortServerUpload(ref).catch(() => undefined)
+    if (err instanceof AlreadySeeded) return null
+    throw err
+  }
+  const out = result as SeededVersion | null
+  if (!out) throw new Error('skills library: the seeded version was not written')
+  env.metrics.publish.inc({ result: 'approved' })
+  env.metrics.bundleBytes.observe({}, sizeBytes)
+  return out
+}
+
 /** What a runner's `skills:exportBundle` answers (step 4). */
 const ExportedBundle = z.object({
   name: z.string().min(1).max(64),

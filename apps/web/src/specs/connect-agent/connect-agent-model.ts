@@ -18,6 +18,9 @@ import {
   type ConnectAuth,
   type ConnectSnippet,
 } from '@nexgile/platform-client/connect-snippets'
+import { strToU8, zipSync } from 'fflate'
+import { workItemSkillFiles } from '@nexgile/spec-model/skills/coding-agent/work-item-skill'
+import { SKILL_EXAMPLE_KEY, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP, type SkillInstall } from '@nexgile/platform-client/connect-snippets'
 import { formatDate } from '../../format'
 
 /** The client a new visit shows: the first required one. */
@@ -88,4 +91,35 @@ export function lastConnectedGrant(grants: readonly OAuthGrantItem[], client: Co
   })
   const used = (g: OAuthGrantItem) => Date.parse(g.lastUsedAt ?? g.createdAt)
   return matching.sort((a, b) => used(b) - used(a))[0] ?? null
+}
+
+/** The zip's entries' time, fixed so two downloads are the same bytes (fflate's mtime; zip times are local, 1980 or later). */
+const SKILL_ZIP_TIME = new Date(2026, 11, 19, 12, 0, 0)
+
+/**
+ * CAG-2: the `nexgile-work-item` skill as the zip the page offers: the folder `nexgile-work-item/` with SKILL.md and
+ * its reference files, from the module platform-api seeds the Skills Library from, so both are the same files.
+ */
+export function workItemSkillZip(): Uint8Array {
+  const tree: Record<string, Uint8Array> = {}
+  for (const file of workItemSkillFiles()) tree[`${WORK_ITEM_SKILL_FOLDER}/${file.path}`] = strToU8(file.text)
+  return zipSync(tree, { level: 6, mtime: SKILL_ZIP_TIME })
+}
+
+/** How many reference files the skill has besides SKILL.md (the download's line says so). */
+export function skillReferenceCount(): number {
+  return workItemSkillFiles().filter((f) => f.path !== 'SKILL.md').length
+}
+
+/** The values each skill step's text takes (`{{zip}}`, `{{folder}}`, `{{dir}}`, `{{personal}}`, `{{name}}`, `{{invoke}}`, `{{key}}`). */
+export function skillStepValues(install: Pick<SkillInstall, 'projectDir' | 'personalDir' | 'invoke'>): Record<string, string> {
+  return {
+    zip: WORK_ITEM_SKILL_ZIP,
+    folder: WORK_ITEM_SKILL_FOLDER,
+    dir: install.projectDir,
+    personal: install.personalDir ?? '',
+    name: CONNECT_SERVER_NAME,
+    invoke: install.invoke ?? '',
+    key: SKILL_EXAMPLE_KEY,
+  }
 }

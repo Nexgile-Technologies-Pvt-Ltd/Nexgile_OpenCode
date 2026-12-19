@@ -150,10 +150,11 @@ export async function lockSkill(tx: OrgTx, skillId: string): Promise<{ id: strin
 /**
  * The skill of `name` with its next version number, made when it does not exist yet; its row stays locked until the
  * transaction ends, so two publishes of one name get versions 1 and 2. The description becomes the new version's.
+ * `userId` is null for a skill Nexgile ships (CAG-2's seed), which no person made.
  */
 export async function nextVersionOf(
   tx: OrgTx,
-  input: { name: string; description: string | null; userId: string },
+  input: { name: string; description: string | null; userId: string | null },
 ): Promise<{ skillId: string; version: number; created: boolean; state: LibrarySkillState; forEveryone: boolean }> {
   const rows = await tx.named('skills_library.next_version')<{ id: string; last_version: number; created: boolean; state: LibrarySkillState; for_everyone: boolean }>`
     insert into library_skills (id, org_id, name, description, state, created_by, last_version)
@@ -222,7 +223,7 @@ const VERSION_COLUMNS = (tx: OrgTx) =>
 
 export async function insertVersion(
   tx: OrgTx,
-  v: { skillId: string; version: number; objectId: string; sha256: string; sizeBytes: number; fileCount: number; scan: LibraryScanReport; review: LibraryReviewState; reviewedBy: string | null; publishedBy: string; publishedFrom: LibraryPublishedFrom },
+  v: { skillId: string; version: number; objectId: string; sha256: string; sizeBytes: number; fileCount: number; scan: LibraryScanReport; review: LibraryReviewState; reviewedBy: string | null; publishedBy: string | null; publishedFrom: LibraryPublishedFrom },
 ): Promise<StoredVersion> {
   const reviewedAt = v.review === 'pending' ? null : new Date()
   const rows = await tx.named('skills_library.version_insert')<VersionRow>`

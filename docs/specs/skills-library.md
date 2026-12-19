@@ -36,6 +36,24 @@ The page answers with the version and whether it waits for review, or why it was
 | **scan_blocked** | The security scan found high findings and the organisation blocks them: fix the files the list names. |
 | **feature_disabled** | The organisation's Skills Library is turned off (the runbook's kill switch). |
 
+## Skills Nexgile ships
+
+Every organisation created from now on, personal spaces included, starts with one skill in its library:
+`nexgile-work-item`, which takes a coding agent through one Specs work item from claiming it to In review
+([connect-coding-agents.md](connect-coding-agents.md#the-work-item-skill)). A minute or so after the organisation is
+made, version 1 is in the list:
+
+- **Shipped with Nexgile** where a version says where it came from, published and approved by Nexgile (nobody
+  reviews it), with the same scan as any version (it has no findings);
+- **For everyone**, so every desktop app signed in to the organisation and every cloud workspace loads it.
+
+An Admin or Owner removes it as any other skill: **Deprecate** takes it out of what desktop apps and cloud workspaces
+load, and turning **For everyone** off leaves it to the people and workspaces that install it. It is never put back. A
+skill of the same name that someone published first is kept as it is. While the organisation's Skills Library is
+turned off (the runbook's kill switch), a new organisation gets nothing. Organisations made before the skill existed,
+and teams with agents outside Nexgile, download it from **Connect a coding agent** and publish it or put it in their
+repository.
+
 ## Review
 
 The setting **Admins approve new skills and versions** is on by default. Then a new version is **Waiting for review**

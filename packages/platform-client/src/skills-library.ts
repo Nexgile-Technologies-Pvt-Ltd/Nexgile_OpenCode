@@ -47,7 +47,12 @@ export const LIBRARY_SCAN_LEVELS = ['block-high', 'warn'] as const
 export const LIBRARY_PUBLISH_SOURCES = ['global', 'workspace', 'project'] as const
 /** Which skill folder of a cloud workspace a publish comes from. */
 export const LIBRARY_WORKSPACE_SOURCES = ['workspace', 'project'] as const
-export const LIBRARY_PUBLISHED_FROM_KINDS = ['cloud_workspace', 'desktop'] as const
+/**
+ * Where a version came from: a person's desktop app or cloud workspace, or `nexgile` for a skill Nexgile ships, which
+ * platform-api publishes into each new organisation's library (CAG-2's `nexgile-work-item`, source `global`, with no
+ * person: `publishedBy` and `reviewedBy` are null).
+ */
+export const LIBRARY_PUBLISHED_FROM_KINDS = ['cloud_workspace', 'desktop', 'nexgile'] as const
 /** The rules of a 422 `bundle_invalid` (`details.rule`). */
 export const LIBRARY_BUNDLE_RULES = ['tar', 'symlink', 'file_type', 'path', 'skill_md', 'name_mismatch', 'too_many_files', 'too_large', 'secret'] as const
 /** Most findings a stored scan report keeps (the counts cover all of them). */
