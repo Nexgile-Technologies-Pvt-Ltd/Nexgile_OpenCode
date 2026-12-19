@@ -15,7 +15,9 @@
  * - Fan-out (step 6, `fanout.ts`): one listener each for updates, awareness and rights; every 5 s one query per
  *   organisation tells which rooms are behind, and a ping through the listener tells whether it is connected
  *   (`specs_collab_fanout_connected`). After the listener subscribes again every room reads what it missed.
- * - Rights (step 10, `rights.ts`): a project's rights notification checks its rooms' connections within 2 s.
+ * - Rights (step 10, `rights.ts`): a project's rights notification checks its rooms' connections within 2 s. People
+ *   who join a room while its rights are read are read again at once (`RIGHTS_READS_PER_CHECK` reads at most, then
+ *   the check runs again 1 s later).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -39,7 +41,7 @@ import {
 } from './fanout.ts'
 import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
-import { latestStoredIds, loadDocument } from './persistence.ts'
+import { latestStoredIds, loadDocument, type LoadedDocument } from './persistence.ts'
 import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 import type { DocumentVersionKind } from './versions.ts'
@@ -55,6 +57,8 @@ const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
 const AWARENESS_GATHER_MS = 30
 /** Shutdown (step 14): every socket is closed with 4503 by then, stored or not (the clients hold their edits). */
 export const SHUTDOWN_CLOSE_MS = 8000
+/** Reads of one room's rights in one check, while people keep joining it during the read (step 10). */
+export const RIGHTS_READS_PER_CHECK = 3
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
@@ -66,6 +70,8 @@ export interface CollabServiceDeps {
   logger: Logger
   /** Where rooms store (the database by default; unit tests pass one in memory). */
   storage?: RoomStorage
+  /** What a new room loads (the database by default; unit tests pass one in memory). */
+  load?: (orgId: string, documentId: string) => Promise<LoadedDocument | null>
   /** The rights of a room's people (the database by default). */
   rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
   /** The newest stored id of each document (the fan-out poll; the database by default). */
@@ -327,12 +333,19 @@ export class CollabService {
     }
   }
 
-  /** The rights of one room's connections, read and applied; false when they could not be read. */
+  /**
+   * The rights of one room's connections, read and applied; false when they could not be read. A person who joined
+   * while they were read is not in what was read, so the rights are read again for them (the people connected then).
+   */
   private async checkRoomRights(room: Room): Promise<boolean> {
     const rights = this.deps.rights ?? ((orgId, documentId, userIds) => readRoomRights(this.deps.db, orgId, documentId, userIds))
     try {
-      room.applyRights(await rights(room.orgId, room.documentId, [...room.conns].map((c) => c.userId)))
-      return true
+      for (let read = 0; read < RIGHTS_READS_PER_CHECK; read++) {
+        const { check, userIds } = room.beginRightsCheck()
+        if (room.applyRights(await rights(room.orgId, room.documentId, userIds), check) === 0) return true
+      }
+      // people kept joining while the rights were read: the caller checks again shortly
+      return false
     } catch (err) {
       this.log.warn('Rights of open connections not checked', { event: 'specs.collab.rights_check_failed', document_id: room.documentId, err })
       return false
@@ -470,7 +483,8 @@ export class CollabService {
       const room = await again
       if (room && !room.closing) return room
     }
-    const loading = loadDocument(this.deps.db, orgId, documentId).then((loaded) => (loaded ? new Room(this.host, orgId, loaded) : null))
+    const load = this.deps.load ?? ((o: string, d: string) => loadDocument(this.deps.db, o, d))
+    const loading = load(orgId, documentId).then((loaded) => (loaded ? new Room(this.host, orgId, loaded) : null))
     this.rooms.set(documentId, loading)
     loading.then(
       (room) => {
