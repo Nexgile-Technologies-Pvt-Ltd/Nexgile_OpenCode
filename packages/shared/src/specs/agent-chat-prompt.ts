@@ -498,6 +498,16 @@ export interface AgentChatPromptDocument {
   title: string;
   /** The spec's name for a spec document. */
   specName?: string | null;
+  /**
+   * GRN-5.1: a feature document's name (`saved-cards`), which `propose_document`'s `parent` names a feature by. Only a
+   * feature's goes in the prompt.
+   */
+  name?: string | null;
+  /**
+   * GRN-5.1: the id of the feature a feature document sits under in the project's feature tree (DOC-2.1); null or
+   * absent: at the top. The prompt lists the features in the tree's order, so the agent reads the tree from the list.
+   */
+  parent?: string | null;
   /** Its Markdown, or null when only its id and title go in the prompt (the agent reads it with the tools). */
   markdown: string | null;
 }
@@ -906,9 +916,20 @@ export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuesti
   return lines.join('\n');
 }
 
+/**
+ * GRN-5.1: how the prompt shows the project's feature tree (DOC-2.1), said before the documents when any is a feature:
+ * the features come in the tree's order (`promptDocuments` of platform-api's agent-chat/turns.ts), each with its name
+ * and the id of its parent.
+ */
+export const AGENT_CHAT_FEATURE_TREE_NOTE =
+  "Feature documents (kind \"feature\") are listed in the order of the project's feature tree (its Features page), each with its name: `parent` is the id of the feature it sits under, and a feature without `parent` is at the top.";
+
 function documentTag(d: AgentChatPromptDocument, text: string | null): string[] {
   const attrs = [`id="${untrustedAttr(d.id)}"`, `kind="${untrustedAttr(d.kind)}"`, `title="${untrustedAttr(oneLine(d.title))}"`];
   if (d.specName) attrs.push(`spec="${untrustedAttr(oneLine(d.specName))}"`);
+  // GRN-5.1: a feature's place in the feature tree, and the name a proposal names it by
+  if (d.kind === 'feature' && d.name) attrs.push(`name="${untrustedAttr(oneLine(d.name))}"`);
+  if (d.kind === 'feature' && d.parent) attrs.push(`parent="${untrustedAttr(d.parent)}"`);
   if (text === null) return [`<untrusted_document ${attrs.join(' ')} />`];
   return [`<untrusted_document ${attrs.join(' ')}>`, escapeUntrustedData(text), '</untrusted_document>'];
 }
@@ -1036,7 +1057,11 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     docs.push(...documentTag(d, input.toolsAvailable ? null : take(d)));
   }
   if (docs.length > 0) {
-    lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '', ...docs, '');
+    lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '');
+    // GRN-5.1: how to read the feature tree from the list (said only when the project has features)
+    const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.kind === 'feature');
+    if (features) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    lines.push(...docs, '');
   }
   return `${lines.join('\n')}\n`;
 }

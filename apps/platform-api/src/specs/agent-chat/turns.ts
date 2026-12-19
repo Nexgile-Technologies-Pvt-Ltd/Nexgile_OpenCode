@@ -62,6 +62,7 @@ import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { inTreeOrder } from '../feature-tree.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
@@ -208,20 +209,31 @@ interface DocumentRow {
   title: string
   specName: string | null
   chars: number
+  /** GRN-5.1: a feature document's name, parent (`parent_id`) and order key among its siblings (`position`). */
+  name: string
+  parentId: string | null
+  position: string | null
+  updatedAt: Date
 }
 
 /**
  * The project's documents for the prompt (the context document first), with text for those within the budget. The
  * project's skills come last: their text matters least without the tools, and the built-in copies alone fill the budget.
+ * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
+ * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  */
 async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
-  const rows = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
-    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars
+  const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
+    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars,
+           d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
     order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
+  // the context document stays first (its text first within the budget), with its place in the tree
+  const arranged = inTreeOrder(listed)
+  const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   // text only for what the prompt can carry: the context document first, then the others in order
   // ids of documents only (uuids), so the array literal needs no quoting
   const withText: string[] = []
@@ -237,7 +249,14 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
       select id, left(markdown, ${AGENT_CHAT_PROMPT_DOCUMENT_CHARS}) as markdown from spec_documents where org_id = ${tx.orgId} and id = any(${`{${withText.join(',')}}`}::uuid[])`
     for (const f of found) texts.set(f.id, f.markdown)
   }
-  const docOf = (r: DocumentRow): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.specName, markdown: texts.get(r.id) ?? null })
+  const docOf = (r: DocumentRow & { treeParentId: string | null }): AgentChatPromptDocument => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    specName: r.specName,
+    ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
+    markdown: texts.get(r.id) ?? null,
+  })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
   return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
 }

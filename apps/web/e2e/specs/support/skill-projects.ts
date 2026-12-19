@@ -9,6 +9,7 @@
  *   fixture's repository (`hello-world`), connected to the project;
  * - its product and steering documents (GRN-1.2: the starter set from its route, for a fixture made with it), and each
  *   spec with its documents, written with `seedDocument`;
+ * - GRN-5.1: its feature documents, each moved under its parent as `features/tree.json` says (parents first);
  * - the comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage, with its
  *   replies and resolved when the fixture's is (KB-4);
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
@@ -20,6 +21,7 @@ import { loadSkillFixture, type SkillFixture } from '../../../../platform-api/te
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
+import type { SpecsRole } from '@nexgile/platform-client'
 import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
 
 export interface BuiltSkillProject {
@@ -35,8 +37,11 @@ export interface BuiltSkillProject {
   skills: Record<string, { id: string; source: string | null }>
 }
 
-/** Builds the fixture `folder` in the team's organisation, with `editor` (a member of the team) as an Editor. */
-export async function buildSkillProject(team: SpecsTeam, folder: string, options: { editor: string; fakeGithub: FakeGithubHelpers }): Promise<BuiltSkillProject> {
+/**
+ * Builds the fixture `folder` in the team's organisation, with `editor` (a member of the team) as an Editor of the
+ * project, or with `role` (GRN-5.1: an Admin, who may delete a feature).
+ */
+export async function buildSkillProject(team: SpecsTeam, folder: string, options: { editor: string; fakeGithub: FakeGithubHelpers; role?: SpecsRole }): Promise<BuiltSkillProject> {
   const fixture = loadSkillFixture(folder)
   const client = clientOf(team)
   let repository: { id: string; fullName: string } | null = null
@@ -48,7 +53,7 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   }
   const project = await createProject(team, { name: fixture.name, key: fixture.key, description: fixture.description, visibility: 'organisation' })
   const params = { orgId: team.orgId, projectId: project.id }
-  await addProjectMember(team, project.id, options.editor, 'editor')
+  await addProjectMember(team, project.id, options.editor, options.role ?? 'editor')
   if (repository) await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
 
   const documentIds: Record<string, string> = {}
@@ -64,12 +69,22 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     if (starter) {
       await seedDocument(team, starter, d.markdown)
       documentIds[d.id] = starter
-    } else if ((d.kind === 'product' || d.kind === 'steering') && d.name) {
+    } else if ((d.kind === 'product' || d.kind === 'steering' || d.kind === 'feature') && d.name) {
       const made = await client.call('specs.projectDocs.create', { params, body: { kind: d.kind, name: d.name, title: d.title } })
       await seedDocument(team, made.id, d.markdown)
       documentIds[d.id] = made.id
     }
   }
+  // GRN-5.1: the feature tree, parents first (a feature is made last at the top, so each move puts it last under its parent)
+  const placed = new Set<string>()
+  const place = async (d: (typeof fixture.documents)[number]): Promise<void> => {
+    if (!d.parentId || placed.has(d.id)) return
+    const parent = fixture.documents.find((x) => x.id === d.parentId)!
+    await place(parent)
+    await client.call('specs.features.move', { params: { orgId: team.orgId, documentId: documentIds[d.id]! }, body: { parentId: documentIds[parent.id]! } })
+    placed.add(d.id)
+  }
+  for (const d of fixture.documents.filter((x) => x.kind === 'feature')) await place(d)
   const specs = new Map(fixture.documents.filter((d) => d.spec).map((d) => [d.spec!.slug, d.spec!]))
   for (const spec of specs.values()) {
     const made = await createSpec(team, project.id, { name: spec.title, type: spec.type })

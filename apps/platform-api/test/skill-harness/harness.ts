@@ -51,7 +51,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkTestCaseFields, knowledgeNameProblem, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, checkTestCaseFields, FEATURE_TREE_MAX_DEPTH, knowledgeNameProblem, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -92,6 +92,7 @@ import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/propo
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
+import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
@@ -465,7 +466,7 @@ export function skillRunPlan(fixture: SkillFixture, now: string = SKILL_CHAT_NOW
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
 export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
   return Object.fromEntries([
-    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name, markdown: d.markdown }] as const),
+    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name, markdown: d.markdown, ...(d.kind === 'feature' ? { parent: d.parentId ?? null } : {}) }] as const),
     // KB-4: a note's document, by its document id
     ...fixture.knowledge.map((n) => [n.documentId, { kind: 'knowledge', spec: null, title: n.name, markdown: n.markdown }] as const),
   ])
@@ -673,6 +674,16 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     if (!rulesOn || !action) return
     const unread = rulesFor(action).filter((k) => !turn.reads.includes(k.name))
     if (unread.length > 0) throw new Refusal('rules_not_read', rulesNotRead(action, unread).message)
+  }
+
+  /** GRN-5.1: a feature document of the project, by its id (null: none). */
+  function featureDocument(id: string): FixtureDocument | null {
+    return docs().find((d) => d.id === id && d.kind === 'feature' && !d.spec) ?? null
+  }
+
+  /** GRN-5.1: the project's feature tree as it is (the fixture's, and the features a chat created), as feature-tree.ts arranges it. */
+  function featureTree() {
+    return arrangeFeatures(docs().filter((d) => d.kind === 'feature' && !d.spec).map((d) => ({ id: d.id, name: d.name ?? '', title: d.title, parentId: d.parentId ?? null, position: null, updatedAt: new Date(0) })))
   }
 
   function documentOf(id: string): FixtureDocument {
@@ -887,6 +898,43 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
         return propose(turn, 'propose_document', input, 'document')
+      }
+      // GRN-5.1: a feature document renamed, moved in the feature tree or deleted, checked as propose.ts does (another
+      // target is accepted without being simulated)
+      case 'propose_rename':
+      case 'propose_delete': {
+        const target = str('document') !== undefined ? featureDocument(str('document')!) : null
+        if (!target) return NOT_SIMULATED
+        const action: SpecsAction = name === 'propose_rename' ? 'document.edit' : 'spec.delete'
+        if (!may(action)) throw new Refusal('forbidden', `The person's role in this project does not allow them to ${action === 'document.edit' ? 'rename specs or documents' : 'delete specs or documents (a project Admin or Owner may)'}, so you cannot propose it. Tell them so in your answer.`)
+        return propose(turn, name, input, name === 'propose_rename' ? 'rename' : 'delete')
+      }
+      case 'propose_move': {
+        if (str('feature') === undefined) return NOT_SIMULATED
+        const notFound = (what: string) => new Refusal('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
+        const target = featureDocument(str('feature')!)
+        if (!target) {
+          if (docs().some((d) => d.id === str('feature') && !d.spec)) throw new Refusal('invalid_input', `feature: ${str('feature')} is not a feature document; only work items and feature documents move.`)
+          throw notFound(`The feature document ${str('feature')}`)
+        }
+        if (!may('document.edit')) throw new Refusal('forbidden', "The person's role in this project does not allow them to rename specs or documents, so you cannot propose it. Tell them so in your answer.")
+        const parent = input.parent === null ? null : featureDocument(str('parent')!)
+        if (input.parent !== null && !parent) throw notFound(`parent: the feature document ${str('parent')}`)
+        for (const k of ['before', 'after'] as const) if (str(k) !== undefined && !featureDocument(str(k)!)) throw notFound(`${k}: the feature document ${str(k)}`)
+        // the tree as it is now (planFeatureMove): no cycle, at most 5 levels, before/after under the same parent
+        const tree = featureTree()
+        const parentOf = new Map(tree.map((f) => [f.id, f.treeParentId]))
+        for (let at: string | null = parent?.id ?? null; at !== null; at = parentOf.get(at) ?? null) {
+          if (at === target.id) throw new Refusal('invalid_input', `parent: ${str('parent')} is ${str('feature')} itself or one of its own sub-features; a feature cannot go under itself.`)
+        }
+        const heightOf = (id: string): number => 1 + Math.max(0, ...tree.filter((f) => f.treeParentId === id).map((f) => heightOf(f.id)))
+        const parentLevel = parent ? tree.find((f) => f.id === parent.id)!.level : 0
+        if (parentLevel + heightOf(target.id) > FEATURE_TREE_MAX_DEPTH) throw new Refusal('invalid_input', `parent: there the feature and its sub-features would be more than ${FEATURE_TREE_MAX_DEPTH} levels deep.`)
+        const anchor = str('before') ?? str('after')
+        if (anchor !== undefined && (anchor === target.id || (parentOf.get(anchor) ?? null) !== (parent?.id ?? null))) {
+          throw new Refusal('invalid_input', `${str('before') !== undefined ? 'before' : 'after'}: ${anchor} is not under the same parent as where the feature goes.`)
+        }
+        return propose(turn, 'propose_move', input, 'move')
       }
       case 'propose_work_items': {
         if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
@@ -1310,6 +1358,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (!proposal) throw new Error(`no proposal ${proposalId}`)
       if (proposal.tool !== 'propose_document' || proposal.input.type === 'note') throw new Error('chat.create makes a proposed spec or project document (a note is chat.apply)')
       const made = createdDocuments(fixture, proposal, turn!.index)
+      // GRN-5.1: a feature lands under the feature its proposal names (by name; one gone puts it at the top)
+      const parentName = proposal.input.type === 'feature' && typeof proposal.input.parent === 'string' ? proposal.input.parent : null
+      for (const d of made) if (parentName) d.parentId = docs().find((x) => x.kind === 'feature' && !x.spec && x.name === parentName)?.id ?? null
       store.documents.push(...made)
       return made
     },
@@ -1486,9 +1537,10 @@ function promptSkills(skills: readonly FixtureSkill[]) {
 /**
  * The documents of the prompt as turns.ts `promptDocuments` reads them: the context document first, then the project's
  * own documents, then the specs' (by spec title, kind, title), then the skills, with text for those within the budget.
+ * GRN-5.1: the feature documents in the feature tree's order (`inTreeOrder`), each with its name and parent.
  */
 export function promptDocuments(documents: readonly FixtureDocument[], contextId: string | null): { context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] } {
-  const rows = [...documents].sort(
+  const sorted = [...documents].sort(
     (a, b) =>
       Number(b.id === contextId) - Number(a.id === contextId) ||
       Number(a.kind === 'skill') - Number(b.kind === 'skill') ||
@@ -1498,6 +1550,9 @@ export function promptDocuments(documents: readonly FixtureDocument[], contextId
       a.title.localeCompare(b.title, 'en') ||
       (a.id < b.id ? -1 : 1),
   )
+  // a fixture's features have no order keys: siblings by title, as the tree shows features without one
+  const arranged = inTreeOrder(sorted.map((d) => ({ ...d, name: d.name ?? '', parentId: d.parentId ?? null, position: null, updatedAt: new Date(0), doc: d })))
+  const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
   const withText = new Set<string>()
   for (const r of rows) {
@@ -1505,7 +1560,14 @@ export function promptDocuments(documents: readonly FixtureDocument[], contextId
     withText.add(r.id)
     budget -= r.markdown.length
   }
-  const docOf = (r: FixtureDocument): AgentChatPromptDocument => ({ id: r.id, kind: r.kind, title: r.title, specName: r.spec?.title ?? null, markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null })
+  const docOf = ({ doc: r, treeParentId }: (typeof rows)[number]): AgentChatPromptDocument => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    specName: r.spec?.title ?? null,
+    ...(r.kind === 'feature' ? { name: r.name, parent: treeParentId } : {}),
+    markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null,
+  })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
   return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
 }

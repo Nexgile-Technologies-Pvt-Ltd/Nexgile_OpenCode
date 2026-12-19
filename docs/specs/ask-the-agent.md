@@ -226,6 +226,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **Nested lists** nest: an item indented two or more spaces further than the one above it goes under it, such as a
+  feature tree Organise features proposes (GRN-5.1), up to 8 levels deep.
 - **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
   preview as design documents, with its text under **Diagram source** (BRN-1.2: Reverse engineering's scope). While
   the answer is still arriving, and when the diagram cannot be drawn, it shows as code. The drawing is cleaned as a

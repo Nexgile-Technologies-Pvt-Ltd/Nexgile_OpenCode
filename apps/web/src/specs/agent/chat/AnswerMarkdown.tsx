@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { previewOf } from '../../design-docs/mermaid-preview'
-import { answerBlocks, citationHref, citationLabel, type AnswerInline, type ChatPlace } from './answer'
+import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
 type Render = (code: string) => string
 
@@ -185,6 +185,22 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
   })
 }
 
+/** A list of an answer, each item with the list nested under it (GRN-5.1: a feature tree), further in at each level. */
+function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number } & Omit<AnswerMarkdownProps, 'text'>) {
+  const Tag = list.ordered ? 'ol' : 'ul'
+  const marker = list.ordered ? 'list-decimal' : depth % 2 === 1 ? 'list-disc' : 'list-[circle]'
+  return (
+    <Tag className={`${marker} pl-4`} data-answer-list-depth={depth}>
+      {list.items.map((item, j) => (
+        <li key={j}>
+          <Inline parts={item.content} {...shared} />
+          {item.list && <ListBlock list={item.list} depth={depth + 1} {...shared} />}
+        </li>
+      ))}
+    </Tag>
+  )
+}
+
 export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, renderDiagram = loadRenderer }: AnswerMarkdownProps) {
   const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
@@ -203,16 +219,7 @@ export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = 
             </p>
           )
         if (b.type === 'code') return diagrams && b.lang === 'mermaid' && b.closed ? <AnswerDiagram key={i} source={b.text} render={renderDiagram} /> : <CodeBlock key={i} text={b.text} />
-        const Tag = b.ordered ? 'ol' : 'ul'
-        return (
-          <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
-            {b.items.map((item, j) => (
-              <li key={j}>
-                <Inline parts={item} {...shared} />
-              </li>
-            ))}
-          </Tag>
-        )
+        return <ListBlock key={i} list={b} depth={1} {...shared} />
       })}
     </div>
   )

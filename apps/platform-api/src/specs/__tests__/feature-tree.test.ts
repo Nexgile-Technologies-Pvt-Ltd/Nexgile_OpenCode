@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FEATURE_TREE_MAX_DEPTH } from '@nexgile/platform-client'
 import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
-import { arrangeFeatures, compareSiblings, keysBetween, placeIn, SPREAD_AFTER_CHARS, type TreeFeatureRow } from '../feature-tree.ts'
+import { arrangeFeatures, compareSiblings, inTreeOrder, keysBetween, placeIn, SPREAD_AFTER_CHARS, type TreeFeatureRow } from '../feature-tree.ts'
 
 const at = new Date('2026-12-19T00:00:00Z')
 const row = (id: string, parentId: string | null, position: string | null, title = id): TreeFeatureRow => ({ id, name: id, title, parentId, position, updatedAt: at })
@@ -20,6 +20,22 @@ describe('compareSiblings', () => {
     const tie = [row('z', null, 'i', 'Same'), row('y', null, 'i', 'same'), { ...row('x', null, 'i', 'Same'), name: 'a-name' }]
     expect([...tie].sort(compareSiblings).map((r) => r.id)).toEqual(['x', 'y', 'z'])
     expect(compareSiblings(row('a', null, 'i'), row('a', null, 'i'))).toBe(0)
+  })
+})
+
+describe('inTreeOrder (GRN-5.1: the Ask the agent prompt)', () => {
+  const doc = (id: string, kind: string, parentId: string | null = null, position: string | null = null) => ({ ...row(id, parentId, position), kind })
+  const listed = (rows: ReturnType<typeof doc>[]) => inTreeOrder(rows).map((r) => `${r.id}${r.treeParentId ? `<${r.treeParentId}` : ''}`)
+
+  test('the features take the place of the first one, in the tree order; the other rows keep theirs', () => {
+    const rows = [doc('product', 'product'), doc('saved', 'feature', 'checkout', 'i'), doc('checkout', 'feature', null, 'v'), doc('search', 'feature', null, 'i'), doc('tech', 'steering'), doc('req', 'requirements')]
+    expect(listed(rows)).toEqual(['product', 'search', 'checkout', 'saved<checkout', 'tech', 'req'])
+  })
+
+  test('no feature: the rows as they are; a parent that is not among them puts the feature at the top', () => {
+    expect(listed([doc('b', 'product'), doc('a', 'steering')])).toEqual(['b', 'a'])
+    expect(listed([doc('x', 'feature', 'not-listed'), doc('first', 'product')])).toEqual(['x', 'first'])
+    expect(inTreeOrder([])).toEqual([])
   })
 })
 

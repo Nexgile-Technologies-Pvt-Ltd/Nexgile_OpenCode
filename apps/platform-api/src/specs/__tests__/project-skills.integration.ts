@@ -140,6 +140,7 @@ describe('create', () => {
       'house-style',
       'link-design-to-code',
       'meeting-notes',
+      'organise-features',
       'phase-planning',
       'plan',
       'product-research',

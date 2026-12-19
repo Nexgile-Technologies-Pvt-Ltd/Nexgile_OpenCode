@@ -55,6 +55,8 @@ export interface FixtureDocument {
   revision: number
   /** A skill: the catalogue source it is a copy of (`builtin/plan`, `writing-rules/design`). */
   skillSource: string | null
+  /** GRN-5.1: a feature document's parent feature in the feature tree (its id; `features/tree.json`); absent or null: the top. */
+  parentId?: string | null
 }
 
 /** A skill of the project with what the chat's tools read of it. */
@@ -284,6 +286,27 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       const markdown = read(join(root, dir, file))
       const docName = file.replace(/\.md$/, '')
       documents.push({ id: fixtureId(folder, docKind, docName), kind: docKind, title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
+    }
+  }
+  // GRN-5.1: the feature tree (`features/tree.json`: each feature that sits under another, by name, with its parent's name)
+  const treeFile = join(root, 'features', 'tree.json')
+  if (existsSync(treeFile)) {
+    const tree = JSON.parse(read(treeFile)) as unknown
+    if (!tree || typeof tree !== 'object' || Array.isArray(tree)) throw new Error(`${folder}/features/tree.json: an object of feature names, each with its parent's name`)
+    const featureNamed = (n: unknown) => documents.find((d) => d.kind === 'feature' && d.name === n)
+    for (const [child, parent] of Object.entries(tree)) {
+      const doc = featureNamed(child)
+      const under = featureNamed(parent)
+      if (!doc || !under) throw new Error(`${folder}/features/tree.json: ${child} and ${String(parent)} are features of features/`)
+      doc.parentId = under.id
+    }
+    const parentOf = new Map(documents.filter((d) => d.parentId).map((d) => [d.id, d.parentId!]))
+    for (const start of parentOf.keys()) {
+      const seen = new Set<string>()
+      for (let at: string | undefined = start; at !== undefined; at = parentOf.get(at)) {
+        if (seen.has(at)) throw new Error(`${folder}/features/tree.json: a feature is under itself`)
+        seen.add(at)
+      }
     }
   }
   // BRN-3.3: the project's system design documents (`system-design/<name>.md`, with their front matter)

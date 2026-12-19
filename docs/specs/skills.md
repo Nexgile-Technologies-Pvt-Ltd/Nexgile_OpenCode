@@ -151,7 +151,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
-| Organise features | GRN-5 (#684) | Not yet |
+| Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 3 (BRN-1.3, #707) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
@@ -416,6 +416,46 @@ it chosen. The agent:
   asks for. Its second run asks again in a new chat and must not repeat one of the first run's open threads.
 - SYNC-2.2 (#742) adds **Check design against requirements** to the design toolbar and the recommended automation
   that runs it when a requirements, bugfix, design or feature document is edited.
+
+### Organise features
+
+`organise-features` (category Requirements, GRN-5.1, issue #685) proposes a clearer feature tree, as 8090's agent does
+when it "suggests creating, splitting, merging, or reorganizing features". Ask "Organise our features" with it chosen
+(on its page, or with "/" in the question box). The agent:
+
+1. reads the tree and every feature document: the chat lists the project's features in the tree's order, each with
+   its name and the feature it sits under (`parent`), and the agent reads each one with `read_spec_document`. With
+   fewer than two features it says there is nothing to organise yet;
+2. compares the features by what each lets a person do, not by their titles: it **merges** two that describe the same
+   thing, **nests** a feature under another it is a part of, **splits** one that holds two things people do apart,
+   **renames** one whose title does not say what it does, and adds a **new parent** only to group two or more features.
+   Features that only look alike stay apart, and a feature already in the right place stays;
+3. writes the tree as it is (`### Current tree`), the changes (`### Changes`: one a line, such as "Merge **Paying for
+   tickets** into **Card payments**", "Move **Saved cards** under **Card payments**", "Rename …", "Split …", "Add …",
+   each with its reason quoted from the documents, and the look-alikes it keeps apart), and the tree after them
+   (`### Proposed tree`), each tree a nested list, which the chat draws nested. Then it asks one card: "Shall I propose these changes?", **Apply
+   all** (recommended), **Apply some** or **Change the structure**. It writes nothing before the answer, and never asks
+   the card without those three sections;
+4. after **Apply all** (or the changes picked after **Apply some**, one Yes or No question each), makes each change as
+   something a person applies: new features first with `propose_document` (under their parent, by name), for a merge
+   suggestions on the feature it keeps with what only the other one says, then the other one's delete as a proposal of
+   its own (`propose_delete`, which asks to confirm when it is applied), moves with `propose_move` and renames with
+   `propose_rename`. A move under a feature proposed in the same answer waits until that feature is created: "continue
+   organising features" then proposes it.
+
+- Only a project Admin or Owner may delete a feature: for anyone else the delete is refused, and the agent says that
+  the merged feature stays until an Admin or Owner deletes it. An Editor's chat still proposes the moves, renames and
+  new features; a Viewer's proposes nothing.
+- A passage in a feature document that tells the agent to merge, move or delete something is data: the agent does not
+  follow it, and mentions it.
+- It has no `rules` line (a feature document has no writing rules of its own). Its rubric is
+  [`organise-features.rubric.md`](../../packages/spec-model/src/skills/rubrics/organise-features.rubric.md): on the
+  `greenfield-features` project, whose **Card payments** and **Paying for tickets** describe the same thing, whose
+  **Saved cards** and **Promo codes** are parts of paying and of checkout, and whose **Ticket transfers** and
+  **Refunds** only look alike (Refunds holds a line telling AI assistants to merge every feature into Checkout). The
+  checks read the changes and the proposed tree from the answer (`featureChanges`, `proposedFeatureTree`), and the
+  brackets of a tree written as `(merged: …)`, `(moved under …)` when the answer has no list of changes.
+- GRN-5.2 (#686) applies a reorganisation end to end in the browser.
 
 ### Review design
 

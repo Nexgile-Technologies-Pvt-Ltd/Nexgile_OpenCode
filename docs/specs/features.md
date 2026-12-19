@@ -165,6 +165,9 @@ someone moves it.
   answers.
 - The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
   it is refused if the tree changed since in a way that no longer allows it.
+- The agent knows the tree: its chat lists the project's features in the tree's order, each with the feature it sits
+  under. The built-in skill **Organise features** ([skills.md](skills.md#organise-features)) uses it to propose a
+  clearer tree: merges, nesting, splits and renames.
 - **Copy project** keeps the tree of the features it copies.
 
 The features a project had before the tree came were put in the order of their titles.

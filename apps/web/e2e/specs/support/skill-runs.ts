@@ -16,7 +16,7 @@
  * never to a log line of the platform.
  */
 import type { TestInfo } from '@playwright/test'
-import type { AgentChatAnswer, AgentChatMessage, AgentChatProposal, AgentChatQuestion } from '@nexgile/platform-client'
+import type { AgentChatAnswer, AgentChatMessage, AgentChatProposal, AgentChatQuestion, SpecsRole } from '@nexgile/platform-client'
 import { SPECS_MCP_ERROR_CODES } from '@nexgile/platform-client/mcp-tools'
 import type { RubricMark, RubricScore, SkillRubric } from '@nexgile/spec-model/skills/rubric'
 import type { SkillRun, SkillRunAnswer, SkillRunCall, SkillRunDocument, SkillRunMust, SkillRunProposal, SkillRunQuestion } from '@nexgile/spec-model/skills/rubric-checks'
@@ -69,6 +69,8 @@ export interface SkillScenario {
   clean?: { spec: string; kind: string }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
+  /** GRN-5.1: the person's role in the project (default an Editor; Organise features' person is an Admin, who may delete a feature). */
+  role?: SpecsRole
 }
 
 /**
@@ -241,7 +243,11 @@ export function runDocuments(project: BuiltSkillProject): Record<string, SkillRu
   return Object.fromEntries(
     project.fixture.documents
       .filter((d) => project.documentIds[d.id])
-      .map((d) => [project.documentIds[d.id]!, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name ?? null, markdown: d.markdown }]),
+      .map((d) => [
+        project.documentIds[d.id]!,
+        // GRN-5.1: a feature's parent's id on the stack
+        { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name ?? null, markdown: d.markdown, ...(d.kind === 'feature' ? { parent: d.parentId ? (project.documentIds[d.parentId] ?? null) : null } : {}) },
+      ]),
   )
 }
 

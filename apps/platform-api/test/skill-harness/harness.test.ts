@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-payments', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-reviews', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -187,6 +187,32 @@ describe('the fixture projects', () => {
     expect(() => loadSkillFixture('p', { dir })).toThrow('comment 1 needs document')
     comments({ document: 'requirements', author: 'Mia', body: 'On the whole document' })
     expect(loadSkillFixture('p', { dir }).comments).toMatchObject([{ quote: null, body: 'On the whole document' }])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('GRN-5.1: a feature tree names features of features/, without a cycle; the prompt lists them in its order', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skill-fixture-'))
+    mkdirSync(join(dir, 'p', 'features'), { recursive: true })
+    writeFileSync(join(dir, 'p', 'project.json'), JSON.stringify({ name: 'P', key: 'PP', description: 'd', kind: 'greenfield' }))
+    for (const [name, title] of [['a', 'Zebra'], ['b', 'Apple'], ['c', 'Mango']]) writeFileSync(join(dir, 'p', 'features', `${name}.md`), `# ${title}\n\n## Overview\n\nText.\n`)
+    const tree = (t: unknown) => writeFileSync(join(dir, 'p', 'features', 'tree.json'), JSON.stringify(t))
+    tree({ c: 'nope' })
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/features/tree.json: c and nope are features of features/')
+    tree(['c'])
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/features/tree.json: an object of feature names')
+    tree({ a: 'b', b: 'a' })
+    expect(() => loadSkillFixture('p', { dir })).toThrow('p/features/tree.json: a feature is under itself')
+    tree({ b: 'a', c: 'a' })
+    const loaded = loadSkillFixture('p', { dir })
+    const id = (n: string) => loaded.documents.find((d) => d.name === n)!.id
+    // under Zebra, its two sub-features by title (Apple, Mango); the tree's order, not the titles' of the whole list
+    expect(promptDocuments(loaded.documents.filter((d) => d.kind === 'feature'), null).others.map((d) => [d.title, d.name, d.parent])).toEqual([
+      ['Zebra', 'a', null],
+      ['Apple', 'b', id('a')],
+      ['Mango', 'c', id('a')],
+    ])
+    // the context document first, with its place in the tree
+    expect(promptDocuments(loaded.documents, id('c')).context).toMatchObject({ title: 'Mango', parent: id('a') })
     rmSync(dir, { recursive: true, force: true })
   })
 

@@ -50,7 +50,7 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
-import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -2643,5 +2643,51 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
     expect(capsOf(req2!)).toEqual([5, 1000])
     expect(await ended(s2.messageId, 10_000)).toMatchObject({ status: 'failed', errorCode: 'timeout' })
     expect(await saved()).toEqual(scope)
+  })
+})
+
+describe('GRN-5.1: the feature tree in the prompt', () => {
+  const F = { checkout: '', saved: '', search: '' }
+
+  beforeAll(async () => {
+    const feature = async (name: string, title: string) => {
+      const res = await api.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'feature', name, title })
+      if (res.status !== 201) throw new Error(`a feature answered ${res.status} ${res.text}`)
+      return res.body.id as string
+    }
+    F.checkout = await feature('checkout', 'Checkout')
+    F.search = await feature('search', 'A search')
+    F.saved = await feature('saved-cards', 'Saved "cards"')
+    const moved = await api.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/documents/${F.saved}/position`, { parentId: F.checkout })
+    if (moved.status !== 200) throw new Error(`the move answered ${moved.status} ${moved.text}`)
+  })
+
+  test("the features come in the tree's order, each with its name and parent, after the note that says how to read them", async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Organise our features.')
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    for (const prompt of [req!.prompt, req!.promptWithoutTools]) {
+      const section = prompt.slice(prompt.indexOf("## The project's documents"))
+      expect(section).toContain(AGENT_CHAT_FEATURE_TREE_NOTE)
+      const features = [...section.matchAll(/<untrusted_document id="([^"]+)" kind="feature" title="([^"]+)" name="([^"]+)"(?: parent="([^"]+)")?/g)].map((m): Array<string | null> => [m[1]!, m[3]!, m[4] ?? null])
+      // the tree's order (made first, first; Saved cards under Checkout), not the titles'
+      expect(features).toEqual([
+        [F.checkout, 'checkout', null],
+        [F.saved, 'saved-cards', F.checkout],
+        [F.search, 'search', null],
+      ])
+      expect(section).toContain('title="Saved &quot;cards&quot;"')
+    }
+  })
+
+  test('a chat on a sub-feature has it first, as its context, with its parent; the others keep the tree order', async () => {
+    const chatId = await newChat(P.editor, { context: { documentId: F.saved } })
+    const s = await sent(P.editor, chatId, 'Where does this feature belong?')
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    expect(req!.prompt).toContain(`<untrusted_document id="${F.saved}" kind="feature" title="Saved &quot;cards&quot;" name="saved-cards" parent="${F.checkout}">`)
+    const listed = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
+    expect([...listed.matchAll(/kind="feature" title="[^"]+" name="([^"]+)"/g)].map((m) => m[1])).toEqual(['checkout', 'search'])
   })
 })

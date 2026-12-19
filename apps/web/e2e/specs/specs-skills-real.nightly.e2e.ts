@@ -9,7 +9,8 @@
  *
  * 1. A fresh organisation with an Editor, the real model as its shared AI connection, and the scenario's fixture project
  *    of `infra/dev/fixtures/specs-projects/` built on the stack (`support/skill-projects.ts`; a brownfield project
- *    with its own copy of the fake GitHub's repository).
+ *    with its own copy of the fake GitHub's repository). The Editor is an Editor of the project, or has the
+ *    scenario's `role` there (Organise features': an Admin, who may delete a feature).
  * 2. The Editor asks on the skill's page (or on the scenario's document): a chat on it, the question choosing the skill. The turn runs on the project's
  *    runner with the real model; a scripted person answers each Questions card by the scenario's rules until an answer
  *    asks nothing more (`support/skill-runs.ts`). Each answer is recorded with its tool calls (from the requests the
@@ -48,6 +49,7 @@ import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
+import { organiseFeaturesScenario } from './skills-real/organise-features.ts'
 import { planScenario } from './skills-real/plan.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
@@ -77,7 +79,7 @@ import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -121,7 +123,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
       consoleGuard.allow('net::ERR_NETWORK_CHANGED')
       for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
       await shareConnection(team, realModel)
-      const project = await buildSkillProject(team, scenario.fixture, { editor: EDITOR, fakeGithub })
+      const project = await buildSkillProject(team, scenario.fixture, { editor: EDITOR, fakeGithub, ...(scenario.role ? { role: scenario.role } : {}) })
       const rubric = rubricOf(scenario.skill)
       const source = project.skills[scenario.skill]?.source
       expect(source, `${scenario.skill} is a built-in copy`).toBe(rubric.skill)

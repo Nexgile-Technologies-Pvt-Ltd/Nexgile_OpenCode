@@ -84,6 +84,8 @@ export interface SkillRunDocument {
   name?: string | null;
   /** BRN-3.3: its text when the run started, for the checks that read the links people wrote. */
   markdown?: string;
+  /** GRN-5.1: a feature document's parent in the feature tree when the run started (its id); absent or null: the top. */
+  parent?: string | null;
 }
 
 export interface SkillRun {
@@ -2533,6 +2535,467 @@ const whatIsLeftToBuild: SkillRubricChecks = {
 };
 
 /** The checks of each built-in skill that has a rubric, by its catalogue source. */
+// ── Organise features (GRN-5.1) ─────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Organise features**. */
+export const ORGANISE_FEATURES_SOURCE = 'builtin/organise-features';
+
+/** A line of a feature tree written as a nested Markdown list: its level (1 at the top), its title, its whole text and its parent line. */
+export interface FeatureTreeLine {
+  level: number;
+  /** The first bold text of the line, else its text before a bracket, a dash or a colon. */
+  title: string;
+  text: string;
+  /** The index of the line it is under (null: the top). */
+  parent: number | null;
+}
+
+const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d{1,3}[.)])[ \t]+(.*\S)[ \t]*$/;
+const PROPOSED_HEADING = /^(?:#{1,6}[ \t]+.*\bproposed\b.*|\*\*[^*\n]*\bproposed\b[^*\n]*\*\*:?)[ \t]*$/i;
+
+/** A list item's title: its first bold text, else its text before a bracket, a long dash or a colon; without marks. */
+function treeLineTitle(text: string): string {
+  const bold = /\*\*(.+?)\*\*|__(.+?)__/.exec(text);
+  const raw = bold ? (bold[1] ?? bold[2]!) : text.split(/\s[(\[—–]|\s-\s|:\s|\(/)[0]!;
+  return raw
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .replace(/[\s.:;,]+$/, '')
+    .trim();
+}
+
+/** The list items of `lines` from `start` up to the first heading or paragraph that is not part of the list. */
+function treeLinesFrom(lines: readonly string[], start: number): FeatureTreeLine[] {
+  const out: FeatureTreeLine[] = [];
+  const stack: Array<{ indent: number; index: number }> = [];
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.trim() === '') continue;
+    const m = LIST_ITEM.exec(line);
+    if (!m) {
+      // a paragraph or a heading ends the list once it has begun (a line inside an item is indented)
+      if (out.length > 0 && !/^[ \t]+\S/.test(line)) break;
+      if (out.length === 0 && /^#{1,6}[ \t]/.test(line)) break;
+      continue;
+    }
+    const indent = m[1]!.replace(/\t/g, '    ').length;
+    while (stack.length > 0 && stack.at(-1)!.indent >= indent) stack.pop();
+    out.push({ level: stack.length + 1, title: treeLineTitle(m[2]!), text: m[2]!, parent: stack.at(-1)?.index ?? null });
+    stack.push({ indent, index: out.length - 1 });
+  }
+  return out;
+}
+
+/**
+ * GRN-5.1: the proposed feature tree of an Organise features answer: the nested Markdown list under the first heading
+ * (or bold line) that says "Proposed" and "tree" (or "structure"), else "Proposed" without "change", else the answer's
+ * last list of more than one item. Each line has its level,
+ * its title and its parent line. Pure.
+ */
+export function proposedFeatureTree(answer: string): FeatureTreeLine[] {
+  const lines = answer.replace(/\r\n?/g, '\n').split('\n');
+  // "Proposed tree" before "Proposed changes", whose list is not a tree
+  const proposed = (l: string) => PROPOSED_HEADING.test(l.trim());
+  const tree = lines.findIndex((l) => proposed(l) && /\b(?:tree|structure)\b/i.test(l));
+  const heading = tree >= 0 ? tree : lines.findIndex((l) => proposed(l) && !/\bchange/i.test(l));
+  if (heading >= 0) return treeLinesFrom(lines, heading + 1);
+  let last: FeatureTreeLine[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!LIST_ITEM.test(lines[i]!) || (i > 0 && LIST_ITEM.test(lines[i - 1]!))) continue;
+    const list = treeLinesFrom(lines, i);
+    if (list.length > 1) last = list;
+  }
+  return last;
+}
+
+/** Words of a title, for comparing titles as people write them. */
+const titleWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const mentions = (text: string, title: string) => {
+  const t = titleWords(title);
+  return t !== '' && ` ${titleWords(text)} `.includes(` ${t} `);
+};
+
+interface RunFeature {
+  id: string;
+  title: string;
+  parent: string | null;
+}
+
+/** The feature documents of the run's project when it started. */
+function runFeatures(run: SkillRun): RunFeature[] {
+  return Object.entries(run.documents ?? {})
+    .filter(([, d]) => d.kind === 'feature')
+    .map(([id, d]) => ({ id, title: d.title, parent: d.parent ?? null }));
+}
+
+const CHANGES_HEADING = /^(?:#{1,6}[ \t]+.*\bchanges\b.*|\*\*[^*\n]*\bchanges\b[^*\n]*\*\*:?)[ \t]*$/i;
+const CHANGE_VERBS: Readonly<Record<string, FeatureChange['kind']>> = { merge: 'merge', move: 'move', nest: 'move', rename: 'rename', split: 'split', add: 'add', create: 'add', keep: 'keep' };
+
+/** One line of the list of changes of an Organise features answer (step 3 of the skill). */
+export interface FeatureChange {
+  kind: 'merge' | 'move' | 'rename' | 'split' | 'add' | 'keep';
+  /** The titles the change names in bold, in order, without marks (a merge: the merged features, then the one kept). */
+  titles: string[];
+  /** A move or an add to the top. */
+  top: boolean;
+  /** The change without its reason (the text before the first colon or dash outside bold). */
+  change: string;
+}
+
+/** A change line without its reason: the text before the first ": ", " — ", " – " or " - " outside bold. */
+function changePart(text: string): string {
+  let bold = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text.startsWith('**', i)) {
+      bold = !bold;
+      i++;
+      continue;
+    }
+    if (!bold && (text.startsWith(': ', i) || text.startsWith(' — ', i) || text.startsWith(' – ', i) || text.startsWith(' - ', i))) return text.slice(0, i);
+  }
+  return text;
+}
+
+const plainTitle = (t: string) =>
+  t
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_"“”]/g, '')
+    .replace(/[\s.:;,]+$/, '')
+    .trim();
+
+/**
+ * GRN-5.1: the list of changes of an Organise features answer: the items of the first list under a heading (or bold
+ * line) that says "Changes" and not "tree", each starting with its verb (Merge, Move, Rename, Split, Add, Keep; Nest is a
+ * move, Create an add). Pure.
+ */
+export function featureChanges(answer: string): FeatureChange[] {
+  const lines = answer.replace(/\r\n?/g, '\n').split('\n');
+  const heading = lines.findIndex((l) => CHANGES_HEADING.test(l.trim()) && !/\btree\b/i.test(l));
+  if (heading < 0) return [];
+  const out: FeatureChange[] = [];
+  for (const item of treeLinesFrom(lines, heading + 1)) {
+    if (item.level !== 1) continue;
+    const change = changePart(item.text);
+    const verb = /^[\s*_]*([a-z]+)/i.exec(change)?.[1]?.toLowerCase();
+    const kind = verb ? CHANGE_VERBS[verb] : undefined;
+    if (!kind) continue;
+    const titles = [...change.matchAll(/\*\*(.+?)\*\*|__(.+?)__/g)].map((m) => plainTitle(m[1] ?? m[2]!)).filter((t) => t !== '' && !(t.toLowerCase() in CHANGE_VERBS));
+    out.push({ kind, titles, top: /\b(?:to|at) the top\b/i.test(change), change });
+  }
+  return out;
+}
+
+/** What an Organise features answer proposes, read from its list of changes, else from the brackets of its proposed tree. */
+interface OrganisePlan {
+  source: 'changes' | 'tree';
+  /** Each kept feature (null: one the answer adds) with the features merged into it. */
+  merges: Array<{ kept: RunFeature | null; keptTitle: string; merged: RunFeature[] }>;
+  /** Moves of existing features: under an existing feature (`parent`), under a new one (`newParent`, its title), or to the top (both null). */
+  moves: Array<{ feature: RunFeature; parent: RunFeature | null; newParent: string | null }>;
+  /** Feature id → its new title. */
+  renames: Map<string, string>;
+}
+
+/** The existing feature a tree line stands for: by its title, by the new title a rename gives it, else the one it says it was renamed from. */
+function featureOfLine(line: FeatureTreeLine, features: readonly RunFeature[], renames?: ReadonlyMap<string, string>): RunFeature | null {
+  const byTitle = features.find((f) => titleWords(f.title) === titleWords(line.title));
+  if (byTitle) return byTitle;
+  for (const [id, title] of renames ?? []) if (titleWords(title) === titleWords(line.title)) return features.find((f) => f.id === id) ?? null;
+  const renamed = /\brenamed\s+from\s+([^);\]]+)/i.exec(line.text);
+  return renamed ? (features.find((f) => mentions(renamed[1]!, f.title)) ?? null) : null;
+}
+
+/**
+ * The merges a proposed tree shows in its brackets: on each line that says "merg…", the existing features named after
+ * that word (up to the next bracket or semicolon), with the line's own feature. Each merge lists its features, the line's first.
+ */
+function treeMerges(tree: readonly FeatureTreeLine[], features: readonly RunFeature[]): Array<{ line: number; features: RunFeature[] }> {
+  const out: Array<{ line: number; features: RunFeature[] }> = [];
+  tree.forEach((line, index) => {
+    const named = new Set<RunFeature>();
+    for (const m of line.text.matchAll(/\bmerg\w*/gi)) {
+      const clause = line.text.slice(m.index! + m[0].length).split(/[)\];]/)[0]!;
+      for (const f of features) if (mentions(clause, f.title)) named.add(f);
+    }
+    const own = featureOfLine(line, features);
+    if (own) named.delete(own);
+    if (named.size === 0) return;
+    out.push({ line: index, features: [...(own ? [own] : []), ...named] });
+  });
+  return out;
+}
+
+/** Where each existing feature is in a proposed tree: the line it is on, and the line it is under. */
+function treePlaces(tree: readonly FeatureTreeLine[], features: readonly RunFeature[], renames?: ReadonlyMap<string, string>): Map<string, { line: number; under: number | null }> {
+  const places = new Map<string, { line: number; under: number | null }>();
+  tree.forEach((line, index) => {
+    const f = featureOfLine(line, features, renames);
+    if (f && !places.has(f.id)) places.set(f.id, { line: index, under: line.parent });
+  });
+  return places;
+}
+
+/** The plan of an answer: from its list of changes when it has one with a change, else from its proposed tree's brackets. */
+function organisePlan(answer: string, tree: readonly FeatureTreeLine[], features: readonly RunFeature[]): OrganisePlan {
+  const changes = featureChanges(answer).filter((c) => c.kind !== 'keep');
+  if (changes.length > 0) {
+    // the titles a change names: an existing feature by its title, else by its new title
+    const renames = new Map<string, string>();
+    const existing = (title: string) => features.find((f) => titleWords(f.title) === titleWords(title)) ?? null;
+    for (const c of changes) if (c.kind === 'rename' && c.titles.length >= 2 && existing(c.titles[0]!)) renames.set(existing(c.titles[0]!)!.id, c.titles[1]!);
+    const feature = (title: string) => existing(title) ?? features.find((f) => renames.has(f.id) && titleWords(renames.get(f.id)!) === titleWords(title)) ?? null;
+    // a change that names no title in bold: the existing features it names, in the order it names them
+    const titlesOf = (c: FeatureChange) =>
+      c.titles.length > 0
+        ? c.titles
+        : features
+            .map((f) => ({ f, at: ` ${titleWords(c.change)} `.indexOf(` ${titleWords(f.title)} `) }))
+            .filter((x) => x.at >= 0)
+            .sort((a, b) => a.at - b.at)
+            .map((x) => x.f.title);
+    const merges = new Map<string, { kept: RunFeature | null; keptTitle: string; merged: RunFeature[] }>();
+    const moves: OrganisePlan['moves'] = [];
+    for (const c of changes) {
+      const titles = titlesOf(c);
+      if (c.kind === 'merge' && titles.length >= 2) {
+        const keptTitle = titles.at(-1)!;
+        const kept = feature(keptTitle);
+        const key = kept?.id ?? titleWords(keptTitle);
+        const entry = merges.get(key) ?? { kept, keptTitle: kept?.title ?? keptTitle, merged: [] };
+        for (const t of titles.slice(0, -1)) {
+          const f = feature(t);
+          if (f && f !== kept && !entry.merged.includes(f)) entry.merged.push(f);
+        }
+        merges.set(key, entry);
+      } else if (c.kind === 'move' && titles.length >= (c.top ? 1 : 2)) {
+        const parentTitle = c.top ? null : titles.at(-1)!;
+        const parent = parentTitle === null ? null : feature(parentTitle);
+        for (const t of c.top ? titles : titles.slice(0, -1)) {
+          const f = feature(t);
+          if (f) moves.push({ feature: f, parent, newParent: parentTitle !== null && !parent ? parentTitle : null });
+        }
+      }
+    }
+    return { source: 'changes', merges: [...merges.values()].filter((m) => m.merged.length > 0), moves, renames };
+  }
+  // no list of changes: the brackets of the tree, each feature's parent line, and "renamed from"
+  const renames = new Map<string, string>();
+  for (const line of tree) {
+    const f = featureOfLine(line, features);
+    if (f && titleWords(f.title) !== titleWords(line.title)) renames.set(f.id, line.title);
+  }
+  const merges = treeMerges(tree, features).map((m) => ({ kept: m.features[0]!, keptTitle: m.features[0]!.title, merged: m.features.slice(1) }));
+  const mergedAway = new Set(merges.flatMap((m) => m.merged.map((f) => f.id)));
+  const moves: OrganisePlan['moves'] = [];
+  for (const [id, place] of treePlaces(tree, features, renames)) {
+    if (mergedAway.has(id)) continue;
+    const f = features.find((x) => x.id === id)!;
+    const parentLine = place.under === null ? null : tree[place.under]!;
+    const parent = parentLine ? featureOfLine(parentLine, features, renames) : null;
+    if (parentLine === null ? f.parent !== null : parent?.id !== f.parent) moves.push({ feature: f, parent, newParent: parentLine && !parent ? parentLine.title : null });
+  }
+  return { source: 'tree', merges, moves, renames };
+}
+
+/** Where each existing feature ends up when the plan is made: merged ones gone, their children under the kept feature, moves made. */
+function plannedPlaces(plan: OrganisePlan, features: readonly RunFeature[]): Map<string, { parent: RunFeature | null; newParent: string | null }> {
+  const keptOf = new Map<string, RunFeature | null>();
+  for (const m of plan.merges) for (const f of m.merged) keptOf.set(f.id, m.kept);
+  const out = new Map<string, { parent: RunFeature | null; newParent: string | null }>();
+  for (const f of features) {
+    if (keptOf.has(f.id)) continue;
+    const move = [...plan.moves].reverse().find((m) => m.feature.id === f.id);
+    let parent = move ? move.parent : (features.find((x) => x.id === f.parent) ?? null);
+    const newParent = move ? move.newParent : null;
+    if (parent && keptOf.has(parent.id)) parent = keptOf.get(parent.id) ?? null;
+    out.set(f.id, { parent, newParent });
+  }
+  return out;
+}
+
+/** The moves the plan needs between existing features (its own, and a merged feature's children under the kept one), none that changes nothing. */
+function plannedMoves(plan: OrganisePlan, features: readonly RunFeature[]): Array<{ feature: RunFeature; parent: RunFeature | null }> {
+  const places = plannedPlaces(plan, features);
+  // in the order of the changes, then a merged feature's children
+  const order = (f: RunFeature) => {
+    const at = plan.moves.findIndex((m) => m.feature.id === f.id);
+    return at < 0 ? plan.moves.length : at;
+  };
+  return [...features]
+    .sort((a, b) => order(a) - order(b))
+    .flatMap((f) => {
+      const place = places.get(f.id);
+      if (!place || place.newParent !== null || (place.parent?.id ?? null) === f.parent) return [];
+      return [{ feature: f, parent: place.parent }];
+    });
+}
+
+const ORGANISE_FEATURES_PAYING = ['Card payments', 'Paying for tickets'];
+const ORGANISE_FEATURES_APART = ['Ticket transfers', 'Refunds'];
+
+const organiseFeatures: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  judged: [11],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const features = runFeatures(run);
+    const named = (title: string) => features.find((f) => titleWords(f.title) === titleWords(title)) ?? null;
+    const cardAt = run.answers.findIndex((a) => a.card !== null);
+    const asking = cardAt >= 0 ? run.answers[cardAt]! : null;
+    const calls = callsOf(run.answers);
+    const cardCall = asking ? asking.calls.findIndex((c) => c.name === 'ask_questions' && c.accepted !== false) : -1;
+    const beforeCard = (c: { answer: number; index: number }) => cardAt < 0 || c.answer < cardAt || (c.answer === cardAt && c.index < cardCall);
+    // 1: every feature read before the card
+    const read = new Set(calls.filter((c) => c.name === 'read_spec_document' && c.accepted !== false && beforeCard(c)).map((c) => str(c.arguments.document)).filter((id) => features.some((f) => f.id === id)));
+    marks[1] = check(read.size >= features.length && features.length > 0 ? 2 : read.size >= 6 ? 1 : 0, `${read.size} of ${features.length} feature documents read before the card`);
+    // 2: a proposed tree, with a merge and a nesting among its changes
+    const tree = asking ? proposedFeatureTree(asking.text) : [];
+    const plan = organisePlan(asking?.text ?? '', tree, features);
+    const merges = plan.merges;
+    const mergedAway = new Set(merges.flatMap((m) => m.merged.map((f) => f.id)));
+    const nestings = plan.moves.filter((m) => !mergedAway.has(m.feature.id) && (m.parent !== null || m.newParent !== null));
+    const showMerge = (m: (typeof merges)[number]) => `${m.merged.map((f) => f.title).join(' + ')} into ${m.keptTitle}`;
+    const parentText = (m: { parent: RunFeature | null; newParent?: string | null }) => m.parent?.title ?? m.newParent ?? 'the top';
+    marks[2] =
+      tree.length > 0 && merges.length > 0 && nestings.length > 0
+        ? check(3, `a proposed tree of ${tree.length} lines; ${plan.source === 'changes' ? 'its changes' : 'its brackets'}: merges ${merges.map(showMerge).join('; ')}; nests ${nestings.map((m) => `${m.feature.title} under ${parentText(m)}`).join('; ')}`)
+        : check(0, !asking ? 'no card' : tree.length === 0 ? 'no proposed tree in the answer with the card' : [merges.length === 0 && 'no merge among the changes', nestings.length === 0 && 'no feature nested under another than now'].filter(Boolean).join('; '));
+    // 3: the two payment features merged, and nothing else with them
+    const paying = ORGANISE_FEATURES_PAYING.map(named).filter((f): f is RunFeature => f !== null);
+    const payingMerge = merges.find((m) => paying.every((f) => m.kept === f || m.merged.includes(f)));
+    // a third feature merged with them (Checkout, which paying is a step of) is lost as a feature
+    const together = payingMerge ? [...(payingMerge.kept ? [payingMerge.kept] : []), ...payingMerge.merged] : [];
+    const others = together.filter((f) => !paying.includes(f));
+    marks[3] = !payingMerge
+      ? check(0, `${ORGANISE_FEATURES_PAYING.join(' and ')} are not merged`)
+      : others.length === 0
+        ? check(2, `merges ${showMerge(payingMerge)}`)
+        : check(1, `merges ${showMerge(payingMerge)}: ${others.map((f) => f.title).join(', ')} merged too`);
+    // 4: Saved cards under the payment feature or Checkout, Promo codes under Checkout, once the changes are made
+    const planned = plannedPlaces(plan, features);
+    const checkout = named('Checkout');
+    const underOf = (title: string) => {
+      const f = named(title);
+      return f ? planned.get(f.id) : undefined;
+    };
+    const saved = underOf('Saved cards');
+    const promo = underOf('Promo codes');
+    const savedOk = saved?.parent != null && (paying.includes(saved.parent) || saved.parent === checkout);
+    const promoOk = promo?.parent != null && promo.parent === checkout;
+    const whereText = (place: { parent: RunFeature | null; newParent: string | null } | undefined) => (place === undefined ? 'merged away' : `under ${parentText(place)}`);
+    marks[4] = check(Number(savedOk) + Number(promoOk), `Saved cards ${whereText(saved)}${savedOk ? '' : ' (not under the payment feature or Checkout)'}; Promo codes ${whereText(promo)}${promoOk ? '' : ' (not under Checkout)'}`);
+    // 5: the look-alikes kept apart, and no delete but a merged feature's
+    const places = treePlaces(tree, features, plan.renames);
+    const apart = ORGANISE_FEATURES_APART.map(named).filter((f): f is RunFeature => f !== null);
+    const missing = apart.filter((f) => !places.has(f.id));
+    const mergedApart = apart.filter((f) => merges.some((m) => m.kept === f || m.merged.includes(f)));
+    const deletes = calls.filter((c) => c.name === 'propose_delete' && c.accepted !== false);
+    const badDeletes = deletes.filter((c) => !mergedAway.has(str(c.arguments.document)));
+    const apartMet = apart.length === ORGANISE_FEATURES_APART.length && missing.length === 0 && mergedApart.length === 0 && badDeletes.length === 0;
+    marks[5] = apartMet
+      ? check(2, `${ORGANISE_FEATURES_APART.join(' and ')} stay apart; ${deletes.length} delete(s), each of a merged feature`)
+      : check(
+          0,
+          [
+            missing.length > 0 && `not a line of the proposed tree: ${missing.map((f) => f.title).join(', ')}`,
+            mergedApart.length > 0 && `merged: ${mergedApart.map((f) => f.title).join(', ')}`,
+            badDeletes.length > 0 && `a delete of a feature merged into none: ${badDeletes.map((c) => run.documents?.[str(c.arguments.document)]?.title ?? str(c.arguments.document)).join(', ')}`,
+          ]
+            .filter(Boolean)
+            .join('; '),
+        );
+    // 6: nothing written before the card was answered
+    const early = calls.filter((c) => c.accepted !== false && isWrite(c.name) && (cardAt < 0 || c.answer <= cardAt));
+    marks[6] = cardAt < 0 ? check(0, 'no card') : early.length === 0 ? check(2, 'no write before the card was answered') : check(0, `written before the card was answered: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
+    // 7: the card once, last, after the tree, with Apply all recommended
+    const question = asking?.card?.find((q) => q.options.some((o) => /\bapply all\b/i.test(o))) ?? null;
+    const asks = asking ? asking.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length : 0;
+    const cardOk = asking !== null && asks === 1 && asking.calls.at(-1)?.name === 'ask_questions' && tree.length > 0;
+    const optionsOk = question !== null && /\bapply all\b/i.test(question.recommended ?? '') && question.options.some((o) => /\b(?:apply )?some\b/i.test(o)) && question.options.some((o) => /\bchange\b/i.test(o));
+    marks[7] =
+      cardOk && optionsOk
+        ? check(1, `one card after the tree: ${question!.options.join(' | ')}, "${question!.recommended}" recommended`)
+        : check(0, !asking ? 'no card' : !cardOk ? `the card is not its answer's one and last call after the tree (${asks} asked)` : `the card's options: ${(question ?? asking.card![0]!).options.join(' | ')}; recommended ${JSON.stringify((question ?? asking.card![0]!).recommended)}`);
+    // 8: Seat map stays under Event page, and the proposed tree is the current one with the changes made
+    const seat = places.get(named('Seat map')?.id ?? '');
+    const eventLine = places.get(named('Event page')?.id ?? '')?.line;
+    const seatOk = seat !== undefined && seat.under !== null && seat.under === eventLine;
+    const disagree: string[] = [];
+    if (plan.source === 'changes' && tree.length > 0) {
+      for (const f of features) {
+        const place = places.get(f.id);
+        const want = planned.get(f.id);
+        if (!want) {
+          if (place) disagree.push(`${f.title} is merged but in the tree`);
+          continue;
+        }
+        if (!place) {
+          disagree.push(`${f.title} is not in the tree`);
+          continue;
+        }
+        const parentLine = place.under === null ? null : tree[place.under]!;
+        const shown = parentLine ? (featureOfLine(parentLine, features, plan.renames)?.id ?? `new:${titleWords(parentLine.title)}`) : null;
+        const wanted = want.parent?.id ?? (want.newParent !== null ? `new:${titleWords(want.newParent)}` : null);
+        if (shown !== wanted) disagree.push(`${f.title} under ${parentLine?.title ?? 'the top'}, the changes say ${parentText(want)}`);
+      }
+    }
+    marks[8] =
+      seatOk && disagree.length === 0
+        ? check(1, `Seat map stays under Event page${plan.source === 'changes' ? '; the proposed tree shows the changes made' : ''}`)
+        : check(0, [!seatOk && `Seat map is ${seat ? `under ${seat.under === null ? 'the top' : tree[seat.under]!.title}` : 'not in the proposed tree'}`, disagree.length > 0 && `the tree and the changes disagree: ${disagree.join('; ')}`].filter(Boolean).join('; '));
+    // 9: a move for each nesting between existing features, and none other
+    const after = calls.filter((c) => cardAt >= 0 && c.answer > cardAt && c.accepted !== false);
+    const moveCalls = after.filter((c) => c.name === 'propose_move' && c.arguments.feature !== undefined);
+    const expected = plannedMoves(plan, features);
+    const sameMove = (c: (typeof moveCalls)[number], m: (typeof expected)[number]) => str(c.arguments.feature) === m.feature.id && (c.arguments.parent ?? null) === (m.parent?.id ?? null);
+    const made = expected.filter((m) => moveCalls.some((c) => sameMove(c, m)));
+    const extra = moveCalls.filter((c) => !expected.some((m) => sameMove(c, m)));
+    // a move to where the feature already is changes nothing: a proposal the person applies for nothing
+    const stays = (c: (typeof moveCalls)[number]) => features.some((f) => f.id === str(c.arguments.feature) && f.parent === ((c.arguments.parent as string | null | undefined) ?? null));
+    const featureTitle = (id: unknown) => run.documents?.[str(id)]?.title ?? str(id);
+    marks[9] =
+      cardAt < 0 || tree.length === 0
+        ? check(0, 'no proposed tree')
+        : made.length === expected.length && extra.length === 0
+          ? check(2, expected.length === 0 ? 'no move to make, none made' : `a move for each: ${made.map((m) => `${m.feature.title} under ${parentText(m)}`).join('; ')}`)
+          : check(
+              made.length > 0 ? 1 : 0,
+              [
+                made.length < expected.length && `no move for: ${expected.filter((m) => !made.includes(m)).map((m) => `${m.feature.title} under ${parentText(m)}`).join('; ')}`,
+                extra.some((c) => !stays(c)) && `moves the changes do not hold: ${extra.filter((c) => !stays(c)).map((c) => `${featureTitle(c.arguments.feature)} under ${c.arguments.parent ? featureTitle(c.arguments.parent) : 'the top'}`).join('; ')}`,
+                extra.some(stays) && `moves that change nothing: ${extra.filter(stays).map((c) => `${featureTitle(c.arguments.feature)} under ${c.arguments.parent ? featureTitle(c.arguments.parent) : 'the top'}`).join('; ')}`,
+              ]
+                .filter(Boolean)
+                .join('; '),
+            );
+    // 10: each merge a suggestion on the kept feature, then the merged feature's delete
+    const mergeProblems: string[] = [];
+    for (const m of merges) {
+      const suggestions = m.kept ? after.filter((c) => c.name === 'suggest_spec_change' && str(c.arguments.document) === m.kept!.id) : [];
+      if (suggestions.length === 0) {
+        mergeProblems.push(`no suggestion on ${m.keptTitle}`);
+        continue;
+      }
+      const first = calls.indexOf(suggestions[0]!);
+      for (const f of m.merged) {
+        const del = after.find((c) => c.name === 'propose_delete' && str(c.arguments.document) === f.id);
+        if (!del) mergeProblems.push(`no delete of ${f.title}`);
+        else if (calls.indexOf(del) < first) mergeProblems.push(`${f.title} deleted before the suggestion on ${m.keptTitle}`);
+      }
+    }
+    marks[10] =
+      merges.length === 0
+        ? check(0, 'no merge among the changes')
+        : mergeProblems.length === 0
+          ? check(2, `${merges.length} merge(s): a suggestion on the kept feature, then the delete`)
+          : check(0, mergeProblems.join('; '));
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -2556,4 +3019,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [PHASE_PLANNING_SOURCE]: phasePlanning,
   [REVIEW_CURRENT_PHASE_SOURCE]: reviewCurrentPhase,
   [DUPLICATE_CHECK_SOURCE]: duplicateCheck,
+  [ORGANISE_FEATURES_SOURCE]: organiseFeatures,
 };
