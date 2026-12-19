@@ -135,6 +135,10 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.
   An image larger than 3.75 MB or 8,000 pixels on a side is described, not shown. An operator can turn the images off
   for an organisation (`specs.knowledge_images`): the agent then gets the line only.
+- **The Agent operating guide.** A note named exactly `Agent operating guide` holds the team's rules for coding
+  agents. The built-in skill of that name writes it from the team's answers, and coding agents using
+  `nexgile-work-item` read it before they plan (CAG-3, [skills.md](skills.md#agent-operating-guide)). A project's note
+  comes before an organisation note of the same name.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.

@@ -3,8 +3,10 @@
  * (the names, titles and descriptions of `SPECS_MCP_TOOLS`, each input as JSON Schema), over the plain JSON-RPC POST
  * that `infra/dev/fake-oauth-mcp.ts` speaks. One work item, held in memory, answers the tools the work item skill
  * uses: `get_work_item`, `read_spec_document`, `list_document_comments`, `update_work_item_status`,
- * `link_pull_request` and `add_comment`. Every input is checked with the real input schema and every answer with the
- * real output schema, so a call the real server would refuse is refused here too (`invalid_input`, as `runTool` does).
+ * `link_pull_request` and `add_comment`, and CAG-3's `search_knowledge` and `read_knowledge_file` over the knowledge
+ * files given (the team's Agent operating guide). Every input is checked with the real input schema and every answer
+ * with the real output schema, so a call the real server would refuse is refused here too (`invalid_input`, as
+ * `runTool` does).
  *
  * The rules kept from SPC-10 and HND-01: each change raises the item's version; `expectedVersion` older than the item
  * answers `version_conflict`; In progress assigns an unassigned item to the caller and answers `assigned_to_other` on
@@ -13,6 +15,9 @@
  * `invalid_input` otherwise, as SPC-10's `addLink`), of one of the item's repositories (`repository_not_connected`), and
  * keeps it as `https://github.com/<owner>/<name>/pull/<number>`; comments and links leave the version as it is; a
  * `requestId` used again answers the first result without writing (`request_id_reused` when the tool differs).
+ * `search_knowledge` finds a file whose name or text holds every word of the query (a "phrase" as one), in the item's
+ * project or the organisation (`projectId` null), and `read_knowledge_file` reads it in pages of 50,000 characters
+ * (`next`), or the part under one heading (`section`).
  * Any other tool answers `unavailable`. Not a model of the database: only what a coding agent's run needs.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -40,6 +45,16 @@ export interface FakeSpecsItem {
   spec: { slug: string; title: string; documents: FakeSpecsDocument[] }
   /** Assigned to someone else at first (to try `assigned_to_other`); the caller when null after a claim. */
   assignee?: { id: string; name: string } | null
+  /** CAG-3: the knowledge files `search_knowledge` and `read_knowledge_file` serve (the project's, or the organisation's with `projectId` null). */
+  knowledge?: FakeKnowledgeFile[]
+}
+
+export interface FakeKnowledgeFile {
+  id: string
+  name: string
+  /** The item's project (`FAKE_SPECS_PROJECT.id`), or null for one of the organisation's own files. */
+  projectId: string | null
+  markdown: string
 }
 
 export interface FakeSpecsCall {
@@ -60,6 +75,8 @@ export interface FakeSpecsMcp {
   mergePullRequest(url: string): void
   /** A person (re)assigns the item, or unassigns it with null; raises the version. */
   assign(person: { id: string; name: string } | null): void
+  /** CAG-3: the team changes its knowledge files (writes or deletes the Agent operating guide). */
+  setKnowledge(files: FakeKnowledgeFile[]): void
   close(): Promise<void>
 }
 
@@ -77,6 +94,9 @@ interface FakeItemState {
 /** The person the client signed in as. */
 export const FAKE_SPECS_CALLER = { id: '0b5c1d36-2a6f-4c55-9a0f-2f0f6b1e5a11', name: 'Eddie Editor' }
 const PROJECT = { id: '5d9a3f0e-8f3b-4d4b-9d71-0f4e6c2b7a10', key: 'SPD', name: 'Specs demo' }
+/** The item's project, for knowledge files of the project. */
+export const FAKE_SPECS_PROJECT: Readonly<typeof PROJECT> = PROJECT
+const KNOWLEDGE_PAGE = 50_000
 const ORGANISATION = 'acme-dev'
 const WEB = 'https://app.nexgile.test/o/acme-dev/specs'
 
@@ -109,7 +129,8 @@ export function specsToolList(): Array<{ name: string; title: string; descriptio
   })
 }
 
-export async function startFakeSpecsMcp(spec: FakeSpecsItem): Promise<FakeSpecsMcp> {
+export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecsMcp> {
+  const spec: FakeSpecsItem = { ...given }
   const calls: FakeSpecsCall[] = []
   const state: FakeItemState = {
     id: randomUUID(),
@@ -198,6 +219,33 @@ export async function startFakeSpecsMcp(spec: FakeSpecsItem): Promise<FakeSpecsM
         state.links.push(link)
         return { link }
       }
+      case 'search_knowledge': {
+        if (input.project !== undefined && input.project !== PROJECT.key && input.project !== PROJECT.id) throw new ToolFailure('not_found', `The project ${input.project} was not found, or you cannot open it.`)
+        const terms = [...String(input.query).matchAll(/"([^"]+)"|(\S+)/g)].map(m => (m[1] ?? m[2]!).toLowerCase())
+        const files = (spec.knowledge ?? []).filter(f => f.projectId === null || (input.project !== undefined && f.projectId === PROJECT.id))
+        const hits = files
+          .filter(f => terms.every(t => `${f.name}\n${f.markdown}`.toLowerCase().includes(t)))
+          .slice(0, input.limit ?? 8)
+          .map((f, i) => ({ organisation: ORGANISATION, fileId: f.id, name: f.name, version: 1, projectId: f.projectId, headingPath: [], snippet: f.markdown.slice(0, 300), score: 1 / (i + 1) }))
+        return { hits }
+      }
+      case 'read_knowledge_file': {
+        const file = (spec.knowledge ?? []).find(f => f.id === input.fileId)
+        if (!file) throw new ToolFailure('not_found', 'The knowledge file was not found, or you cannot open it.')
+        let text = file.markdown
+        if (input.section) {
+          const at = text.split('\n').findIndex(l => /^#{1,6} /.test(l) && l.replace(/^#{1,6} /, '').trim() === input.section)
+          if (at < 0) throw new ToolFailure('not_found', `The file has no heading "${input.section}".`)
+          const lines = text.split('\n').slice(at)
+          const level = /^#+/.exec(lines[0]!)![0].length
+          const end = lines.findIndex((l, i) => i > 0 && new RegExp(`^#{1,${level}} `).test(l))
+          text = lines.slice(0, end < 0 ? undefined : end).join('\n')
+        }
+        const from = input.cursor ? Number(input.cursor) : 0
+        const page = text.slice(from, from + KNOWLEDGE_PAGE)
+        const next = from + page.length < text.length ? String(from + page.length) : null
+        return { fileId: file.id, name: file.name, version: 1, status: 'ready', text: page, total: text.length, next }
+      }
       case 'add_comment': {
         sameItem(input.item)
         const comment = { id: randomUUID(), body: input.body }
@@ -277,6 +325,9 @@ export async function startFakeSpecsMcp(spec: FakeSpecsItem): Promise<FakeSpecsM
     assign(person) {
       state.assignee = person
       state.version++
+    },
+    setKnowledge(files) {
+      spec.knowledge = files
     },
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   }

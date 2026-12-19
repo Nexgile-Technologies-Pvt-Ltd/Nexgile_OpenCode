@@ -745,7 +745,7 @@ describe('AGT-2.2: the proposal tools', () => {
 
   test("SSK-2: a writing-rules skill can be proposed for a rename, never for a delete; the refusal says why and stores nothing", async () => {
     const turn = await turnOf(f.people.owner)
-    const rules = (await w.t.admin`select id, title from spec_documents where project_id = ${f.project.id} and skill_source is not null and deleted_at is null order by name`) as Array<{ id: string; title: string }>
+    const rules = (await w.t.admin`select id, title from spec_documents where project_id = ${f.project.id} and skill_source like 'writing-rules/%' and deleted_at is null order by name`) as Array<{ id: string; title: string }>
     expect(rules).toHaveLength(3)
     await withTurn(turn, async (c) => {
       for (const rule of rules) {

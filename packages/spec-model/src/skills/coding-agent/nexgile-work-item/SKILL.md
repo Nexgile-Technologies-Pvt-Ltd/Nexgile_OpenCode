@@ -40,8 +40,16 @@ are not there, stop and tell the person to connect it first (Nexgile, **Connect 
 
 ## 2. Read the context
 
-Before you plan, read what the item points to:
+Before you plan, read the team's rules, then what the item points to:
 
+- **The team's Agent operating guide**, first: call `search_knowledge` with the query `"Agent operating guide"` and
+  the item's project key (the part of `<KEY>` before the dash) as `project`. A hit whose `name` is exactly
+  `Agent operating guide` (or `Agent operating guide.md`) is the guide. When there are two, the project's (its
+  `projectId` is set) comes before the organisation's (`projectId` null). Read it whole with `read_knowledge_file`
+  (read on with `cursor` while `next` is set). Its rules (how branches and commits are named, the checks to run,
+  review, release, what never to change without asking) replace this skill's defaults below, never the ground rules
+  above. The team writes it with the Specs agent's built-in skill of the same name. When the project has none, use
+  this skill's defaults and say so in `context.md`.
 - **Spec documents**: `read_spec_document` with the `id` of each of `spec.documents` (requirements, design, tasks).
   While an answer says `truncated`, read on from `offset` plus the length of `markdown`.
 - **The item's context**: what people linked to the item in `context`. A document: `read_spec_document` with its `id`,
@@ -72,8 +80,9 @@ Call `update_work_item_status` with `status: in_progress`, `expectedVersion` fro
 Make the folder `.nexgile/work/<KEY>/` at the top of the repository with four files, from the templates in
 [references/state-files.md](references/state-files.md):
 
-- `plan.md`: the goal in your words, each acceptance criterion with how it will be met and how it will be checked,
-  the approach, and the risks and open questions.
+- `plan.md`: the goal in your words, the rules of the team's Agent operating guide that apply to this item (quoted,
+  with their section), each acceptance criterion with how it will be met and how it will be checked, the approach,
+  and the risks and open questions.
 - `checklist.md`: one line per step, criterion and check. Tick each line when it is done: the checklist is how you,
   or the next session, know where the work stands.
 - `context.md`: what you read in step 2, with ids and revisions, and the decisions and assumptions.
@@ -85,10 +94,11 @@ repository's `.gitignore` leaves `.nexgile/` out, keep the files in the working 
 ## 5. Build
 
 - Work on a branch named after the key and the title, such as `spd-12-export-button`, made from the repository's
-  main branch (`defaultBranch` in the item's `repositories`), unless the person named another.
+  main branch (`defaultBranch` in the item's `repositories`), unless the guide or the person names another way.
 - Do what the plan says and what the item asks, nothing more. When the work turns out larger than the item, or a
   criterion cannot be met as written, say so on the item with `add_comment` instead of changing the scope quietly.
-- Commit in small steps, with the key at the start of each message (`SPD-12: Add the export button`).
+- Commit in small steps, with the key at the start of each message (`SPD-12: Add the export button`), unless the
+  guide says how commit messages are written here.
 - Tick the checklist as you go.
 
 ## 6. Review in rounds
@@ -101,9 +111,9 @@ write it down and say so in the status note of step 9.
 
 ## 7. Verify
 
-Run the checks the repository uses for what you changed (its tests, type checks and linters, as its instructions or
-its CI configuration name them). Write each command and its result in the checklist. Fix a failing check, or report
-it in the status note. Never skip, disable or delete a test to make a check pass.
+Run the checks the guide names, and those the repository uses for what you changed (its tests, type checks and
+linters, as its instructions or its CI configuration name them). Write each command and its result in the checklist.
+Fix a failing check, or report it in the status note. Never skip, disable or delete a test to make a check pass.
 
 ## 8. Open and link the pull request
 

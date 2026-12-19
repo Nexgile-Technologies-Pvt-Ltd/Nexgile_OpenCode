@@ -90,7 +90,7 @@ interface Row {
 async function rulesOf(projectId: string): Promise<Row[]> {
   return (await w.t.admin`
     select id, name, title, markdown, skill_source as source, deleted_at as "deletedAt" from spec_documents
-    where project_id = ${projectId} and kind = 'skill' and skill_source is not null order by skill_source`) as Row[]
+    where project_id = ${projectId} and kind = 'skill' and skill_source like 'writing-rules/%' order by skill_source`) as Row[]
 }
 const sourcesOf = async (projectId: string) => (await rulesOf(projectId)).filter((r) => r.deletedAt === null).map((r) => r.source).sort()
 
@@ -112,7 +112,7 @@ describe('a new project', () => {
     for (const row of rows) expect(row.markdown).toBe(WRITING_RULES.find((s) => s.source === row.source)!.markdown)
     const versions = (await w.t.admin`
       select v.document_id as "documentId", v.kind, v.created_by as "createdBy", v.markdown_sha256 = d.markdown_sha256 as same
-      from spec_document_versions v join spec_documents d on d.id = v.document_id where d.project_id = ${projectId} and d.skill_source is not null`) as Array<{ kind: string; createdBy: string | null; same: boolean }>
+      from spec_document_versions v join spec_documents d on d.id = v.document_id where d.project_id = ${projectId} and d.skill_source like 'writing-rules/%'`) as Array<{ kind: string; createdBy: string | null; same: boolean }>
     expect(versions).toHaveLength(3)
     for (const v of versions) expect(v).toMatchObject({ kind: 'auto', createdBy: null, same: true })
     // the creation is one change, one activity row; no "document created" for them, so no automation's trigger runs
@@ -126,7 +126,9 @@ describe('a new project', () => {
     const list = await w.call(P.viewer, 'GET', skills(projectId))
     expect(list.status).toBe(200)
     expect(SkillList.safeParse(list.body).success).toBe(true)
-    expect(list.body.items.map((s: Record<string, unknown>) => [s.name, s.category, s.source, s.protected, s.issues])).toEqual([
+    // the other built-in skills (CAG-3's agent-operating-guide, …) are builtin-skills.integration.ts's
+    const rules = list.body.items.filter((s: { source: string | null }) => s.source?.startsWith('writing-rules/'))
+    expect(rules.map((s: Record<string, unknown>) => [s.name, s.category, s.source, s.protected, s.issues])).toEqual([
       ['requirements-writing-rules', 'requirements', 'writing-rules/requirements', true, []],
       ['design-writing-rules', 'design', 'writing-rules/design', true, []],
       ['work-item-writing-rules', 'work_items', 'writing-rules/work-items', true, []],

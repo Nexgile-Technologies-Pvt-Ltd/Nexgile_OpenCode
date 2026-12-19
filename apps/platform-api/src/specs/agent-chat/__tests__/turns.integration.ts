@@ -37,7 +37,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
-import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -926,10 +926,15 @@ describe('GRN-2: the agent asks', () => {
     flags.questions = true
     flags.mcp = false
     const noTools = await sent(P.editor, await newChat(P.editor), 'Which step first?')
+    // the prompt's own words, without the data it carries: a project's documents may name any tool (CAG-3's built-in
+    // skill Agent operating guide, in every project, names ask_questions), and the prompt without the tools has their text
+    const instructionsOf = (prompt: string) => prompt.replace(/<untrusted_[a-z_]+\b[^>]*\/>/g, '').replace(/<untrusted_([a-z_]+)\b[^>]*>[\s\S]*?<\/untrusted_\1>/g, '')
     for (const s of [off, noTools]) {
       const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
-      expect(req!.prompt).not.toContain('ask_questions')
-      expect(req!.promptWithoutTools).not.toContain('ask_questions')
+      for (const prompt of [req!.prompt, req!.promptWithoutTools]) {
+        expect(instructionsOf(prompt)).not.toContain('ask_questions')
+        expect(prompt).not.toContain(AGENT_CHAT_QUESTIONS_INSTRUCTIONS[0]!)
+      }
       await ended(s.messageId)
     }
   })

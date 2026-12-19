@@ -25,11 +25,15 @@
  *   newer (409 `skill_up_to_date`); a Viewer has no Add built-in skill and gets 403. The notice, Update and Keep mine
  *   with a newer version run in `src/specs/__tests__/builtin-skills.integration.ts` (a test catalogue) and the
  *   Skills tab's unit tests.
+ * - CAG-3's **Agent operating guide**: a new project lists it under Knowledge with the Built-in badge, and it opens; an
+ *   Editor deletes it, **Add built-in skill** then offers it and adds it back (as `agent-operating-guide-2` while the
+ *   deleted one's name is reserved); a Viewer opens it but has no Delete. The agent running it is tested in
+ *   platform-api (test/agent-operating-guide.integration.ts).
  */
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
-import { WRITING_RULES as SHIPPED_RULES } from '@nexgile/spec-model/skills/writing-rules'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -74,13 +78,14 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   const owner = team.owner.page
   const editor = team.people[EDITOR]!.page
 
-  // the Skills tab from the project's tabs: a new project's three writing rules (SSK-2), nothing of the team's yet
+  // the Skills tab from the project's tabs: a new project's built-in skills (SSK-2's three writing rules, CAG-3's
+  // guide), nothing of the team's yet
   await editor.goto(specsPaths.project(team.orgSlug, 'SK'))
   await editor.locator('[data-project-tab="skills"]').click()
   await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
   await expect(editor.locator('[data-project-tab="skills"]')).toHaveAttribute('aria-current', 'page')
-  await expect(editor.locator('[data-skill]')).toHaveCount(3)
-  await expect(editor.locator('[data-skill-protected]')).toHaveCount(3)
+  await expect(editor.locator('[data-skill]')).toHaveCount(BUILTIN_SKILLS.length)
+  await expect(editor.locator('[data-skill-protected]')).toHaveCount(WRITING_RULES.length)
   await expect(editor.locator('[data-skills-empty]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
 
@@ -287,7 +292,7 @@ test('rights: a Commenter and a Viewer read only (403 from the API); an Editor r
   await editor.locator('[data-skill="write-api-errors"] [data-delete-skill]').click()
   await remove.locator('[data-delete-skill-confirm]').click()
   await expect(editor.locator('[data-skill="write-api-errors"]')).toHaveCount(0)
-  await expect(editor.locator('[data-skill]')).toHaveCount(3)
+  await expect(editor.locator('[data-skill]')).toHaveCount(BUILTIN_SKILLS.length)
   expect(await skills(team, project.id)).toEqual([])
   // the Viewer, who still had it open, is told it is gone (Page not found) without a reload
   await expect(viewer.locator('[data-project-doc]')).toHaveCount(0)
@@ -346,7 +351,7 @@ test('the writing rules: every new project has them; an Editor renames one and e
   const project = await createProject(team, { name: 'Rules', key: 'WR' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
-  const rules = await allSkills(team, project.id)
+  const rules = (await allSkills(team, project.id)).filter((s) => s.protected)
   expect(rules.map((s) => [s.name, s.category, s.source, s.protected, s.issues])).toEqual([
     ['requirements-writing-rules', 'requirements', 'writing-rules/requirements', true, []],
     ['design-writing-rules', 'design', 'writing-rules/design', true, []],
@@ -368,7 +373,7 @@ test('the writing rules: every new project has them; an Editor renames one and e
   const design = rules.find((s) => s.name === 'design-writing-rules')!
   await expect(clientOf(team).call('specs.skills.delete', { params: { orgId: team.orgId, projectId: project.id, documentId: design.id } })).rejects.toMatchObject({ status: 409, code: 'skill_protected' })
   await expect(clientOf(team).call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: design.id } })).rejects.toMatchObject({ status: 409, code: 'skill_protected' })
-  expect(await allSkills(team, project.id)).toHaveLength(3)
+  expect(await allSkills(team, project.id)).toHaveLength(BUILTIN_SKILLS.length)
 
   // renamed like any skill, and still protected
   await editor.locator('[data-skill="requirements-writing-rules"] [data-rename-skill]').click()
@@ -396,7 +401,7 @@ test('the writing rules: every new project has them; an Editor renames one and e
   const viewer = team.people[VIEWER]!.page
   await viewer.setViewportSize({ width: 320, height: 800 })
   await viewer.goto(skillsPage(team, 'WR'))
-  await expect(viewer.locator('[data-skill-protected]')).toHaveCount(3)
+  await expect(viewer.locator('[data-skill-protected]')).toHaveCount(WRITING_RULES.length)
   await expect(viewer.locator('[data-skill-protected-hint]')).toHaveCount(0)
   for (const marker of ['[data-rename-skill]', '[data-delete-skill]']) await expect(viewer.locator(marker)).toHaveCount(0)
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -410,9 +415,12 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const copies = await allSkills(team, project.id)
-  // each at the version this release ships (the requirements rules are at 2 since GRN-9)
-  expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(SHIPPED_RULES.map((rules) => [rules.source, rules.version, null]))
-  expect(copies.map((s) => s.source)).toEqual(['writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items'])
+  // each at the version this release ships (the requirements rules are at 2 since GRN-9), listed by category
+  // (Knowledge before Requirements), then title
+  const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
+  expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
+  expect(copies.map((s) => s.source)).toEqual(['builtin/agent-operating-guide', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items'])
+  expect(shipped.get('builtin/agent-operating-guide')).toBe(1)
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -449,4 +457,63 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   await expect(asViewer.call('specs.skills.addBuiltin', { params, body: { source: 'writing-rules/design' } })).rejects.toMatchObject({ status: 403 })
   await expect(asViewer.call('specs.skills.updateBuiltin', { params: onDesign, body: { revision: design.revision } })).rejects.toMatchObject({ status: 403 })
   await expect(asViewer.call('specs.skills.keepBuiltin', { params: onDesign, body: { version: 2 } })).rejects.toMatchObject({ status: 403 })
+})
+
+test('CAG-3 Agent operating guide: every new project has it, Built-in, under Knowledge; deleted, Add built-in skill brings it back; a Viewer reads it', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Guide', key: 'AG' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const params = { orgId: team.orgId, projectId: project.id }
+  const guide = (await allSkills(team, project.id)).find((s) => s.source === 'builtin/agent-operating-guide')!
+  expect(guide).toMatchObject({ name: 'agent-operating-guide', title: 'Agent operating guide', category: 'knowledge', protected: false, sourceVersion: 1, newerVersion: null, issues: [] })
+
+  // an Editor: the row under Knowledge, with the Built-in badge (not the writing rules'), Rename and Delete
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(skillsPage(team, 'AG'))
+  const section = editor.locator('[data-skill-category-section="knowledge"]')
+  const row = section.locator('[data-skill="agent-operating-guide"]')
+  await expect(row).toContainText('Agent operating guide')
+  await expect(row.locator('[data-skill-builtin]')).toHaveText(en('specs.skills.page.builtin'))
+  await expect(row.locator('[data-skill-protected]')).toHaveCount(0)
+  await expect(row.locator('[data-skill-description]')).toContainText('agent operating guide')
+  await expect(row.locator('[data-delete-skill]')).toBeVisible()
+  await expectNoSeriousViolations(editor)
+
+  // it opens in the editor, with the interview and the guide's template
+  await openSkill(editor, team, 'AG', 'agent-operating-guide')
+  await expect(editorContent(editor)).toContainText('Interview the team')
+  await expect(editorContent(editor)).toContainText('Branches and commits')
+  await expect(editorContent(editor)).toContainText('Not decided yet')
+
+  // deleted, Add built-in skill offers it and adds it back under another name while the old one is reserved
+  await editor.goto(skillsPage(team, 'AG'))
+  await editor.locator('[data-skill="agent-operating-guide"] [data-delete-skill]').click()
+  await editor.locator('[data-delete-skill-confirm]').click()
+  await expect(editor.locator('[data-skill="agent-operating-guide"]')).toHaveCount(0)
+  expect((await clientOf(team).call('specs.skills.builtinList', { params })).items.map((i) => i.source)).toEqual(['builtin/agent-operating-guide'])
+  await editor.locator('[data-add-builtin-open]').click()
+  const dialog = editor.locator('[data-settings-dialog="add-builtin-skill"]')
+  const offered = dialog.locator('[data-builtin-skill="builtin/agent-operating-guide"]')
+  await expect(offered).toContainText('Agent operating guide')
+  await offered.locator('[data-builtin-add]').click()
+  await expect(dialog.locator('[data-builtin-added]')).toContainText('Agent operating guide')
+  await expect(dialog.locator('[data-builtin-none]')).toHaveText(en('specs.skills.page.addBuiltinNone'))
+  await editor.keyboard.press('Escape')
+  await expect(editor.locator('[data-skill="agent-operating-guide-2"] [data-skill-builtin]')).toBeVisible()
+  const back = (await allSkills(team, project.id)).find((s) => s.source === 'builtin/agent-operating-guide')!
+  expect(back).toMatchObject({ name: 'agent-operating-guide-2', sourceVersion: 1, protected: false })
+  await expect(clientOf(team).call('specs.skills.addBuiltin', { params, body: { source: 'builtin/agent-operating-guide' } })).rejects.toMatchObject({ status: 409, code: 'skill_present' })
+
+  // a Viewer: the row and the page, no Rename, Delete or Add built-in skill
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(skillsPage(team, 'AG'))
+  const viewerRow = viewer.locator('[data-skill="agent-operating-guide-2"]')
+  await expect(viewerRow.locator('[data-skill-builtin]')).toBeVisible()
+  for (const marker of ['[data-rename-skill]', '[data-delete-skill]']) await expect(viewerRow.locator(marker)).toHaveCount(0)
+  await expect(viewer.locator('[data-add-builtin-open]')).toHaveCount(0)
+  await viewerRow.locator('[data-skill-link]').click()
+  await expect(viewer.locator('[data-project-doc="agent-operating-guide-2"]')).toBeVisible()
+  await expect(editorContent(viewer)).toContainText('Interview the team', { timeout: 30_000 })
 })

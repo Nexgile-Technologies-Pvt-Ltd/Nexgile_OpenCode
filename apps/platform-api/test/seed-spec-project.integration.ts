@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { ACME_DEV, orgsAndMembers } from '../../../infra/dev/seed/orgs-and-members.ts'
 import { DEMO_REPOSITORY, DEMO_TASKS_FILE, SPEC_PROJECT, SPEC_PROJECT_MEMBERS, specProject } from '../../../infra/dev/seed/spec-project.ts'
@@ -82,14 +83,14 @@ describe('spec-project seed', () => {
     await specProject.run(seedContext(w.t.url, lines))
     const after = await counts()
     // one project, its owner and three members, one feature spec with three documents and one version each, and the
-    // project's three writing-rules skills (SSK-2) with a version each;
+    // project's built-in skills (SSK-2's three writing rules, SSK-3's catalogue) with a version each;
     // activity and audit: project created, three members added, spec created
     expect(Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - (before[k] as number)]))).toEqual({
       projects: 1,
       members: 4,
       specs: 1,
-      documents: 6,
-      versions: 6,
+      documents: 3 + BUILTIN_SKILLS.length,
+      versions: 3 + BUILTIN_SKILLS.length,
       repositories: 0,
       activity: 5,
       audit: 5,

@@ -17,6 +17,7 @@ same in the browser editor, in `platform-api` and in the desktop app. Moved here
 | `@nexgile/spec-model/steering/types` | Steering types |
 | `@nexgile/spec-model/plan-review`, `@nexgile/spec-model/mode-slugs` | The two helpers the files above need: plan review comments and the renamed mode slugs |
 | `@nexgile/spec-model/skills/coding-agent/work-item-skill` | CAG-2's `nexgile-work-item` skill for coding agents: `workItemSkillFiles()` (the folder `src/skills/coding-agent/nexgile-work-item/` as strings, from the generated module; `bun packages/spec-model/scripts/work-item-skill.ts` writes it after a change, and a test fails while it is out of date), `WORK_ITEM_SKILL_NAME`, `WORK_ITEM_STATE_DIR` and `workItemStateDir(key)` |
+| `@nexgile/spec-model/skills/agent-operating-guide` | CAG-3's built-in skill **Agent operating guide** and what `nexgile-work-item` must agree with it on: the note's name (`AGENT_OPERATING_GUIDE_NOTE`), its sections in order (`AGENT_OPERATING_GUIDE_SECTIONS`), `isAgentOperatingGuideName`, and the readers its tests and rubric use (`guideQuestionCardsOf`, `guideTemplateOf`, `guideSectionsOf`, `guideSectionBody`, `filledGuide`) |
 | `@nexgile/spec-model/<file>` | Any other file of `src/` by its name |
 
 `@nexgile/shared/specs`, `@nexgile/shared/specs/<name>`, `@nexgile/shared/steering*`,

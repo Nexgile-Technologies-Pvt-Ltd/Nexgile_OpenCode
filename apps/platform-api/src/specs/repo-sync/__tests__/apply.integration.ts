@@ -23,7 +23,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
-import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { ApiError } from '../../../http/errors.ts'
@@ -44,8 +44,8 @@ import { InMemoryGitHostClient } from './memory-host.ts'
 
 setDefaultTimeout(60_000)
 
-/** The files of the writing-rules skills every project has (SSK-2), exported as any skill; these tests are about others. */
-const RULES_FILES = new Set(WRITING_RULES.map((r) => `.nexgile/skills/${r.name}/SKILL.md`))
+/** The files of the built-in skills every project has (SSK-2's writing rules, SSK-3's catalogue), exported as any skill; these tests are about others. */
+const RULES_FILES = new Set(BUILTIN_SKILLS.map((r) => `.nexgile/skills/${r.name}/SKILL.md`))
 const notRules = (path: string) => !RULES_FILES.has(path)
 
 let w: OrgsWorld
@@ -469,8 +469,8 @@ describe('skills (SSK-1)', () => {
     host.push('main', { '.nexgile/skills/write-api-errors/scripts/check.sh': 'echo ok\n', '.nexgile/skills/README.md': '# Skills\n' })
     const first = await preview(other)
     expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/') && notRules(f.path)).map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'skill']])
-    // the other project's own writing rules have the same names and text: nothing to change
-    expect(first.files.filter((f) => RULES_FILES.has(f.path)).map((f) => f.status)).toEqual(['unchanged', 'unchanged', 'unchanged'])
+    // the other project's own built-in skills have the same names and text: nothing to change
+    expect(first.files.filter((f) => RULES_FILES.has(f.path)).map((f) => f.status)).toEqual(BUILTIN_SKILLS.map(() => 'unchanged'))
     await apply(first.id)
     const restored = await w.t.admin`select kind, name, title, markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null and skill_source is null`
     expect(restored).toEqual([{ kind: 'skill', name: 'write-api-errors', title: 'Write API errors', markdown: exported }])

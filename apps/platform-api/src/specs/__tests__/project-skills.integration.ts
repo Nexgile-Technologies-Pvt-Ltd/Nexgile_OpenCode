@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ProjectDocumentSummary, SkillList, type SkillSummary } from '@nexgile/platform-client'
 import { MAX_SKILL_BYTES, MAX_SKILLS_PER_PROJECT, newSkillMarkdown, readSkillFrontMatter } from '@nexgile/spec-model/skills'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { materializeInTx } from '../collab/materialize.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -68,8 +69,8 @@ const skills = (projectId: string) => `${org()}/spec-projects/${projectId}/skill
 const doc = (documentId: string) => `${org()}/documents/${documentId}`
 const create = (who: Person | null, projectId: string, body: Record<string, unknown>) => w.call(who, 'POST', docs(projectId), { kind: 'skill', ...body })
 const deleteSkill = (who: Person | null, projectId: string, documentId: string) => w.call(who, 'DELETE', `${skills(projectId)}/${documentId}`)
-/** The team's own skills of a list, without the writing rules every project has (SSK-2). */
-const own = (items: SkillSummary[]) => items.filter((s) => !s.protected)
+/** The team's own skills of a list, without the built-in skills every project has (SSK-2's writing rules, SSK-3's catalogue). */
+const own = (items: SkillSummary[]) => items.filter((s) => s.source === null)
 
 /** The project's documents, apart from the writing-rules skills every project has (SSK-2, writing-rules.integration.ts). */
 async function rowsOf(projectId: string) {
@@ -127,6 +128,7 @@ describe('create', () => {
     // SPC-08's list: product and steering documents by default, skills when asked for
     expect((await w.call(P.viewer, 'GET', docs(projectId))).body.items).toEqual([])
     expect((await w.call(P.viewer, 'GET', `${docs(projectId)}?kind=skill`)).body.items.map((d: { name: string }) => d.name)).toEqual([
+      'agent-operating-guide',
       'design-writing-rules',
       'house-style',
       'requirements-writing-rules',
@@ -263,8 +265,8 @@ describe('limits', () => {
     await w.t.db.withOrg(
       A,
       async (tx) => {
-        // the project's three writing rules (SSK-2) count too
-        for (let i = 0; i < MAX_SKILLS_PER_PROJECT - 1 - 3; i++) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name: `skill-${i}`, title: `Skill ${i}` })
+        // the project's built-in skills (SSK-2's three writing rules and SSK-3's catalogue) count too
+        for (let i = 0; i < MAX_SKILLS_PER_PROJECT - 1 - BUILTIN_SKILLS.length; i++) await createProjectDoc(tx, sctx, owner, projectId, { kind: 'skill', name: `skill-${i}`, title: `Skill ${i}` })
       },
       { userId: P.owner.userId },
     )

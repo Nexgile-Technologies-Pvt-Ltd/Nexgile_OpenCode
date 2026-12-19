@@ -9,7 +9,7 @@ answer with `isError` and a `code`; read it and act on it as below.
 | `get_work_item` | 1, 3 | The item: brief, criteria, dependencies, links, its `context` (linked documents, knowledge files, feedback), spec documents, repositories, `version` |
 | `read_spec_document` | 2 | A spec document's Markdown, in pages (`offset`, `truncated`): those of `spec.documents` and of `context` |
 | `list_document_comments` | 2 | The open comment threads of a document |
-| `search_knowledge`, `read_knowledge_file` | 2 | The team's knowledge files: handbooks, policies, notes |
+| `search_knowledge`, `read_knowledge_file` | 2 | The team's knowledge files: the Agent operating guide first, then handbooks, policies, notes |
 | `update_work_item_status` | 3, 9, stuck | In progress, In review, Blocked (with a `note`) |
 | `add_comment` | 2, 5, 8 | A question or a note on the item, in Markdown, at most 4,000 characters |
 | `suggest_spec_change` | 5, 6 | A change to a spec document, as a suggestion people accept or reject |

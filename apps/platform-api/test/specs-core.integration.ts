@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { sqlState, type OrgTx } from '@nexgile/db'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { ApiError } from '../src/http/errors.ts'
 import { AuthzRefusal, decide, ResourceGrantRegistry } from '../src/authz/authorize.ts'
 import type { AuditSink } from '../src/audit/sink.ts'
@@ -144,8 +145,9 @@ describe('migration 0012_specs_core', () => {
       Object.fromEntries(
         await Promise.all(SPECS_TABLES.filter((x) => x !== 'spec_project_repositories').map(async (table) => [table, ((await t.admin.unsafe(`select count(*)::int as n from ${table} where ${table === 'spec_projects' ? 'id' : 'project_id'} = $1`, [project.id])) as Array<{ n: number }>)[0]?.n])),
       )
-    // the spec's three documents and the project's three writing-rules skills (SSK-2), a version each
-    expect(await counts()).toEqual({ spec_projects: 1, spec_project_members: 1, specs: 1, spec_documents: 6, spec_document_versions: 6, spec_activity: 2 })
+    // the spec's three documents and the project's built-in skills (SSK-2's three writing rules, SSK-3's catalogue), a version each
+    const docs = 3 + BUILTIN_SKILLS.length
+    expect(await counts()).toEqual({ spec_projects: 1, spec_project_members: 1, specs: 1, spec_documents: docs, spec_document_versions: docs, spec_activity: 2 })
     await f.inA((tx) => tx.sql`delete from spec_projects where id = ${project.id}`)
     expect(await counts()).toEqual({ spec_projects: 0, spec_project_members: 0, specs: 0, spec_documents: 0, spec_document_versions: 0, spec_activity: 0 })
   })

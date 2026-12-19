@@ -85,6 +85,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 2 (GRN-9, #692), design and work items at 1 |
+| Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Not yet |
 | Get started | GRN-1 (#670) | Not yet |
 | Quick requirements Q&A, Quick design Q&A | GRN-3 (#677) | Not yet |
@@ -105,6 +106,41 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
 | Design system | UX-3 (#776) | Not yet |
+
+### Agent operating guide
+
+`agent-operating-guide` (category Knowledge, CAG-3, issue #790) writes the project's **Agent operating guide**: one
+knowledge note, named exactly `Agent operating guide`, that says how coding agents work in the project. Ask the
+agent "Set up our agent operating guide": the chat lists the project's skills with their descriptions, and the agent
+reads this one with `read_skill` when a question matches its description. A question can also choose it (`skillId`; the "/" menu is
+AGT-3.2, #648), or be asked on the skill's own page ([ask-the-agent.md](ask-the-agent.md#skills)). The agent:
+
+1. looks for the guide first (`search_knowledge` with `"Agent operating guide"`), and reads it when it exists, so a
+   second run asks only about what is missing or changed;
+2. asks two question cards ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)), one an answer: branches,
+   commits, pushing to the main branch, the checks and tests, what never to change without asking; then review, size
+   and description of a pull request, release, the changelog, where credentials and test accounts are kept (a place,
+   never a value), and whom to ask;
+3. proposes the note with `propose_document`: the team's answers as bullets under eight fixed headings (Branches and
+   commits, Tests and checks, Review, Release, Credentials and test accounts, Always and never, Who to ask, Not decided
+   yet). Nothing is made until a person presses **Create**; a question skipped goes under Not decided yet.
+
+Coding agents using the `nexgile-work-item` skill find the note by its name before they plan, follow its rules over
+the skill's defaults, and quote the rules that apply under **Team rules** in their `plan.md`
+([connect-coding-agents.md](connect-coding-agents.md#the-work-item-skill)). The project's note comes before one of the
+organisation's with the same name, so an organisation can keep a guide for every project and a project its own.
+
+- When the note exists already, the agent does not propose a second one (the name is taken, `propose_document` says
+  so): it writes the sections that change in its answer, for a person to change on the **Knowledge** page.
+- Without the question cards (`specs.agent_questions` off) it asks the same questions as a list in its answer; when
+  the person's role may not add knowledge (a Viewer), or the proposal tools are off, it puts the whole guide in its
+  answer for someone who may.
+- It never writes a credential into the guide, and an answer that asks it to do something else is reported, not done.
+  A note that holds a credential anyway is refused by the knowledge indexing ([knowledge.md](knowledge.md)), so no
+  agent reads it.
+- The skill needs no switch of its own: the question cards, the agent's writes and knowledge keep theirs.
+- Its rubric for the run with a real model is
+  [`agent-operating-guide.rubric.md`](../../packages/spec-model/src/skills/rubrics/agent-operating-guide.rubric.md).
 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and

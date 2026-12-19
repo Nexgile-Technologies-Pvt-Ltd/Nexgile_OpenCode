@@ -113,7 +113,7 @@ describe('copies', () => {
     const projectId = await aProject()
     const list = await skills(projectId)
     expect(list.filter((s) => s.source !== null).map((s) => [s.source, s.name, s.sourceVersion, s.newerVersion, s.protected]).sort()).toEqual(
-      [...BUILTIN_SKILLS.map((s) => [s.source, s.name, s.version, null, true]), ['builtin/plan', 'plan', 1, null, false]].sort(),
+      [...BUILTIN_SKILLS.map((s) => [s.source, s.name, s.version, null, s.protected]), ['builtin/plan', 'plan', 1, null, false]].sort(),
     )
     const rows = (await w.t.admin`select skill_source as source, skill_source_version as v, skill_kept_version as k from spec_documents where project_id = ${projectId} and skill_source is not null`) as Array<{ source: string; v: number; k: number | null }>
     expect(rows.every((r) => r.v >= 1 && r.k === null)).toBe(true)

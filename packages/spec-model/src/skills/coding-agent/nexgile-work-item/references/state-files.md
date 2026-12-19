@@ -16,6 +16,12 @@ Branch: <branch>
 
 <One or two sentences, in your words: what changes for the people who use it.>
 
+## Team rules
+
+<The rules of the project's Agent operating guide that apply to this item, quoted, each with its section, such as
+"> Commit messages start with the work item's key. (Branches and commits)". Or, without a guide:
+"The project has no Agent operating guide: this skill's defaults apply.">
+
 ## Acceptance criteria
 
 | # | Criterion, as the item gives it | How it is met | How it is checked |

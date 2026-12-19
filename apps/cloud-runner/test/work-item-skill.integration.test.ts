@@ -12,6 +12,11 @@
  * runner, `gh` opens the pull request, and `link_pull_request` takes its address. A claim on an item someone else holds
  * reaches the model as `assigned_to_other: …`, the code the skill's error table keys on, and nothing changes.
  *
+ * CAG-3: before the spec documents, the skill looks for the team's Agent operating guide (`search_knowledge` with
+ * `"Agent operating guide"` and the project's key; the project's note before the organisation's) and reads it whole;
+ * the plan quotes its rules under **Team rules** and the run follows them (here: a commit message rule). Without a
+ * guide, the plan says the skill's defaults apply.
+ *
  * platform-api links github.com pull request addresses only (`parsePullRequestUrl`), and the fake GitHub's are its own
  * host: so the model first links the address `gh` printed and gets `invalid_input`, as the skill's step 8 says a
  * non-GitHub address does, then links the github.com address of the same pull request, which `gh` prints on GitHub.
@@ -29,7 +34,7 @@ import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
 import { WORK_ITEM_SKILL_NAME, WORK_ITEM_STATE_FILES, workItemSkillDescription, workItemSkillFiles } from '../../../packages/spec-model/src/skills/coding-agent/work-item-skill.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
-import { FAKE_SPECS_CALLER, startFakeSpecsMcp, type FakeSpecsMcp } from '../src/__tests__/helpers/fake-specs-mcp.ts'
+import { FAKE_SPECS_CALLER, FAKE_SPECS_PROJECT, startFakeSpecsMcp, type FakeKnowledgeFile, type FakeSpecsMcp } from '../src/__tests__/helpers/fake-specs-mcp.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
@@ -41,6 +46,19 @@ const FAKE_MODEL = 'fake-model'
 const FIXTURE = resolve(import.meta.dir, '../../../infra/dev/fixtures/specs-demo')
 const REQUIREMENTS_ID = '7f1c2e64-3b8a-4d0e-9a51-6c2d8e4f1a01'
 const DESIGN_ID = '7f1c2e64-3b8a-4d0e-9a51-6c2d8e4f1a02'
+const GUIDE_NOTE = 'Agent operating guide'
+/** CAG-3: the rule of the project's guide the run follows, which the skill's defaults do not have. */
+const COMMIT_RULE = 'Commit messages end with `[agent]`.'
+const PROJECT_GUIDE: FakeKnowledgeFile = {
+  id: '7f1c2e64-3b8a-4d0e-9a51-6c2d8e4f1b01',
+  name: GUIDE_NOTE,
+  projectId: FAKE_SPECS_PROJECT.id,
+  markdown: `# ${GUIDE_NOTE}\n\nThe rules coding agents follow in this project, from the team's answers.\n\n## Branches and commits\n\n- Branch from \`main\`, named after the work item's key and title.\n- ${COMMIT_RULE}\n\n## Tests and checks\n\n- A test for each acceptance criterion.\n\n## Review\n\nNothing agreed yet.\n\n## Release\n\n- Agents never release.\n\n## Credentials and test accounts\n\nNothing agreed yet.\n\n## Always and never\n\nNothing agreed yet.\n\n## Who to ask\n\nNothing agreed yet.\n\n## Not decided yet\n\nNothing yet.\n`,
+}
+/** The organisation's guide: the project's own comes first. */
+const ORG_GUIDE: FakeKnowledgeFile = { id: '7f1c2e64-3b8a-4d0e-9a51-6c2d8e4f1b02', name: GUIDE_NOTE, projectId: null, markdown: `# ${GUIDE_NOTE}\n\n## Branches and commits\n\n- Commit messages end with \`[org]\`.\n` }
+/** Another note that mentions the guide: found by the search, not taken for it. */
+const OTHER_NOTE: FakeKnowledgeFile = { id: '7f1c2e64-3b8a-4d0e-9a51-6c2d8e4f1b03', name: 'Onboarding.md', projectId: FAKE_SPECS_PROJECT.id, markdown: '# Onboarding\n\nRead the Agent operating guide before your first item.\n' }
 
 function tool(command: string, args: string[]): boolean {
   return spawnSync(command, args, { encoding: 'utf8' }).status === 0
@@ -78,21 +96,34 @@ function skillLocation(body: any): string | null {
   return new RegExp(`<name>${WORK_ITEM_SKILL_NAME}</name>[\\s\\S]*?<location>([^<]+)</location>`).exec(allMessagesText(body))?.[1] ?? null
 }
 
+/** The rules of the guide's sections as plan.md quotes them (`> <rule> (<section>)`), or the skill's default line. */
+function teamRules(guide: string | null): string {
+  if (guide === null) return 'The project has no Agent operating guide: this skill\'s defaults apply.'
+  const rules: string[] = []
+  let section = ''
+  for (const line of guide.split('\n')) {
+    if (line.startsWith('## ')) section = line.slice(3).trim()
+    else if (line.startsWith('- ') && section) rules.push(`> ${line.slice(2).trim()} (${section})`)
+  }
+  return rules.join('\n')
+}
+
 /** The state files and a first change, committed and pushed, and the pull request, as SKILL.md's steps 4 to 8 say. */
-function buildCommand(item: { key: string; title: string; version: number }): string {
+function buildCommand(item: { key: string; title: string; version: number }, guide: string | null): string {
   const dir = `.nexgile/work/${item.key}`
   const file = (path: string, text: string) => `cat > ${path} <<'NEXGILE_EOF'\n${text}\nNEXGILE_EOF`
   return [
     `printf 'PWD:%s\\n' "$PWD"`,
     `git checkout -q -b ${BRANCH} origin/main`,
     `mkdir -p ${dir}`,
-    file(`${dir}/plan.md`, `# ${item.key}: ${item.title}\n\nRead at version ${item.version}.\n\n## Approach\n\nAdd addTodo to src/todo.ts (Requirement 1).\n\n## Files\n\n- src/todo.ts\n\n## Risks\n\n- None found.`),
+    file(`${dir}/plan.md`, `# ${item.key}: ${item.title}\n\nRead at version ${item.version}.\n\n## Team rules\n\n${teamRules(guide)}\n\n## Approach\n\nAdd addTodo to src/todo.ts (Requirement 1).\n\n## Files\n\n- src/todo.ts\n\n## Risks\n\n- None found.`),
     file(`${dir}/checklist.md`, `# ${item.key} checklist\n\n- [x] 1. WHEN a person adds an item with a non-empty title THEN the library SHALL store it as not done with the next free id.\n- [x] 2. IF the title is empty or blank THEN the library SHALL refuse the item.`),
     file(`${dir}/context.md`, `# ${item.key} context\n\n- requirements revision 1, no open comments.\n- Default branch: main.`),
     file(`${dir}/review-log.md`, `# ${item.key} review log\n\n## Round 1\n\n- No findings.`),
     file('src/add.ts', `import type { Todo } from './todo'\n\nexport function addTodo(list: Todo[], title: string): Todo {\n  if (!title.trim()) throw new Error('A to-do needs a title.')\n  const todo = { id: list.reduce((max, t) => Math.max(max, t.id), 0) + 1, title, done: false }\n  list.push(todo)\n  return todo\n}`),
     `git add -A`,
-    `git commit -q -m '${item.key}: ${item.title}'; printf 'COMMIT:%s\\n' "$?"`,
+    // the guide's commit rule, when it has one, over the skill's default
+    `git commit -q -m '${item.key}: ${item.title}${guide?.includes(COMMIT_RULE) ? ' [agent]' : ''}'; printf 'COMMIT:%s\\n' "$?"`,
     `git push -q -u origin ${BRANCH} 2>&1; printf 'PUSH:%s\\n' "$?"`,
     `out=$(gh pr create --head ${BRANCH} --base main --title '${item.key}: ${item.title}' --body 'Work item ${item.key}. Plan and review log in ${dir}/.' 2>&1); printf 'PR:%s\\n' "$?"`,
     `printf 'PR_URL:%s\\n' "$(printf '%s\\n' "$out" | grep -Eo 'https?://[^ ]+/pull/[0-9]+' | tail -1)"`,
@@ -100,7 +131,8 @@ function buildCommand(item: { key: string; title: string; version: number }): st
 }
 
 /**
- * "Work on SPD-1": read SKILL.md from its location, then get_work_item, the requirements and their comments, claim
+ * "Work on SPD-1": read SKILL.md from its location, then get_work_item, the team's Agent operating guide (searched by
+ * its name, the project's before the organisation's, read on while `next` is set), the requirements and their comments, claim
  * with expectedVersion, build and open the pull request, link it and set In review. "Claim SPD-1" stops after the
  * claim, to see a refusal. Each answer looks at what this turn did so far and makes the next call, as a model following
  * the skill would; the engine's "read the source guide first" is followed (read it, call again). A step whose input
@@ -132,6 +164,8 @@ function scripted(slugOf: () => string) {
     const skill = calls.find(c => c.name === read && c.args.path === location)
     if (!skill) return next({ name: read, arguments: { path: location } })
     if (!skill.result.includes('## 1. Read the item') || !skill.result.includes('## 9. Set In review')) return say(`SKILL NOT READ: ${skill.result.slice(0, 300)}`)
+    // CAG-3: the guide is read because the skill says so
+    const readsGuide = skill.result.includes(`call \`search_knowledge\` with the query \`"${GUIDE_NOTE}"\``)
 
     // The engine asks for the source's guide before its first tool: read it (once), then the calls are made again
     const guide = calls.map(c => GUIDE_FIRST.exec(c.result)?.[1]).find(Boolean)
@@ -149,6 +183,26 @@ function scripted(slugOf: () => string) {
     } catch {
       return say(`NO ITEM: ${got.result}`)
     }
+    // CAG-3: the team's Agent operating guide first, by its name; the project's before the organisation's
+    let guideText: string | null = null
+    if (readsGuide) {
+      const searched = answered('search_knowledge')
+      if (searched.length === 0) return next(call('search_knowledge', { project: item.key.split('-')[0]!, query: `"${GUIDE_NOTE}"` }))
+      let hits: Array<{ fileId: string; name: string; projectId: string | null }>
+      try {
+        hits = JSON.parse(searched[0]!.result).hits
+      } catch {
+        return say(`NO SEARCH: ${searched[0]!.result}`)
+      }
+      const guides = hits.filter(h => h.name === GUIDE_NOTE || h.name === `${GUIDE_NOTE}.md`)
+      const guide = guides.find(h => h.projectId !== null) ?? guides[0]
+      if (guide) {
+        const pages = answered('read_knowledge_file').map(r => JSON.parse(r.result) as { text: string; next: string | null })
+        if (pages.length === 0) return next(call('read_knowledge_file', { fileId: guide.fileId }))
+        if (pages.at(-1)!.next) return next(call('read_knowledge_file', { fileId: guide.fileId, cursor: pages.at(-1)!.next }))
+        guideText = pages.map(p => p.text).join('')
+      }
+    }
     const requirements = item.spec.documents.find(d => d.kind === 'requirements')!
     if (!answered('read_spec_document').length || !answered('list_document_comments').length) {
       return next(call('read_spec_document', { document: requirements.id }), call('list_document_comments', { document: requirements.id }))
@@ -157,11 +211,11 @@ function scripted(slugOf: () => string) {
     if (statuses.length === 0) return next(call('update_work_item_status', { item: KEY, status: 'in_progress', expectedVersion: item.version, requestId: 'spd-1-claim' }))
     const refused = /^([a-z_]+): /.exec(statuses[0]!.result)?.[1]
     if (refused) return say(`STOPPED ${refused}: ${statuses[0]!.result}`)
-    if (!full) return say(`CLAIMED ${KEY}`)
+    if (!full) return say(`CLAIMED ${KEY} ${guideText === null ? 'without a guide' : 'with the guide'}`)
 
     const bash = offeredToolName(body, /^bash$/i) ?? 'bash'
     const built = calls.find(c => c.name === bash)
-    if (!built) return next({ name: bash, arguments: { command: buildCommand(item) } })
+    if (!built) return next({ name: bash, arguments: { command: buildCommand(item, guideText) } })
     const url = /^PR_URL:(\S+)$/m.exec(built.result)?.[1]
     if (!url) return say(`NO PULL REQUEST: ${built.result.slice(-500)}`)
     const links = answered('link_pull_request')
@@ -334,17 +388,21 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
   }, 60_000)
 
   step("a claim on an item someone else holds reaches the model as assigned_to_other, and the item does not change", async () => {
+    // CAG-3: no guide yet (only a note that mentions one): searched for, not found, nothing read
+    specs.setKnowledge([OTHER_NOTE])
     specs.assign({ id: randomUUID(), name: 'Mia Member' })
     const before = { ...specs.item() }
     const answer = await runTurn(await newSession(), `Claim ${KEY} for me`)
     expect(answer).toStartWith('STOPPED assigned_to_other: assigned_to_other: SPD-1 is assigned to Mia Member.')
-    expect(specs.calls.map(c => `${c.tool}:${c.result}`)).toEqual(['get_work_item:ok', 'read_spec_document:ok', 'list_document_comments:ok', 'update_work_item_status:assigned_to_other'])
+    expect(specs.calls.map(c => `${c.tool}:${c.result}`)).toEqual(['get_work_item:ok', 'search_knowledge:ok', 'read_spec_document:ok', 'list_document_comments:ok', 'update_work_item_status:assigned_to_other'])
     expect(specs.item()).toMatchObject({ status: before.status, assignee: before.assignee, version: before.version, comments: [] })
     specs.assign(null)
     specs.calls.length = 0
   }, 180_000)
 
-  step('"Work on SPD-1": the skill is read first, then the item is claimed, built, pushed, linked and set In review', async () => {
+  step('"Work on SPD-1": the skill is read first, then the team\'s guide, then the item is claimed, built, pushed, linked and set In review', async () => {
+    // CAG-3: the team wrote its guide; the organisation has one too
+    specs.setKnowledge([ORG_GUIDE, OTHER_NOTE, PROJECT_GUIDE])
     const answer = await runTurn(await newSession(), `Work on ${KEY}, please`, 180_000)
     const requests = requestsOf(`Work on ${KEY}`)
     expect(requests.length).toBeGreaterThanOrEqual(8)
@@ -362,15 +420,18 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
 
     // The Specs tools, in the skill's order, each accepted by its real input schema
     expect(specs.calls.map(c => `${c.tool}:${c.result}`)).toEqual([
-      'get_work_item:ok', 'read_spec_document:ok', 'list_document_comments:ok', 'update_work_item_status:ok',
+      'get_work_item:ok', 'search_knowledge:ok', 'read_knowledge_file:ok', 'read_spec_document:ok', 'list_document_comments:ok', 'update_work_item_status:ok',
       'link_pull_request:invalid_input', 'link_pull_request:ok', 'update_work_item_status:ok',
     ])
-    expect(specs.calls[3]!.arguments).toMatchObject({ status: 'in_progress', expectedVersion: 3, requestId: 'spd-1-claim' })
-    const printedUrl = (specs.calls[4]!.arguments as { url: string }).url
+    // CAG-3: the guide by its name with the project's key; the project's note read, not the organisation's
+    expect(specs.calls[1]!.arguments).toEqual({ project: 'SPD', query: `"${GUIDE_NOTE}"` })
+    expect(specs.calls[2]!.arguments).toEqual({ fileId: PROJECT_GUIDE.id })
+    expect(specs.calls[5]!.arguments).toMatchObject({ status: 'in_progress', expectedVersion: 3, requestId: 'spd-1-claim' })
+    const printedUrl = (specs.calls[6]!.arguments as { url: string }).url
     expect(printedUrl).toEndWith(`/${REPO}/pull/1`)
     expect(printedUrl).not.toStartWith('https://github.com/')
-    expect(specs.calls[5]!.arguments).toMatchObject({ url: `https://github.com/${REPO}/pull/1`, requestId: 'spd-1-link-pr-github' })
-    expect(specs.calls[6]!.arguments).toMatchObject({ status: 'in_review', requestId: 'spd-1-in-review' })
+    expect(specs.calls[7]!.arguments).toMatchObject({ url: `https://github.com/${REPO}/pull/1`, requestId: 'spd-1-link-pr-github' })
+    expect(specs.calls[8]!.arguments).toMatchObject({ status: 'in_review', requestId: 'spd-1-in-review' })
 
     // The branch on the fake GitHub holds the four state files and the change; the pull request is open and linked
     const built = toolResultTexts(requests.at(-1)!.body).join('\n')
@@ -382,7 +443,12 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
     const files = git('ls-tree', '-r', '--name-only', BRANCH).stdout.split('\n').filter(Boolean)
     for (const name of WORK_ITEM_STATE_FILES) expect(files).toContain(`.nexgile/work/${KEY}/${name}`)
     expect(files).toContain('src/add.ts')
-    expect(git('show', `${BRANCH}:.nexgile/work/${KEY}/plan.md`).stdout).toContain('Read at version 3.')
+    const plan = git('show', `${BRANCH}:.nexgile/work/${KEY}/plan.md`).stdout
+    expect(plan).toContain('Read at version 3.')
+    // CAG-3: the plan quotes the guide's rules under Team rules, and the run followed its commit rule
+    expect(plan).toContain(`## Team rules\n\n> Branch from \`main\`, named after the work item's key and title. (Branches and commits)\n> ${COMMIT_RULE} (Branches and commits)\n> A test for each acceptance criterion. (Tests and checks)\n> Agents never release. (Release)\n`)
+    expect(plan).not.toContain('[org]')
+    expect(git('log', '-1', '--format=%s', BRANCH).stdout.trim()).toBe(`${KEY}: Add items [agent]`)
     const pulls = gh.state.pullsOf(REPO)
     expect(pulls).toHaveLength(1)
     expect(pulls[0]).toMatchObject({ head: BRANCH, base: 'main', title: `${KEY}: Add items` })
