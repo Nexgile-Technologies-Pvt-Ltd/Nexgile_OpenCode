@@ -44,6 +44,7 @@ export const submitFeedbackTool = defineSpecsTool('submit_feedback', async (deps
     )
   })
   const key = `FB-${row.number}`
-  const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/${row.number}`
+  // the web app's item page takes the key (`…/feedback/FB-12`, apps/web/src/specs/paths.ts)
+  const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/${key}`
   return { result: { item: { id: row.id, key, url } }, text: `Feedback **${key}** sent to ${found.hit.key}: ${url}` }
 })

@@ -135,9 +135,9 @@ async function projectPlace(tx: OrgTx, projectId: string): Promise<{ orgSlug: st
   return rows[0]
 }
 
-/** The web app's page of a theme. */
+/** The web app's page of a theme, by its key (`…/feedback/themes/THM-3`, as apps/web/src/specs/paths.ts routes it). */
 export function themeUrl(publicUrl: string, place: { orgSlug: string; projectKey: string }, themeNumber: number): string {
-  return `${publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(place.orgSlug)}/specs/${encodeURIComponent(place.projectKey)}/feedback/themes/${themeNumber}`
+  return `${publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(place.orgSlug)}/specs/${encodeURIComponent(place.projectKey)}/feedback/themes/${themeKey(themeNumber)}`
 }
 
 /** A spec made from a theme: its title as the name, or with the theme's key when that name is taken or has no letters. */

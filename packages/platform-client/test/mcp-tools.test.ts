@@ -566,7 +566,7 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(themes.safeParse({}).success).toBe(false)
     expect(themes.safeParse({ project: 'NEX', status: 'closed' }).success).toBe(false)
     const out = SPECS_MCP_TOOLS.submit_feedback.output
-    expect(out.safeParse({ item: { id: DOC, key: 'FB-3', url: 'https://app.example.com/o/acme/specs/NEX/feedback/3' } }).success).toBe(true)
+    expect(out.safeParse({ item: { id: DOC, key: 'FB-3', url: 'https://app.example.com/o/acme/specs/NEX/feedback/FB-3' } }).success).toBe(true)
     expect(out.safeParse({ item: { id: DOC, key: 'NEX-3', url: 'https://x' } }).success).toBe(false)
   })
 

@@ -1062,7 +1062,8 @@ describe('feedback (SAG-05)', () => {
         metadata: { app: '2.4.1', beta: true, retries: 2 },
       })
       expect(out.key).toBe(`FB-${row!.number}`)
-      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/${row!.number}`)
+      // the web app's item page takes the key
+      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/FB-${row!.number}`)
       expect(sent.content[0]?.text).toContain(out.key)
       // the activity event SAG-04 reads, and the audit row (the person, ids only)
       const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
@@ -1176,7 +1177,7 @@ describe('feedback (SAG-05)', () => {
       expect(all.content[0]?.text).toContain('2 quotes')
       const byQuotes = await call(c, 'list_feedback_themes', { project: f.project.key, sort: 'quotes' })
       expect(byQuotes.structuredContent.themes.map((t: { key: string }) => t.key).slice(0, 2)).toEqual([`THM-${ids.bNumber}`, `THM-${ids.aNumber}`])
-      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/${ids.aNumber}`)
+      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/THM-${ids.aNumber}`)
       expect(all.content[0]?.text).toContain(`THM-${ids.aNumber}`)
       const planned = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'planned' })
       expect(planned.structuredContent.themes.map((t: { key: string }) => t.key)).toEqual([`THM-${ids.bNumber}`])

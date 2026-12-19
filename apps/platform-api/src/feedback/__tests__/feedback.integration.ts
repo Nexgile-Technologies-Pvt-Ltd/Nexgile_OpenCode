@@ -673,7 +673,7 @@ describe('themes, work items, specs and links (A10)', () => {
     expect(wi!.title).toBe('CSV export')
     expect(wi!.type).toBe('feature')
     expect(wi!.purpose).toContain('People want a CSV export.')
-    expect(wi!.purpose).toContain(`From feedback theme [THM-1](http://localhost:8080/o/${c.orgA.slug}/specs/${p.key}/feedback/themes/1).`)
+    expect(wi!.purpose).toContain(`From feedback theme [THM-1](http://localhost:8080/o/${c.orgA.slug}/specs/${p.key}/feedback/themes/THM-1).`)
     expect(wi!.purpose).toContain(`Feedback items (3): ${keys.join(', ')}.`)
     const detail = (await call(P.viewer, 'GET', `${org()}/themes/${theme.id}`)).body.theme
     expect(detail.links.map((l: { toKind: string; key: string }) => [l.toKind, l.key])).toEqual([['work_item', `${p.key}-1`]])
