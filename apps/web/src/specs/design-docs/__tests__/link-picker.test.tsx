@@ -84,6 +84,24 @@ describe('link statuses in the editor', () => {
     expect(linkRanges(docOf(md, 'system_design'), 'system_design').every(r => !r.inModulesAndFiles)).toBe(true)
   })
 
+  test('a #[[file:…]] or #[[folder:…]] reference is a link of its own, by the reference as written; never in a code span (BRN-3.3)', () => {
+    const md = ['# Billing', '', '## Where it lives', '', 'The module is #[[folder:src/billing]]; its main files are #[[file:src/billing/invoice.ts]] and _#[[file:src/billing/charges.ts]]_.', '', 'Not `#[[file:src/x.ts]]`, and [a link](/src/a.ts) beside #[[file:src/a.ts]].', ''].join('\n')
+    const doc = docOf(md, 'system_design')
+    const ranges = linkRanges(doc, 'system_design')
+    expect(ranges.map(r => r.href)).toEqual(['#[[folder:src/billing]]', '#[[file:src/billing/invoice.ts]]', '#[[file:src/billing/charges.ts]]', '/src/a.ts', '#[[file:src/a.ts]]'])
+    for (const r of ranges) expect(doc.textBetween(r.from, r.to)).toBe(r.href.startsWith('#[[') ? r.href : 'a link')
+    // each gets its status: the file mark when found, "Not on main" when not
+    const link = (href: string, targetPath: string, status: DocumentLink['status']): DocumentLink => ({ id: '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b', kind: 'code', href, targetPath, targetDocumentId: null, lineFrom: null, lineTo: null, status, checkedCommitSha: 'abc1234def0000000000000000000000000000ab', checkedAt: null })
+    let state = EditorState.create({ doc, plugins: [linkStatusPlugin('system_design', (k: string) => k)] })
+    state = state.apply(state.tr.setMeta(linkStatusKey, [link('#[[folder:src/billing]]', 'src/billing', 'ok'), link('#[[file:src/billing/invoice.ts]]', 'src/billing/invoice.ts', 'ok'), link('#[[file:src/billing/charges.ts]]', 'src/billing/charges.ts', 'missing')]))
+    const statuses = linkStatusKey.getState(state)!.decorations.find().filter(d => (d as unknown as { type: { attrs?: Record<string, string> } }).type.attrs?.['data-link-status']).map(d => [doc.textBetween(d.from, d.to), (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs['data-link-status']])
+    expect(statuses).toEqual([
+      ['#[[folder:src/billing]]', 'ok'],
+      ['#[[file:src/billing/invoice.ts]]', 'ok'],
+      ['#[[file:src/billing/charges.ts]]', 'missing'],
+    ])
+  })
+
   test("the marks come back after the shared document's own changes: its first content and someone else's edits", () => {
     const full: DocumentLink = { id: '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b', kind: 'code', href: '../../src/a.ts', targetPath: 'src/a.ts', targetDocumentId: null, lineFrom: null, lineTo: null, status: 'missing', checkedCommitSha: 'abc1234def0000000000000000000000000000ab', checkedAt: null }
     const content = docOf('# Billing\n\nSee [a](../../src/a.ts).\n', 'system_design')

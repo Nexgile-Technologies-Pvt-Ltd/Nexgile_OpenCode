@@ -30,7 +30,7 @@ export const FIXTURE_REPOSITORY_OWNER = 'acme-dev'
 /**
  * A document's kind (BRN-1.2: `feature` and `system_design` only for one the person created in a chat, `SkillChat.create`;
  * KB-4: `knowledge` is a knowledge note's document, `FixtureNote.documentId`, which the tools read and suggest on;
- * SYNC-1.2: `feature` also from the fixture's `features/`).
+ * SYNC-1.2: `feature` also from the fixture's `features/`; BRN-3.3: `system_design` also from its `system-design/`).
  */
 export type FixtureDocumentKind = 'product' | 'steering' | 'feature' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'system_design' | 'knowledge'
 
@@ -265,6 +265,12 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
       const docName = file.replace(/\.md$/, '')
       documents.push({ id: fixtureId(folder, docKind, docName), kind: docKind, title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
     }
+  }
+  // BRN-3.3: the project's system design documents (`system-design/<name>.md`, with their front matter)
+  for (const file of markdownFiles(join(root, 'system-design'))) {
+    const markdown = read(join(root, 'system-design', file))
+    const docName = file.replace(/\.md$/, '')
+    documents.push({ id: fixtureId(folder, 'system_design', docName), kind: 'system_design', title: titleOf(markdown, docName), name: docName, spec: null, markdown, revision: 1, skillSource: null })
   }
   const specsDir = join(root, 'specs')
   for (const slug of existsSync(specsDir) ? readdirSync(specsDir).filter((s) => statSync(join(specsDir, s)).isDirectory()).sort() : []) {

@@ -92,6 +92,24 @@ describe('a pending suggestion is not in the Markdown', () => {
     expect(A.toMarkdown(doc, KIND)).toContain('Sign-in links for **the desktop app** expire')
   })
 
+  it('a line of guidance (a paragraph all in italics) replaced whole becomes plain text; part of it, or italics in a sentence, stay italic (BRN-3.3)', () => {
+    const md = REQUIREMENTS.replace('Sign-in links for **the web app** expire after 15 minutes.', '_What the feature is for._\n\nLinks are _short-lived_ by design.\n\n_**Bold guidance.**_')
+    const cases: Array<[exact: string, text: string, before: string, after: string]> = [
+      ['What the feature is for.', 'Sign-in links, in #[[file:src/links.ts]].', '_What the feature is for._', 'Sign-in links, in #[[file:src/links.ts]].'],
+      ['the feature', 'the sign-in', '_What the feature is for._', '_What the sign-in is for._'],
+      ['short-lived', 'brief', 'Links are _short-lived_ by design.', 'Links are _brief_ by design.'],
+      ['Bold guidance.', 'Bold text.', '_**Bold guidance.**_', '**Bold text.**'],
+    ]
+    for (const [exact, text, before, after] of cases) {
+      const doc = A.fromMarkdown(md, KIND)
+      expect(A.toMarkdown(doc, KIND)).toBe(md)
+      const { from, to } = A.findQuote(doc, KIND, { exact, prefix: '', suffix: '' })
+      A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: 'g1', kind: 'replace', from: from!, to: to!, text }), 'test')
+      decide(doc, 'g1', 'accept')
+      expect([exact, A.toMarkdown(doc, KIND)]).toEqual([exact, md.replace(before, after)])
+    }
+  })
+
   it('a line break in inserted text stays pending with it, and is a soft line break once accepted', () => {
     const doc = A.fromMarkdown(REQUIREMENTS, KIND)
     propose(doc, { id: 'h1', kind: 'insert', exact: 'expire after 15 minutes.', text: '\nAsk again after that.' })

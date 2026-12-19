@@ -7988,6 +7988,8 @@
   "specs.agent.instruction.submit": "Ask the agent",
   "specs.agent.instruction.submitDraft": "Draft",
   "specs.agent.instruction.tooLong": "Use at most {{max}} characters ({{count}} now).",
+  "specs.agent.linkCode.action": "Link to code with agent",
+  "specs.agent.linkCode.request": "Link this document to the code that implements it: suggest code links to the folders and main files of each part it names.",
   "specs.agent.panel.acceptRun": "Accept all from this run",
   "specs.agent.panel.cancel": "Cancel job",
   "specs.agent.panel.cost": "Cost",

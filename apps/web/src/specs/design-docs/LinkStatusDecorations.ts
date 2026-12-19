@@ -1,5 +1,5 @@
 /**
- * The status of each code link in the editor (SPC-09 step 5): a link found on the default branch gets a file mark, a
+ * The status of each code link in the editor (SPC-09 step 5; a `#[[file:…]]` reference too, BRN-3.3): a link found on the default branch gets a file mark, a
  * missing one "Not on main at abc1234", or "New file" inside a feature design's "Modules and Files" section (a file
  * the design adds). Links not checked yet, outside the repository, to documents or outside addresses get nothing here
  * (the Links tab lists them all).
@@ -37,6 +37,9 @@ export function findAgain(tr: Transaction, before: DecorationSet, mapped: Decora
   return mapped.find().length < before.find().length
 }
 
+/** A steering reference as the service reads it (`links.ts`' `REFERENCE_PATTERN`; the desktop's). */
+const REFERENCE = /#\[\[(?:file|folder):[^\]\n]+?\]\]/g
+
 /** A link's text in the document: its address, its range and whether it is under "Modules and Files". */
 export interface LinkRange {
   href: string
@@ -57,11 +60,16 @@ export function linkRanges(doc: ProseMirrorNode, kind: SpecDocumentKind): LinkRa
     if (!node.isText) return true
     const mark = node.marks.find(m => m.type.name === N.link)
     const href = typeof mark?.attrs.href === 'string' ? mark.attrs.href : null
+    const inModulesAndFiles = kind === 'design' && section === MODULES_AND_FILES.toLowerCase()
+    // BRN-3.3: a `#[[file:…]]` or `#[[folder:…]]` reference in the text, stored as written (never in a code span)
+    if (!mark && !node.marks.some(m => m.type.name === N.code)) {
+      for (const m of (node.text ?? '').matchAll(REFERENCE)) out.push({ href: m[0], from: pos + m.index, to: pos + m.index + m[0].length, inModulesAndFiles })
+    }
     // an unsafe address (`javascript:` …) is drawn as text by the schema: it gets no status either
     if (!href || !isSafeHref(href)) return false
     const last = out.at(-1)
     if (last && last.href === href && last.to === pos) last.to = pos + node.nodeSize
-    else out.push({ href, from: pos, to: pos + node.nodeSize, inModulesAndFiles: kind === 'design' && section === MODULES_AND_FILES.toLowerCase() })
+    else out.push({ href, from: pos, to: pos + node.nodeSize, inModulesAndFiles })
     return false
   })
   return out

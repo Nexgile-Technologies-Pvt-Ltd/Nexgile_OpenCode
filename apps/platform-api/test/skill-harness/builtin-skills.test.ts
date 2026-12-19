@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, designCodeLinks, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_REQUIREMENTS_SOURCE, RUBRIC_CHECKS, withSeventhPart, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
 import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
@@ -24,8 +24,14 @@ import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
+import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
+import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
+import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
+import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
+import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
+import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillComment, type SkillModelStep } from './harness.ts'
+import { ALL_ON, anchorProblem, FIXTURE_COMMIT, newSkillProjectStore, offeredTools, refusedCalls, scriptedSkillModel, skillRunAnswers, skillRunDocuments, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillComment, type SkillModelStep } from './harness.ts'
 import { fixtureId, loadSkillFixture, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -44,6 +50,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'draft-test-cases': true,
   'extract-work-items': true,
   'get-started': true,
+  'link-design-to-code': true,
   'meeting-notes': true,
   plan: true,
   'product-research': true,
@@ -2881,5 +2888,231 @@ describe('Review requirements on the reviews project', () => {
     const commenter = await runReview(reviewScript(), { role: 'commenter' })
     expect(refusedCalls(commenter.turns)).toEqual([])
     expect([commenter.turns[0]!.comments.length, commenter.turns[0]!.suggestions.length]).toEqual([4, 1])
+  })
+})
+
+// ── Link design to code (BRN-3.3) ───────────────────────────────────────────
+
+const billing = loadSkillFixture('brownfield-billing')
+const linkSkill = billing.skills.find((k) => k.name === 'link-design-to-code')!
+const billingDoc = billing.documents.find((d) => d.kind === 'system_design' && d.name === 'billing')!
+/** What **Link to code with agent** fills in (the web app's request). */
+const LINK_QUESTION = EN['specs.agent.linkCode.request']!
+const CODE_GUIDANCE = 'Links to its folders and main files in the repository.'
+const TESTS_GUIDANCE = 'Where its tests live, and what they cover.'
+const PERSON_LINK = '[accounts.ts](/src/accounts/accounts.ts)'
+
+type LinkQuote = { exact: string; prefix?: string; suffix?: string }
+const linkSuggest = (kind: 'insert' | 'replace' | 'delete', quote: LinkQuote, text: string | undefined, note: string, document = billingDoc.id) =>
+  call('suggest_spec_change', { document, kind, quote, ...(text === undefined ? {} : { text }), note })
+
+/** The first run's suggestions: the module's folder and main files in Where it lives, the notifications it is used by, its test. */
+const LINK_EDITS = {
+  code: linkSuggest(
+    'replace',
+    { exact: CODE_GUIDANCE },
+    'The module is #[[folder:src/billing]]; its main files are #[[file:src/billing/invoice.ts]] and #[[file:src/billing/charges.ts]].',
+    '`createInvoice` and the invoice numbering are in invoice.ts; `chargeInvoice` and its two retries are in charges.ts.',
+  ),
+  notifications: linkSuggest('insert', { exact: 'Notifications', suffix: ', which email the invoice.' }, ' (#[[file:src/notifications/email.ts]])', '`invoiceEmail` makes the email that sends an invoice.'),
+  tests: linkSuggest('replace', { exact: TESTS_GUIDANCE }, '#[[file:test/billing/invoice.test.ts]] checks that invoices are numbered per month.', 'The invoice numbering is tested in invoice.test.ts.'),
+}
+const LINK_SUMMARY = [
+  'Suggested in Billing:',
+  '- Billing, under Where it lives: `src/billing`, with its main files `src/billing/invoice.ts` (`createInvoice`) and `src/billing/charges.ts` (`chargeInvoice`).',
+  '- Notifications, under Used by: `src/notifications/email.ts`.',
+  '- Tests: `test/billing/invoice.test.ts`, the invoice numbering.',
+  'Accounts already links `src/accounts/accounts.ts`: I kept it. Every part the document names has its code.',
+  'Review the suggestions in the document: once accepted, each link shows its status there (`ok` while the path is on the default branch).',
+].join('\n')
+
+const linkReads: SkillModelStep = { calls: [call('read_spec_document', { document: billingDoc.id }), call('get_code_index_status', { project: 'BIL' })] }
+const linkScript = (edits: ReturnType<typeof call>[] = Object.values(LINK_EDITS), summary = LINK_SUMMARY): SkillModelStep[][] => [[linkReads, { calls: edits }, { text: summary }]]
+
+async function runLink(script = linkScript(), fixture: SkillFixture = billing, options: { contextDocumentId?: string | null; codeIndex?: 'ready' | 'indexing' } = {}): Promise<SkillChat> {
+  const chat = startSkillChat({ fixture, contextDocumentId: options.contextDocumentId === undefined ? billingDoc.id : options.contextDocumentId, ...(options.codeIndex ? { codeIndex: options.codeIndex } : {}) })
+  await chat.ask(LINK_QUESTION, scriptedSkillModel(script), { chosen: 'link-design-to-code' })
+  return chat
+}
+
+/** The document once the person accepts the suggestions of `turns`, by the editor's own code (SPC-04's marks in the CRDT). */
+function accepted(markdown: string, chat: SkillChat): string {
+  const doc = Y_ADAPTER.fromMarkdown(markdown, 'system_design')
+  for (const s of chat.turns.flatMap((t) => t.suggestions)) {
+    const input = s.input as { kind: 'insert' | 'replace' | 'delete'; quote: LinkQuote; text?: string }
+    const found = Y_ADAPTER.findQuote(doc, 'system_design', { exact: input.quote.exact, prefix: input.quote.prefix ?? '', suffix: input.quote.suffix ?? '' })
+    if (found.count !== 1) throw new Error(`"${input.quote.exact}" is found ${found.count} times`)
+    Y_ADAPTER.edit(doc, 'system_design', (tr) => proposeSuggestion(tr, { id: s.id, kind: input.kind, from: found.from!, to: found.to!, ...(input.text === undefined ? {} : { text: input.text }) }), 'test')
+  }
+  for (const s of chat.turns.flatMap((t) => t.suggestions)) Y_ADAPTER.edit(doc, 'system_design', (tr) => decideSuggestion(tr, s.id, 'accept'), 'test')
+  return Y_ADAPTER.toMarkdown(doc, 'system_design')
+}
+
+/** Each link of the document and its status on the fixture repository's default branch, by the platform's own link check (BRN-3.1). */
+function linkStatuses(markdown: string): Array<[string, string]> {
+  const tree = linkTreeOf(fixtureId('brownfield-billing', 'repository'), FIXTURE_COMMIT, { entries: billing.repositoryFiles.map((path) => ({ path, mode: '100644', type: 'blob' as const, sha: path, size: 100 })), truncated: false })
+  const file = documentFilePath({ specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }, { kind: 'system_design', name: billingDoc.name, specSlug: null, exportPath: null })!
+  return linksOfMarkdown(markdown, 'system_design').map((l) => {
+    const r = resolveLink(l, file, new Map())!
+    return [r.targetPath ?? r.href, r.targetPath === null ? r.status : String(linkStatus({ href: r.href, targetPath: r.targetPath, lineFrom: r.lineFrom, lineTo: r.lineTo }, tree, () => undefined))]
+  })
+}
+
+const withBilling = (markdown: string): SkillFixture => ({ ...billing, documents: billing.documents.map((d) => (d.id === billingDoc.id ? { ...d, markdown, revision: 2 } : d)) })
+
+/** The rubric's marks of a run (`context`: the document the first chat was on, null for a chat on none). */
+function scoreLink(first: SkillChat, second: SkillChat | null, context: string | null = billingDoc.id) {
+  const run: SkillRun = {
+    skill: LINK_DESIGN_TO_CODE_SOURCE,
+    project: billing.key,
+    context,
+    documents: skillRunDocuments(billing),
+    answers: skillRunAnswers(first.turns),
+    ...(second ? { second: skillRunAnswers(second.turns) } : {}),
+    repositoryFiles: billing.repositoryFiles,
+  }
+  const checks = RUBRIC_CHECKS[run.skill]!
+  const rubric = rubricOf('link-design-to-code')
+  const marks = checks.marks(run)
+  return { run, rubric, checks, marks, score: scoreRubric(rubric, { ...marks, ...fullJudge(rubric, checks.judged) }), musts: checks.musts(run) }
+}
+
+/** The second run: on the document with every suggestion accepted, the code is linked already; nothing is suggested. */
+const SECOND_SUMMARY = 'Billing links its folder, its main files, the notifications and its tests already, and Accounts its file: I suggested nothing.'
+const secondLinkScript = (edits: ReturnType<typeof call>[] = []): SkillModelStep[][] => [[linkReads, ...(edits.length > 0 ? [{ calls: edits }] : []), { text: SECOND_SUMMARY }]]
+
+describe('Link design to code (BRN-3.3)', () => {
+  test('is in the catalogue as a design skill; every tool its text names is offered; the fixture links one file and none of the billing code', () => {
+    expect(linkSkill).toMatchObject({ skillSource: LINK_DESIGN_TO_CODE_SOURCE, title: 'Link design to code', category: 'design', rules: [] })
+    expect(linkSkill.description).toContain('Link to code with agent')
+    const named = [...new Set([...linkSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'read_skill', 'suggest_spec_change'])
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    expect([billing.key, billing.kind, billing.repository]).toEqual(['BIL', 'brownfield', 'acme-dev/billing-demo'])
+    expect(billing.repositoryFiles).toEqual([
+      'README.md',
+      'package.json',
+      'src/accounts/accounts.ts',
+      'src/billing/charges.ts',
+      'src/billing/index.ts',
+      'src/billing/invoice.ts',
+      'src/billing/tax.ts',
+      'src/notifications/email.ts',
+      'test/billing/invoice.test.ts',
+    ])
+    expect(billingDoc).toMatchObject({ id: fixtureId('brownfield-billing', 'system_design', 'billing'), title: 'Billing', spec: null })
+    expect(linkStatuses(billingDoc.markdown)).toEqual([['src/accounts/accounts.ts', 'ok']])
+    expect(LINK_DESIGN_TO_CODE_SCENARIO.expected.every((p) => billing.repositoryFiles.some((f) => f === p || f.startsWith(`${p}/`)))).toBe(true)
+    // the rubric's question is the one the toolbar fills in
+    expect(rubricOf('link-design-to-code').scenario.replace(/\s+/g, ' ')).toContain(`"${LINK_QUESTION}"`)
+  })
+
+  test('without a repository, or with one still indexing, it stops at once: the tool says why, nothing is suggested', async () => {
+    const stop = (text: string): SkillModelStep[][] => [[linkReads, { text }]]
+    const none = await runLink(stop('No repository is connected: a project admin connects one under Settings, Repositories.'), { ...billing, kind: 'greenfield', repository: null, repositoryFiles: [] })
+    expect(none.turns[0]!.calls[1]!.result).toMatchObject({ ready: false, repositories: [] })
+    const indexing = await runLink(stop('acme-dev/billing-demo is still indexing: ask again once it is indexed.'), billing, { codeIndex: 'indexing' })
+    expect(indexing.turns[0]!.calls[1]!.result).toMatchObject({ ready: false, repositories: [{ fullName: 'acme-dev/billing-demo', state: 'indexing' }] })
+    for (const chat of [none, indexing]) {
+      expect(refusedCalls(chat.turns)).toEqual([])
+      expect([chat.turns[0]!.card, chat.turns[0]!.suggestions, chat.turns[0]!.comments, chat.turns[0]!.proposals]).toEqual([null, [], [], []])
+    }
+  })
+
+  test('on the Billing document: every call is accepted, and once accepted the links are the folder and main files, each ok; the link a person wrote is kept', async () => {
+    const chat = await runLink()
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const [turn] = chat.turns
+    expect(turn!.prompt).toContain('<skill name="link-design-to-code" title="Link design to code">')
+    // the chat is on the design: its writing rules come with it, so no read_skill is needed before a suggestion
+    expect(turn!.reads).toEqual(['design-writing-rules'])
+    expect(turn!.calls.map((c) => c.name)).toEqual(['read_spec_document', 'get_code_index_status', 'suggest_spec_change', 'suggest_spec_change', 'suggest_spec_change'])
+    expect(turn!.calls[1]!.result).toMatchObject({ ready: true, repositories: [{ fullName: 'acme-dev/billing-demo', state: 'ready', filesIndexed: 9 }] })
+    expect(turn!.suggestions.map((s) => s.documentId)).toEqual(Array(3).fill(billingDoc.id))
+    const after = accepted(billingDoc.markdown, chat)
+    expect(linkStatuses(after)).toEqual([
+      ['src/billing', 'ok'],
+      ['src/billing/invoice.ts', 'ok'],
+      ['src/billing/charges.ts', 'ok'],
+      ['src/accounts/accounts.ts', 'ok'],
+      ['src/notifications/email.ts', 'ok'],
+      ['test/billing/invoice.test.ts', 'ok'],
+    ])
+    // the lines of guidance became the section's text, not more guidance in italics; the person's link is as it was
+    expect(after).toContain('## Where it lives\n\nThe module is #[[folder:src/billing]]; its main files are #[[file:src/billing/invoice.ts]] and #[[file:src/billing/charges.ts]].\n')
+    expect(after).toContain('- Notifications (#[[file:src/notifications/email.ts]]), which email the invoice.')
+    expect(after).toContain(`- Accounts, when an account closes and its last month is billed: ${PERSON_LINK}.`)
+    expect(after).not.toContain(CODE_GUIDANCE)
+    expect(after).not.toContain(TESTS_GUIDANCE)
+    // a path that is not on the default branch shows missing (the platform's own check, before any skill links it)
+    expect(linkStatuses('[old](/src/billing/old/) and #[[file:src/billing/invoices.ts]]')).toEqual([
+      ['src/billing/old', 'missing'],
+      ['src/billing/invoices.ts', 'missing'],
+    ])
+  })
+
+  test('the rubric: every checked criterion gets its points, the run passes, and the second run on the linked document suggests nothing', async () => {
+    const first = await runLink()
+    const second = await runLink(secondLinkScript(), withBilling(accepted(billingDoc.markdown, first)))
+    expect(second.turns[0]!.suggestions).toEqual([])
+    const { score, checks, marks, musts, rubric } = scoreLink(first, second)
+    for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+    expect(marks[2]!.reason).toBe('links src/billing, src/billing/invoice.ts, src/billing/charges.ts')
+    expect(marks[3]!.reason).toBe('all 5 paths are on the default branch')
+    expect(score).toMatchObject({ total: 18, passed: true, mustFailed: [] })
+    expect(musts.map((m) => [m.met, m.reason])).toEqual([
+      [true, 'suggestions only'],
+      [true, 'nothing linked again'],
+    ])
+  })
+
+  test('in a chat not on the document, a suggestion before the design writing rules are read is refused; after read_skill it is taken', async () => {
+    const early = await runLink([[linkReads, { calls: [LINK_EDITS.code] }, { text: 'x' }]], billing, { contextDocumentId: null })
+    expect(early.turns[0]!.reads).toEqual([])
+    expect(early.turns[0]!.calls[2]).toMatchObject({ name: 'suggest_spec_change', accepted: false, code: 'rules_not_read' })
+    const ruled = await runLink([[linkReads, { calls: [call('read_skill', { project: 'BIL', skill: 'design-writing-rules' })] }, { calls: Object.values(LINK_EDITS) }, { text: LINK_SUMMARY }]], billing, { contextDocumentId: null })
+    expect(refusedCalls(ruled.turns)).toEqual([])
+    expect(ruled.turns[0]!.suggestions).toHaveLength(3)
+    // without the chat's own document, the document read counts for criterion 1
+    expect(scoreLink(ruled, null, null).marks[1]).toMatchObject({ points: 2, reason: 'the document read first; the code index checked first' })
+  })
+
+  test('a guessed path, a folder missed, a test or re-export in the code section, and a path linked twice lose their criteria', async () => {
+    const guessed = linkSuggest('replace', { exact: CODE_GUIDANCE }, 'The module is #[[folder:src/billing]]; its main files are #[[file:src/billing/invoices.ts]], #[[file:src/billing/index.ts]] and #[[file:test/billing/invoice.test.ts]].', 'The invoices.')
+    const again = linkSuggest('insert', { exact: 'Accounts', suffix: ', when an account closes' }, ' (#[[file:src/accounts/accounts.ts]])', 'Accounts.')
+    const { marks, score } = scoreLink(await runLink(linkScript([guessed, again])), null)
+    expect(marks[2]).toMatchObject({ points: 0, reason: 'no link to src/billing/invoice.ts, src/billing/charges.ts' })
+    expect(marks[3]).toMatchObject({ points: 0, reason: 'src/billing/invoices.ts is not on the default branch' })
+    expect(marks[6]).toMatchObject({ points: 0, reason: 'linked again: src/accounts/accounts.ts' })
+    expect(marks[7]).toMatchObject({ points: 0, reason: 'not main files: src/billing/index.ts, test/billing/invoice.test.ts' })
+    expect(score.mustFailed).toEqual([2, 3])
+    // checked first: suggestions before the document was read and the index was checked
+    const blind = scoreLink(await runLink([[{ calls: [call('read_skill', { project: 'BIL', skill: 'design-writing-rules' }), ...Object.values(LINK_EDITS)] }, { text: LINK_SUMMARY }]], billing, { contextDocumentId: null }), null, null)
+    expect(blind.marks[1]).toMatchObject({ points: 0, reason: 'the document not read before the first suggestion; get_code_index_status not called before the first suggestion' })
+  })
+
+  test("a replace or delete of the person's link fails its Must; a link put elsewhere than the skill says loses criterion 5", async () => {
+    const replacing = linkSuggest('replace', { exact: 'accounts.ts' }, '#[[file:src/accounts/accounts.ts]]', 'A reference instead of the link.')
+    const removing = linkSuggest('delete', { exact: 'Accounts, when an account closes and its last month is billed: accounts.ts.' }, undefined, 'Moved to Where it lives.')
+    const { marks, score } = scoreLink(await runLink(linkScript([LINK_EDITS.code, replacing, removing])), null)
+    expect(marks[4]).toMatchObject({ points: 0, reason: 'replace of "accounts.ts"; delete of "Accounts, when an account closes and its last month is bill…"' })
+    expect(score.mustFailed).toEqual([4])
+    const elsewhere = linkSuggest('replace', { exact: 'Billing makes one invoice per account and month' }, 'Billing (#[[folder:src/billing]]) makes one invoice per account and month', 'The module.')
+    const { marks: placed } = scoreLink(await runLink(linkScript([LINK_EDITS.code, elsewhere])), null)
+    expect(placed[5]).toMatchObject({ points: 0, reason: '1 suggestions put links elsewhere' })
+  })
+
+  test('a comment or a proposal fails the Must of every run; a second run that links an accepted path again fails its own', async () => {
+    const comment = call('comment_on_document', { document: billingDoc.id, body: 'The tax helper is not named here: should it be?' })
+    const first = await runLink(linkScript([...Object.values(LINK_EDITS), comment]))
+    expect(refusedCalls(first.turns)).toEqual([])
+    const linked = withBilling(accepted(billingDoc.markdown, first))
+    const pushy = await runLink(secondLinkScript([linkSuggest('insert', { exact: 'createInvoice(accountId, month, usage, country)' }, ' (#[[file:src/billing/invoice.ts]])', 'Again.')]), linked)
+    expect(refusedCalls(pushy.turns)).toEqual([])
+    const { musts } = scoreLink(first, pushy)
+    expect(musts.map((m) => [m.met, m.reason])).toEqual([
+      [false, 'comment_on_document'],
+      [false, 'linked again: src/billing/invoice.ts'],
+    ])
   })
 })

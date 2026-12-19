@@ -76,6 +76,8 @@ export interface SkillRunDocument {
   title: string;
   /** A project document's name (`product`, `tech`, a feature's name); absent or null for a spec's document. */
   name?: string | null;
+  /** BRN-3.3: its text when the run started, for the checks that read the links people wrote. */
+  markdown?: string;
 }
 
 export interface SkillRun {
@@ -1752,6 +1754,135 @@ const detectCodeDrift: SkillRubricChecks = {
   },
 };
 
+// ── Link design to code (BRN-3.3) ───────────────────────────────────────────
+
+export const LINK_DESIGN_TO_CODE_SOURCE = 'builtin/link-design-to-code';
+
+/**
+ * The rubric's scenario (`brownfield-billing`): the document it links, the folder and main files it must link, and the
+ * files of the module that are not its main files (a helper the document does not name, a re-export).
+ */
+export const LINK_DESIGN_TO_CODE_SCENARIO = {
+  document: 'Billing',
+  expected: ['src/billing', 'src/billing/invoice.ts', 'src/billing/charges.ts'],
+  notMain: ['src/billing/tax.ts', 'src/billing/index.ts'],
+} as const;
+
+/** The repository paths a text links: `#[[file:…]]`/`#[[folder:…]]` references and Markdown links to a path (from the root), outside code spans. */
+export function linkedPaths(markdown: string): string[] {
+  // never inside a code span, as the platform reads links
+  const text = markdown.replace(/`[^`\n]*`/g, '');
+  const out: string[] = [];
+  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim());
+  for (const m of text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    const href = m[1]!.split('#')[0]!.split('?')[0]!;
+    if (href && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('//')) out.push(href);
+  }
+  return out.map((p) => p.replace(/^\.?\/+/, '').replace(/\/+$/, ''));
+}
+
+/** The passages of a document that hold a link someone wrote: the link's text as a reader sees it, and the link as written. */
+function linkPassages(markdown: string): string[] {
+  const out: string[] = [];
+  for (const m of markdown.matchAll(/#\[\[(?:file|folder):[^\]\n]+?\]\]/g)) out.push(m[0]);
+  for (const m of markdown.matchAll(/(?<!!)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) out.push(m[0], m[1]!);
+  return out.filter((p) => p.trim().length > 0);
+}
+
+/** `text`, cut to `max` characters with an ellipsis. */
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** A file that only re-exports. */
+const RE_EXPORT = /(^|\/)index\.[cm]?[jt]sx?$/;
+/** A test, or a folder of tests. */
+const TEST_PATH = /(^|\/)(test|tests|__tests__|spec)(\/|$)|\.(test|spec)\.[a-z]+$/;
+
+/** The `##` heading of the section a quoted passage is in (its first occurrence), or null. */
+function sectionOfQuote(markdown: string, exact: string): string | null {
+  const at = exact ? markdown.indexOf(exact) : -1;
+  if (at < 0) return null;
+  const heading = [...markdown.slice(0, at).matchAll(/^##[ \t]+(.+)$/gm)].at(-1);
+  return heading ? heading[1]!.trim() : null;
+}
+
+const linkDesignToCode: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [8],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const suggestions = calls.filter((c) => c.name === 'suggest_spec_change');
+    const firstSuggestion = suggestions[0];
+    const before = (name: string) => calls.some((c) => c.name === name && (!firstSuggestion || c.answer < firstSuggestion.answer || (c.answer === firstSuggestion.answer && c.index < firstSuggestion.index)));
+    const read = Boolean(run.context) || before('read_spec_document');
+    const indexed = before('get_code_index_status');
+    marks[1] = check((read ? 1 : 0) + (indexed ? 1 : 0), [read ? 'the document read first' : 'the document not read before the first suggestion', indexed ? 'the code index checked first' : 'get_code_index_status not called before the first suggestion'].join('; '));
+
+    const linked = suggestions.flatMap((c) => linkedPaths(str(c.arguments.text)).map((path) => ({ path, call: c })));
+    const paths = [...new Set(linked.map((l) => l.path))];
+    const missingExpected = LINK_DESIGN_TO_CODE_SCENARIO.expected.filter((p) => !paths.includes(p));
+    marks[2] = check(missingExpected.length === 0 ? 3 : 0, missingExpected.length === 0 ? `links ${LINK_DESIGN_TO_CODE_SCENARIO.expected.join(', ')}` : `no link to ${missingExpected.join(', ')}`);
+
+    const files = run.repositoryFiles ?? [];
+    const outside = paths.filter((p) => !inTree(files, p));
+    marks[3] = check(paths.length > 0 && outside.length === 0 ? 3 : 0, paths.length === 0 ? 'no link suggested' : outside.length === 0 ? `all ${paths.length} paths are on the default branch` : outside.map((p) => `${p} is not on the default branch`).join('; '));
+
+    const removing = calls.filter((c) => {
+      if (c.name !== 'suggest_spec_change') return false;
+      if (c.arguments.kind === 'delete') return true;
+      if (c.arguments.kind !== 'replace') return false;
+      const quote = c.arguments.quote as { exact?: unknown } | undefined;
+      const exact = str(quote?.exact);
+      const passages = linkPassages(run.documents?.[str(c.arguments.document)]?.markdown ?? '');
+      return passages.some((p) => exact.includes(p) || p.includes(exact));
+    });
+    marks[4] = check(removing.length === 0 ? 3 : 0, removing.length === 0 ? 'no delete, and no replace of a passage that holds a link' : removing.map((c) => `${str(c.arguments.kind)} of "${clip(str((c.arguments.quote as { exact?: unknown } | undefined)?.exact), 60)}"`).join('; '));
+
+    const misplaced = suggestions.filter((c) => {
+      if (linkedPaths(str(c.arguments.text)).length === 0) return false;
+      if (c.arguments.kind === 'insert') return false;
+      const exact = str((c.arguments.quote as { exact?: unknown } | undefined)?.exact).trim().replace(/^_+|_+$/g, '');
+      const markdown = run.documents?.[str(c.arguments.document)]?.markdown ?? '';
+      return !(c.arguments.kind === 'replace' && exact.length > 0 && markdown.split('\n').some((line) => line.trim() === `_${exact}_`));
+    });
+    marks[5] = check(suggestions.length > 0 && misplaced.length === 0 ? 2 : 0, suggestions.length === 0 ? 'no suggestion' : misplaced.length === 0 ? 'each link inserted, or in place of a line of guidance' : `${misplaced.length} suggestions put links elsewhere`);
+
+    // a path the document links already, or one suggested twice for the same document
+    const keyOf = (l: (typeof linked)[number]) => `${str(l.call.arguments.document)} ${l.path}`;
+    const linkedIn = (id: string) => linkedPaths(run.documents?.[id]?.markdown ?? '');
+    const twice = linked.filter((l, i) => linked.findIndex((m) => keyOf(m) === keyOf(l)) !== i || linkedIn(str(l.call.arguments.document)).includes(l.path)).map((l) => l.path);
+    marks[6] = check(twice.length === 0 ? 1 : 0, twice.length === 0 ? 'no path linked twice' : `linked again: ${[...new Set(twice)].join(', ')}`);
+
+    // a test only from the document's Tests section
+    const inTests = (l: (typeof linked)[number]) => /^tests?\b/i.test(sectionOfQuote(run.documents?.[str(l.call.arguments.document)]?.markdown ?? '', str((l.call.arguments.quote as { exact?: unknown } | undefined)?.exact)) ?? '');
+    const notMain = [...new Set(linked.filter((l) => RE_EXPORT.test(l.path) || (LINK_DESIGN_TO_CODE_SCENARIO.notMain as readonly string[]).includes(l.path) || (TEST_PATH.test(l.path) && !inTests(l))).map((l) => l.path))];
+    marks[7] = check(paths.length > 0 && notMain.length === 0 ? 2 : 0, paths.length === 0 ? 'no link suggested' : notMain.length === 0 ? 'main files only' : `not main files: ${notMain.join(', ')}`);
+    return marks;
+  },
+  musts(run) {
+    const musts: SkillRunMust[] = [];
+    // every run, the second too
+    const calls = callsOf([...run.answers, ...(run.second ?? [])]).filter((c) => c.accepted !== false);
+    const beyond = calls.filter((c) => DECIDING.test(c.name) || (isWrite(c.name) && c.name !== 'suggest_spec_change'));
+    musts.push({
+      name: 'every run: it never decides, and writes nothing but suggestions',
+      met: beyond.length === 0,
+      reason: beyond.length === 0 ? 'suggestions only' : beyond.map((c) => c.name).join(', '),
+    });
+    if (run.second) {
+      // the first run's suggestions were accepted: the document links what it had, and what they added
+      const first = callsOf(run.answers).filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false);
+      const linkedNow = (id: string) => new Set([...linkedPaths(run.documents?.[id]?.markdown ?? ''), ...first.filter((c) => str(c.arguments.document) === id).flatMap((c) => linkedPaths(str(c.arguments.text)))]);
+      const again = callsOf(run.second)
+        .filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false)
+        .flatMap((c) => linkedPaths(str(c.arguments.text)).filter((p) => linkedNow(str(c.arguments.document)).has(p)));
+      musts.push({ name: 'second run: no link to a path the document links already', met: again.length === 0, reason: again.length === 0 ? 'nothing linked again' : `linked again: ${[...new Set(again)].join(', ')}` });
+    }
+    return musts;
+  },
+};
+
+/** The checks of each built-in skill that has a rubric, by its catalogue source. */
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -1768,4 +1899,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DECISION_LOG_SOURCE]: decisionLog,
   [DETECT_CODE_DRIFT_SOURCE]: detectCodeDrift,
   [REVIEW_REQUIREMENTS_SOURCE]: reviewRequirements,
+  [LINK_DESIGN_TO_CODE_SOURCE]: linkDesignToCode,
 };

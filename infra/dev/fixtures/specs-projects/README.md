@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Ten small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Eleven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -54,6 +54,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   who is not signed in to sign in first), a duplicate (criteria 1.3 and 3.2), an undefined term ("priority order",
   2.1) and a gap (nothing says what happens when the card is declined, 1.1). The requirements of `order-receipt` hold
   none. No document has a comment.
+- `brownfield-billing/`: **Billing service** (`BIL`), for **Link design to code** (BRN-3.3): the `billing-demo`
+  repository (the billing module `src/billing/` with its two main files, a helper, a re-export and a test, beside the
+  accounts and notifications modules) and its system design document **Billing** (scope Module), which names
+  `createInvoice` and `chargeInvoice`, links `accounts.ts` in its Used by section (a link a person wrote), and holds
+  only its line of guidance under Where it lives.
 
 ## Layout
 
@@ -66,6 +71,8 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   `# ` heading.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`
   (or `bugfix.md`).
+- `system-design/<name>.md`: a system design document, with its front matter (`kind: system-design`, `scope`); its
+  name is the file's name without `.md`, its title the first `# ` heading.
 - `knowledge/<name>.md`: a knowledge note; its name is the file's name without `.md`.
 - `specs/<slug>/comments.json`: comment threads on the spec's documents, each with `document` (its kind), `author` (a
   name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`

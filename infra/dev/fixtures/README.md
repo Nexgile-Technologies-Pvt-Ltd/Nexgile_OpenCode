@@ -22,6 +22,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   `fixtures.json` with the browser test, because the suites that count the installation's
   repositories change with it).
 
+- `billing-demo/` is `acme-dev/billing-demo` (in no installation: a test's own install copies it, as
+  `fakeGithub.installApp(org, { repositories: ['billing-demo'] })` does): a billing module whose two main
+  files make and charge the monthly invoice (`src/billing/invoice.ts`, `src/billing/charges.ts`), with a
+  helper, a re-export, its test and the accounts and notifications modules beside it, for Link design to
+  code (BRN-3.3, `brownfield-billing`) and its browser test.
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

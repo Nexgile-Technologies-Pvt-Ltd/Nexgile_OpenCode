@@ -1,0 +1,7 @@
+import { expect, test } from 'bun:test'
+import { createInvoice } from '../../src/billing/invoice.ts'
+
+test('invoices are numbered per month', () => {
+  expect(createInvoice('a1', '2026-12', [{ description: 'Seats', amountCents: 1000 }], 'US').number).toBe('INV-2026-12-1')
+  expect(createInvoice('a2', '2026-12', [{ description: 'Seats', amountCents: 1000 }], 'US').number).toBe('INV-2026-12-2')
+})

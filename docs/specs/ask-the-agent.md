@@ -167,7 +167,9 @@ the question box's **Model**, beside **Ask**:
   access in between the agent answers without it. A follow-up in the same conversation tells the agent only what
   changed since your last question (another page, another item, or nothing in particular).
 - The project's other documents you read come with the question too, so the agent can answer even when its tools are
-  not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…").
+  not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
+  project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
+  out a steering document's or a spec's.
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 

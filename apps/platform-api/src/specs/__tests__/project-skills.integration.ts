@@ -136,6 +136,7 @@ describe('create', () => {
       'extract-work-items',
       'get-started',
       'house-style',
+      'link-design-to-code',
       'meeting-notes',
       'plan',
       'product-research',

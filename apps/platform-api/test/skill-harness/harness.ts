@@ -383,9 +383,9 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
 /** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
 export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
   return Object.fromEntries([
-    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name }] as const),
+    ...[...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title, name: d.name, markdown: d.markdown }] as const),
     // KB-4: a note's document, by its document id
-    ...fixture.knowledge.map((n) => [n.documentId, { kind: 'knowledge', spec: null, title: n.name }] as const),
+    ...fixture.knowledge.map((n) => [n.documentId, { kind: 'knowledge', spec: null, title: n.name, markdown: n.markdown }] as const),
   ])
 }
 
@@ -1244,12 +1244,13 @@ function promptSkills(skills: readonly FixtureSkill[]) {
 
 /**
  * The documents of the prompt as turns.ts `promptDocuments` reads them: the context document first, then the project's
- * own documents, then the specs' (by spec title, kind, title), with text for those within the budget.
+ * own documents, then the specs' (by spec title, kind, title), then the skills, with text for those within the budget.
  */
 export function promptDocuments(documents: readonly FixtureDocument[], contextId: string | null): { context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] } {
   const rows = [...documents].sort(
     (a, b) =>
       Number(b.id === contextId) - Number(a.id === contextId) ||
+      Number(a.kind === 'skill') - Number(b.kind === 'skill') ||
       Number(a.spec !== null) - Number(b.spec !== null) ||
       (a.spec?.title ?? '').localeCompare(b.spec?.title ?? '', 'en') ||
       (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) ||
@@ -1344,14 +1345,17 @@ const cellLines = (text: string) =>
     .map((line) => (/^\s*\|.*\|\s*$/.test(line) ? line.trim().slice(1, -1).split('|').map((c) => c.trim()).join('\n') : line))
     .join('\n')
 
+/** A Markdown link as the editor's text holds it: its text only (BRN-3.3; an image stays as written). */
+const linkTexts = (text: string) => text.replace(/(?<!!)\[([^\]\n]*)\]\([^)\s]*(?:\s+"[^"]*")?\)/g, '$1')
+
 /**
  * Whether a quote anchors in the document: the forms the server tries (quote-forms.ts), in its text. The text is the
  * Markdown without its marks (`markdownTextLevels`' last level, GRN-1.2: not the Markdown as written, whose `_italics_`
- * the server's text does not hold) and a table cell by cell, as near as the harness gets to the editor's text without
- * the editor.
+ * the server's text does not hold), a link by its text alone, and a table cell by cell, as near as the harness gets to
+ * the editor's text without the editor.
  */
 export function anchorProblem(markdown: string, quote: QuotedPassage, replacement?: string): 'anchor_not_found' | 'anchor_ambiguous' | null {
-  const levels = [cellLines(markdownTextLevels(markdown)[2])]
+  const levels = [cellLines(linkTexts(markdownTextLevels(markdown)[2]))]
   for (const form of quoteForms(quote, replacement)) {
     for (const text of levels) {
       const at: number[] = []

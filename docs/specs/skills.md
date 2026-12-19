@@ -154,7 +154,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
-| Link design to code | BRN-3 (#711) | Not yet |
+| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Not yet |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
 | Compare old specs with current ones | BRN-7 (#718) | Not yet |
@@ -628,6 +628,34 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']`. The run in the browser and the nightly run
   with a real model come with BRN-1.3 (#707), which also serves `shop-demo` from the fake GitHub.
 
+### Link design to code
+
+`link-design-to-code` (category Design, BRN-3.3, issue #714) links a spec's design, a system design document or a
+feature document to the code that implements it ([design-documents.md](design-documents.md#linking-a-document-to-its-code-with-the-agent)).
+**Link to code with agent** in the document's toolbar opens the agent on a new chat about the document with the request
+filled in and the skill chosen; choosing it in the question box works too. The agent:
+
+1. reads the document and lists its links: those people wrote are kept, and no path they point at is suggested again;
+2. checks the code index (`get_code_index_status`) and stops, suggesting nothing, when no repository is connected or
+   one is not indexed;
+3. finds, with its file tools in the repository's checkout, the folder and the main files of each part the document
+   names: no helper the document does not name, no re-export (`index.ts`), no generated code, a test only from a
+   Tests section; only paths it has seen; at most 20 new links an answer;
+4. reads the design writing rules (unless the chat already carries them), then suggests `#[[folder:…]]` and
+   `#[[file:…]]` references with `suggest_spec_change`: in place of the line of guidance of the section for code, or
+   right after the words that name a part, each with a note saying what the code implements;
+5. ends with what it linked for each part and what it found no code for.
+
+- It never suggests a delete, never replaces a passage that holds a link someone wrote, and writes nothing but
+  suggestions. Once a person accepts them, each link's status shows in the document and its Links tab (`ok` while the
+  path is on the default branch).
+- Its rubric is
+  [`link-design-to-code.rubric.md`](../../packages/spec-model/src/skills/rubrics/link-design-to-code.rubric.md), on
+  the fixture `brownfield-billing` (the system design document **Billing**, and the `billing-demo` repository with its
+  billing folder, its two main files, a helper, a re-export and a test); its checks are
+  `RUBRIC_CHECKS['builtin/link-design-to-code']`, and its second run, on the document with the first run's links
+  accepted, must suggest none of them again. The nightly run with a real model is not written yet.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -649,10 +677,12 @@ and nightly with a real model scored by a rubric.
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
-  parts), used by Extract work items, and `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
+  parts), used by Extract work items, `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
   specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
-  and `order-receipt`, which holds none), used by Review requirements. Every project also has a copy of each shipped
-  built-in skill, as a new project does.
+  and `order-receipt`, which holds none), used by Review requirements, and `brownfield-billing`
+  (**Billing service**, `BIL`: the `billing-demo` repository and the system design document **Billing**, which links
+  none of its code yet), used by Link design to code. Every project also has a copy of each shipped built-in skill,
+  as a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
   what a real one holds: the project, its documents, the skills listed and chosen, the writing rules, the conversation

@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-reviews', 'greenfield-start'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-hello', 'brownfield-shop', 'greenfield-checkout', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-reviews', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -474,6 +474,13 @@ describe('each call is checked as the server checks it', () => {
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return' })).toBe('anchor_ambiguous')
     expect(anchorProblem(requirements.markdown, { exact: 'SHALL return', suffix: '`Hello, world!`' })).toBeNull()
     expect(anchorProblem(requirements.markdown, { exact: '## Introduction' })).toBeNull()
+    // BRN-3.3: a Markdown link is its text in the editor's text, so a quote of it as written is not found there
+    const linked = 'Accounts bills its last month: [accounts.ts](/src/accounts/accounts.ts), and ![logo](/logo.png).'
+    expect(anchorProblem(linked, { exact: 'billed: accounts.ts' })).toBe('anchor_not_found')
+    expect(anchorProblem(linked, { exact: 'last month: accounts.ts,' })).toBeNull()
+    expect(anchorProblem(linked, { exact: 'accounts.ts' })).toBeNull()
+    expect(anchorProblem(linked, { exact: '[accounts.ts](/src/accounts/accounts.ts)' })).toBe('anchor_not_found')
+    expect(anchorProblem(linked, { exact: '![logo](/logo.png)' })).toBeNull()
   })
 
   test('a Viewer may read but not suggest, comment or propose; a Commenter may suggest and comment but not propose', async () => {

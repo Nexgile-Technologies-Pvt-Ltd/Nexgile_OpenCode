@@ -8,9 +8,12 @@
  * - after the check the links say is queued (`check.nextCheckAt`: the end of the minute of a change, "Check again", a
  *   retry), `CHECK_PICKUP_MS` after its time and every `CHECK_PICKUP_MS` while it has not run, for at most
  *   `CHECK_WAIT_MAX_MS` past its time (a finished check sends no event);
- * - a few times after "Check again", until the check has run (`followCheck`, for the button's own state).
+ * - a few times after "Check again", until the check has run (`followCheck`, for the button's own state);
+ * - every `CODE_LINKS_READ_MS` while nothing else is waited for and the document has code links its repository checks
+ *   (BRN-3.3): a push to the default branch re-checks them (BRN-3.1) and tells the page nothing, so this is how the
+ *   statuses a push changed show without a reload.
  *
- * Timed reads are made only while a page shows the document.
+ * Timed reads are made only while a page shows the document, and wait while the browser tab is hidden.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DocumentLinkList } from '@nexgile/platform-client'
@@ -32,6 +35,8 @@ export const LINKS_REBUILD_MS = 2000
 export const CHECK_PICKUP_MS = 5000
 /** A check that has not run this long after its time is not waited for (a stopped job runner). */
 export const CHECK_WAIT_MAX_MS = 120_000
+/** A document with code links is read this often while nothing else is waited for (the checks a push queues). */
+export const CODE_LINKS_READ_MS = 30_000
 
 const views = new Map<string, LinksView>()
 const listeners = new Set<() => void>()
@@ -47,6 +52,26 @@ export function nextReadDelay(list: Pick<DocumentLinkList, 'check'>, now: number
   return Math.max(next - now, 0) + CHECK_PICKUP_MS
 }
 
+/**
+ * When to read the links again for a push's check (ms), or null: only for code links the repository checks, while
+ * the checks are not paused.
+ */
+export function pushReadDelay(list: Pick<DocumentLinkList, 'check' | 'items' | 'repositoryId'>): number | null {
+  if (list.check.paused || list.repositoryId === null) return null
+  return list.items.some(l => l.kind === 'code' && l.targetPath !== null && l.status !== 'outside_repo') ? CODE_LINKS_READ_MS : null
+}
+
+/** Runs `read` now, or once the browser tab is shown again (a hidden tab reads nothing). */
+function whenShown(read: () => void): void {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return read()
+  const shown = () => {
+    if (document.visibilityState === 'hidden') return
+    document.removeEventListener('visibilitychange', shown)
+    read()
+  }
+  document.addEventListener('visibilitychange', shown)
+}
+
 /** Reads the document's links at `at` (the earliest of the asked times), while a page shows it. */
 function readAt(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string, at: number): void {
   if (!watchers.get(documentId)) return
@@ -55,7 +80,9 @@ function readAt(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: st
   if (current) clearTimeout(current.timer)
   const timer = setTimeout(() => {
     timers.delete(documentId)
-    void loadLinks(client, orgId, documentId)
+    whenShown(() => {
+      if (watchers.get(documentId)) void loadLinks(client, orgId, documentId)
+    })
   }, Math.max(at - Date.now(), 0))
   timers.set(documentId, { at, timer })
 }
@@ -73,7 +100,7 @@ export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, docu
     try {
       const list = await client.call('specs.designDocs.links', { params: { orgId, documentId } })
       set(documentId, { status: 'ready', list })
-      const delay = nextReadDelay(list, Date.now())
+      const delay = nextReadDelay(list, Date.now()) ?? pushReadDelay(list)
       if (delay !== null) readAt(client, orgId, documentId, Date.now() + delay)
     } catch (error) {
       set(documentId, { status: 'error', list: views.get(documentId)?.list ?? null, error })
