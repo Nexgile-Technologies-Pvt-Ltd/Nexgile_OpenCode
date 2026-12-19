@@ -36,6 +36,7 @@ export const CODE_STATUS_KEYS: Readonly<Record<Connected['codeLinks'][number]['s
 }
 
 export const VIA_KEYS: Readonly<Record<NonNullable<Connected['themes']>[number]['via'][number], string>> = {
+  feature: 'specs.features.connected.via.feature',
   mention: 'specs.features.connected.via.mention',
   spec: 'specs.features.connected.via.spec',
   work_item: 'specs.features.connected.via.workItem',

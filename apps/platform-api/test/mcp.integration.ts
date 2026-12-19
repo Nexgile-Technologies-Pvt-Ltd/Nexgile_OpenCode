@@ -51,7 +51,7 @@ import { createIngestHandler } from '../src/knowledge/ingest.ts'
 import { INGEST_JOB } from '../src/knowledge/queue.ts'
 import { addQuote, createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
 import { createTestCase, deleteTestCase } from '../src/testing/service.ts'
-import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
+import { readItem as readFeedbackItem, readTheme } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -1157,9 +1157,7 @@ describe('feedback (SAG-05)', () => {
       const body = 'I work at night. The white screen hurts my eyes. Dark please.'
       const quote = (themeId: string, words: string) =>
         f.inA(async (tx) => {
-          const theme = (await tx.named('test.theme')<{ id: string; orgId: string; projectId: string; number: number; title: string; description: string | null; status: 'open'; createdBy: string | null; createdAt: Date; updatedAt: Date }>`
-            select id, org_id as "orgId", project_id as "projectId", number, title, description, status, created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"
-            from feedback_themes where org_id = ${tx.orgId} and id = ${themeId}`)[0]!
+          const theme = (await readTheme(tx, themeId))!
           return addQuote(tx, env, { userId: P.owner.userId }, theme, { itemId: night.structuredContent.item.id, text: words, start: body.indexOf(words), end: body.indexOf(words) + words.length })
         }, P.owner.userId)
       await quote(ids.b, 'I work at night.')

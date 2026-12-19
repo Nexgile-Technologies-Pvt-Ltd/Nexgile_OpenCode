@@ -20,6 +20,8 @@ text, never as a link or markup, and is never run.
 | Read quotes on items and themes | yes | yes |
 | Quote words of an item in a theme, remove a quote | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
+| Set a theme's type, priority, feature, assignee, labels and brief | no (they read them) | yes |
+| Be a theme's assignee | no | yes |
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
 
@@ -77,6 +79,34 @@ the theme for all of them) and its links.
 - **Create spec** makes a feature spec named after the theme, linked to it.
 - **Edit** changes the title and description; the status select changes the status. Archived themes are not offered
   when triaging items.
+
+### A theme's details (FB-2)
+
+A theme's page has a **Details** section above its actions. Editors, Admins and Owners change each field there; it is
+saved as soon as it is picked. Viewers and Commenters read them.
+
+| Field | What it holds |
+|---|---|
+| **Type** | **Bug**, **Feature request**, **Enhancement** or **Other**; or not set. |
+| **Priority** | The work items' priorities: **Urgent**, **High**, **Medium**, **Low**, or none (the default). |
+| **Feature** | One feature document of the same project ([Features](features.md)); the link opens it. A feature moved to the trash shows as no feature, and the theme is set to none when the feature is deleted for good. |
+| **Assignee** | A project member who may triage feedback (an Editor, an Admin or an Owner, or an organisation Owner or Admin). |
+| **Labels** | Up to 20 of the project's work item labels, 50 characters each, typed by name (separated by commas) and matched in any case; a name the project does not have yet becomes a new label. **×** removes one. |
+| **Brief** | A short write-up in Markdown, at most 8 KB counted in bytes of UTF-8 (an emoji counts 4). **Write a brief** or **Edit brief** opens it; the counter under it shows the bytes used; **Esc** or **Cancel** leaves it unsaved. FB-3's skills keep it up to date as suggestions. |
+
+- An assignee who leaves the project, or becomes a Viewer or Commenter on it, stops owning their themes: they become
+  unassigned. One who leaves the organisation shows as **Former member** until someone picks another assignee.
+- Deleting a label removes it from every theme. Two people changing the same theme at once both get saved, field by
+  field: the last change of a field wins.
+- The activity log records which fields changed, never the brief's text.
+
+The **Themes** list shows each theme's type, priority, feature, assignee and labels under its title. Filter it by
+**Type** (or none), **Priority**, **Feature** (or none), **Assignee** (a member, **Me** or **Unassigned**) and
+**Label**; filters combine, and **Clear filters** removes them all. **Sort by** also orders by **Priority** (urgent
+first), **Type**, **Feature**, **Assignee** or **Label** (by name, A first; themes without one come last). Filters and
+sort are kept in the page's address, so a filtered list can be shared as a link. A feature's **Connected** tab lists the
+themes set to it ("set to this feature"), next to the ones linked through its specs and work items
+([Features](features.md#everything-connected-to-a-feature)).
 
 ## Quotes
 
@@ -139,8 +169,16 @@ the item after a year (the item itself stays). A request to delete them sooner g
 - API: `POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback` with a token that has the `feedback:write`
   scope: `{ title, body, metadata? }`, where metadata is a flat object of text, number and true/false values, at most
   4 KB. Send an `Idempotency-Key` and reuse it on retries. 120 items an hour per token.
-- MCP: the `submit_feedback` tool sends an item, and `list_feedback_themes` lists the themes
+- MCP: the `submit_feedback` tool sends an item, and `list_feedback_themes` lists the themes with their details and
+  the first 1,000 characters of each brief, filtered by type, priority, assignee (`me`, `none`) or label
   ([MCP](mcp.md#submit_feedback)).
+- API: `GET …/spec-projects/:projectId/themes` takes `type` (or `none`), `priority`, `feature` (a feature's id or
+  `none`), `assignee` (a person's id, `me` or `none`), `label` (a name, any case) and `sort` (`number`, `quotes`,
+  `items`, `priority`, `type`, `feature`, `assignee`, `labels`), and answers with the themes `labels`: those the
+  project's themes have, for the filter. `PATCH /api/v1/orgs/:orgId/themes/:themeId` takes `type`, `priority`,
+  `featureId`, `assigneeId`, `labels` (names) and `brief`; `null` clears a field. A feature that is not a live feature
+  of the project, or an assignee who may not triage, answers 400 `validation_failed` naming `body.featureId` or
+  `body.assigneeId`; a brief over 8 KB answers 422 `invalid_feedback`.
 
 Never put credentials or personal data in feedback sent by an integration: metadata is shown to everyone on the
 project.
@@ -154,6 +192,9 @@ project.
 | "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
 | "These words are not in the item's text…" (Quote in theme) | The words typed are not in the item, or not exactly as written. | Select them in the text, or copy them exactly. |
 | "This item has as many quotes as it can hold (100)…" | The item already has 100 quotes. | Remove a quote it no longer needs. |
+| "That feature is no longer in the project. Pick another one." (theme details) | The feature was moved to the trash or deleted while the page was open. | Pick another feature, or none. |
+| "That person can no longer own this theme…" (theme details) | The person left the project or no longer may triage feedback. | Pick someone else. |
+| "Keep this under 8192 bytes…" (brief) | The brief is longer than 8 KB in bytes. | Shorten it; the counter under it shows the bytes used. |
 | "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |
 | "This form is closed for now." (public form) | Support switched public forms off (`specs.feedback_form`). | Ask support; the API, MCP and members still send feedback. |
 | "This form does not exist, or its link has changed." (public form) | Wrong link, a rotated link, a form that is off, or (for a form that needs a sign-in) a person without a role on the project. | Share the current link from project settings, and check the form is on. |

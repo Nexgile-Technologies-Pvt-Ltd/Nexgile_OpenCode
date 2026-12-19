@@ -49,12 +49,22 @@
  * (`specs.themeQuotes.create`, the exact text and where it is in the body). A theme's page lists its quotes with links
  * back to their items, an item's answer lists its quotes with their themes, and the themes list sorts by how many
  * quotes back each theme (`sort=quotes`) or by its items (`sort=items`). An item may have quotes in several themes.
+ *
+ * FB-2: a theme ready to plan from. Besides its title, description and status it has a type (`THEME_TYPES`, null until
+ * set), a priority (the work item priorities, `none` until set), a feature (a live feature document of its project,
+ * DOC-1), an assignee (a project member who may triage feedback), labels (the project's work item labels, by name: a
+ * name the project does not have yet is added to it, as for work items and test cases) and a brief (Markdown, at most
+ * {@link FEEDBACK_LIMITS.themeBriefBytes} bytes of UTF-8, in the theme's answer; the list says only whether there is
+ * one). The themes list filters by each (`type`, `priority`, `feature`, `assignee`, `label`) and sorts by each
+ * (`sort=priority|type|feature|assignee|labels`); its answer also names the labels its themes use, for the filter. A
+ * feature document's Connected tab lists the themes set to it (`via: 'feature'`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ExternalLinkTitle, ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
+import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
 
@@ -64,6 +74,9 @@ export const FEEDBACK_STATUSES = ['new', 'triaged', 'planned', 'done', 'declined
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
 export const THEME_STATUSES = ['open', 'planned', 'shipped', 'archived'] as const
 export type ThemeStatus = (typeof THEME_STATUSES)[number]
+/** FB-2: what kind of ask a theme is (null until someone sets it). */
+export const THEME_TYPES = ['bug', 'feature_request', 'enhancement', 'other'] as const
+export type ThemeType = (typeof THEME_TYPES)[number]
 export const FEEDBACK_LINK_FROM_KINDS = ['item', 'theme'] as const
 export type FeedbackLinkFromKind = (typeof FEEDBACK_LINK_FROM_KINDS)[number]
 /** WI-7 adds `external`: an `https` address outside Nexgile with an optional title, never fetched by the server. */
@@ -88,6 +101,10 @@ export const FEEDBACK_LIMITS = {
   queryChars: 200,
   /** WI-7: the `external` links of one item or one theme. */
   externalLinks: 20,
+  /** FB-2: a theme's brief, in UTF-8 bytes (8 KB). */
+  themeBriefBytes: 8192,
+  /** FB-2: a theme's labels (as many as a work item's). */
+  themeLabels: WORK_ITEM_LIMITS.labelsPerItem,
 } as const
 
 /**
@@ -107,8 +124,12 @@ export const FEEDBACK_QUOTE_LIMITS = {
   maxOffset: FEEDBACK_LIMITS.bodyChars * 2,
 } as const
 
-/** How the themes list is ordered: by number (oldest first), by quotes or by items (most first, then by number). */
-export const THEME_SORTS = ['number', 'quotes', 'items'] as const
+/**
+ * How the themes list is ordered: by number (oldest first), by quotes or by items (most first), and FB-2's fields: by
+ * priority (Urgent first), by type (in `THEME_TYPES` order), by feature, assignee or first label (by name, A first);
+ * themes without the field come last, and ties go by number.
+ */
+export const THEME_SORTS = ['number', 'quotes', 'items', 'priority', 'type', 'feature', 'assignee', 'labels'] as const
 export type ThemeSort = (typeof THEME_SORTS)[number]
 
 /** The keys people read: `FB-12`, `THM-3`. */
@@ -162,7 +183,7 @@ const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
 /** What `checkFeedbackFields` finds wrong with one field: its path (`body.title`) and the rule it breaks. */
 export interface FeedbackFieldProblem {
   field: string
-  rule: 'required' | 'max_chars' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key' | 'not_in_item'
+  rule: 'required' | 'max_chars' | 'max_bytes' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key' | 'not_in_item'
   max?: number
 }
 
@@ -221,8 +242,11 @@ export function checkFeedbackText(field: string, value: string, opts: { max: num
   return null
 }
 
-/** A theme's title (one line, 1 to 200 characters) and description (at most 1,000), as far as they are given. */
-export function checkThemeFields(input: { title?: string; description?: string | null }, prefix = 'body'): FeedbackFieldProblem[] {
+/**
+ * A theme's title (one line, 1 to 200 characters), description (at most 1,000) and brief (FB-2: Markdown, at most 8 KB
+ * of UTF-8, no control characters but line breaks and tabs), as far as they are given.
+ */
+export function checkThemeFields(input: { title?: string; description?: string | null; brief?: string | null }, prefix = 'body'): FeedbackFieldProblem[] {
   const out: FeedbackFieldProblem[] = []
   if (input.title !== undefined) {
     const p = checkFeedbackText(`${prefix}.title`, input.title, { max: FEEDBACK_LIMITS.themeTitleChars, singleLine: true, required: true })
@@ -231,6 +255,11 @@ export function checkThemeFields(input: { title?: string; description?: string |
   if (input.description !== undefined && input.description !== null) {
     const p = checkFeedbackText(`${prefix}.description`, input.description, { max: FEEDBACK_LIMITS.themeDescriptionChars, singleLine: false, required: false })
     if (p) out.push(p)
+  }
+  if (input.brief !== undefined && input.brief !== null) {
+    const field = `${prefix}.brief`
+    if (utf8Bytes(input.brief) > FEEDBACK_LIMITS.themeBriefBytes) out.push({ field, rule: 'max_bytes', max: FEEDBACK_LIMITS.themeBriefBytes })
+    else if (CONTROL.test(input.brief)) out.push({ field, rule: 'control_characters' })
   }
   return out
 }
@@ -457,6 +486,13 @@ export const ThemeCounts = z.strictObject({
 })
 export type ThemeCounts = z.infer<typeof ThemeCounts>
 
+/** FB-2: the feature document a theme concerns (a live feature of its project; null when none, or it is in the trash). */
+export const ThemeFeature = z.strictObject({ id: Id, name: z.string().max(400), title: z.string().max(1000) })
+export type ThemeFeature = z.infer<typeof ThemeFeature>
+/** FB-2: who owns a theme: their name (null when they have none), and whether they left the organisation since. */
+export const ThemeAssignee = z.strictObject({ userId: Id, name: z.string().max(200).nullable(), former: z.boolean() })
+export type ThemeAssignee = z.infer<typeof ThemeAssignee>
+
 export const Theme = z.strictObject({
   id: Id,
   key: z.string().regex(THEME_KEY_PATTERN),
@@ -465,6 +501,16 @@ export const Theme = z.strictObject({
   title: z.string().max(FEEDBACK_LIMITS.themeTitleChars * 4),
   description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
   status: z.enum(THEME_STATUSES),
+  /** FB-2: what kind of ask it is (null: not set). */
+  type: z.enum(THEME_TYPES).nullable(),
+  /** FB-2: how important it is (the work item priorities; `none` until set). */
+  priority: z.enum(WORK_ITEM_PRIORITIES),
+  feature: ThemeFeature.nullable(),
+  assignee: ThemeAssignee.nullable(),
+  /** FB-2: the theme's labels, by name. */
+  labels: z.array(WorkItemLabel).max(FEEDBACK_LIMITS.themeLabels),
+  /** FB-2: the theme has a brief (its text is in the theme's own answer). */
+  hasBrief: z.boolean(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */
@@ -474,11 +520,32 @@ export const Theme = z.strictObject({
 })
 export type Theme = z.infer<typeof Theme>
 
-export const ThemeDetail = Theme.extend({ links: z.array(FeedbackLink).max(200) })
+export const ThemeDetail = Theme.extend({
+  /** FB-2: the brief of the evidence, Markdown (null: none yet). */
+  brief: z.string().max(FEEDBACK_LIMITS.themeBriefBytes).nullable(),
+  links: z.array(FeedbackLink).max(200),
+})
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 
-export const ThemesQuery = z.strictObject({ status: z.enum(THEME_STATUSES).optional(), sort: z.enum(THEME_SORTS).optional() })
-export const ThemeList = z.strictObject({ items: z.array(Theme).max(1000) })
+/**
+ * The themes list's filters (FB-2 adds all but `status`): `type` and `feature` take `none` (not set), `assignee` takes
+ * `none` (unassigned) or `me`, `label` a label's name (any case).
+ */
+export const ThemesQuery = z.strictObject({
+  status: z.enum(THEME_STATUSES).optional(),
+  sort: z.enum(THEME_SORTS).optional(),
+  type: z.union([z.enum(THEME_TYPES), z.literal('none')]).optional(),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+  feature: z.union([Id, z.literal('none')]).optional(),
+  assignee: z.union([Id, z.literal('none'), z.literal('me')]).optional(),
+  label: LabelName.optional(),
+})
+export type ThemesQuery = z.infer<typeof ThemesQuery>
+export const ThemeList = z.strictObject({
+  items: z.array(Theme).max(1000),
+  /** FB-2: every label the project's themes have (whatever the filters), by name: the choices of the Label filter. */
+  labels: z.array(WorkItemLabel).max(WORK_ITEM_LIMITS.labelsPerProject),
+})
 export type ThemeList = z.infer<typeof ThemeList>
 export const ThemeAnswer = z.strictObject({ theme: ThemeDetail })
 export type ThemeAnswer = z.infer<typeof ThemeAnswer>
@@ -486,11 +553,33 @@ export type ThemeAnswer = z.infer<typeof ThemeAnswer>
 /** Checked by the handler with `checkThemeFields` (422 `invalid_feedback` naming the field). */
 const ThemeTitle = Loose(FEEDBACK_LIMITS.themeTitleChars)
 const ThemeDescription = Loose(FEEDBACK_LIMITS.themeDescriptionChars)
+const ThemeBrief = z.string().max(FEEDBACK_LIMITS.themeBriefBytes * 2)
+/** FB-2: a theme's labels by name (the same name twice, in any case, is refused). */
+const ThemeLabelNames = z
+  .array(LabelName)
+  .max(FEEDBACK_LIMITS.themeLabels)
+  .refine((names) => new Set(names.map((n) => n.toLowerCase())).size === names.length, { message: 'must not repeat a label' })
 
 export const CreateThemeBody = z.strictObject({ title: ThemeTitle, description: ThemeDescription.nullable().optional() })
 export type CreateThemeBody = z.infer<typeof CreateThemeBody>
+/**
+ * A theme's change: only the fields given change. FB-2's fields: `type` and `featureId` and `assigneeId` take null
+ * (clear it), `labels` replaces the theme's labels (empty: none), `brief` null or blank clears it. A feature must be a
+ * live feature document of the theme's project and an assignee a member of it who may triage feedback (422
+ * `validation_failed` naming the field otherwise); the brief over 8 KB answers 422 `invalid_feedback`.
+ */
 export const UpdateThemeBody = z
-  .strictObject({ title: ThemeTitle.optional(), description: ThemeDescription.nullable().optional(), status: z.enum(THEME_STATUSES).optional() })
+  .strictObject({
+    title: ThemeTitle.optional(),
+    description: ThemeDescription.nullable().optional(),
+    status: z.enum(THEME_STATUSES).optional(),
+    type: z.enum(THEME_TYPES).nullable().optional(),
+    priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+    featureId: Id.nullable().optional(),
+    assigneeId: Id.nullable().optional(),
+    labels: ThemeLabelNames.optional(),
+    brief: ThemeBrief.nullable().optional(),
+  })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
 export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
 

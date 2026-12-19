@@ -13,7 +13,8 @@
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
  * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
- * `feedback-quotes.json` (FB-1) of every project with feedback (part `feedback`); a person's export gets `feedback.json`, the items they sent
+ * `feedback-quotes.json` (FB-1) of every project with feedback (part `feedback`; FB-2 adds each theme's type, priority,
+ * feature, assignee and brief); a person's export gets `feedback.json`, the items they sent
  * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
  */
@@ -231,7 +232,7 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
           select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, created_at, updated_at
           from feedback_items where org_id = ${orgId} and project_id = ${p.id} order by number`,
         themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
-          select id, org_id, project_id, number, title, description, status, created_by, created_at, updated_at
+          select id, org_id, project_id, number, title, description, status, type, priority, feature_id, assignee_id, brief, created_by, created_at, updated_at
           from feedback_themes where org_id = ${orgId} and project_id = ${p.id} order by number`,
         links: await tx.named('feedback.export_links')<Record<string, unknown>>`
           select id, org_id, project_id, from_kind, from_id, to_kind, to_id, url, title, created_by, created_at
@@ -255,6 +256,12 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         title: t.title,
         description: t.description,
         status: t.status,
+        // FB-2's fields (labels are not exported, as for work items and test cases)
+        type: t.type,
+        priority: t.priority,
+        featureId: t.feature_id,
+        assigneeId: t.assignee_id,
+        brief: t.brief,
         createdBy: t.created_by,
         createdAt: iso(t.created_at as Date),
         updatedAt: iso(t.updated_at as Date),

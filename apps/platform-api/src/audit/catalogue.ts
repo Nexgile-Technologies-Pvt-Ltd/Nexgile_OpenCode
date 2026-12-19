@@ -2053,8 +2053,13 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.theme_updated': {
     targetType: 'feedback_theme',
-    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['title', 'description', 'status'])).min(1).max(3), status: z.enum(THEME_STATUSES) }),
-    description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
+    details: z.strictObject({
+      project_id: Uuid,
+      number: Count,
+      fields: z.array(z.enum(['title', 'description', 'status', 'type', 'priority', 'feature', 'assignee', 'labels', 'brief'])).min(1).max(9),
+      status: z.enum(THEME_STATUSES),
+    }),
+    description: "A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
   'feedback.proposals_accepted': {

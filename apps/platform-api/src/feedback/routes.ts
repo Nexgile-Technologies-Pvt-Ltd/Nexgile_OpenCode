@@ -77,8 +77,10 @@ import {
   readQuote,
   readTheme,
   themeCounts,
+  themeExtras,
   themeItemNumbers,
   themeJson,
+  themeLabelsOfProject,
   type LinkRow,
   type ThemeRow,
 } from './store.ts'
@@ -115,8 +117,9 @@ async function canTriage(ctx: RequestContext, tx: OrgTx, projectId: string): Pro
 async function themeDetail(tx: OrgTx, theme: ThemeRow) {
   const counts = await themeCounts(tx, [theme.id])
   const quotes = await quoteCounts(tx, [theme.id])
-  const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, quotes.get(theme.id) ?? 0)
-  return { ...base, links: await linksOf(tx, 'theme', theme.id) }
+  const extras = await themeExtras(tx, [theme])
+  const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, quotes.get(theme.id) ?? 0, extras.get(theme.id))
+  return { ...base, brief: theme.brief, links: await linksOf(tx, 'theme', theme.id) }
 }
 
 async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpdate = false): Promise<ThemeRow> {
@@ -250,7 +253,13 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return { items: await listThemes(tx, params.projectId, query.status, query.sort) }
+        const { sort, assignee, ...filters } = query
+        // FB-2: `assignee=me` is the person asking (a token's or a client's person too); without one, nobody's
+        const me = 'userId' in ctx.principal ? ctx.principal.userId : null
+        const who = assignee === 'me' ? me : assignee
+        const labels = await themeLabelsOfProject(tx, params.projectId)
+        if (assignee === 'me' && !who) return { items: [], labels }
+        return { items: await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort), labels }
       },
     },
 

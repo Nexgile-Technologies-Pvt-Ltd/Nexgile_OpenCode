@@ -64,7 +64,8 @@ groups:
 - **Code links** in the feature's text, with the status of their last check (**Found on the default branch**,
   **Not found on the default branch**, **Outside the repository** or **Not checked yet**);
 - **Test cases** that cover a criterion of those specs;
-- **Feedback themes** the feature mentions, or that are linked to one of its specs or their work items.
+- **Feedback themes** set to the feature (a theme's **Feature** field, FB-2: "set to this feature"), the feature
+  mentions, or that are linked to one of its specs or their work items ([Feedback](feedback.md#a-themes-details-fb-2)).
 
 Each row opens its item. Only the groups with something in them are shown; a group longer than the tab lists says
 **Showing 200 of 205.** The tab reads everything again when something in the project changes.

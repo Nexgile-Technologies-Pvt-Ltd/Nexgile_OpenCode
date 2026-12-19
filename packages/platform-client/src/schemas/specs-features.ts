@@ -32,7 +32,7 @@
  * DOC-6: what is connected to a feature, in groups: the specs that change it (open ones first), their design
  * documents, the system design documents it links to or that link to it, its specs' work items with their status, its
  * own code links with their status, the test cases that check its specs' criteria (TST-1), and the feedback themes it
- * mentions or that are linked to its specs or their work items. Only what the person may read is in it: the test
+ * mentions or that are linked to its specs or their work items, and (FB-2) the themes whose feature it is. Only what the person may read is in it: the test
  * cases need `tests.read` and the Tests module on (`testCases: null` otherwise), the themes `feedback.read`
  * (`themes: null`); a person with only a share of the feature gets 404, as for its links. Each group holds at most
  * {@link FEATURE_CONNECTED_MAX} rows; `counts` has the whole numbers. 409 `conflict` (`not_feature`) for a document
@@ -207,7 +207,8 @@ export const FEATURE_CONNECTED_MAX = { specs: 100, designs: 100, systemDesigns: 
 /** How a system design document is connected to the feature: the feature links to it, it links to the feature, or both. */
 export const CONNECTED_DIRECTIONS = ['to', 'from', 'both'] as const
 /** How a feedback theme is connected: the feature's text mentions it, or it is linked to one of its specs or their work items. */
-export const CONNECTED_THEME_VIA = ['mention', 'spec', 'work_item'] as const
+/** How a theme is connected to a feature: FB-2's theme set to it, a mention in its text, a link to one of its specs or work items. */
+export const CONNECTED_THEME_VIA = ['feature', 'mention', 'spec', 'work_item'] as const
 
 export const FeatureConnected = z.strictObject({
   feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) }),
@@ -263,7 +264,7 @@ export const FeatureConnected = z.strictObject({
     .nullable(),
   /** The feedback themes it mentions or that are linked to its specs or their work items, by number; null without `feedback.read`. */
   themes: z
-    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(200), status: z.enum(THEME_STATUSES), via: z.array(z.enum(CONNECTED_THEME_VIA)).min(1).max(3) }))
+    .array(z.strictObject({ id: Id, number: z.number().int().min(1), title: z.string().max(200), status: z.enum(THEME_STATUSES), via: z.array(z.enum(CONNECTED_THEME_VIA)).min(1).max(CONNECTED_THEME_VIA.length) }))
     .max(FEATURE_CONNECTED_MAX.themes)
     .nullable(),
   /** How many there are of each (a group past its most lists the first ones). */

@@ -346,6 +346,11 @@
  * assignee with the proposal's, which the project home and the agent drawer read, add 676 bytes minified and 130 gzip
  * (398,163 and 93,167 on Linux before them, with WI-1; 398,839 and 93,297 with them), past 389 KB by 503 bytes and
  * 91 KB gzip by 113. The budget is now 390 KB minified and 92 KB gzip.
+ *
+ * FB-2 (2026-12-19): a feedback theme's type, priority, feature, assignee, labels and brief in its schemas, the themes
+ * list's filters and sorts, and the change's body, which the Themes and theme pages read, add 1,435 bytes minified and
+ * 401 gzip (398,869 and 93,299 on Linux before them, with GRN-1.3; 400,304 and 93,700 with them), past 390 KB by 944
+ * bytes. The budget is now 391 KB minified; 92 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -361,7 +366,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 390 * 1024, gzipBytes: 92 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 391 * 1024, gzipBytes: 92 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

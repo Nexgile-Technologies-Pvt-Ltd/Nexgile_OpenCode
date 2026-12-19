@@ -821,8 +821,8 @@ feature has no file, so no path link reaches it), each with `direction` `to`, `f
 items with `status` and the project's own `statusName`; the feature's `code` links with their check status; the live
 test cases linked to a criterion of those specs (`test_case_criteria`), **null** unless the person has `tests.read` on
 the project while `specs.tests` is on for them (a token's scopes count); and the feedback themes it mentions
-(`spec_document_mentions`, DOC-4) or that are linked to one of those specs or their work items (`feedback_links`),
-each with `via`, **null** without `feedback.read`. Rights: `specs.document.read` on `spec_document` without the
+(`spec_document_mentions`, DOC-4), that are set to it (`feedback_themes.feature_id`, FB-2) or that are linked to one
+of those specs or their work items (`feedback_links`), each with `via` (`feature`, `mention`, `spec`, `work_item`), **null** without `feedback.read`. Rights: `specs.document.read` on `spec_document` without the
 document's shares, so a person with only a share of the feature, someone with no role on a private project and
 another organisation get 404, as for the links and backlinks routes; 409 `conflict` (`details.reason: 'not_feature'`)
 for a document that is not a feature. Limits: `FEATURE_CONNECTED_MAX` rows a group (100 specs, designs and system
@@ -1192,6 +1192,30 @@ quotes (422 `limit_reached`). The same theme, item and place answers the quote t
 themes list hold `quoteCount`, and `specs.themes.list` takes `sort` (`number`, `quotes`, `items`). Audit:
 `feedback.quote_added` and `feedback.quote_removed` (`{ project_id, theme_id, item_id, start, end }`, never the words).
 Route rules: reads 600 and writes 120 a minute per person, as the other feedback routes.
+
+**A theme's details (FB-2, migration `0141`, `src/feedback/service.ts` `updateTheme`, `store.ts` `themeExtras`,
+`listThemes`, `sortThemes`)**: `feedback_themes` gains `type` (`bug`, `feature_request`, `enhancement`, `other`, null),
+`priority` (the work item priorities, default `none`), `feature_id` (a `spec_documents` row of the organisation, set
+null when it is deleted), `assignee_id` (`users`, set null when the person is deleted) and `brief` (Markdown, 1 to
+8,192 bytes); `feedback_theme_labels` holds its labels (the project's `work_item_labels`, removed with the label or
+the theme; RLS by organisation). `PATCH /themes/:themeId` (`specs.themes.update`, `feedback.triage`) takes `type`,
+`priority`, `featureId`, `assigneeId`, `labels` (names: at most 20, none twice in any case; a name the project lacks
+is created as `labelIds` does for work items) and `brief` (trimmed; blank clears it), null clearing each. The feature
+must be a live feature of the theme's project and the assignee a person with `feedback.triage` on it (else 400
+`validation_failed` naming `body.featureId` or `body.assigneeId`); the brief goes through `checkThemeFields` (422
+`invalid_feedback`, rule `max_bytes` or `control_characters`). A refused field leaves the whole call unsaved; a call
+that changes nothing writes no audit row. Audit `feedback.theme_updated` lists the changed `fields`, never the brief.
+`specs.members.put` and `.remove` call `unassignThemesUnlessTriager`, so a person who leaves a project or loses
+`feedback.triage` on it stops owning its themes. A theme's answer and the themes list hold `type`, `priority`,
+`feature` (`{ id, name, title }` of a live feature, else null), `assignee` (`{ userId, name, former }`: `former` once
+they left the organisation, whose name PLT-04's `users` policy then hides), `labels` (`{ id, name, colour }`, by name)
+and `hasBrief`; only the theme's answer holds `brief`. `specs.themes.list` takes `type` (or `none`), `priority`,
+`feature` (an id or `none`, which also matches a feature in the trash), `assignee` (an id, `me` or `none`; `me` with a
+token of no person matches nothing), `label` (any case) and `sort` (`number`, `quotes`, `items`, `priority`, `type`,
+`feature`, `assignee`, `labels`: missing values last, ties by number), and answers `{ items, labels }`, `labels`
+being those the project's themes have, for the filter. `GET /documents/:documentId/connected` lists the themes set to the feature with `via`
+`feature`. The organisation export's `themes.json` holds the new columns (`feedback_theme_labels` is not exported:
+its labels are in `work_item_labels`).
 
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
