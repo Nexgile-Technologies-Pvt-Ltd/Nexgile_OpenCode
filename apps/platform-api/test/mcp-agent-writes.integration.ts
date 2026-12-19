@@ -2348,7 +2348,7 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
     })
   })
 
-  test('the kill switch specs.agent_extract_work_items: a call with a source is refused saying what to do; without one it goes; on again, with one it goes', async () => {
+  test("the kill switch specs.agent_extract_work_items: a call with a source is refused saying what to do; without one it goes, with its items' links (BRN-6); on again, with one it goes", async () => {
     const turn = await turnOf(f.people.editor)
     const stamp = Date.now().toString(36)
     await setFlag('specs.agent_extract_work_items', { enabled: false })
@@ -2359,7 +2359,8 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
       await withTurn(turn, async (c) => {
         const refused = await call(c, 'propose_work_items', { source: design().id, items: [item(`Off ${stamp}`)], summary: 'From the design' })
         expect([codeOf(refused), messageOf(refused)]).toEqual(['feature_disabled', 'Extracting work items from a document is turned off for now in this organisation: list the items in your answer instead.'])
-        const plain = await call(c, 'propose_work_items', { items: [item(`Plain ${stamp}`)], summary: 'Without a source' })
+        // BRN-6: an import's items without the source still carry their tickets' links, to the backlog
+        const plain = await call(c, 'propose_work_items', { items: [{ ...item(`Plain ${stamp}`), link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-9', title: 'SHOP-9' } }], summary: 'Without a source' })
         expect(plain.isError).toBeUndefined()
       })
     } finally {
@@ -2371,6 +2372,7 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
       expect(res.isError).toBeUndefined()
     })
     expect((await proposalsOf(turn.messageId)).map((p) => (p as { source?: unknown }).source ?? null)).toEqual([null])
+    expect((await proposalsOf(turn.messageId)).map((p) => (p as { items: Array<{ link?: unknown }> }).items.map((i) => i.link ?? null))).toEqual([[{ url: 'https://acme-shop.atlassian.net/browse/SHOP-9', title: 'SHOP-9' }]])
   })
 })
 
