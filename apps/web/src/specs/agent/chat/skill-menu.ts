@@ -27,6 +27,8 @@ export interface ChatSkill {
   category: SkillCategoryName
   /** A built-in skill's copy (SSK-3), not one the team wrote. */
   builtin: boolean
+  /** A built-in copy's source (`builtin/draft-test-cases`), null for one the team wrote (TST-2.2 finds its skill by it). */
+  source?: string | null
 }
 
 export const chatSkillOf = (s: Pick<SkillSummary, 'id' | 'name' | 'title' | 'description' | 'category' | 'source'>): ChatSkill => ({
@@ -36,6 +38,7 @@ export const chatSkillOf = (s: Pick<SkillSummary, 'id' | 'name' | 'title' | 'des
   description: s.description,
   category: s.category,
   builtin: s.source !== null,
+  source: s.source,
 })
 
 // ── the "/" in the box ──────────────────────────────────────────────────────

@@ -181,7 +181,9 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   it** leads to the case, or to the Draft list when there are several. The agent never makes a case Active: a person
   reviews each one and activates it. Every criterion id the agent names must be one of the spec's when it proposes
   (an unknown id is refused, and the agent corrects it); a criterion taken out of the requirements before you press
-  refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made.
+  refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made. **Draft test
+  cases** on a requirements document and **Draft from requirements** on the Test cases list open the drawer with the
+  request filled in and the built-in skill **Draft test cases** chosen ([tests.md](tests.md#drafting-cases-with-the-agent)).
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:

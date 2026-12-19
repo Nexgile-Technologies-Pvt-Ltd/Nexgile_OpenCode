@@ -20,6 +20,7 @@
  * browser only; a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
+import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
@@ -34,6 +35,7 @@ import { addToChat, addToChatShown } from './chat/add-to-chat'
 import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
+import { draftActionShown, draftTestCasesWithAgent, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 
 const deps = { client: platform }
 
@@ -103,6 +105,23 @@ function analyze(ctx: SpecDocumentContext): void {
   startAnalysis(analyzeStoreFor(platform, ctx), ctx)
 }
 
+/**
+ * TST-2.2: Draft test cases opens the drawer on a new chat with the request (the spec's title and slug), the project's
+ * copy of the skill chosen, and this document as the chip; nothing is sent. Without the spec's slug (its read failed)
+ * the request names this document instead.
+ */
+function draftTestCases(ctx: SpecDocumentContext): void {
+  if (!ctx.specId) return
+  const from = typeof document === 'undefined' ? null : document.activeElement
+  // Escape pressed while the spec is read keeps the drawer closed
+  const watch = watchDrawerClose()
+  const open = (request: string) => void draftTestCasesWithAgent({ orgId: ctx.orgId, projectId: ctx.projectId, request, from, watch }).finally(() => watch.stop())
+  platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId: ctx.specId } }).then(
+    (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })),
+    () => open(i18n.t('specs.tests.draft.requestHere')),
+  )
+}
+
 if (typeof window !== 'undefined') {
   const removals = [
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
@@ -138,6 +157,8 @@ if (typeof window !== 'undefined') {
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
     registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
+    // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
+    registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

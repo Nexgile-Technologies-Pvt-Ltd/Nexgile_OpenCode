@@ -379,3 +379,20 @@ export function parseLabelLine(line: string): string[] {
   }
   return out
 }
+
+// ---- TST-2.2: a case Ask the agent drafted ----
+
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CHAT_REF = 'agent-chat:'
+
+/**
+ * A case made with **Create drafts** under an answer of Ask the agent (source `agent`, source reference
+ * `agent-chat:<chat id>`): the page says so, and links the chat for the person who created the case (a chat is its
+ * person's own: nobody else may open it). Null for any other case.
+ */
+export function draftedFromChat(tc: Pick<TestCase, 'source' | 'sourceRef' | 'createdBy'>, me: string | null, askPage: string): { href: string | null } | null {
+  if (tc.source !== 'agent' || !tc.sourceRef?.startsWith(CHAT_REF)) return null
+  const chatId = tc.sourceRef.slice(CHAT_REF.length)
+  if (!CHAT_ID.test(chatId)) return { href: null }
+  return { href: me !== null && tc.createdBy?.id === me ? `${askPage}?chat=${encodeURIComponent(chatId.toLowerCase())}` : null }
+}

@@ -426,6 +426,26 @@ reference, linked to their criteria. The agent never makes a case Active: review
 criterion, are the preconditions and data there, does each step have an observable result) and set it Active. Anyone
 who reads the project's tests may have the agent draft cases; Create drafts needs an Editor, Admin or Owner.
 
+Two buttons start it with the built-in skill **Draft test cases** ([skills.md](skills.md#draft-test-cases)), for
+people who may write cases:
+
+- **Draft test cases** in the toolbar of a spec's requirements or bugfix document (in every mode; not on a document
+  that is only shared with you).
+- **Draft from requirements** on the Test cases list, beside **+ Test case**: pick a spec that has a requirements or
+  bugfix document (the only one is picked for you). A spec deleted after the dialog listed it is said so when you press
+  **Open the agent**, and the list is read again.
+
+Each opens the agent drawer on a new chat with the request filled in ("Draft acceptance test cases for the spec … from
+its acceptance criteria. Include preconditions, steps and an observable expected result for each step."), the skill
+chosen and the requirements as the question's context (the document's chip, or on the list the document added to the
+question). Nothing is sent until you press Send, so add to the request first if you like ("only requirement 2"); what
+you had typed in the box stays after it. A project without its copy of the skill gets the request alone (**Add
+built-in skill** on the Skills tab brings it back). You can also paste or attach cases written elsewhere (text,
+Markdown or CSV) and ask the agent to turn them into cases.
+
+A case made this way says "Drafted by the agent from a chat" beside its creator; for the person who created it, **Open
+the chat** goes to the chat on the Agent page (a chat is its person's own, so nobody else gets the link).
+
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
@@ -435,3 +455,5 @@ attached to a case, an execution or a bug, and a work item done meanwhile does n
 were; the item's next move to Done, or a link removed, resolves them once it is on again). No case, run, result or bug
 is deleted. The agent's drafting has its own switch, `specs.agent_test_cases`
 ([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)), which takes only `propose_test_cases` away.
+**Draft test cases** and **Draft from requirements** show only while `specs.agent_chat`, `specs.agent_writes`,
+`specs.tests` and `specs.agent_test_cases` are all on.

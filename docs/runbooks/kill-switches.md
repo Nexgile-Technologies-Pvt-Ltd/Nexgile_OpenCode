@@ -290,7 +290,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: a new turn is not told about the Specs tool `propose_test_cases`, so the agent writes the cases
   in its answer's text; the tool is not listed, and a call answers `feature_disabled` (saying to put the cases in the answer) while the turn goes on. **Keeps
   working**: the rest of the chat and its other proposals, and **Create drafts** on cases proposed earlier (it needs
-  `specs.tests` on). To stop the Tests module itself, including Create drafts, use `specs.tests`.
+  `specs.tests` on). **Draft test cases** (a requirements document's toolbar) and **Draft from requirements** (the Test
+  cases list) are hidden. To stop the Tests module itself, including Create drafts, use `specs.tests`.
 - **Command and back on**: `kill specs.agent_test_cases` (or `set specs.agent_test_cases --deny-org <slug>` for one
   organisation), then `set specs.agent_test_cases --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 

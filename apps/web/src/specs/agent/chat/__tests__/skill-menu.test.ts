@@ -135,7 +135,7 @@ describe('suggestions per page', () => {
 
   test("a skill from the list keeps what the menu shows; a built-in skill's copy says so", () => {
     const summary = { id: ID(1), name: 'requirements-writing-rules', title: 'Requirements writing rules', description: 'How to write them.', category: 'requirements', source: 'writing-rules/requirements' } as Pick<SkillSummary, 'id' | 'name' | 'title' | 'description' | 'category' | 'source'>
-    expect(chatSkillOf(summary)).toEqual({ id: ID(1), name: 'requirements-writing-rules', title: 'Requirements writing rules', description: 'How to write them.', category: 'requirements', builtin: true })
+    expect(chatSkillOf(summary)).toEqual({ id: ID(1), name: 'requirements-writing-rules', title: 'Requirements writing rules', description: 'How to write them.', category: 'requirements', builtin: true, source: 'writing-rules/requirements' })
     expect(chatSkillOf({ ...summary, source: null }).builtin).toBe(false)
   })
 

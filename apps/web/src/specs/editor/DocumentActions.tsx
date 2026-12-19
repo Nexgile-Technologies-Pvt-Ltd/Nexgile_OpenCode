@@ -1,13 +1,14 @@
 /**
  * The buttons later issues add to the spec page (SPC-03 step 7): `registerSpecDocumentAction` with placement `toolbar`
  * shows in the document toolbar, with placement `selection` in the menu beside selected text (only while text is
- * selected). Each shows while its `visible(ctx)` says so; one whose `visible` throws is hidden and reported. A `run`
+ * selected). Each shows while its `visible(ctx)` says so (read again when the kill switches change); one whose `visible` throws is hidden and reported. A `run`
  * that fails shows its own message under the buttons, never a blank page.
  *
  * The selection menu follows the editor in the page's order, so Tab from the editor reaches it.
  */
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { flagsStore } from '../../shell/flags'
 import { shownActions, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -30,8 +31,14 @@ function report(error: unknown, id: string) {
   reportEditorProblem(error, 'action', id)
 }
 
+/** An action's `visible` may read the organisation's kill switches: the buttons follow an answer that changes one. */
+function useFlagsVersion(): number {
+  return useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+}
+
 export function DocumentToolbar({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
+  useFlagsVersion()
   const actions = shownActions(useSpecDocumentActions(), 'toolbar', ctx, report)
   const { failure, run } = useRun(ctx)
   if (actions.length === 0) return null
@@ -57,6 +64,7 @@ export interface MenuPlace {
 
 export function SelectionMenu({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
   const { t } = useTranslation()
+  useFlagsVersion()
   const actions = shownActions(useSpecDocumentActions(), 'selection', ctx, report)
   const { failure, run } = useRun(ctx)
   if ((actions.length === 0 || !place) && !failure) return null

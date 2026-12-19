@@ -1,0 +1,164 @@
+/**
+ * TST-2.2: the two ways into the built-in skill **Draft test cases** (`builtin/draft-test-cases`, SSK-3's catalogue;
+ * the skill and its rubric are in `@nexgile/spec-model`).
+ *
+ * - **Draft test cases** in the toolbar of a spec's requirements (or bugfix) document: the drawer's chip is already that
+ *   document (the editor names it), so the question carries the spec as its context.
+ * - **Draft from requirements** on the Test cases list: the person picks a spec, and its requirements document goes
+ *   with the question as a reference (AGT-4's chip), while the references' switch is on.
+ *
+ * Both open the agent drawer on a new chat with the request filled in (`specs.tests.draft.request`, the spec's title and
+ * slug: the words of the skill's description, so the agent finds the skill by itself if the copy is gone) and the
+ * project's copy of the skill chosen. Nothing is sent: the person reads the request, may add to it, and sends it. What
+ * they had typed in the box stays, after the request. A project without its copy (made before the skill shipped, or a
+ * team deleted it) gets the request without a skill; **Add built-in skill** on the Skills tab brings it back.
+ *
+ * Shown to people who may write test cases (the cases are theirs to create) while Ask the agent, the agent's writes,
+ * the Tests tab and drafting test cases are on (`specs.agent_chat`, `specs.agent_writes`, `specs.tests`,
+ * `specs.agent_test_cases`), on a document of the person's own project (not one shared with them alone).
+ */
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { flagsStore } from '../../shell/flags'
+import { platform } from '../../shell/platform'
+import { addToChatShown } from '../agent/chat/add-to-chat'
+import { agentDrawerSnapshot, openAgentDrawer, subscribeAgentDrawer } from '../agent/chat/drawer-state'
+import { documentLabel, referenceKey, type DraftReference } from '../agent/chat/references'
+import { skillsSourceFor, type ChatSkill } from '../agent/chat/skill-menu'
+import { chatStoreFor, type ChatClient } from '../agent/chat/store'
+import type { SpecDocumentContext } from '../editor/registries'
+
+/** The built-in skill's source (`DRAFT_TEST_CASES_SOURCE` of `@nexgile/spec-model/skills/draft-test-cases`, whose catalogue stays out of the web app). */
+export const DRAFT_TEST_CASES_SOURCE = 'builtin/draft-test-cases'
+
+/** The kill switches the two buttons need, all on. */
+export const DRAFT_FLAGS = ['specs.agent_chat', 'specs.agent_writes', 'specs.tests', 'specs.agent_test_cases'] as const
+
+/** Document kinds whose criteria cases are drafted from. */
+export const CRITERIA_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix']
+
+/** The four switches are on in the organisation (off only when the platform said so). */
+export function draftFlagsOn(orgId: string, isOn: (orgId: string, key: (typeof DRAFT_FLAGS)[number]) => boolean = (o, k) => flagsStore.isOn(o, k)): boolean {
+  return DRAFT_FLAGS.every((key) => isOn(orgId, key))
+}
+
+/**
+ * **Draft test cases** shows in the toolbar of a spec's requirements or bugfix document, in every mode, for a person of
+ * the project who may edit it (an Editor, Admin or Owner, who may also write test cases), not on a document shared with
+ * them alone.
+ */
+export function draftActionShown(ctx: Pick<SpecDocumentContext, 'orgId' | 'kind' | 'specId' | 'allowed' | 'shared'>, flagsOn: (orgId: string) => boolean = draftFlagsOn): boolean {
+  return ctx.specId !== null && CRITERIA_KINDS.includes(ctx.kind) && !ctx.shared && ctx.allowed.includes('document.edit') && flagsOn(ctx.orgId)
+}
+
+/** The spec a request names: its title and slug. */
+export interface DraftSpec {
+  title: string
+  slug: string
+}
+
+/** A spec's title as the request quotes it: one line, at most 120 characters. */
+export function requestTitle(title: string): string {
+  const line = title.replace(/\s+/g, ' ').trim()
+  return line.length <= 120 ? line : `${line.slice(0, 119).trimEnd()}…`
+}
+
+/** The box's text: the request, then what the person had typed (once: a second press does not repeat it). */
+export function draftWith(request: string, typed: string): string {
+  if (typed === request || typed.startsWith(`${request}\n`)) return typed
+  return typed.trim() ? `${request}\n\n${typed}` : request
+}
+
+/** The project's copy of the skill among its skills, or null. */
+export function draftSkillOf(skills: readonly ChatSkill[]): ChatSkill | null {
+  return skills.find((s) => s.source === DRAFT_TEST_CASES_SOURCE) ?? null
+}
+
+/** A spec's requirements (or bugfix) document as a chip of the box: "<spec>: <document>". */
+export function criteriaReference(spec: DraftSpec, document: { id: string; title: string }): DraftReference {
+  const ref = { kind: 'document' as const, id: document.id }
+  return { key: referenceKey(ref), ref, kind: 'document', label: documentLabel({ title: document.title, specTitle: spec.title }) }
+}
+
+/** Which documents of a spec cases are drafted from (requirements first), or null when it has none. */
+export function criteriaDocumentOf<D extends { id: string; kind: SpecDocumentKind; title: string }>(documents: readonly D[]): D | null {
+  for (const kind of CRITERIA_KINDS) {
+    const d = documents.find((x) => x.kind === kind)
+    if (d) return d
+  }
+  return null
+}
+
+export interface DraftInput {
+  orgId: string
+  projectId: string
+  /** The request, filled in (`specs.tests.draft.request`). */
+  request: string
+  /** The requirements document as a chip (the Test cases list); none on the document itself. */
+  reference?: DraftReference | null
+  from?: Element | null
+  /**
+   * Since when a close of the drawer counts (`watchDrawerClose`, started when the button was pressed): a person who
+   * closed it while the request was read keeps it closed. Started here when not given.
+   */
+  watch?: DrawerCloseWatch
+  client?: ChatClient
+  /** AGT-4's references are on (`specs.agent_chat_references`): the chip goes with the question only then. */
+  referencesOn?: (orgId: string) => boolean
+}
+
+/**
+ * What happened: the skill chosen, the request alone (no copy of the skill, or the skills could not be read), or
+ * nothing at all (`closed`: the person closed the drawer before the chat was set up).
+ */
+export type DraftOutcome = 'skill' | 'noSkill' | 'closed'
+
+/** Whether the person closed the agent drawer since the watch started. */
+export interface DrawerCloseWatch {
+  closed(): boolean
+  stop(): void
+}
+
+/**
+ * Watches the drawer for a close from now on: a press of **Draft test cases** reads the spec and the skills first, and
+ * Escape pressed meanwhile must not be undone by the drawer opening again a moment later.
+ */
+export function watchDrawerClose(): DrawerCloseWatch {
+  let open = agentDrawerSnapshot().open
+  let closed = false
+  const stop = subscribeAgentDrawer(() => {
+    const now = agentDrawerSnapshot().open
+    if (open && !now) closed = true
+    open = now
+  })
+  return { closed: () => closed, stop }
+}
+
+/** Opens the drawer on a new chat with the request, the skill and the reference; sends nothing. */
+export async function draftTestCasesWithAgent(input: DraftInput): Promise<DraftOutcome> {
+  const watch = input.watch ?? watchDrawerClose()
+  try {
+    return await draftWithWatch(input, watch)
+  } finally {
+    if (!input.watch) watch.stop()
+  }
+}
+
+async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promise<DraftOutcome> {
+  if (watch.closed()) return 'closed'
+  const client = input.client ?? platform
+  const store = chatStoreFor(client, { orgId: input.orgId, projectId: input.projectId })
+  const skills = skillsSourceFor(client, input.orgId, input.projectId)
+  // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
+  const loaded = skills.load()
+  await store.open(null)
+  store.setDraft(draftWith(input.request, store.snapshot().draft))
+  const ref = input.reference
+  const referencesOn = input.referencesOn ?? addToChatShown
+  if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])
+  // closed while the chats were read: the request waits in the box, and the drawer stays closed
+  if (!watch.closed()) openAgentDrawer(input.from !== undefined ? { from: input.from } : {})
+  await loaded
+  const skill = draftSkillOf(skills.snapshot().skills)
+  if (skill) store.chooseSkill(skill)
+  return skill ? 'skill' : 'noSkill'
+}

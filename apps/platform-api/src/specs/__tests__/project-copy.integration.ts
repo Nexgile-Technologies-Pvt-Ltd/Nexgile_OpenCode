@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ProjectCopy, PROJECT_COPY_PARTS } from '@nexgile/platform-client'
+import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { automationsEnvOf } from '../../automations/routes.ts'
 import { createCategory } from '../design-docs/categories.ts'
@@ -169,7 +170,8 @@ describe('Copy project', () => {
       { part: 'steering', copied: 4, skipped: 0 },
       { part: 'design', copied: 4, skipped: 0 },
       { part: 'features', copied: 2, skipped: 0 },
-      { part: 'skills', copied: 8, skipped: 0 },
+      // the team's 5 and the built-in skills (the writing rules among them)
+      { part: 'skills', copied: 5 + BUILTIN_SKILLS.length, skipped: 0 },
       { part: 'templates', copied: 1, skipped: 0 },
       { part: 'labels', copied: 8, skipped: 0 },
       { part: 'phases', copied: 3, skipped: 0 },
@@ -182,7 +184,7 @@ describe('Copy project', () => {
     const copied = await docsOf(project.id)
     expect(copied).toEqual(before)
     expect(copied.filter((d) => ['product', 'steering', 'system_design'].includes(d.kind))).toHaveLength(12)
-    expect(copied.filter((d) => d.kind === 'skill')).toHaveLength(8)
+    expect(copied.filter((d) => d.kind === 'skill')).toHaveLength(5 + BUILTIN_SKILLS.length)
     expect(copied.filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Feature checkout', 'Feature refunds'])
     expect(copied.find((d) => d.name === 'payments')).toMatchObject({ markdown: DESIGN_TEXT, exportPath: '.nexgile/steering/design/payments-service.md', designScope: 'service' })
     expect(copied.find((d) => d.name === 'stripe')).toMatchObject({ designScope: 'category', category: 'Integrations' })
@@ -194,7 +196,7 @@ describe('Copy project', () => {
     const versions = (await w.t.admin`
       select v.kind, v.name, v.created_by as "createdBy", count(*)::int as n from spec_document_versions v
       where v.project_id = ${project.id} group by v.kind, v.name, v.created_by`) as Array<{ kind: string; name: string; createdBy: string; n: number }>
-    expect(versions).toEqual([{ kind: 'import', name: `Copied from ${source.key}`, createdBy: P.editor.userId, n: 22 }])
+    expect(versions).toEqual([{ kind: 'import', name: `Copied from ${source.key}`, createdBy: P.editor.userId, n: 12 + 2 + 5 + BUILTIN_SKILLS.length }])
     // links and search work in the new project
     expect(await count('spec_document_links', project.id)).toBeGreaterThan(0)
     expect(await count('spec_search_chunks', project.id)).toBeGreaterThan(0)
@@ -260,11 +262,8 @@ describe('Copy project', () => {
     expect(res.body.copy).toMatchObject({ parts: ['labels'], done: ['labels'], status: 'done', counts: [{ part: 'labels', copied: 8, skipped: 0 }] })
     expect(res.body.project).toMatchObject({ visibility: 'private', description: null })
     const docs = await docsOf(projectId)
-    expect(docs.map((d) => [d.kind, d.skillSource])).toEqual([
-      ['skill', 'writing-rules/design'],
-      ['skill', 'writing-rules/requirements'],
-      ['skill', 'writing-rules/work-items'],
-    ])
+    // the new project's own built-in skills (made with it), by name
+    expect(docs.map((d) => [d.kind, d.skillSource])).toEqual([...BUILTIN_SKILLS].sort((a, b) => a.name.localeCompare(b.name)).map((s) => ['skill', s.source]))
     // the new project's own writing rules, not the old project's edited ones
     expect(docs.find((d) => d.skillSource === 'writing-rules/design')!.markdown).not.toContain('Every design names its owner.')
     for (const table of ['automations', 'spec_project_phases', 'spec_work_item_statuses', 'spec_design_categories']) expect({ table, n: await count(table, projectId) }).toEqual({ table, n: 0 })
@@ -360,8 +359,8 @@ describe('Copy project', () => {
 
   test('a part that fails stops the copy: the parts before it stay, the record says which part and why, the rest is not copied', async () => {
     const source = await aSource()
-    // a documents limit the product documents do not fit in (the new project holds its 3 writing rules)
-    const specs: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 6 }, now: () => w.clock.now }
+    // a documents limit the 4 product documents do not fit in (the new project holds its built-in skills)
+    const specs: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: BUILTIN_SKILLS.length + 3 }, now: () => w.clock.now }
     const automations = { ...automationsEnvOf(w.deps), log: w.deps.logger }
     const actor = { userId: P.owner.userId, source: 'person' as const }
     const made = await copyProject({ db: w.t.db, specs, automations, log: w.deps.logger }, actor, A, source.projectId, { name: 'Too small', key: nextKey(), visibility: 'private', parts: ['labels', 'product', 'phases'] })
@@ -369,7 +368,7 @@ describe('Copy project', () => {
     expect(res.status).toBe(200)
     // the parts go in the list's order: product first, which fails; labels and phases are not reached
     expect(res.body).toMatchObject({ parts: ['product', 'labels', 'phases'], done: [], status: 'failed', failedPart: 'product', error: 'limit_reached', counts: [] })
-    expect(await count('spec_documents', made.projectId)).toBe(3)
+    expect(await count('spec_documents', made.projectId)).toBe(BUILTIN_SKILLS.length)
     expect(await count('work_item_labels', made.projectId)).toBe(0)
     expect(await one<Record<string, unknown>>(w.t.admin`select details from audit_events where action = 'specs.project.copied' and target_id = ${made.projectId}`)).toEqual({
       details: { project_id: made.projectId, source_project_id: source.projectId, parts: [], status: 'failed' },

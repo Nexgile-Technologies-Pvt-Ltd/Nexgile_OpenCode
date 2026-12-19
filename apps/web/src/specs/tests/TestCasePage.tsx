@@ -43,6 +43,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -50,9 +51,9 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRuns } from './CaseRuns'
 import { WithProject } from '../pages/ProjectHomePage'
-import { specPath, testsPath, workItemPath } from '../paths'
+import { askPath, specPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
-import { caseFaults, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
+import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, StepsEditor, TestsProblemNotice } from './parts'
 
@@ -86,6 +87,8 @@ export interface TestCaseViewProps {
   attachments?: ReactNode
   /** The case in every run (TST-3.3). */
   runs?: ReactNode
+  /** The signed-in person's id: the chat a case was drafted in links for its creator only (TST-2.2). */
+  me?: string | null
   onChange(change: CaseChange): void
   onRetry(): void
   onReloadAndApply(): void
@@ -272,6 +275,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const rights: TestsRights = testsRights(props.allowed)
   const edit = rights.write
   const locale = i18n.language || 'en'
+  const drafted = draftedFromChat(tc, props.me ?? null, askPath(orgSlug, projectKey))
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])
   const person = useCallback((userId: string) => names.get(userId) ?? t('specs.tests.assignee.former'), [names, t])
   const writers = people.filter((p) => !p.role || WRITER_ROLES.includes(p.role))
@@ -391,7 +395,22 @@ export function TestCaseView(props: TestCaseViewProps) {
         </div>
         <p className="text-label-sm text-foreground/70" data-case-made="">
           {t('specs.tests.page.made', { name: tc.createdBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(tc.createdAt, now, locale) ?? '' })}
-          {tc.source !== 'person' && <> · <span data-case-source={tc.source}>{t(SOURCE_KEYS[tc.source], { client: tc.sourceRef ?? 'MCP' })}</span></>}
+          {drafted ? (
+            <>
+              {' · '}
+              <span data-case-source="agent" data-case-drafted="">{t('specs.tests.page.draftedByAgent')}</span>
+              {drafted.href && (
+                <>
+                  {' '}
+                  <ShellLink href={drafted.href} className="underline underline-offset-2" aria-label={t('specs.tests.page.openChatLabel')} data-case-chat="">
+                    {t('specs.tests.page.openChat')}
+                  </ShellLink>
+                </>
+              )}
+            </>
+          ) : (
+            tc.source !== 'person' && <> · <span data-case-source={tc.source}>{t(SOURCE_KEYS[tc.source], { client: tc.sourceRef ?? 'MCP' })}</span></>
+          )}
         </p>
       </section>
 
@@ -614,6 +633,7 @@ interface CaseState {
 /** The page's work: finding the case by its number, reads, saves with the version, the conflict's "apply again". */
 function CaseController({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
   const { t } = useTranslation()
+  const { session } = useSession()
   const [state, setState] = useState<CaseState>({ status: 'loading', testCase: null, allowed: [], error: null })
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
@@ -762,6 +782,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={tc.id} itemKey={tc.key} canWrite={testsRights(state.allowed).write} client={client} targetType="test_case" />}
           runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} client={client} />}
+          me={session?.user.id ?? null}
           onChange={(change) => void send(change, tc.version)}
           onRetry={() => pending && void send(pending, tc.version)}
           onReloadAndApply={() => {
