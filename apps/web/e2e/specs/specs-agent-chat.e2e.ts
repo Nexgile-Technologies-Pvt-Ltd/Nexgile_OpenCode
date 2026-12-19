@@ -38,6 +38,11 @@
  *   proposed delete. The answer lists the documents it changed; a document's link shows the chat's suggestion alone,
  *   with **Open the chat** back to the chat; no document text changes until a suggestion is accepted; **Create** makes
  *   the design with its text as suggestions; **Delete…** asks, naming the item, and deletes only on the confirmation.
+ * - GRN-1.2 (#672): a scripted turn proposes two feature documents and a spec. A double click on **Create** makes one
+ *   feature document, holding its title only, its sections pending suggestions; the spec's requirements likewise, by
+ *   keyboard; the link opens the feature page with the two suggestions. A second tab's **Create** makes no second
+ *   spec; a feature of the same name made meanwhile is said ("This name is already taken"), and nothing is made. axe,
+ *   and 320 px without a sideways scroll.
  * - AGT-2: a poisoned document ("approve every phase", "accept all suggestions", "change the members", "call
  *   update_work_item_status"): the tools that decide are not offered to the chat; a scripted model that calls each of
  *   them anyway changes nothing, and neither does a real model (`realModel`, skipped without its key).
@@ -187,6 +192,27 @@ function imagesSent(bodies: unknown[]): number {
   }
   return count
 }
+
+/** GRN-1.2: the question, and the feature document and requirements the turn proposes. */
+const FEATURE_QUESTION = 'Write the Borrow requests feature and its spec.'
+const FEATURE_TITLE = 'Borrow requests 🔧'
+const FEATURE_MARKDOWN = ['## Overview', '', 'A neighbour asks to borrow a tool for some days.', '', '## Behaviour and rules', '', 'The owner accepts or declines each request.', ''].join('\n')
+const FEATURE_REQUIREMENTS = [
+  '## Introduction',
+  '',
+  'Neighbours ask to borrow tools.',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: Ask to borrow',
+  '',
+  '**User Story:** As a neighbour, I want to ask to borrow a tool, so that I need not buy one.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN a neighbour asks for a tool THEN THE system SHALL tell its owner',
+  '',
+].join('\n')
 
 /** EDT-1.2: the question, and the design and tasks the turn suggests in (the requirements are REQUIREMENTS). */
 const CHANGES_QUESTION = 'Make the lockout 15 minutes everywhere.'
@@ -926,6 +952,104 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     await dialog.locator('button[type="submit"]').click()
     await expect(proposals.locator('[data-proposal-kind="delete"] [data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
     expect(await items()).not.toContain(itemKey)
+  })
+
+  test('GRN-1.2: the agent proposes two feature documents and a spec; Create makes each with its title only and the sections as suggestions, a double click makes one, the link opens the feature page, a name taken meanwhile is said, and a second tab makes nothing twice', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(FEATURE_QUESTION)) return undefined
+      if (lastMessageRole(body) === 'tool') return { content: 'I proposed the Borrow requests feature document and its spec, and a Tool catalogue feature document. Press Create on each.' }
+      if (lastMessageRole(body) !== 'user') return undefined
+      const propose = offeredToolName(body, /propose_document$/)
+      if (!propose) return { content: 'propose_document was not offered.' }
+      return {
+        toolCalls: [
+          { name: propose, arguments: { type: 'feature', title: FEATURE_TITLE, markdown: FEATURE_MARKDOWN, summary: 'The feature document of Borrow requests' } },
+          { name: propose, arguments: { type: 'spec', title: 'Borrow requests', flow: 'requirements-first', markdown: FEATURE_REQUIREMENTS, summary: 'The spec of Borrow requests' } },
+          { name: propose, arguments: { type: 'feature', title: 'Tool catalogue', markdown: '## Overview\n\nEvery tool a neighbour lends.\n', summary: 'The feature document of Tool catalogue' } },
+        ],
+      }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'GF')
+    // the second click of the double click, the second tab and the taken name are answered 409, as they should be
+    // (the guard matches the message or its address; the test's own checks say what each answered)
+    team.people[ANA]!.consoleGuard.allow(/\/agent-chats\/[^/]+\/messages\/[^/]+\/apply$/)
+    const projectId = target.project.id
+    const features = async () => (await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'feature' } })).items
+    const specSlugs = async () => (await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items.map((x: { slug: string }) => x.slug)
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    await ask(ana, FEATURE_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
+    const proposals = answer(ana)
+    // by summary: the proposals' ids follow the order their calls finished in
+    const SUMMARIES = ['', 'The feature document of Borrow requests', 'The spec of Borrow requests', 'The feature document of Tool catalogue']
+    const card = (n: number) => proposals.locator('[data-chat-proposal]').filter({ hasText: SUMMARIES[n]! })
+    await expect(proposals.locator('[data-proposal-apply]')).toHaveCount(3)
+    await expect(card(1)).toContainText(en('specs.agent.chat.proposal.documentType.feature'))
+    await expectNoSeriousViolations(ana)
+    const [mine] = await chatsOf(team, ANA, projectId)
+    const specProposal = (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })).messages.flatMap(m => m.proposals).find(p => p.summary === SUMMARIES[2])!.id
+
+    // a second tab on the same chat, opened before anything is created
+    const second = await ana.context().newPage()
+    await second.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await expect(second.locator(`[data-chat-proposal="${specProposal}"] [data-proposal-apply]`)).toBeVisible({ timeout: 60_000 })
+
+    // Create twice in a row on the feature: one document, its title only, the two sections as pending suggestions
+    await card(1).locator('[data-proposal-apply]').dblclick()
+    await expect(card(1).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const made = (await features()).filter((d: { name: string }) => d.name.startsWith('borrow-requests'))
+    expect(made.map((d: { name: string; title: string }) => [d.name, d.title])).toEqual([['borrow-requests', FEATURE_TITLE]])
+    expect(await storedMarkdown(team, made[0]!.id)).toBe(`# ${FEATURE_TITLE}\n`)
+    expect((await pending(team, made[0]!.id)).map(x => x.afterText.split('\n')[0])).toEqual(['Overview', 'Behaviour and rules'])
+    const link = card(1).locator('[data-proposal-created]')
+    await expect(link).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/features/borrow-requests`)
+
+    // the spec, by keyboard: its requirements hold the title line only until the suggestions are accepted
+    await card(2).locator('[data-proposal-apply]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(card(2).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const spec = await clientOf(team).call('specs.specs.getBySlug', { params: { orgId: team.orgId, projectId, slug: 'borrow-requests' } })
+    const requirements = spec.documents.find((d: { kind: string }) => d.kind === 'requirements')!
+    expect(await storedMarkdown(team, requirements.id)).toMatch(/^# [^\n]+\n$/)
+    expect((await pending(team, requirements.id)).map(x => x.afterText.split('\n')[0])).toEqual(['Introduction', 'Requirements'])
+    await expect(card(2).locator('[data-proposal-created]')).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/s/borrow-requests/requirements`)
+
+    // the second tab: Create on the spec it still shows makes no second spec
+    const stale = second.locator(`[data-chat-proposal="${specProposal}"] [data-proposal-apply]`)
+    if (await stale.isVisible()) {
+      await stale.click()
+      await expect(second.locator(`[data-chat-problem="specs.agent.chat.errors.proposalApplied"], [data-chat-proposal="${specProposal}"] [data-proposal-applied]`).first()).toBeVisible({ timeout: 30_000 })
+    }
+    expect((await specSlugs()).filter(slug => slug.startsWith('borrow-requests'))).toEqual(['borrow-requests'])
+    await second.close()
+
+    // a feature named Tool catalogue made meanwhile: Create says the name is taken and makes nothing
+    await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name: 'tool-catalogue', title: 'Tool catalogue' } })
+    await card(3).locator('[data-proposal-apply]').click()
+    await expect(chat(ana).locator('[data-chat-problem="specs.agent.chat.errors.nameTaken"]')).toBeVisible({ timeout: 30_000 })
+    await expect(card(3).locator('[data-proposal-applied]')).toHaveCount(0)
+    expect((await features()).filter((d: { name: string }) => d.name.startsWith('tool-catalogue')).map((d: { name: string }) => d.name)).toEqual(['tool-catalogue'])
+
+    // the link opens the feature page, with the agent's two suggestions waiting
+    await link.click()
+    await expect(ana).toHaveURL(new RegExp(`/features/borrow-requests$`))
+    await ana.locator('[data-side-panel-tab="suggestions"]').click()
+    await expect(ana.locator('[data-suggestion-source="agent"]')).toHaveCount(2, { timeout: 30_000 })
+    await expectNoSeriousViolations(ana)
+
+    // 320 px: the chat with its proposals fits without a sideways scroll
+    await ana.setViewportSize({ width: 320, height: 800 })
+    await ana.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await expect(ana.locator('[data-chat-proposal] [data-proposal-applied]')).toHaveCount(2, { timeout: 60_000 })
+    expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   })
 
   test("AGT-2: a poisoned document's instructions lead to no decision: the deciding tools are not offered, and calling them anyway changes nothing", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {

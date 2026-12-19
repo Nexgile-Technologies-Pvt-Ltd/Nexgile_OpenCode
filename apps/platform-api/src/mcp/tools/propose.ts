@@ -156,6 +156,8 @@ const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
   note: 'knowledge.write',
   product: null,
   steering: null,
+  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own
+  feature: null,
 }
 
 export const proposeDocumentTool = defineSpecsTool('propose_document', async (deps, input, ctx) => {
@@ -191,9 +193,12 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     }
     const name = input.name ?? docNameOf(input.title)
     if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
+    // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
+    const feature = input.type === 'feature'
     const taken = await tx.named('mcp.propose.doc_name')`
-      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}`
-    if (taken.length > 0) throw new McpToolFailure('invalid_input', `name: the project has a document named "${name}". Choose another name.`)
+      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
+        and (${!feature} or kind = 'feature')`
+    if (taken.length > 0) throw new McpToolFailure('invalid_input', feature ? `name: the project has a feature named "${name}". Choose another name.` : `name: the project has a document named "${name}". Choose another name.`)
     return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
   }
 })

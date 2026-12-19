@@ -339,8 +339,8 @@ export const AgentChatProposedTestCase = z.strictObject({
 })
 export type AgentChatProposedTestCase = z.infer<typeof AgentChatProposedTestCase>
 
-/** AGT-2: what a `document` proposal creates. */
-export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note'] as const
+/** AGT-2: what a `document` proposal creates; GRN-1.2 added `feature`, a living feature document (DOC-1). */
+export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note', 'feature'] as const
 export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
 
 /** AGT-2: what a `rename`, `move` or `delete` proposal is about. */

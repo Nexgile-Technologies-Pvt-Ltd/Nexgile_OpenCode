@@ -20,6 +20,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
 import { updateFolder } from '../../knowledge/folders.ts'
@@ -214,7 +216,7 @@ export interface ProposalServices {
 }
 
 /** The first document of a new spec, where the agent's text goes: the bug report, the design of design-first, else the requirements. */
-function firstDocumentKind(proposal: DocumentProposal): string {
+function firstDocumentKind(proposal: DocumentProposal): SpecDocKind {
   if (proposal.specType === 'bugfix') return 'bugfix'
   return proposal.flow === 'design-first' ? 'design' : 'requirements'
 }
@@ -226,8 +228,13 @@ function firstDocumentKind(proposal: DocumentProposal): string {
 export async function createProposedDocument(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
-    const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type: proposal.specType ?? 'feature', ...(proposal.flow ? { flow: proposal.flow } : {}) })
     const kind = firstDocumentKind(proposal)
+    const type = proposal.specType ?? 'feature'
+    // GRN-1.2: the document the agent's text goes into starts with its title only (the starter's first line), so that
+    // once the suggestions are accepted it holds the agent's sections once, without the starter's placeholders
+    const titleLine = agentChatDocumentSections(proposal.markdown).length > 0 ? buildStarterDocument(kind, proposal.title, undefined, type).split('\n')[0] : undefined
+    const markdown = titleLine?.startsWith('# ') ? { markdown: { [kind]: `${titleLine}\n` } } : {}
+    const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')
     return { type: 'spec', id: doc.id, specId: spec.id, specSlug: spec.slug, name: null }
@@ -240,7 +247,12 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
     s.specs,
     person,
     projectId,
-    proposal.documentType === 'system_design' ? { kind: 'system_design', name, title: proposal.title, scope: proposal.scope ?? 'overview' } : { kind: proposal.documentType, name, title: proposal.title },
+    proposal.documentType === 'system_design'
+      ? { kind: 'system_design', name, title: proposal.title, scope: proposal.scope ?? 'overview' }
+      : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice
+        proposal.documentType === 'feature'
+        ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
+        : { kind: proposal.documentType, name, title: proposal.title },
   )
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
 }

@@ -1128,7 +1128,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
 
   test('Create on a spec proposal makes the spec as the person; its text arrives as agent suggestions, one per section, and the text is unchanged', async () => {
     const markdown = '## Overview\n\nEvery change is logged.\n\n## Storage\n\nRows in `audit_events`, kept 400 days.\n\n```md\n## Not a section\n```\n'
-    const { chatId, messageId } = await proposed(P.editor, [documentProposal({ documentType: 'spec', title: `Audit logging ${Date.now().toString(36)}`, specType: 'feature', flow: 'design-first', markdown })])
+    const title = `Audit logging ${Date.now().toString(36)}`
+    const { chatId, messageId } = await proposed(P.editor, [documentProposal({ documentType: 'spec', title, specType: 'feature', flow: 'design-first', markdown })])
     const res = await apply(P.editor, chatId, messageId, 'p1')
     expect([res.status, res.body.error ?? null]).toEqual([200, null])
     const applied = res.body.proposal.applied as AgentChatApplied
@@ -1137,7 +1138,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const [made] = (await w.t.admin`select s.workflow->>'flow' as flow, s.created_by as by, d.kind, d.markdown from specs s join spec_documents d on d.spec_id = s.id where d.id = ${applied.created!.id}`) as Array<{ flow: string; by: string; kind: string; markdown: string }>
     // design-first: the agent's text goes into the design
     expect(made).toMatchObject({ flow: 'design-first', by: P.editor.userId, kind: 'design' })
-    expect(made!.markdown).not.toContain('Every change is logged')
+    // GRN-1.2: it starts with its title only, so the accepted sections are not beside the starter's placeholders
+    expect(made!.markdown).toBe(`# Design Document: ${title}\n`)
     const rows = (await w.t.admin`select author_user_id as author, source, source_ref as ref, status, document_id as doc, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<Record<string, unknown>>
     expect(rows.map((r) => [r.author, r.source, r.ref, r.status, r.doc])).toEqual(Array(2).fill([P.editor.userId, 'agent', { agentChatId: chatId, agentChatMessageId: messageId }, 'pending', applied.created!.id]))
     expect(String(rows[1]!.text)).toContain('## Not a section')
@@ -1166,6 +1168,36 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const taken = await apply(P.editor, chatId, messageId, 'p3')
     expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
     expect(await appliedOf(P.editor, chatId, 'p3')).toBeNull()
+  })
+
+  test('GRN-1.2: a feature document is made in the Features tab from the feature sections, then the suggestions; a feature name taken since is 409, a product name is not', async () => {
+    const stamp = Date.now().toString(36)
+    const name = `shopping-list-${stamp}`
+    const { chatId, messageId } = await proposed(P.editor, [
+      documentProposal({ documentType: 'feature', title: 'Shopping list 🛒', name, markdown: '## Overview\n\nA list of what to buy, shared in the household.\n\n## Requirements\n\nWHEN an item runs out THE SYSTEM SHALL add it to the list.\n' }),
+      documentProposal({ documentType: 'feature', title: 'Taken', name }),
+    ])
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    const applied = res.body.proposal.applied as AgentChatApplied
+    expect(applied.created).toMatchObject({ type: 'feature', name, specId: null, specSlug: null })
+    expect([applied.suggestionIds?.length, applied.skipped]).toEqual([2, 0])
+    const [made] = (await w.t.admin`select kind, title, markdown, position from spec_documents where id = ${applied.created!.id}`) as Array<{ kind: string; title: string; markdown: string; position: string | null }>
+    // a feature document: a place in the feature tree, its title only (no lines of guidance), and the agent's sections
+    // only as suggestions, so each section is in it once when they are accepted
+    expect(made).toMatchObject({ kind: 'feature', title: 'Shopping list 🛒', position: expect.any(String), markdown: '# Shopping list 🛒\n' })
+    const texts = (await w.t.admin`select after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<{ text: string }>
+    expect(texts.map((t) => t.text.split('\n')[0])).toEqual(['Overview', 'Requirements'])
+    expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => [r.details.target_type, r.details.target_id])).toEqual([['feature', applied.created!.id]])
+    const taken = await apply(P.editor, chatId, messageId, 'p2')
+    expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
+    expect(await appliedOf(P.editor, chatId, 'p2')).toBeNull()
+    // a feature's name is unique among features only: a product document of the same name does not stop it
+    const product = `pricing-${stamp}`
+    await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'product', name: product, title: 'Pricing' }))
+    const next = await proposed(P.editor, [documentProposal({ documentType: 'feature', title: 'Pricing', name: product })])
+    const same = await apply(P.editor, next.chatId, next.messageId, 'p1')
+    expect([same.status, same.body.proposal?.applied?.created?.type]).toEqual([200, 'feature'])
   })
 
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {

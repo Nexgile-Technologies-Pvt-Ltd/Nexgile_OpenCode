@@ -7687,6 +7687,7 @@
   "specs.agent.chat.proposal.documentCreated": "Created {{title}}.",
   "specs.agent.chat.proposal.documentText": "The proposed text",
   "specs.agent.chat.proposal.documentTextNote": "When you press Create, the document is made and this text arrives in it as suggestions you review.",
+  "specs.agent.chat.proposal.documentType.feature": "feature document",
   "specs.agent.chat.proposal.documentType.note": "knowledge note",
   "specs.agent.chat.proposal.documentType.product": "product document",
   "specs.agent.chat.proposal.documentType.spec": "spec",

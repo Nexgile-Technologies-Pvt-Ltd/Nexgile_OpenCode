@@ -146,7 +146,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1 (#670) | Not yet |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
@@ -195,6 +195,49 @@ together and the agent reads it from the project's list. The agent:
 - Its rubric for the run with a real model is
   [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
   "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.
+
+### Get started
+
+`get-started` (category General, GRN-1.2, issue #672) takes a new product from its knowledge notes to work items with
+the team, one step at a time, as GRN-1 (#670) describes the greenfield journey. Choose it and ask "Get started" (the
+**Get started** button of a new project is GRN-1.3, #673), or say "continue Get started" in any chat of the project:
+the agent finds it in the project's list. The agent:
+
+1. **Start or resume.** Reads the saved progress first (`get_workflow_state`, workflow `get_started`,
+   [mcp.md](mcp.md)): a new run starts at step 1; a saved one says where it stands and carries on at that step,
+   without redoing the steps before it.
+2. **Read.** Lists the knowledge base (`list_knowledge_folders`) and reads each note, the files attached to the
+   question and the five product documents (Product, Problem and goals, Users and journeys, Measures of success,
+   Constraints and non-goals), then names each note it read and which documents are still empty. Its card asks "Is
+   this a new product, or an existing product with code?". An existing product is pointed to Reverse engineering
+   (BRN-1) and nothing is written.
+3. **Interview.** One card of at most 8 questions, about what the notes do not settle, each with options drawn from
+   the notes and the one they support recommended. After the answers, one suggestion per section of each product
+   document, replacing its line of guidance (each with a note naming the answer or the note it comes from). The
+   **Measures of success** table is replaced cell by cell (a quote never spans two cells), with the most important
+   measure; the others are listed in the answer for a person to add as rows.
+4. **Features.** The first release's features, each with one sentence, and a card "Which features should I write
+   first?": **One feature first** (recommended) or all of them, or the person's own list.
+5. **Each chosen feature.** After reading the requirements writing rules: a `feature` document proposal (its living
+   feature document) and a Requirements-First `spec` proposal whose requirements are user stories with EARS
+   acceptance criteria. It saves the progress at the design, with each feature's spec and feature document, and asks
+   whether to go on to the design once the requirements are accepted and approved.
+6. **Design**, then **work items**, each after its card, and only for a spec whose previous phase the team approved:
+   the kind of app and the stack, suggested in the Technology document; the system design overview and services as
+   `system_design` proposals; suggestions on each spec's design; then the work items with `propose_work_items`, one
+   proposal per phase. Who takes which item is said in the answer: `propose_work_items` cannot assign (WI-1, #747).
+
+- It writes only suggestions and proposals, never approves a phase or accepts a suggestion, and says what the team
+  does next after each step. A skipped card is not a yes: nothing is written for that step.
+- Without the question cards it asks as a numbered list; without guided workflows (`specs.agent_workflows` off, or a
+  role that may not suggest) it goes on without saved progress and asks where the person is. When the person's role
+  may not suggest or propose, it writes the text in its answer for someone who may.
+- It has no `rules` line.
+- Its rubric for the run with a real model is
+  [`get-started.rubric.md`](../../packages/spec-model/src/skills/rubrics/get-started.rubric.md): on the
+  `greenfield-start` project (the starter set and two knowledge notes), "A new product", the recommended interview
+  answers, "One feature first", and a second chat, after the person created both proposals, accepted their
+  suggestions and approved the requirements, that asks "continue Get started" and must resume at the design.
 
 ### Quick requirements Q&A
 
@@ -356,7 +399,9 @@ and nightly with a real model scored by a rubric.
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
-  (`comments.json`)), used by Quick requirements Q&A. Every project also has a copy of each shipped built-in skill, as
+  (`comments.json`)), used by Quick requirements Q&A, and `greenfield-start` (**Tool library**, `TOOL`: made with the
+  starter set, its seven documents still holding their lines of guidance, and two knowledge notes), used by Get
+  started. Every project also has a copy of each shipped built-in skill, as
   a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds

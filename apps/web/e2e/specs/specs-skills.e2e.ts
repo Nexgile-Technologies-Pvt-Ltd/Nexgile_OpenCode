@@ -423,12 +423,13 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const copies = await allSkills(team, project.id)
-  // each at the version this release ships (requirements rules at 3, design and work items at 2 since SSK-2.2), by category
+  // each at the version this release ships (requirements rules at 3, design and work items at 2 since SSK-2.2, Draft test
+  // cases at 2 since TST-7), by category
   // (General before Knowledge before Requirements, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
-  expect([shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([1, 1, 1, 1, 1])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/plan', 'builtin/agent-operating-guide', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'writing-rules/design', 'writing-rules/work-items', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect([shipped.get('builtin/get-started'), shipped.get('builtin/plan'), shipped.get('builtin/agent-operating-guide'), shipped.get('builtin/quick-requirements-qa'), shipped.get('builtin/draft-test-cases'), shipped.get('builtin/run-tests')]).toEqual([1, 1, 1, 1, 2, 1])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -533,10 +534,11 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
-  // Quick requirements Q&A (GRN-3.1) and Draft test cases (TST-2.2), chosen rather than read before every change, and
-  // Run tests (TST-4.3, the test agent's rules) to none
+  // Quick requirements Q&A (GRN-3.1), Draft test cases (TST-2.2) and Get started (GRN-1.2), chosen rather than read
+  // before every change, and Run tests (TST-4.3, the test agent's rules) to none
   const copies = await allSkills(team, project.id)
   expect(copies.map((s) => [s.name, s.rules, s.issues])).toEqual([
+    ['get-started', [], []],
     ['plan', [], []],
     ['agent-operating-guide', [], []],
     ['quick-requirements-qa', [], []],

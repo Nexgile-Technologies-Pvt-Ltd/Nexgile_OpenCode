@@ -49,6 +49,8 @@ describe('where a document of the list leads', () => {
     expect(changeHref(change({ ...project, kind: 'steering' }), CHAT, place)).toBe(`/o/acme/specs/AGT/product/billing%20service?chat=${CHAT}`)
     expect(changeHref(change({ ...project, kind: 'system_design' }), CHAT, place)).toBe(`/o/acme/specs/AGT/design/billing%20service?chat=${CHAT}`)
     expect(changeHref(change({ ...project, kind: 'skill' }), CHAT, place)).toBe(`/o/acme/specs/AGT/skills/billing%20service?chat=${CHAT}`)
+    // GRN-1.2: a feature document is in the Features tab, not the Product area
+    expect(changeHref(change({ ...project, kind: 'feature' }), CHAT, place)).toBe(`/o/acme/specs/AGT/features/billing%20service?chat=${CHAT}`)
   })
 
   test('a knowledge note by its id', () => {

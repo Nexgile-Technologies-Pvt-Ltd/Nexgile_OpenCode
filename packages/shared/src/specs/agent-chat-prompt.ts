@@ -311,15 +311,21 @@ function proposalOf(raw: unknown): { proposal: AgentChatRawProposal | null; drop
 const BLOCK_MARKER = /^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)/;
 /** Bold markers and code ticks: Markdown the document's text does not hold. */
 const INLINE_MARKERS = /\*\*|__|`/g;
+/**
+ * GRN-1.2: italics around a run of one line, `_text_` or `*text*`: the marks the document's text does not hold either
+ * (a starter document's lines of guidance are in italics). Not inside a word, so `snake_case` and `2 * 3` stay.
+ */
+const ITALIC_MARKERS = /(?<![\p{L}\p{N}_*\\])([_*])(?=\S)((?:(?!\1).)*?\S)\1(?![\p{L}\p{N}_*])/gu;
 
 /**
  * A passage at three levels of Markdown: as written, without each line's leading block marker (`1. `, `- `, `### `,
- * `> `), and also without bold markers and code ticks. A document's text holds none of those marks, but a quote copied
- * from the Markdown a prompt or `read_spec_document` shows does (SAG-09 follow-up; AGT-2 for the MCP tools' quotes).
+ * `> `), and also without bold and italic markers and code ticks. A document's text holds none of those marks, but a
+ * quote copied from the Markdown a prompt or `read_spec_document` shows does (SAG-09 follow-up; AGT-2 for the MCP tools'
+ * quotes; GRN-1.2 for italics).
  */
 export function markdownTextLevels(text: string): [string, string, string] {
   const block = text.split('\n').map((line) => line.replace(BLOCK_MARKER, '')).join('\n');
-  return [text, block, block.replace(INLINE_MARKERS, '')];
+  return [text, block, block.replace(INLINE_MARKERS, '').replace(ITALIC_MARKERS, '$2')];
 }
 
 /**

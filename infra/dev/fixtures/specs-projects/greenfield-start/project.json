@@ -1,0 +1,7 @@
+{
+  "name": "Tool library",
+  "key": "TOOL",
+  "description": "A new product: neighbours lend each other tools. Nothing is written or built yet.",
+  "kind": "greenfield",
+  "starterSet": true
+}

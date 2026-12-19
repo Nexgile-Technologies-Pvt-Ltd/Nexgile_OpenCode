@@ -38,7 +38,7 @@ import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken, revokeInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
-import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { createProjectDoc, createStarterSet } from '../src/specs/project-docs.ts'
 import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { createWorkItem } from '../src/specs/work-items/service.ts'
 import { createTestRun } from '../src/testing/runs.ts'
@@ -359,6 +359,52 @@ describe('what a turn writes', () => {
       expect(res.isError).toBeUndefined()
       const [row] = (await w.t.admin`select author_user_id as author, source, source_ref as ref from work_item_comments where id = ${res.structuredContent.comment.id}`) as Array<Record<string, unknown>>
       expect(row).toEqual({ author: f.people.editor.userId, source: 'agent', ref: `agent-chat:${turn.chatId}` })
+    })
+  })
+})
+
+describe('GRN-1.2: suggestions on every product document', () => {
+  // the five documents Get started fills: the starter set's Product (steering) and its four product documents
+  const HINTS: Array<[name: string, exact: string, text: string]> = [
+    ['product', '_What the product does, and the problem it solves._', 'Neighbours lend each other tools 🔧, so nobody buys a drill for one hole.'],
+    ['problem', '_What goes wrong or takes too long, in the words of the people who live with it._', 'Lending happens in a group chat; nobody knows who has the ladder.'],
+    ['users', "_Each kind of user, with what they are trying to get done._", 'Lenders, borrowers and the street coordinator (近所の人).'],
+    ['measures', '_Name a measure._', 'Loans a month'],
+    ['constraints', '_Platforms, performance budgets, dependencies and systems that cannot change._', 'A web app that works on a phone.'],
+  ]
+
+  test("an Editor's turn suggests on each of the five, quoting the line of guidance with its italics (a table cell too); the documents do not change; a Viewer's and another project's are refused", async () => {
+    await f.inA((tx) => createStarterSet(tx, f.ctx, f.people.owner, f.project.id), f.people.owner.userId)
+    const docs = (await w.t.admin`
+      select id, name, kind, markdown from spec_documents
+      where org_id = ${A} and project_id = ${f.project.id} and spec_id is null and name = any(${`{${HINTS.map((h) => h[0]).join(',')}}`}::text[]) and deleted_at is null`) as Array<{ id: string; name: string; kind: string; markdown: string }>
+    const byName = new Map(docs.map((d) => [d.name, d]))
+    expect(HINTS.map(([name]) => byName.get(name)?.kind)).toEqual(['steering', 'product', 'product', 'product', 'product'])
+    const turn = await turnOf(f.people.editor)
+    const made = await withTurn(turn, async (c) => {
+      const ids: string[] = []
+      // a quote is the text of one table cell at most: the whole example row is not found (the skill replaces cell by cell)
+      const row = await call(c, 'suggest_spec_change', { document: byName.get('measures')!.id, kind: 'replace', quote: { exact: '| _Name a measure._ | _Its value now._ | _The value to reach._ | _Where the number comes from._ |' }, text: 'x', note: 'n' })
+      expect(codeOf(row)).toBe('anchor_not_found')
+      for (const [name, exact, text] of HINTS) {
+        const res = await call(c, 'suggest_spec_change', { document: byName.get(name)!.id, kind: 'replace', quote: { exact }, text, note: 'From the neighbour interviews' })
+        expect({ name, error: res.isError ? res.structuredContent : null }).toEqual({ name, error: null })
+        ids.push(res.structuredContent.suggestion.id as string)
+      }
+      return ids
+    })
+    const rows = (await w.t.admin`select document_id as doc, source, status, after_text as text from spec_suggestions where id = any(${`{${made.join(',')}}`}::uuid[])`) as Array<{ doc: string; source: string; status: string; text: string }>
+    expect(rows.map((r) => [r.source, r.status]).sort()).toEqual(Array(5).fill(['agent', 'pending']))
+    expect(new Set(rows.map((r) => r.doc))).toEqual(new Set(HINTS.map(([name]) => byName.get(name)!.id)))
+    // nothing changes before a person accepts
+    const after = (await w.t.admin`select id, markdown from spec_documents where id = any(${`{${docs.map((d) => d.id).join(',')}}`}::uuid[])`) as Array<{ id: string; markdown: string }>
+    for (const d of after) expect(d.markdown).toBe(docs.find((x) => x.id === d.id)!.markdown)
+    // a Viewer's agent suggests nothing; the chat's project only
+    await withTurn(await turnOf(f.people.viewer), async (c) => {
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: byName.get('problem')!.id, kind: 'replace', quote: { exact: HINTS[1]![1] }, text: 'x', note: 'n' }))).toBe('forbidden')
+    })
+    await withTurn(await turnOf(f.people.owner, { projectId: other.projectId }), async (c) => {
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: byName.get('users')!.id, kind: 'replace', quote: { exact: HINTS[2]![1] }, text: 'x', note: 'n' }))).not.toBeNull()
     })
   })
 })
@@ -714,6 +760,39 @@ describe('AGT-2.2: the proposal tools', () => {
       for (const [name, args] of cases) expect({ name, args, code: codeOf(await call(c, name, args)) }).toEqual({ name, args, code: 'not_found' })
     })
     expect(await proposalsOf(turn.messageId)).toEqual([])
+  })
+
+  test('GRN-1.2: a feature document is proposed with its name from the title; a feature name in use is refused, a product name is not; a Viewer or Commenter proposes none', async () => {
+    const stamp = Date.now().toString(36)
+    const product = await productDoc(`Checkout ${stamp}`)
+    const productName = ((await w.t.admin`select name from spec_documents where id = ${product}`) as Array<{ name: string }>)[0]!.name
+    const existing = `pantry-${stamp}`
+    await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'feature', name: existing, title: 'Pantry' }), f.people.owner.userId)
+    const before = await shapes()
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const made = await call(c, 'propose_document', { type: 'feature', title: `Shopping list ${stamp} 🛒`, markdown: '## Overview\n\nWhat to buy.\n', summary: 'The first feature' })
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+      expect(made.content.map((x) => x.text ?? '').join('')).toContain('Nothing has changed yet')
+      // a product document's name is free for a feature
+      const sameAsProduct = await call(c, 'propose_document', { type: 'feature', title: 'Checkout', name: productName, markdown: '## Overview\n\nPaying.\n', summary: 's' })
+      expect(sameAsProduct.isError ? sameAsProduct.structuredContent : null).toBeNull()
+      const taken = await call(c, 'propose_document', { type: 'feature', title: 'Pantry', name: existing, markdown: '## A', summary: 's' })
+      expect([codeOf(taken), messageOf(taken)]).toEqual(['invalid_input', `name: the project has a feature named "${existing}". Choose another name.`])
+      expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: '***', markdown: '## A', summary: 's' }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: 'x', name: 'Not A Name', markdown: '## A', summary: 's' }))).toBe('invalid_input')
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => [p.documentType, p.name, p.specType, p.flow, p.scope])).toEqual([
+      ['feature', `shopping-list-${stamp}`, null, null, null],
+      ['feature', productName, null, null, null],
+    ])
+    for (const who of [f.people.viewer, f.people.commenter]) {
+      await withTurn(await turnOf(who), async (c) => {
+        expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: 'Not mine', markdown: '## A', summary: 's' }))).toBe('forbidden')
+      })
+    }
+    expect(await shapes()).toEqual(before)
   })
 
   test('the checks of each kind: names in use, a note without its text or with a bad name, too many sections, an item under itself, a target twice', async () => {

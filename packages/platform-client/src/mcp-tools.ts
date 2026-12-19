@@ -642,14 +642,14 @@ const ProposedTitle = z.string().trim().min(1).max(200).refine(oneLine, { messag
 const ProposeDocumentInput = z.strictObject({
   type: z
     .enum(AGENT_CHAT_DOCUMENT_TYPES)
-    .describe('spec (a feature or bugfix spec with its documents), product, steering or system_design (a document of the project), or note (a knowledge note of the project)'),
+    .describe('spec (a feature or bugfix spec with its documents), product, steering, system_design or feature (a document of the project; feature: a living feature document of the Features tab), or note (a knowledge note of the project)'),
   title: ProposedTitle.describe("The spec's or document's title; a note's name"),
   name: z
     .string()
     .max(64)
     .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
     .optional()
-    .describe('product, steering and system_design only: the file name, such as tech or billing-service (default: made from the title)'),
+    .describe('product, steering, system_design and feature only: the file name, such as tech or billing-service (default: made from the title)'),
   specType: SpecTypeSchema.optional().describe('spec only: feature (the default) or bugfix'),
   flow: SpecFlowSchema.optional().describe('spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow'),
   scope: DesignScopeSchema.optional().describe('system_design only: overview (the default), service or module'),
@@ -1723,7 +1723,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose a new document',
     description:
-      'Propose a new spec, product, steering or system design document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review. Answers the proposal id.',
+      'Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review. Answers the proposal id.',
     input: ProposeDocumentInput,
     output: ProposalOutput,
   }),

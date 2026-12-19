@@ -127,6 +127,12 @@ A project opens on its home (ACC-3). Above the project's specs and its recent ac
   two cases: the panel already holds items or a skill for the next question, or the question is longer than 4,000
   characters. Then the panel opens with the question in its box, so you see what would go with it, and you send it from
   there. The agent needs an AI connection of the organisation's ([Set up the agent](#set-up-the-agent)).
+
+  For a new product, choose the **Get started** skill (type "/" in the agent's box) and ask "Get started": the agent
+  reads your knowledge notes, interviews you for the product documents, proposes the first release's features, then
+  each feature's document and spec, the design and the work items, asking before each step and writing only
+  suggestions and proposals for you to review. "continue Get started" in any chat picks up where it stopped
+  ([skills](skills.md#get-started)).
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 

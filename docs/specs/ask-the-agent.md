@@ -284,11 +284,14 @@ When the agent thinks something should change, the answer carries a proposal wit
 With the `specs.agent_writes` switch on, the agent also proposes through its tools (AGT-2.2), in the chat's project
 only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
 
-- **A new document** (a spec, a product, steering or system design document, or a knowledge note): **Create** makes it
-  as you, with its usual starter text, and the agent's text arrives in it as **Spec agent** suggestions, one per
-  top-level section, that you accept or reject like any other. A spec gets the text in its first document (the design
-  of a design-first spec, the bug report of a bugfix spec, else the requirements). A knowledge note is made with the
-  text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
+- **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
+  note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
+  suggestions, one per top-level section, that you accept or reject like any other. A spec gets the text in its first
+  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
+  with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
+  placeholders beside them; the spec's other documents start as usual. A feature document (GRN-1.2) starts with its
+  title only too; it goes last at the top of the Features tab, and its name must differ from the project's other
+  features' only. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later.
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.

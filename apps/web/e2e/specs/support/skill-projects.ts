@@ -7,7 +7,8 @@
  * - the project (its name, key and description), the person who asks added as its Editor;
  * - a brownfield project's repository: the fake GitHub App installed on the test organisation with its own copy of the
  *   fixture's repository (`hello-world`), connected to the project;
- * - its product and steering documents, and each spec with its documents, written with `seedDocument`;
+ * - its product and steering documents (GRN-1.2: the starter set from its route, for a fixture made with it), and each
+ *   spec with its documents, written with `seedDocument`;
  * - the open comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage;
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
  * - its test cases, with the keys the fixture gives them (`TC-1`).
@@ -49,8 +50,19 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   if (repository) await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
 
   const documentIds: Record<string, string> = {}
+  // GRN-1.2: a project made with the starter set gets it from the route a new project's Product page uses
+  const starters = new Map<string, string>()
+  if (fixture.starterSet) {
+    const made = await client.call('specs.projectDocs.starterSet', { params })
+    expect(made.created, 'the starter set made its seven documents').toHaveLength(7)
+    for (const d of (await client.call('specs.projectDocs.list', { params, query: {} })).items) starters.set(`${d.kind}/${d.name}`, d.id)
+  }
   for (const d of fixture.documents) {
-    if ((d.kind === 'product' || d.kind === 'steering') && d.name) {
+    const starter = d.name ? starters.get(`${d.kind}/${d.name}`) : undefined
+    if (starter) {
+      await seedDocument(team, starter, d.markdown)
+      documentIds[d.id] = starter
+    } else if ((d.kind === 'product' || d.kind === 'steering') && d.name) {
       const made = await client.call('specs.projectDocs.create', { params, body: { kind: d.kind, name: d.name, title: d.title } })
       await seedDocument(team, made.id, d.markdown)
       documentIds[d.id] = made.id

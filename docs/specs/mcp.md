@@ -492,12 +492,14 @@ the answer lists it in `droppedMentions`.
 Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to the turn's answer and answers its id
 (`proposal.id`, `p1`, `p2`, …); nothing is created until the person presses **Create** under the answer. `type`: `spec`
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
-`steering` or `system_design` (with `name`, the file name, made from the title without it, and for `system_design` a
-`scope`), or `note` (a knowledge note named `title`). `title` is one line of up to 200 characters; `markdown` (up to
-20,000 characters, at most 50 top-level sections) is the text to start with: when the person creates the document, each
-top-level section becomes one suggestion with source `agent` after its starter text (a spec's goes into its first
-document: requirements, design for design-first, the bug report for a bugfix), and a note gets it as its whole text.
-Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+`steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it, and for
+`system_design` a `scope`; a `feature` is a living feature document of the Features tab, whose name must differ from the
+project's other features' only), or `note` (a knowledge note named `title`). `title` is one line of up to 200
+characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) is the text to start with: when the
+person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
+spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
+and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
+text. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
 use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
 `request_id_reused`.
@@ -733,6 +735,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the Features tab
+  (DOC-1), for the Get started skill's features. A new feature document, and a new spec's first document, start with
+  their title only: the agent's sections arrive as suggestions without the starter's placeholders beside them.
 - **2026-12 (KB-2):** `list_knowledge_folders`, a read tool of every client (`specs:read`): a project's or the
   organisation's knowledge folders and which folder each file is in. `search_knowledge`'s hits and
   `read_knowledge_file`'s answer have `folderPath`. `propose_move` takes `knowledgeFile` or `knowledgeFolder` to

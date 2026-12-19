@@ -6,7 +6,7 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
+import { designDocPath, featurePath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -18,6 +18,7 @@ const DOCUMENT_TYPE_KEYS: Record<AgentChatDocumentType, string> = {
   steering: 'specs.agent.chat.proposal.documentType.steering',
   system_design: 'specs.agent.chat.proposal.documentType.system_design',
   note: 'specs.agent.chat.proposal.documentType.note',
+  feature: 'specs.agent.chat.proposal.documentType.feature',
 }
 
 /** The words of each kind of item a rename, move or delete names. */
@@ -170,6 +171,9 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
       return knowledgePath(place.orgSlug, place.projectKey)
+    // GRN-1.2: a living feature document opens in the Features tab
+    case 'feature':
+      return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null
   }
 }
 
