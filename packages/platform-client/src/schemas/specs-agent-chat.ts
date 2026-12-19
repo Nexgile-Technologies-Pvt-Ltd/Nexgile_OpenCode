@@ -77,6 +77,7 @@ import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
+import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
 import { SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
@@ -99,6 +100,13 @@ export const AGENT_CHAT_LIMITS = {
   changesPerProposal: 10,
   /** Work items of one Propose work items. */
   workItemsPerProposal: 20,
+  /** TST-2: test cases of one Propose test cases. */
+  testCasesPerProposal: 20,
+  /**
+   * TST-2: characters of one Propose test cases' text in all (its cases' titles, descriptions, preconditions, steps and
+   * expected results); each field keeps TST-1's own limit (`TEST_LIMITS`).
+   */
+  testCasesTextChars: 60_000,
   /** Citations one answer may carry (more stay plain text). */
   citationsPerMessage: 100,
   /** Characters of a work item's purpose an agent proposes. */
@@ -251,6 +259,24 @@ export const AgentChatProposedItem = z.strictObject({
 })
 export type AgentChatProposedItem = z.infer<typeof AgentChatProposedItem>
 
+/**
+ * TST-2: a test case the agent proposes: TST-1's fields (title, description, preconditions, steps each with an
+ * expected result) and the ids of the acceptance criteria of the proposal's spec it checks (`2.3`). **Create drafts**
+ * makes it a Draft case with source `agent`.
+ */
+export const AgentChatProposedTestCase = z.strictObject({
+  // TST-1's limits count code points (`checkTestCaseFields`, checked by the tool); a code point is at most two UTF-16 units
+  title: z.string().min(1).max(TEST_LIMITS.titleChars * 2),
+  description: z.string().max(TEST_LIMITS.descriptionChars * 2).optional(),
+  preconditions: z.string().max(TEST_LIMITS.preconditionsChars * 2).optional(),
+  steps: z
+    .array(z.strictObject({ action: z.string().min(1).max(TEST_LIMITS.stepChars * 2), expected: z.string().min(1).max(TEST_LIMITS.stepChars * 2) }))
+    .min(1)
+    .max(TEST_LIMITS.stepsPerCase),
+  criteria: z.array(z.string().min(1).max(TEST_LIMITS.criterionIdChars)).max(TEST_LIMITS.criteriaPerCase),
+})
+export type AgentChatProposedTestCase = z.infer<typeof AgentChatProposedTestCase>
+
 /** AGT-2: what a `document` proposal creates. */
 export const AGENT_CHAT_DOCUMENT_TYPES = ['spec', 'product', 'steering', 'system_design', 'note'] as const
 export type AgentChatDocumentType = (typeof AGENT_CHAT_DOCUMENT_TYPES)[number]
@@ -260,7 +286,7 @@ export const AGENT_CHAT_TARGET_TYPES = ['spec', 'document', 'work_item', 'commen
 export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -286,6 +312,8 @@ export const AgentChatApplied = z.strictObject({
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
+  /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
+  testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -367,6 +395,22 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('delete'),
     summary: z.string().max(300),
     target: AgentChatTarget,
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * TST-2: test cases drafted from a spec's acceptance criteria (or from cases the person pasted or attached):
+     * **Create drafts** makes them as Draft cases of the chat's project, with source `agent`, linked to their criteria.
+     * Never Active: a person reviews and activates each one.
+     */
+    kind: z.literal('test_cases'),
+    summary: z.string().max(300),
+    /** The spec whose criteria the cases check (null: cases without criteria, such as pasted ones). */
+    specId: Id.nullable(),
+    /** The spec's title when the agent proposed, for the card (null without a spec). */
+    specTitle: z.string().max(300).nullable(),
+    cases: z.array(AgentChatProposedTestCase).min(1).max(AGENT_CHAT_LIMITS.testCasesPerProposal),
     applied: AgentChatApplied.nullable(),
   }),
 ])

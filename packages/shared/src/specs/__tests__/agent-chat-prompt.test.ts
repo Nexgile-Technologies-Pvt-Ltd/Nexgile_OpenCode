@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
   AGENT_CHAT_WRITE_LIMITS,
   AGENT_CHAT_ANSWER_QUOTE_CHARS,
@@ -354,6 +355,24 @@ describe('buildAgentChatInstructions', () => {
     expect(p.indexOf(rule)).toBeLessThan(p.indexOf('## Sources'));
     // without the write tools there is no comment to leave
     expect(buildAgentChatInstructions(input())).not.toContain('Where you had to guess');
+  });
+
+  it('TST-2: propose_test_cases is offered with the writes while the turn may propose test cases, saying the cases are Draft; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, testCasesAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_TEST_CASES_TOOL_LINE);
+    expect(AGENT_CHAT_TEST_CASES_TOOL_LINE).toContain('you cannot make a case Active');
+    // among the proposals, before the rules that follow them and the sources
+    expect(p.indexOf('propose_test_cases')).toBeGreaterThan(p.indexOf('- propose_delete:'));
+    expect(p.indexOf('propose_test_cases')).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, testCasesAvailable: false })),
+      buildAgentChatInstructions(input({ testCasesAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, testCasesAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('propose_test_cases');
+      expect(q).not.toContain('Create drafts');
+    }
   });
 
   it('AGT-2: without the write tools (the kill switch, or the tools unreachable), the agent changes nothing itself', () => {

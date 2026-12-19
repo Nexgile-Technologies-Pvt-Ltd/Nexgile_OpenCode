@@ -48,8 +48,8 @@ describe('the tools of an agent_prompt action', () => {
     }
   })
 
-  test("the chat's proposal tools (AGT-2.2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'] as const
+  test("the chat's proposal tools (AGT-2.2, TST-2) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases'] as const
     expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state'])
     for (const t of proposals) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
     // a policy that names one is refused at save as an unknown tool, and a run never gets one

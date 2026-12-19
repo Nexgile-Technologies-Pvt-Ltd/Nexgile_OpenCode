@@ -283,6 +283,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_workflows` (or `set specs.agent_workflows --deny-org <slug>` for one
   organisation), then `set specs.agent_workflows --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_test_cases
+
+- **When**: the agent's drafting of test cases (TST-2) misbehaves: it proposes cases nobody asked for, cases that do
+  not match their criteria, or a planted text in a requirement that it acts on.
+- **What people see**: a new turn is not told about the Specs tool `propose_test_cases`, so the agent writes the cases
+  in its answer's text; the tool is not listed, and a call answers `feature_disabled` (saying to put the cases in the answer) while the turn goes on. **Keeps
+  working**: the rest of the chat and its other proposals, and **Create drafts** on cases proposed earlier (it needs
+  `specs.tests` on). To stop the Tests module itself, including Create drafts, use `specs.tests`.
+- **Command and back on**: `kill specs.agent_test_cases` (or `set specs.agent_test_cases --deny-org <slug>` for one
+  organisation), then `set specs.agent_test_cases --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.agent_chat_attachments
 
 - **When**: files attached to Ask the agent questions (AGT-4.2) misbehave: the conversion overloads the extractor or
@@ -474,7 +485,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: the project's **Tests** tab is hidden; every test case route (`/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases…`,
   `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) and every test run route (`…/spec-projects/:projectId/test-runs`,
   `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId…`) answers 403
-  `feature_disabled`; the MCP tools `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot
+  `feature_disabled`; the MCP tools `list_test_cases` and `get_test_case` refuse with `feature_disabled`, Ask the
+  agent is not offered `propose_test_cases` and **Create drafts** on a proposed set answers 403 `feature_disabled`; a file cannot
   be attached to a test case, nor evidence to an execution (a file already there still downloads by its link); the
   requirements page shows no test counts. **Keeps working**: everything else in Specs,
   work items included. No test case, run or result is deleted.

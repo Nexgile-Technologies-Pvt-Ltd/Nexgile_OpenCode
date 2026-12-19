@@ -236,6 +236,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/workflow-state.ts (each call)',
   },
   {
+    key: 'specs.agent_test_cases',
+    description:
+      "Draft test cases from Ask the agent (TST-2): while off, a chat turn is not offered the Specs tool propose_test_cases (not listed; a call answers feature_disabled), and the agent puts the cases in its answer's text instead. Proposals already made can still be created with Create drafts, while Tests (specs.tests) is on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list, and a call of an unlisted tool) and mcp/tools/propose.ts (each call)',
+  },
+  {
     key: 'specs.agent_chat_attachments',
     description:
       "Files attached to Ask the agent questions (AGT-4.2): while off, a new upload and a question that sends files answer 403 feature_disabled, a turn that starts leaves the files of its question out of the prompt, and the agent's read_chat_attachment finds nothing. Files already attached can still be listed, opened and deleted; the chat itself keeps working.",

@@ -1021,7 +1021,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
-| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
+| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403); `tests.write` for test cases |
 | `GET /agent-chats/:chatId/changes` | `specs.agentChats.changes` (`{ chatId, documents, truncated, canDecide }`) | EDT-1; at most 200 documents, the first changed first |
 | `POST /agent-chats/:chatId/changes/decide` `{ decision, documentIds? }` | `specs.agentChats.decideChanges` (`{ decision, documents }`) | EDT-1; 30 a minute; per document the person's own `specs.suggestion.decide` |
 | `POST /agent-chats/:chatId/attachments` `{ name, contentType, sizeBytes, sha256 }` | `specs.agentChats.createAttachment` (201 `{ attachment, upload, objectId }`, `Idempotency-Key`) | AGT-4.2; 120 an hour; 25 MB, the knowledge types and images (413, 415); 20 not yet sent (422 `limit_reached`) |
@@ -1155,6 +1155,12 @@ the same as a chat that is not there, to project members, admins and other organ
   `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
   makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
   none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
+  TST-2's `test_cases` (proposals.ts `createProposedTestCases`): TST-1's `createTestCase` for each case in the mark's
+  transaction (all or none), status `draft`, source `agent` with `source_ref` `agent-chat:<chatId>`, the person as
+  `created_by`, criteria as `<spec slug>:<id>` of the proposal's spec now; needs `tests.write` (403 `forbidden`) and
+  `specs.tests` on (403 `feature_disabled`); 404 when the spec was deleted, 422 `invalid_test_case` (rule
+  `not_a_criterion`, `details.criterionId`) when a criterion left the requirements, 422 `limit_reached` past TST-1's
+  5,000 cases. The answer's `applied.testCases` holds each case's id and number.
 - **The writes of a turn** (AGT-2.3, `mcp/agent-turn.ts` `withTurnWrite`, `specs/agent-chat/limits.ts`): the
   message's `turn_writes` (migration 0101, `{suggestions, comments, documents: {id: n}}`) is reserved under its row
   lock before each `suggest_spec_change`, `comment_on_document` and `add_comment` of the turn and given back when the

@@ -1819,7 +1819,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_agent_chat',
     details: AgentChatDetails,
     description:
-      'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), or a rename, move or deletion (target_type and target_id name the item).',
+      'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), a rename, move or deletion (target_type and target_id name the item), or Draft test cases (Create drafts, TST-2; count is how many cases were made, target_id their spec).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
   },
   'specs.agent_chat.deleted': {

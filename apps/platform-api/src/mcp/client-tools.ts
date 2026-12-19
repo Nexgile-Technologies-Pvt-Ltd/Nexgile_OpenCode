@@ -18,6 +18,7 @@
  * person's review. AGT-2.2 adds the five proposal tools (`propose_document`, `propose_work_items`, `propose_rename`,
  * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies. GRN-2
  * adds `ask_questions` (read access: it changes nothing of the project, only adds a Questions card to the turn's answer).
+ * TST-2 adds `propose_test_cases` (Draft test cases the person creates in the chat).
  *
  * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
  * the chat's client only with a token bound to a turn (tools/index.ts).
@@ -66,8 +67,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
 ] as const)
 
 /**
- * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's proposals the person
- * applies; GRN-1.1's saved progress of a workflow; nothing that decides.
+ * AGT-2: the writes of a chat turn's token (`specs:write`): suggestions and comments, and AGT-2.2's and TST-2's proposals
+ * the person applies; GRN-1.1's saved progress of a workflow; nothing that decides.
  */
 export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'suggest_spec_change',
@@ -78,6 +79,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_rename',
   'propose_move',
   'propose_delete',
+  'propose_test_cases',
   'set_workflow_state',
 ] as const)
 

@@ -111,6 +111,9 @@ export const SPECS_MCP_LIMITS = {
   proposalSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
   proposalWorkItems: AGENT_CHAT_LIMITS.workItemsPerProposal,
   proposalPurposeChars: AGENT_CHAT_LIMITS.workItemPurposeChars,
+  /** TST-2's `propose_test_cases`: cases of one proposal, and the characters of their text in all. */
+  proposalTestCases: AGENT_CHAT_LIMITS.testCasesPerProposal,
+  proposalTestCasesChars: AGENT_CHAT_LIMITS.testCasesTextChars,
   /**
    * SYNC-1.1's `get_push_changes`: the files GitHub lists for a comparison at most (its own limit), the most files whose
    * diffs are given (a larger push is listed by file only), and the diff bytes of one answer (UTF-8).
@@ -571,6 +574,51 @@ const ProposeWorkItemsInput = z.strictObject({
     .min(1)
     .max(SPECS_MCP_LIMITS.proposalWorkItems)
     .describe('1 to 20 work items'),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
+/**
+ * TST-2: a criterion of the proposal's spec by its id, as its requirements or bugfix document numbers it (`2.3`), the
+ * part after the slug of TST-1's `cart:2.3`.
+ */
+const CriterionId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/, { message: 'is not a criterion id such as 2.3' })
+
+/**
+ * TST-2's `propose_test_cases`. The strings' own checks are wide (TST-1's limits count code points): the tool applies
+ * TST-1's limits with `checkTestCaseFields` and answers `invalid_input` naming the field.
+ */
+const ProposedCaseText = (max: number) => z.string().max(max * 4)
+const ProposeTestCasesInput = z.strictObject({
+  spec: SpecRef.optional().describe('The spec whose acceptance criteria the cases check (its slug or id); leave it out only for cases that check no criterion, such as cases the person pasted'),
+  cases: z
+    .array(
+      z.strictObject({
+        title: ProposedCaseText(TEST_LIMITS.titleChars).describe('One line: what the case checks'),
+        description: ProposedCaseText(TEST_LIMITS.descriptionChars).optional().describe('Markdown: what the case is for, when it is not clear from the title'),
+        preconditions: ProposedCaseText(TEST_LIMITS.preconditionsChars)
+          .optional()
+          .describe('Markdown: the state, accounts (by role or name, never a password) and data the steps start from'),
+        steps: z
+          .array(
+            z.strictObject({
+              action: ProposedCaseText(TEST_LIMITS.stepChars).describe('One action of the tester'),
+              expected: ProposedCaseText(TEST_LIMITS.stepChars).describe('What the tester observes after it'),
+            }),
+          )
+          .max(TEST_LIMITS.stepsPerCase * 2)
+          .describe('1 to 50 steps, each one action with its observable expected result'),
+        criteria: z
+          .array(CriterionId)
+          .max(TEST_LIMITS.criteriaPerCase)
+          .refine((ids) => new Set(ids).size === ids.length, { message: 'must not repeat a criterion' })
+          .optional()
+          .describe("The ids of the spec's acceptance criteria the case checks, such as 2.3"),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.proposalTestCases)
+    .describe('1 to 20 test cases'),
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })
@@ -1369,6 +1417,15 @@ export const SPECS_MCP_TOOLS = {
     description:
       "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
     input: ProposeDeleteInput,
+    output: ProposalOutput,
+  }),
+  propose_test_cases: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose test cases',
+    description:
+      "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with a title, preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. Nothing is created until the person presses Create drafts under your answer; the cases are then Draft, for the team to review and activate. Answers the proposal id.",
+    input: ProposeTestCasesInput,
     output: ProposalOutput,
   }),
   ask_questions: tool({

@@ -421,6 +421,93 @@ describe('the open chat', () => {
   })
 })
 
+describe('TST-2.1: the rights Create drafts needs', () => {
+  const cases = {
+    id: 'p1',
+    kind: 'test_cases' as const,
+    summary: 'Cases for sign-in',
+    specId: OTHER,
+    specTitle: 'Sign-in',
+    cases: [{ title: 'Lock after five tries', steps: [{ action: 'Try six times', expected: 'Refused' }], criteria: ['1.1'] }],
+    applied: null,
+  }
+  const listed = (allowed: string[]) => ({ items: [], groups: null, nextCursor: null, counts: { draft: 0, active: 0, deprecated: 0 }, allowed })
+
+  test('read once, only when the open chat shows test cases: an editor gets Create drafts, a commenter does not', async () => {
+    let allowed = ['tests.read', 'tests.comment', 'tests.write']
+    const { store, calls } = setup({
+      'specs.agentChats.get': (input) => ({ chat: chat({ id: input.params!.chatId! }), messages: input.params!.chatId === CHAT ? [message({ status: 'done', proposals: [cases] })] : [message({ status: 'done' })] }),
+      'specs.testCases.list': () => listed(allowed),
+    })
+    await store.open(OTHER)
+    await settle()
+    // no test cases shown: nothing read
+    expect(calls.filter((c) => c.route === 'specs.testCases.list')).toHaveLength(0)
+    expect(store.snapshot().testsWrite).toBeNull()
+    await store.open(CHAT)
+    await settle()
+    expect(calls.filter((c) => c.route === 'specs.testCases.list')).toEqual([{ route: 'specs.testCases.list', input: { params: { orgId: ORG, projectId: PROJECT }, query: { limit: 1, groupBy: 'none' } }, opts: undefined }])
+    expect(store.snapshot().testsWrite).toBe(true)
+    // opened again: not read again
+    allowed = ['tests.read', 'tests.comment']
+    await store.open(OTHER)
+    await store.open(CHAT)
+    await settle()
+    expect(calls.filter((c) => c.route === 'specs.testCases.list')).toHaveLength(1)
+
+    const commenter = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [cases] })] }),
+      'specs.testCases.list': () => listed(['tests.read', 'tests.comment']),
+    })
+    await commenter.store.open(CHAT)
+    await settle()
+    expect(commenter.store.snapshot().testsWrite).toBe(false)
+  })
+
+  test('a failed read (the Tests module off, the network) leaves Create drafts hidden without claiming a missing role', async () => {
+    const { store } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [cases] })] }),
+      'specs.testCases.list': () => ({ status: 403, code: 'feature_disabled' }),
+    })
+    await store.open(CHAT)
+    await settle()
+    expect(store.snapshot().testsWrite).toBeNull()
+  })
+
+  test('Create drafts refused for the role (it changed meanwhile) hides the button; another refusal keeps it', async () => {
+    let answer: unknown = { status: 409, code: 'proposal_applied' }
+    const { store } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [cases] })] }),
+      'specs.testCases.list': () => listed(['tests.read', 'tests.write']),
+      'specs.agentChats.apply': () => answer,
+    })
+    await store.open(CHAT)
+    await settle()
+    expect(store.snapshot().testsWrite).toBe(true)
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(store.snapshot().testsWrite).toBe(true)
+    answer = { status: 403, code: 'forbidden' }
+    expect(await store.apply(A, 'p1')).toBeNull()
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.applyForbidden')
+    expect(store.snapshot().testsWrite).toBe(false)
+    expect(store.snapshot().busy).toBe(false)
+  })
+
+  test('made: the answer in place with the keys of the cases', async () => {
+    const applied = { ...cases, applied: { at: AT, testCases: [{ id: Q, number: 7 }] } }
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [cases] })] }),
+      'specs.testCases.list': () => listed(['tests.read', 'tests.write']),
+      'specs.agentChats.apply': () => ({ message: message({ status: 'done', proposals: [applied] }), proposal: applied }),
+    })
+    await store.open(CHAT)
+    await settle()
+    expect(await store.apply(A, 'p1')).toEqual(applied)
+    expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } })
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied?.testCases).toEqual([{ id: Q, number: 7 }])
+  })
+})
+
 describe('GRN-2: the Questions card', () => {
   const QUESTIONS: NonNullable<AgentChatMessage['questions']> = [{ id: 'q1', kind: 'choice', text: 'Which database?', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }], recommended: 'a', other: false }]
   const CARD = message({ id: A, status: 'done', text: 'Two designs fit.', questions: QUESTIONS, finishedAt: AT })

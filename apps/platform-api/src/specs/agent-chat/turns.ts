@@ -75,9 +75,10 @@ export interface AgentChatTurnsDeps {
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /**
    * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
-   * (the turn's token may suggest, comment and propose) and GRN-2's `specs.agent_questions` (the Questions card).
+   * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card), and
+   * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -248,6 +249,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
   const writes = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
   const questionsOn = tools && deps.toolFlag('specs.agent_questions', { orgId: turn.orgId, userId: turn.userId })
+  // TST-2: Draft test cases while their kill switch and TST-1's are on
+  const testCases = writes && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
@@ -340,7 +343,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
-      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits, questionsAvailable: questions })
+      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits, questionsAvailable: questions, testCasesAvailable: testCases })
       const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,

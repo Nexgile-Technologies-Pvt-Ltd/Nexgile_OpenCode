@@ -30,7 +30,13 @@
  * its `<skill>` section (its text cannot close it), read again as the person when the turn starts (one deleted since is
  * said to be gone); the instructions list the project's skills with the tools only; a new session gets an earlier
  * question's skill by name; a scripted model reads a skill with `read_skill` and the done event names both skills; the
- * kill switch `specs.agent_chat_skills` leaves skills out.
+ * kill switch `specs.agent_chat_skills` leaves skills out. TST-2.1: a scripted model drafts test cases from a spec's 4
+ * criteria with `propose_test_cases` (an unknown criterion is refused with its id and nothing is proposed); Create drafts
+ * makes them Draft with source `agent`, the chat as reference and the person as creator, linked to their criteria, once
+ * (409 `proposal_applied`); a commenter's and a viewer's chat may propose but Create drafts answers 403; the Tests module
+ * off, the spec deleted or a criterion gone meanwhile refuse it and make nothing; the kill switch
+ * `specs.agent_test_cases` keeps the tool out of the prompt and the token's list (the corner cases of the tool are in
+ * test/mcp-agent-writes.integration.ts).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -82,7 +88,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -201,7 +207,18 @@ beforeAll(async () => {
         return { added: [...repositoryIds], removed: [] }
       },
     },
-    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : key === 'specs.agent_questions' ? flags.questions : flags.knowledge),
+    toolFlag: (key) =>
+      key === 'specs.mcp'
+        ? flags.mcp
+        : key === 'specs.agent_writes'
+          ? flags.writes
+          : key === 'specs.agent_questions'
+            ? flags.questions
+            : key === 'specs.agent_test_cases'
+              ? flags.testCases
+              : key === 'specs.tests'
+                ? flags.tests
+                : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -220,7 +237,15 @@ beforeAll(async () => {
     config: cfg,
     now: () => Date.now(),
     flagEnabled: (key) =>
-      key === 'specs.agent_chat_references' ? flags.references : key === 'specs.agent_chat_attachments' ? flags.attachments : key === 'specs.agent_chat_skills' ? flags.skills : flags.chat,
+      key === 'specs.agent_chat_references'
+        ? flags.references
+        : key === 'specs.agent_chat_attachments'
+          ? flags.attachments
+          : key === 'specs.agent_chat_skills'
+            ? flags.skills
+            : key === 'specs.tests'
+              ? flags.tests
+              : flags.chat,
     startTurn: (t) => turns.start(env, t),
     stopTurn: (t) => turns.stop(env, t),
   }
@@ -251,6 +276,8 @@ beforeEach(() => {
   flags.questions = true
   flags.attachments = true
   flags.skills = true
+  flags.testCases = true
+  flags.tests = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
@@ -1661,5 +1688,235 @@ describe('AGT-3.1: skills in the prompt', () => {
     expect((final.skills ?? []).map((k) => k.name)).toEqual(['review-requirements', 'review-design'])
     const got = await api.call(P.editor, 'GET', chatPath(chatId))
     expect(got.body.messages.map((m: AgentChatMessage) => (m.skills ?? []).map((k) => k.id))).toEqual([[K.reviewId], [K.reviewId, K.designId]])
+  })
+})
+
+describe('TST-2.1: the agent drafts test cases', () => {
+  const LOCKOUT = [
+    '# Requirements Document: Lockout',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lock after failed tries',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN a person enters a wrong password five times THE SYSTEM SHALL lock the account',
+    '2. WHEN an account is locked THE SYSTEM SHALL email its owner',
+    '',
+    '### Requirement 2: Unlock',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN an hour has passed THE SYSTEM SHALL unlock the account',
+    '2. WHEN an admin unlocks an account THE SYSTEM SHALL record who did',
+    '',
+  ].join('\n')
+  const T = { specId: '', slug: '', commenter: null as unknown as Person }
+  const step = (n: number) => ({ action: `Do step ${n}`, expected: `Step ${n} is seen to work` })
+  const fourCases = () => [
+    { title: 'Lock after five wrong passwords', preconditions: 'An account owner@acme.test with a known password', steps: [step(1), step(2)], criteria: ['1.1'] },
+    { title: 'The owner is told', steps: [step(1)], criteria: ['1.2'] },
+    // two criteria checked by one flow: one case (a criterion named as TST-1 references it is the spec's own)
+    { title: 'Unlock after an hour, then by an admin', description: 'Both ways out of a lock 🔓', steps: [step(1), step(2), step(3)], criteria: ['2.1', `${T.slug}:2.2`] },
+  ]
+
+  beforeAll(async () => {
+    T.commenter = await w.signIn(`agt-commenter-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, T.commenter, 'editor')
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await putMember(tx, sctx, actor, projectId, T.commenter.userId, 'commenter')
+        const made = await createSpec(tx, sctx, actor, projectId, { name: 'Lockout', type: 'feature', markdown: { requirements: LOCKOUT } })
+        T.specId = made.spec.id
+        T.slug = made.spec.slug
+      },
+      { userId: P.owner.userId },
+    )
+  })
+
+  /** A turn of `who` that calls `calls` with its token, then ends done; answers the tool results and the ended answer. */
+  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec') {
+    let token = ''
+    let release: () => void = () => {}
+    const chatId = await newChat(who)
+    script = (t) => {
+      if (token || t.req.chatId !== chatId) return defaultScript(t)
+      token = t.req.mcp?.token ?? ''
+      release = () => t.push({ kind: 'done', text: 'I drafted the cases below.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: calls.length } })
+      if (!token) release()
+    }
+    const s = await sent(who, chatId, question)
+    await until(() => token || requests.some((r) => r.messageId === s.messageId), Boolean, 5000, 'the turn')
+    const results: Array<{ isError?: boolean; structuredContent?: { code?: string; message?: string; proposal?: { id: string; kind: string } }; content: Array<{ text?: string }> }> = []
+    let names: string[] = []
+    if (token) {
+      // the calls on a client of their own: the SDK checks a refusal against the output schema once it listed the tools
+      const lister = await mcpClient(token)
+      const client = await mcpClient(token)
+      try {
+        names = (await lister.listTools()).tools.map((x) => x.name)
+        for (const args of calls) results.push((await client.callTool({ name: 'propose_test_cases', arguments: args })) as (typeof results)[number])
+      } finally {
+        await Promise.all([lister.close(), client.close()])
+        release()
+      }
+    }
+    const done = await ended(s.messageId)
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    return { chatId, messageId: s.messageId, results, names, done, req, path: `${chatPath(chatId)}/messages/${s.messageId}/apply` }
+  }
+
+  const casesOf = async (chatId: string) =>
+    (await w.t.admin`
+      select c.id, c.number, c.title, c.status, c.source, c.source_ref as "sourceRef", c.created_by as "createdBy", c.steps, c.preconditions, c.description,
+             coalesce((select array_agg(k.criterion_id order by k.criterion_id) from test_case_criteria k where k.case_id = c.id and k.spec_id = ${T.specId}), '{}') as criteria
+      from test_cases c where c.org_id = ${A} and c.source_ref = ${`agent-chat:${chatId}`} and c.deleted_at is null order by c.number`) as Array<{
+      id: string
+      number: number
+      title: string
+      status: string
+      source: string
+      sourceRef: string
+      createdBy: string
+      steps: Array<{ action: string; expected: string }>
+      preconditions: string
+      description: string
+      criteria: string[]
+    }>
+
+  test("a scripted model drafts cases naming all 4 criteria; 9.9 is refused with its id and nothing is proposed; Create drafts makes them Draft, the agent's, linked, once", async () => {
+    flags.writes = true
+    const good = { spec: T.slug, cases: fourCases(), summary: 'Cases for the lockout' }
+    const unknown = { spec: T.slug, cases: [{ title: 'A criterion that is not there', steps: [step(1)], criteria: ['1.1', '9.9'] }], summary: 'One more' }
+    const turn = await draftTurn(P.editor, [unknown, good])
+    expect(turn.req.prompt).toContain('propose_test_cases')
+    expect(turn.names).toContain('propose_test_cases')
+    // 9.9: refused with the id and the spec's own ids, so the agent can correct it
+    const [refused, proposed] = turn.results
+    expect(refused!.isError).toBe(true)
+    expect(refused!.structuredContent!.code).toBe('invalid_input')
+    expect(refused!.structuredContent!.message).toBe(`criteria: 9.9 (cases[0]) is not a criterion of the spec ${T.slug} (its criteria are 1.1, 1.2, 2.1, 2.2). Correct them and propose again: nothing was proposed.`)
+    expect(proposed!.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'test_cases' } })
+    expect(proposed!.content[0]!.text).toContain('When they press Create drafts, the cases are made as Draft.')
+    expect(turn.done.status).toBe('done')
+    const stored = turn.done.proposals as Array<{ id: string; kind: string; specId: string; specTitle: string; cases: Array<{ title: string; steps: unknown[]; criteria: string[] }> }>
+    expect(stored.map((p) => [p.id, p.kind, p.specId, p.specTitle])).toEqual([['p1', 'test_cases', T.specId, 'Lockout']])
+    // together they name all 4 criteria; each case has a step with an expected result
+    expect([...new Set(stored[0]!.cases.flatMap((c) => c.criteria))].sort()).toEqual(['1.1', '1.2', '2.1', '2.2'])
+    for (const c of stored[0]!.cases) expect(c.steps.length).toBeGreaterThan(0)
+    // nothing made until the person presses
+    expect(await casesOf(turn.chatId)).toEqual([])
+
+    // the chat is the editor's: another member's press is 404
+    expect((await api.call(P.second, 'POST', turn.path, { proposalId: 'p1' })).status).toBe(404)
+    const made = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+    expect(made.status).toBe(200)
+    const rows = await casesOf(turn.chatId)
+    expect(made.body.proposal.applied.testCases).toEqual(rows.map((r) => ({ id: r.id, number: r.number })))
+    expect(rows.map((r) => [r.title, r.status, r.source, r.sourceRef, r.createdBy, r.criteria])).toEqual([
+      ['Lock after five wrong passwords', 'draft', 'agent', `agent-chat:${turn.chatId}`, P.editor.userId, ['1.1']],
+      ['The owner is told', 'draft', 'agent', `agent-chat:${turn.chatId}`, P.editor.userId, ['1.2']],
+      ['Unlock after an hour, then by an admin', 'draft', 'agent', `agent-chat:${turn.chatId}`, P.editor.userId, ['2.1', '2.2']],
+    ])
+    expect(rows[0]!.preconditions).toBe('An account owner@acme.test with a known password')
+    expect(rows[2]!.description).toBe('Both ways out of a lock 🔓')
+    expect(rows[2]!.steps.map((x) => x.expected)).toEqual(['Step 1 is seen to work', 'Step 2 is seen to work', 'Step 3 is seen to work'])
+    // the chat keeps what was made
+    const got = await api.call(P.editor, 'GET', chatPath(turn.chatId))
+    expect(got.body.messages[1].proposals[0].applied.testCases).toHaveLength(3)
+    // as the Tests module shows them: in the Draft list of criterion 2.2, and on the case's page with its criteria,
+    // the agent as source and the chat as reference
+    const listed = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/test-cases?status=draft&criterion=${encodeURIComponent(`${T.slug}:2.2`)}`)
+    expect([listed.status, (listed.body.items as Array<{ id: string }>).map((i) => i.id)]).toEqual([200, [rows[2]!.id]])
+    const page = await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/test-cases/${rows[2]!.id}`)
+    expect(page.status).toBe(200)
+    expect(page.body.testCase).toMatchObject({ status: 'draft', source: 'agent', sourceRef: `agent-chat:${turn.chatId}`, createdBy: { id: P.editor.userId } })
+    expect(page.body.testCase.criteria.map((k: { ref: string }) => k.ref)).toEqual([`${T.slug}:2.1`, `${T.slug}:2.2`])
+    // a second press (a double click, another tab): 409 proposal_applied, nothing more made
+    const again = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+    expect([again.status, again.body.error.code]).toEqual([409, 'proposal_applied'])
+    expect(await casesOf(turn.chatId)).toHaveLength(3)
+    // the audit entry counts them and holds none of their text
+    const audits = (await w.t.admin`select details from audit_events where action = 'specs.agent_chat.proposal_applied' and details->>'chat_id' = ${turn.chatId}`) as Array<{ details: Record<string, unknown> }>
+    expect(audits).toHaveLength(1)
+    expect(audits[0]!.details).toMatchObject({ kind: 'test_cases', count: 3, target_type: 'spec', target_id: T.specId })
+    expect(JSON.stringify(audits[0]!.details)).not.toContain('Lock after five')
+  })
+
+  test('a commenter and a viewer may have the agent draft cases, but Create drafts answers 403 for them and makes nothing', async () => {
+    flags.writes = true
+    for (const who of [T.commenter, P.viewer]) {
+      const turn = await draftTurn(who, [{ spec: T.slug, cases: [{ title: 'Locked', steps: [step(1)], criteria: ['1.1'] }], summary: 'One case' }])
+      expect(turn.results[0]!.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'test_cases' } })
+      expect(turn.results[0]!.content[0]!.text).toContain('they cannot press Create drafts')
+      const refused = await api.call(who, 'POST', turn.path, { proposalId: 'p1' })
+      expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+      expect(await casesOf(turn.chatId)).toEqual([])
+      expect((await api.call(who, 'GET', chatPath(turn.chatId))).body.messages[1].proposals[0].applied).toBeNull()
+    }
+  })
+
+  test('the Tests module off, the spec deleted or a criterion gone meanwhile: Create drafts is refused and makes nothing (all or none)', async () => {
+    flags.writes = true
+    const args = () => ({ spec: T.slug, cases: [{ title: 'First', steps: [step(1)], criteria: ['1.1'] }, { title: 'Second', steps: [step(1)], criteria: ['2.2'] }], summary: 'Two cases' })
+    // the Tests module off when the person presses; on again, it works
+    const off = await draftTurn(P.editor, [args()])
+    flags.tests = false
+    const disabled = await api.call(P.editor, 'POST', off.path, { proposalId: 'p1' })
+    expect([disabled.status, disabled.body.error.code]).toEqual([403, 'feature_disabled'])
+    expect(await casesOf(off.chatId)).toEqual([])
+    flags.tests = true
+    expect((await api.call(P.editor, 'POST', off.path, { proposalId: 'p1' })).status).toBe(200)
+    expect(await casesOf(off.chatId)).toHaveLength(2)
+
+    // a criterion taken out of the requirements since: neither case is made; the sentence asks to draft again
+    const gone = await draftTurn(P.editor, [args()])
+    const [doc] = (await w.t.admin`select id, markdown from spec_documents where spec_id = ${T.specId} and kind = 'requirements'`) as Array<{ id: string; markdown: string }>
+    await w.t.admin`update spec_documents set markdown = ${doc!.markdown.replace(/2\. WHEN an admin unlocks[^\n]*\n/, '')} where id = ${doc!.id}`
+    try {
+      const invalid = await api.call(P.editor, 'POST', gone.path, { proposalId: 'p1' })
+      expect([invalid.status, invalid.body.error.code, invalid.body.error.details]).toEqual([422, 'invalid_test_case', { field: 'cases.1.criteria', rule: 'not_a_criterion', criterionId: '2.2' }])
+      expect(await casesOf(gone.chatId)).toEqual([])
+      expect((await api.call(P.editor, 'GET', chatPath(gone.chatId))).body.messages[1].proposals[0].applied).toBeNull()
+    } finally {
+      await w.t.admin`update spec_documents set markdown = ${doc!.markdown} where id = ${doc!.id}`
+    }
+
+    // the spec deleted since: 404, nothing made
+    const deleted = await draftTurn(P.editor, [args()])
+    await w.t.admin`update specs set deleted_at = now() where id = ${T.specId}`
+    try {
+      const missing = await api.call(P.editor, 'POST', deleted.path, { proposalId: 'p1' })
+      expect([missing.status, missing.body.error.code]).toEqual([404, 'not_found'])
+      expect(await casesOf(deleted.chatId)).toEqual([])
+    } finally {
+      await w.t.admin`update specs set deleted_at = null where id = ${T.specId}`
+    }
+  })
+
+  test('with specs.agent_test_cases or specs.tests off the prompt does not offer the tool; a proposal made before still creates its drafts', async () => {
+    flags.writes = true
+    const before = await draftTurn(P.editor, [{ spec: T.slug, cases: [{ title: 'Before the switch', steps: [step(1)], criteria: ['1.1'] }], summary: 'Made before' }])
+    expect(before.results[0]!.isError).toBeUndefined()
+    // (the token's list follows the flag service: test/mcp-agent-writes.integration.ts)
+    flags.testCases = false
+    const off = await draftTurn(P.editor, [])
+    expect(off.req.prompt).not.toContain('propose_test_cases')
+    // the other proposal tools stay
+    expect(off.req.prompt).toContain('propose_work_items')
+    expect((await api.call(P.editor, 'POST', before.path, { proposalId: 'p1' })).status).toBe(200)
+    expect(await casesOf(before.chatId)).toHaveLength(1)
+    flags.testCases = true
+    flags.tests = false
+    expect((await draftTurn(P.editor, [])).req.prompt).not.toContain('propose_test_cases')
+    // without the write tools at all (specs.agent_writes off) neither
+    flags.tests = true
+    flags.writes = false
+    const readOnly = await draftTurn(P.editor, [])
+    expect(readOnly.req.prompt).not.toContain('propose_test_cases')
+    expect(readOnly.names).not.toContain('propose_test_cases')
   })
 })

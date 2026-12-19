@@ -173,6 +173,67 @@ describe('an answer that ended', () => {
     expect(textOf(made)).toContain(en('specs.agent.chat.proposal.deleted'))
   })
 
+  test('TST-2.1: proposed test cases list each case with its criteria, steps and expected results; Create drafts only for a person who may create cases', () => {
+    const proposal: AgentChatProposal = {
+      id: 'p9',
+      kind: 'test_cases',
+      summary: 'Cases for <sign-in>',
+      specId: DOC,
+      specTitle: 'Sign-in',
+      cases: [
+        {
+          title: 'Lock after five tries 🔒',
+          description: 'Checks the lockout',
+          preconditions: 'An account owner@acme.test',
+          steps: [
+            { action: 'Enter a wrong password five times', expected: 'The sixth try is refused' },
+            { action: '<script>alert(1)</script>', expected: 'Nothing runs' },
+          ],
+          criteria: ['1.1', '1.2'],
+        },
+        { title: 'Unlock after an hour', steps: [{ action: 'Wait an hour', expected: 'Sign-in works' }], criteria: [] },
+      ],
+      applied: null,
+    }
+    const editor = view({ testsWrite: true, messages: [question, answer({ proposals: [proposal] })] })
+    expect(editor).toContain('data-proposal-kind="test_cases"')
+    expect(textOf(editor)).toContain('2 test cases for Sign-in')
+    expect(textOf(editor)).toContain('Lock after five tries 🔒')
+    expect(textOf(editor)).toContain('Checks 1.1, 1.2')
+    expect(textOf(editor)).toContain('Checks no acceptance criterion')
+    expect(textOf(editor)).toContain('Checks the lockout')
+    expect(textOf(editor)).toContain('An account owner@acme.test')
+    expect(textOf(editor)).toContain('Expected: The sixth try is refused')
+    expect(editor.match(/data-proposal-step="/g)?.length).toBe(3)
+    expect(editor).toContain('aria-label="2 steps"')
+    expect(editor).toContain('aria-label="1 step"')
+    // the agent's text is text, never markup
+    expect(editor).not.toContain('<script>')
+    expect(editor).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(textOf(editor)).toContain(en('specs.agent.chat.proposal.testCasesNote'))
+    expect(editor).toMatch(/<button[^>]*data-proposal-apply="p9"[^>]*>Create drafts<\/button>/)
+
+    // a commenter or a viewer: no button, and a note saying who can
+    const commenter = view({ testsWrite: false, messages: [question, answer({ proposals: [proposal] })] })
+    expect(commenter).not.toContain('data-proposal-apply="p9"')
+    expect(textOf(commenter)).toContain(en('specs.agent.chat.proposal.testCasesNotAllowed'))
+    expect(textOf(commenter)).toContain('Lock after five tries 🔒')
+    // rights not read yet: no button either (never shown and then refused)
+    const unknown = view({ testsWrite: null, messages: [question, answer({ proposals: [proposal] })] })
+    expect(unknown).not.toContain('data-proposal-apply="p9"')
+    expect(textOf(unknown)).toContain(en('specs.agent.chat.proposal.testCasesNote'))
+    // the other kinds keep their button whatever the tests rights
+    const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: null, summary: 'S', changes: [{ find: 'a', replace: 'b' }], applied: null }
+    expect(view({ testsWrite: false, messages: [question, answer({ proposals: [suggestion] })] })).toContain('data-proposal-apply="p1"')
+
+    // once made: the keys and a link to the Draft list; no note and no button
+    const made = view({ testsWrite: true, messages: [question, answer({ proposals: [{ ...proposal, applied: { at: AT, testCases: [{ id: DOC, number: 4 }, { id: CHAT, number: 5 }] } }] })] })
+    expect(textOf(made)).toContain('Created Draft test cases TC-4, TC-5.')
+    expect(made).toContain('href="/o/acme/specs/AGT/tests?status=draft"')
+    expect(made).not.toContain('data-proposal-apply="p9"')
+    expect(made).not.toContain('data-proposal-note')
+  })
+
   test('a proposal cannot be applied while its answer streams', () => {
     const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: null, summary: 'S', changes: [{ find: 'a', replace: 'b' }], applied: null }
     expect(view({ messages: [question, answer({ status: 'streaming', proposals: [suggestion] })] })).toMatch(/<button[^>]*disabled=""[^>]*data-proposal-apply="p1"/)

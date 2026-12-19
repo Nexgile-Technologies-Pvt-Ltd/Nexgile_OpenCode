@@ -18,6 +18,8 @@
  *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`). AGT-2.2's kinds (proposals.ts): a new
  *   document with the agent's text as suggestions, a new title, a work item's new parent, a deletion; a `move` or
  *   `delete` only with `confirm: true` (409 `confirmation_required`), and each with the right its route checks.
+ *   TST-2's `test_cases`: Draft test cases with source `agent`, made by a person with `tests.write` (403 otherwise; 403
+ *   `feature_disabled` while `specs.tests` is off), all or none.
  *
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
@@ -73,6 +75,7 @@ import {
   applyTargetChange,
   createProposedDocument,
   createProposedNote,
+  createProposedTestCases,
   deleteProposedComment,
   knowledgeNameTaken,
   mayManageKnowledge,
@@ -82,6 +85,8 @@ import {
   type TargetProposal,
 } from './proposals.ts'
 import { checkedAnswers } from './questions.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import type { TestsEnv } from '../../testing/service.ts'
 import { lastMessage, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -136,9 +141,9 @@ export interface AgentChatEnv {
   /**
    * OPS-16's kill switch `specs.agent_chat` for the organisation and person; `specs.knowledge` for a knowledge file's
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
-   * AGT-4.2's `specs.agent_chat_attachments` for its files.
+   * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts.
    */
-  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.agent_chat' | 'specs.knowledge' | 'specs.agent_chat_references' | 'specs.agent_chat_attachments' | 'specs.agent_chat_skills' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
   usage?: UsageRecorder
   /** SPC-04's suggestions (Suggest this change). */
@@ -769,6 +774,8 @@ export interface ApplyInput {
   workItems: WorkItemsContext
   /** SPC-01's context of the request (AGT-2.2: specs and project documents made, renamed or deleted). */
   specs: SpecsContext
+  /** TST-1's context of the request (TST-2: the Draft test cases Create drafts makes); without it, 503 `unavailable`. */
+  tests?: TestsEnv
 }
 
 export interface Applied {
@@ -801,6 +808,7 @@ async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: s
 function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | null): { target_type?: AgentChatTargetType | AgentChatDocumentType; target_id?: string } {
   if (proposal.kind === 'rename' || proposal.kind === 'move' || proposal.kind === 'delete') return { target_type: proposal.target.type, target_id: proposal.target.id }
   if (proposal.kind === 'document' && applied?.created) return { target_type: applied.created.type, target_id: applied.created.id }
+  if (proposal.kind === 'test_cases' && proposal.specId) return { target_type: 'spec', target_id: proposal.specId }
   return {}
 }
 
@@ -898,6 +906,18 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           }
           const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
           await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+          return { kind: 'done', message: row }
+        }
+        case 'test_cases': {
+          // TST-2: Draft cases with source `agent` and the chat as reference, made by the person with tests.write
+          if (!env.flagEnabled('specs.tests', { orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'Tests are turned off for this organisation.', { details: { flag: 'specs.tests' } })
+          if (!input.tests) throw new ApiError('unavailable', 'Test cases cannot be created here.')
+          if (!(await mayOnTests(tx, person.userId, chat.projectId, 'tests.write'))) throw new ApiError('forbidden', 'Your role does not allow creating test cases in this project.')
+          const actor = { ...changer, source: 'agent' as const, sourceRef: `agent-chat:${chat.id}` }
+          const testCases = await createProposedTestCases(tx, input.tests, actor, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, testCases }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, testCases.length, 0, applied)
           return { kind: 'done', message: row }
         }
         case 'suggestion': {

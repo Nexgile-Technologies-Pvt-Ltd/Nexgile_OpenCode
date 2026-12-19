@@ -29,6 +29,7 @@ import { specsCheckOf } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { workItemsContext } from '../work-items/routes.ts'
+import { testsEnv } from '../../testing/routes.ts'
 import { chatAttachmentHandlers } from './attachments.ts'
 import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
@@ -184,6 +185,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),
+          tests: testsEnv(deps, ctx),
         })
         // Create of a document proposal adds its suggestions to what the answer changed
         return { message: await answerJson(params.orgId, actorOf(ctx).userId, applied.message), proposal: applied.proposal }

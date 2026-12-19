@@ -55,13 +55,18 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
+  propose_test_cases: {
+    spec: 'sign-in',
+    cases: [{ title: 'Locks after five wrong passwords', preconditions: 'An active account `user@acme.test`', steps: [{ action: 'Sign in five times with a wrong password', expected: 'The fifth answer says the account is locked' }], criteria: ['2.1', '2.3'] }],
+    summary: 'Cases for the lockout criteria',
+  },
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-four tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, GRN-2's one, AGT-4.2's one, AGT-3.1's two and GRN-1.1's two), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two and GRN-1.1's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -93,6 +98,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'propose_test_cases',
       'ask_questions',
       'get_workflow_state',
       'set_workflow_state',
@@ -318,7 +324,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(name === 'ask_questions' ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -359,6 +365,30 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(del.safeParse({ spec: 'sign-in', comment: DOC, summary: 'S' }).success).toBe(false)
     for (const one of [{ spec: 'sign-in' }, { document: DOC }, { item: ITEM }, { comment: DOC }]) expect(del.safeParse({ ...one, summary: 'S' }).success).toBe(true)
     expect(SPECS_MCP_TOOLS.propose_delete.output.safeParse({ proposal: { id: 'p30', kind: 'delete' } }).success).toBe(true)
+  })
+
+  test('TST-2: propose_test_cases takes 1 to 20 cases with their steps and criterion ids; TST-1\'s limits are the tool\'s to say', () => {
+    const input = SPECS_MCP_TOOLS.propose_test_cases.input
+    const base = VALID.propose_test_cases as { spec: string; cases: Array<Record<string, unknown>>; summary: string }
+    const one = base.cases[0]!
+    expect(SPECS_MCP_LIMITS.proposalTestCases).toBe(20)
+    expect(SPECS_MCP_LIMITS.proposalTestCasesChars).toBe(60_000)
+    expect(input.safeParse({ ...base, cases: [] }).success).toBe(false)
+    expect(input.safeParse({ ...base, cases: Array.from({ length: 20 }, () => one) }).success).toBe(true)
+    expect(input.safeParse({ ...base, cases: Array.from({ length: 21 }, () => one) }).success).toBe(false)
+    // without a spec (pasted cases) and without criteria
+    const { spec: _spec, ...noSpec } = base
+    expect(input.safeParse({ ...noSpec, cases: [{ title: 'Pasted', steps: [{ action: 'a', expected: 'b' }] }] }).success).toBe(true)
+    // criterion ids (a reference with the spec's slug, `sign-in:2.3`, is one too: the tool takes the slug off); never repeated
+    for (const criteria of [['2 3'], [''], ['.2'], ['2.3', '2.3'], ['x'.repeat(33)]]) expect({ criteria, ok: input.safeParse({ ...base, cases: [{ ...one, criteria }] }).success }).toEqual({ criteria, ok: false })
+    for (const criteria of [['2.3'], ['A1', '1.2.3', 'R-2_b'], ['sign-in:2.3'], []]) expect({ criteria, ok: input.safeParse({ ...base, cases: [{ ...one, criteria }] }).success }).toEqual({ criteria, ok: true })
+    // no status: the agent never chooses Active
+    expect(input.safeParse({ ...base, cases: [{ ...one, status: 'active' }] }).success).toBe(false)
+    // an empty title or no step passes the schema: the tool answers invalid_input naming the field with TST-1's rule
+    expect(input.safeParse({ ...base, cases: [{ ...one, title: '', steps: [] }] }).success).toBe(true)
+    expect(input.safeParse({ ...base, cases: [{ ...one, steps: Array.from({ length: 101 }, () => ({ action: 'a', expected: 'b' })) }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.propose_test_cases.output.safeParse({ proposal: { id: 'p1', kind: 'test_cases' } }).success).toBe(true)
   })
 
   test('keys, ids, projects and documents', () => {

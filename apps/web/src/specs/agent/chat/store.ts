@@ -16,6 +16,8 @@
  *   with `confirm` once the person confirmed it in its dialog, AGT-2.2).
  * - AGT-3.2: `chooseSkill(skill)` sets the skill the next question carries (`skillId`); a sent question clears it, a
  *   refused one keeps it with the problem (`skill_not_found`: the skill is gone or no longer theirs).
+ * - TST-2: once the open chat shows a `test_cases` proposal, the person's tests rights are read once
+ *   (`specs.testCases.list`'s `allowed`): Create drafts shows only with `tests.write` (`testsWrite`).
  * - GRN-2: `answer(answers)` sends the answers to the Questions card of the chat's last answer, or its skip, as the
  *   person's next message (the server writes its text); a card answered meanwhile (another tab) answers 409
  *   `questions_closed`, and the chat is read again so that the card shows what was sent. The chat list's `needsInput`
@@ -113,6 +115,11 @@ export interface ChatState {
   files: DraftFile[]
   /** AGT-4.3: why the last pick, drop, paste or Add to chat left something out, a sentence each. */
   notices: AgentProblem[]
+  /**
+   * TST-2: whether the person may create test cases in the project (`tests.write`), which a `test_cases` proposal's
+   * Create drafts needs: read once an open chat shows one; null (or absent) until then.
+   */
+  testsWrite?: boolean | null
 }
 
 export type ChatClient = Pick<PlatformClient, 'call' | 'events'>
@@ -240,7 +247,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
   const listeners = new Set<() => void>()
-  let state: ChatState = { chats: undefined, chatId: null, messages: [], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] }
+  let state: ChatState = { chats: undefined, chatId: null, messages: [], opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [], testsWrite: null }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
   // AGT-4.3: each chat's files in the box (the page may switch chats while one uploads)
@@ -258,9 +265,26 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let retry: unknown = null
   let delay = RECONNECT_MS
 
+  // TST-2: the person's tests rights, read once (the test case list's `allowed`). Without `tests.write` the card says
+  // who can create the cases; a failed read (the Tests module switched off, the network) leaves Create drafts hidden
+  // without claiming a missing role
+  let testsRightsAsked = false
+  const askTestsRights = () => {
+    if (testsRightsAsked || stopped || !state.messages.some((m) => m.proposals.some((p) => p.kind === 'test_cases'))) return
+    testsRightsAsked = true
+    void (async () => {
+      try {
+        const page = await o.client.call('specs.testCases.list', { params: { orgId: o.orgId, projectId: o.projectId }, query: { limit: 1, groupBy: 'none' } })
+        if (!stopped) set({ testsWrite: page.allowed.includes('tests.write') })
+      } catch {
+        // stays null: hidden
+      }
+    })()
+  }
   const set = (patch: Partial<ChatState>) => {
     state = { ...state, ...patch }
     for (const listener of [...listeners]) listener()
+    if (patch.messages) askTestsRights()
   }
   const problemOf = (error: unknown, of: (error: unknown) => AgentProblem = chatProblem) => {
     const p = of(error)
@@ -710,7 +734,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         return out.proposal
       } catch (error) {
         if (stopped) return null
-        set({ busy: false, problem: problemOf(error, applyProblem) })
+        // TST-2: a role that lost tests.write meanwhile: Create drafts goes away
+        const lostTests = codeOf(error) === 'forbidden' && state.messages.some((m) => m.id === messageId && m.proposals.some((p) => p.id === proposalId && p.kind === 'test_cases'))
+        set({ busy: false, problem: problemOf(error, applyProblem), ...(lostTests ? { testsWrite: false } : {}) })
         return null
       }
     },

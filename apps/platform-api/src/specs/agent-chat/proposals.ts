@@ -14,10 +14,10 @@
  *   reference, so it is reviewed like any agent text; a knowledge note is created with the text as it is. A `rename`
  *   sets the title; a `move` sets a work item's parent; a `delete` deletes a spec or a project document (restorable 30
  *   days), a work item, or a comment the person's agent made. `move` and `delete` need `confirm: true`
- *   (service.ts, 409 `confirmation_required`).
+ *   (service.ts, 409 `confirmation_required`). TST-2's `test_cases` makes Draft test cases (`createProposedTestCases`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
@@ -29,6 +29,8 @@ import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
+import { criteriaTextOf } from '../../testing/store.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { deleteWorkItem, updateWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { readMessage } from './store.ts'
@@ -37,6 +39,7 @@ import { readMessage } from './store.ts'
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
 
 /**
@@ -259,6 +262,46 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   if (target.type === 'spec') await deleteSpec(tx, s.specs, person, target.id)
   else if (target.type === 'document') await deleteProjectDoc(tx, s.specs, person, target.id)
   else if (target.type === 'work_item') await deleteWorkItem(tx, s.workItems, person, await liveItem(tx, target.id, projectId))
+}
+
+/**
+ * TST-2: a `test_cases` proposal's cases, made by TST-1's `createTestCase` in the caller's transaction (with the
+ * proposal's mark, so all or none): always Draft, with the actor's source (`agent`, the chat as reference) and the
+ * person as creator, linked to their criteria of the proposal's spec by its slug now. 404 when the spec is gone; 422
+ * `invalid_test_case` (rule `not_a_criterion`) when one of the criteria is no longer in it; TST-1's own refusals as they
+ * are (422 `limit_reached` past 5,000 cases a project). All or none: the caller's transaction.
+ */
+export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
+  let slug: string | null = null
+  if (proposal.specId) {
+    const spec = await getSpecRow(tx, proposal.specId)
+    if (!spec || spec.projectId !== projectId || spec.deletedAt) throw new ApiError('not_found', 'The spec this proposal names is gone.')
+    slug = spec.slug
+    // a criterion taken out of the requirements since the agent proposed: draft again rather than link to nothing
+    const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+    for (const [i, c] of proposal.cases.entries()) {
+      const gone = c.criteria.find((id) => !known.has(id))
+      if (gone !== undefined) {
+        throw new ApiError('invalid_test_case', `Criterion ${gone} is no longer in the spec: nothing was created. Ask the agent to draft the cases again.`, {
+          details: { field: `cases.${i}.criteria`, rule: 'not_a_criterion', criterionId: gone },
+        })
+      }
+    }
+  }
+  const specSlug = slug
+  const made: NonNullable<AgentChatApplied['testCases']> = []
+  for (const c of proposal.cases) {
+    const row = await createTestCase(tx, env, actor, projectId, {
+      title: c.title,
+      ...(c.description ? { description: c.description } : {}),
+      ...(c.preconditions ? { preconditions: c.preconditions } : {}),
+      steps: c.steps,
+      status: 'draft',
+      ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
+    })
+    made.push({ id: row.id, number: row.number })
+  }
+  return made
 }
 
 /** A work item of the project by id, or 404. */

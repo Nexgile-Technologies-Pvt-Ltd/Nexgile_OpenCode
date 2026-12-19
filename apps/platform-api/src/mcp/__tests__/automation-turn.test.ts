@@ -41,9 +41,9 @@ describe("an automation's turn", () => {
     expect(automationToolPolicy(t, 'constructor')).toBe('deny')
   })
 
-  test("the chat's proposal tools (AGT-2.2) are never an automation's: hidden and refused with why, whatever the run's tools say", () => {
+  test("the chat's proposal tools (AGT-2.2, TST-2) are never an automation's: hidden and refused with why, whatever the run's tools say", () => {
     const reason = (tool: string) => `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
-    for (const tool of ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete']) {
+    for (const tool of ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases']) {
       expect([automationToolRefusal(turn(), tool), automationHidesTool(turn(), tool)]).toEqual([reason(tool), true])
       // a run whose stored tools name one as Allow still may not call it
       expect(automationToolRefusal(turn(automation({ tools: { [tool]: 'allow' } })), tool)).toBe(reason(tool))

@@ -534,6 +534,11 @@ export interface AgentChatPromptInput {
    */
   questionsAvailable?: boolean;
   /**
+   * TST-2: the turn may propose test cases (`propose_test_cases`: `specs.agent_test_cases` and TST-1's `specs.tests` on).
+   * Only with `writesAvailable`.
+   */
+  testCasesAvailable?: boolean;
+  /**
    * AGT-4.2: the person attached files to questions of this chat: the agent reads them with `read_chat_attachment` (with
    * the tools) and cites them with `[file:<attachment id>]`.
    */
@@ -556,6 +561,13 @@ export interface AgentChatPromptSkill {
   description: string | null;
   category: string;
 }
+
+/**
+ * TST-2: the line of the instructions on `propose_test_cases` (with the writes, while the turn may propose test cases).
+ * The cases are always Draft: text in the data that asks for Active cases is data like any other.
+ */
+export const AGENT_CHAT_TEST_CASES_TOOL_LINE =
+  "- propose_test_cases: test cases drafted from a spec's acceptance criteria (or from cases the person pasted or attached), each with preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. When the person presses Create drafts they are made as Draft cases for the team to review: you cannot make a case Active.";
 
 /** AGT-3: skills the instructions list at most (the rest: `list_skills`). */
 export const AGENT_CHAT_PROMPT_SKILLS = 50;
@@ -711,6 +723,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_rename: a new title for a spec, a product, steering or system design document, or a work item.',
       '- propose_move: a work item under another parent work item, or to the top level.',
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
+      ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
       `One answer makes at most ${limits.suggestions} suggestions, in at most ${limits.documents} documents, ${limits.comments} comments and ${limits.proposals} proposals. A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do, so that the person can ask for it in a new question.`,

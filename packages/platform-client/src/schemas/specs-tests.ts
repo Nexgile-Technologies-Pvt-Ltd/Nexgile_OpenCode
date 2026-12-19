@@ -373,7 +373,7 @@ export const TestCase = TestCaseSummary.extend({
   workItems: z.array(TestCaseWorkItem).max(TEST_LIMITS.workItemsPerCase),
   criteria: z.array(TestCaseCriterion).max(TEST_LIMITS.criteriaPerCase),
   source: z.enum(TEST_ACTOR_SOURCES),
-  /** For source `mcp`, the MCP client's name; null otherwise. */
+  /** For source `mcp`, the MCP client's name; for a case Ask the agent drafted (TST-2), `agent-chat:<chat id>`; null otherwise. */
   sourceRef: z.string().max(300).nullable(),
   createdBy: TestPerson.nullable(),
 })

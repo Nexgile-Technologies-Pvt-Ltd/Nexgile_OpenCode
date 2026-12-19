@@ -1,11 +1,12 @@
 /**
  * AGT-2.2: the words and links of an answer's proposals, without React: what each kind proposes, its button, what
  * happened once applied, where a created document is, and what the confirmation of a move or a delete says. A move or
- * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`).
+ * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`). TST-2's Draft test
+ * cases are created only by a person who may create test cases (`mayApply`).
  */
-import { AGENT_CHAT_CONFIRMED_KINDS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_CONFIRMED_KINDS, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, knowledgePath, projectDocPath, specPath } from '../../paths'
+import { designDocPath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -64,6 +65,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return p.to ? t('specs.agent.chat.proposal.move', { label: p.target.label, to: p.to.label }) : t('specs.agent.chat.proposal.moveTop', { label: p.target.label })
     case 'delete':
       return t('specs.agent.chat.proposal.delete', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label })
+    case 'test_cases':
+      return p.specTitle ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle }) : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
   }
 }
 
@@ -82,6 +85,8 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       return t('specs.agent.chat.proposal.moveButton')
     case 'delete':
       return t('specs.agent.chat.proposal.deleteButton')
+    case 'test_cases':
+      return t('specs.agent.chat.proposal.createDrafts')
   }
 }
 
@@ -107,11 +112,25 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return t('specs.agent.chat.proposal.moved')
     case 'delete':
       return t('specs.agent.chat.proposal.deleted')
+    case 'test_cases':
+      return t('specs.agent.chat.proposal.draftsCreated', { keys: (applied.testCases ?? []).map((c) => testCaseKey(c.number)).join(', ') })
   }
 }
 
-/** Where the document, spec or note a `document` proposal created is, or null. */
+/** TST-2: Create drafts shows only for a person who may create test cases (`tests.write`, the chat's `testsWrite`). */
+export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | undefined): boolean {
+  return p.kind !== 'test_cases' || testsWrite === true
+}
+
+/**
+ * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
+ * Draft cases when it made more), or null.
+ */
 export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
+  if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
+    const made = p.applied.testCases
+    return made.length === 1 ? testCasePath(place.orgSlug, place.projectKey, made[0]!.number) : testsPath(place.orgSlug, place.projectKey, '?status=draft')
+  }
   if (p.kind !== 'document' || !p.applied?.created || !place) return null
   const c = p.applied.created
   switch (c.type) {

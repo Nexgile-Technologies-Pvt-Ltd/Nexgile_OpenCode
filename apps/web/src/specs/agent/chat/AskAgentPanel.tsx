@@ -47,7 +47,7 @@ import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type 
 import { answerProblemKey, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, pressProposal, proposalLine, type ConfirmedProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -265,11 +265,49 @@ function ChatList({ chats, open, onOpen, tall = false }: { chats: AgentChat[] | 
   )
 }
 
+/** TST-2: the Draft test cases a proposal holds: each title, the criteria it checks, and its preconditions and steps. */
+function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
+  const { t } = useTranslation()
+  return (
+    <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-cases="">
+      {proposal.cases.map((c, i) => (
+        <li key={i} className="min-w-0" data-proposal-case={i}>
+          <details>
+            <summary className="cursor-pointer break-words">
+              <span className="font-medium">{c.title}</span>{' '}
+              <span className="text-foreground/70" data-proposal-case-criteria="">
+                {c.criteria.length > 0 ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') }) : t('specs.agent.chat.proposal.testCaseNoCriteria')}
+              </span>
+            </summary>
+            {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
+            {c.preconditions && (
+              <div className="mt-1">
+                <p className="text-foreground/70">{t('specs.agent.chat.proposal.testCasePreconditions')}</p>
+                <p className="whitespace-pre-wrap break-words">{c.preconditions}</p>
+              </div>
+            )}
+            <ol className="mt-1 flex flex-col gap-0.5 pl-4" style={{ listStyleType: 'decimal' }} aria-label={t('specs.agent.chat.proposal.testCaseSteps', { count: c.steps.length })}>
+              {c.steps.map((step, j) => (
+                <li key={j} className="break-words" data-proposal-step={j}>
+                  <span className="whitespace-pre-wrap">{step.action}</span>
+                  <br />
+                  <span className="whitespace-pre-wrap text-foreground/70">{t('specs.agent.chat.proposal.testCaseExpected', { text: step.expected })}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
   busy,
   place,
+  testsWrite,
   onApply,
   onAskConfirm,
   onFollow,
@@ -278,6 +316,8 @@ function ProposalCard({
   proposal: AgentChatProposal
   busy: boolean
   place: ChatPlace | null
+  /** TST-2: the person may create test cases (Create drafts). */
+  testsWrite?: boolean | null | undefined
   onApply(messageId: string, proposalId: string): void
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
   onFollow?(): void
@@ -304,6 +344,12 @@ function ProposalCard({
           ))}
         </ul>
       )}
+      {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
+      {proposal.kind === 'test_cases' && !applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t(testsWrite === false ? 'specs.agent.chat.proposal.testCasesNotAllowed' : 'specs.agent.chat.proposal.testCasesNote')}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
@@ -323,11 +369,11 @@ function ProposalCard({
             </>
           )}
         </p>
-      ) : (
+      ) : mayApply(proposal, testsWrite) ? (
         <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status !== 'done'} onClick={press} data-proposal-apply={proposal.id}>
           {applyLabel(proposal, t)}
         </Button>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -434,7 +480,17 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       )}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {message.proposals.map((p) => (
-        <ProposalCard key={p.id} message={message} proposal={p} busy={props.state.busy} place={props.place} onApply={props.onApply} onAskConfirm={props.onAskConfirm} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />
+        <ProposalCard
+          key={p.id}
+          message={message}
+          proposal={p}
+          busy={props.state.busy}
+          place={props.place}
+          testsWrite={props.state.testsWrite}
+          onApply={props.onApply}
+          onAskConfirm={props.onAskConfirm}
+          {...(props.onFollow ? { onFollow: props.onFollow } : {})}
+        />
       ))}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard

@@ -50,8 +50,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
-  ([ask-the-agent.md](ask-the-agent.md)). The five proposal tools (`propose_document`, `propose_work_items`,
-  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2) are the chat's alone: they are listed only for a
+  ([ask-the-agent.md](ask-the-agent.md)). The six proposal tools (`propose_document`, `propose_work_items`,
+  `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; and TST-2's `propose_test_cases`) are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -444,6 +444,23 @@ pull requests or links are linked), a comment becomes "Comment deleted". Needs t
 document or a work item: a project Admin or Owner; a comment: its author, while they may comment there). Errors:
 `forbidden`, `not_found`, `limit_reached`, `request_id_reused`.
 
+### `propose_test_cases`
+
+Write, Ask the agent turns only (TST-2). Proposes 1 to 20 test cases for the chat's project, drafted from the
+acceptance criteria of `spec` (slug or id), or from cases the person pasted or attached (then `spec` may be left out,
+and the cases name no criteria). Each case has `title` (one line), `description` and `preconditions` (Markdown,
+optional), 1 to 50 `steps` (each an `action` and its observable `expected` result) and `criteria`: the ids of the
+spec's criteria it checks (`2.3`; `sign-in:2.3` is taken as `2.3`). TST-1's limits apply (a title of 300 characters,
+20,000 for the description and for the preconditions, 4,000 for a step's action and for its expected result), the
+cases' text is at most 60,000 characters in all, and a criterion id the spec does not have now is refused with the
+unknown ids and the spec's own (nothing is proposed). Nothing is created now: the person presses **Create drafts**
+under the answer, and the cases are made as Draft with source `agent` and the chat as their reference; the agent cannot
+make a case Active. Any role that reads the project's tests may have the agent propose them; Create drafts needs a
+project Editor, Admin or Owner (`tests.write`), and the tool's answer tells the agent when the person cannot create them
+themselves. Not listed while the kill switch `specs.agent_test_cases` is off (a call by name then answers
+`feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled` (either switch off), `forbidden`, `limit_reached`,
+`request_id_reused`.
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -556,6 +573,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-1.1):** `get_workflow_state` (read) and `set_workflow_state` (write), the Ask the agent chat's own
   tools (`agentOnly`): the saved progress of a guided workflow in a project (`get_started`), so that a later chat
   resumes it. Never an automation's (AUTO-1). Kill switch `specs.agent_workflows`.
+- **2026-12 (TST-2):** `propose_test_cases`, a write tool of Ask the agent turns only (like AGT-2.2's proposal tools):
+  Draft test cases from a spec's acceptance criteria, which the person creates with **Create drafts**. Kill switch
+  `specs.agent_test_cases`.
 - **2026-12 (SYNC-1.1):** `get_push_changes` and `list_linked_documents`, read tools (`specs:read`, also on the Ask the
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`

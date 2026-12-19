@@ -10,7 +10,8 @@
  * is off). BRN-2 added the read tool `get_code_coverage`. AGT-4.2 added `read_chat_attachment`, registered only for the
  * chat's own client (`agentOnly`). SYNC-1.1 added `get_push_changes` and `list_linked_documents`. AGT-3.1 added
  * `list_skills` and `read_skill`, agent-only like `read_chat_attachment`. GRN-1.1 added the chat's `get_workflow_state`
- * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off).
+ * and `set_workflow_state` (agent-only too, and not listed while `specs.agent_workflows` is off). TST-2 added the turn's
+ * `propose_test_cases` (chat-only, and not listed while `specs.agent_test_cases` is off).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -32,7 +33,7 @@ import { listSkillsTool } from './list-skills.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
-import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeWorkItemsTool } from './propose.ts'
+import { proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSkillTool } from './read-skill.ts'
@@ -51,7 +52,7 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * AGT-3.1's two skill tools,
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool,
  * SYNC-1.1's two push tools,
- * AGT-2.2's five proposal tools, GRN-2's `ask_questions` and GRN-1.1's two workflow tools, in the order `tools/list`
+ * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions` and GRN-1.1's two workflow tools, in the order `tools/list`
  * names them.
  */
 export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
@@ -85,6 +86,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeRenameTool,
   proposeMoveTool,
   proposeDeleteTool,
+  proposeTestCasesTool,
   askQuestionsTool,
   getWorkflowStateTool,
   setWorkflowStateTool,
@@ -99,15 +101,18 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const questionsOff = (name: string) => name === 'ask_questions' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_questions', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // GRN-1.1: the workflow tools only while their kill switch is on (for the turn's organisation when there is a turn)
   const workflowsOff = (name: string) => isWorkflowTool(name) && !workflowsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // TST-2: Draft test cases only while their kill switch is on
+  const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !automationHidesTool(ctx.agentTurn ?? null, name)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1: a workflow tool the caller would have, while its switch is off, says so (`feature_disabled`)
-  const switchedOff = (name: string) => (listedWhenOn(name) && workflowsOff(name) ? WORKFLOWS_OFF : null)
+  // GRN-1.1, TST-2: a workflow tool or propose_test_cases the caller would have, while its switch is off, says so
+  // (`feature_disabled`)
+  const switchedOff = (name: string) => (!listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : null)
   installToolCalls(
     server,
     modules.map((m) => m.name),

@@ -16,7 +16,11 @@
  * turn refused); applying them is tested in specs/agent-chat/__tests__/chat.integration.ts. GRN-2: `ask_questions`
  * (listed for a person's turn with a read-only token too, the card stored once on the streaming answer, what is not a
  * card, an ended answer, a deleted chat, a revoked token, the kill switch `specs.agent_questions`, every other caller);
- * answering the card is tested in chat.integration.ts.
+ * answering the card is tested in chat.integration.ts. TST-2.1: `propose_test_cases` (stored as a `test_cases` proposal
+ * with the spec's id and title, the criteria checked against the spec now and an unknown one refused with its id and the
+ * spec's, TST-1's field limits naming the field, 20 cases and 60,000 characters a proposal, any role that reads the
+ * tests may propose, the kill switches `specs.agent_test_cases` and `specs.tests`, a `requestId` retried, an ended
+ * answer); Create drafts is tested in specs/agent-chat/__tests__/turns.integration.ts.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -200,12 +204,12 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools, the three suggestions-only write tools, the five proposal tools and GRN-1.1's workflow progress; never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools, the six proposal tools and GRN-1.1's workflow progress; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', 'set_workflow_state', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
       // GRN-2's Questions card is the chat's own too
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -835,6 +839,211 @@ describe('AGT-2.2: the proposal tools', () => {
         await c.close()
       }
     }
+  })
+})
+
+// ── TST-2.1: propose_test_cases ─────────────────────────────────────────────
+
+describe('TST-2.1: propose_test_cases', () => {
+  const LOCKOUT = `# Requirements: Lockout
+
+## Requirement 1: Lock
+
+### Acceptance Criteria
+
+1. WHEN a person enters a wrong password five times THE SYSTEM SHALL lock the account
+2. WHEN an account is locked THE SYSTEM SHALL email its owner
+
+## Requirement 2: Unlock
+
+### Acceptance Criteria
+
+1. WHEN an hour has passed THE SYSTEM SHALL unlock the account
+2. WHEN an admin unlocks an account THE SYSTEM SHALL record who did
+`
+  const S = { id: '', slug: '', otherSlug: '' }
+  const step = { action: 'Enter a wrong password', expected: 'The sign-in is refused' }
+  const one = (over: Record<string, unknown> = {}) => ({ title: 'Lock after five tries', steps: [step], criteria: ['1.1'], ...over })
+  const args = (cases: unknown[], extra: Record<string, unknown> = {}) => ({ spec: S.slug, cases, summary: 'Cases for the lockout', ...extra })
+  const testCases = async () => Number(((await w.t.admin`select count(*)::int as n from test_cases where org_id in (${A}, ${f.orgB.id})`) as Array<{ n: number }>)[0]!.n)
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Lockout ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: LOCKOUT } })
+      S.id = made.spec.id
+      S.slug = made.spec.slug
+    }, f.people.owner.userId)
+    S.otherSlug = ((await w.t.admin`select s.slug from specs s join spec_documents d on d.spec_id = s.id where d.id = ${other.documentId}`) as Array<{ slug: string }>)[0]!.slug
+  })
+
+  test('the cases are stored as one test_cases proposal with the spec named; a slug-prefixed or repeated id is the spec\'s own; nothing else changes', async () => {
+    const turn = await turnOf(f.people.editor)
+    const before = { shapes: await shapes(), cases: await testCases() }
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([
+        one({ preconditions: '  An account owner@acme.test  ', description: 'Checks the lock 🔒' }),
+        one({ title: '  The owner is told  ', steps: [{ action: '  Look at the inbox ', expected: ' One email ' }], criteria: ['1.2', `${S.slug}:2.1`] }),
+        one({ title: 'Recorded', criteria: [`${S.slug}:2.2`, '2.2'] }),
+      ]))
+      expect(res.isError ? res.structuredContent : res.structuredContent.proposal).toEqual({ id: 'p1', kind: 'test_cases' })
+      expect(res.content[0]!.text).toContain('Proposed a set of Draft test cases as p1')
+      expect(res.content[0]!.text).toContain('When they press Create drafts, the cases are made as Draft.')
+      // by the spec's id too
+      expect(codeOf(await call(c, 'propose_test_cases', args([one()], { spec: S.id })))).toBeNull()
+      // pasted cases that check no criterion name no spec
+      expect(codeOf(await call(c, 'propose_test_cases', { cases: [one({ criteria: [] }), { title: 'No criteria at all', steps: [step] }], summary: 'Pasted' }))).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored.map((p) => [p.id, p.kind, p.specId, p.specTitle])).toEqual([
+      ['p1', 'test_cases', S.id, expect.stringContaining('Lockout')],
+      ['p2', 'test_cases', S.id, expect.stringContaining('Lockout')],
+      ['p3', 'test_cases', null, null],
+    ])
+    expect(stored[0]!.cases).toEqual([
+      { title: 'Lock after five tries', description: 'Checks the lock 🔒', preconditions: '  An account owner@acme.test  ', steps: [step], criteria: ['1.1'] },
+      { title: 'The owner is told', steps: [{ action: 'Look at the inbox', expected: 'One email' }], criteria: ['1.2', '2.1'] },
+      { title: 'Recorded', steps: [step], criteria: ['2.2'] },
+    ])
+    expect(stored[2]!.cases.map((x: { criteria: string[] }) => x.criteria)).toEqual([[], []])
+    expect(stored.every((p) => p.applied === null)).toBe(true)
+    expect({ shapes: await shapes(), cases: await testCases() }).toEqual(before)
+  })
+
+  test('criterion 9.9 that the spec does not have: refused with the id and the spec\'s ids, and nothing is proposed', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([one(), one({ title: 'Two', criteria: ['1.2', '9.9'] }), one({ title: 'Three', criteria: ['3'] })]))
+      expect(codeOf(res)).toBe('invalid_input')
+      expect(messageOf(res)).toBe(`criteria: 9.9 (cases[1]), 3 (cases[2]) are not criteria of the spec ${S.slug} (its criteria are 1.1, 1.2, 2.1, 2.2). Correct them and propose again: nothing was proposed.`)
+      // the criterion of another spec, by its own slug, is not this one's
+      const elsewhere = await call(c, 'propose_test_cases', args([one({ criteria: [`${S.otherSlug}:1.1`] })]))
+      expect([codeOf(elsewhere), messageOf(elsewhere)]).toEqual(['invalid_input', expect.stringContaining(`${S.otherSlug}:1.1 (cases[0]) is not a criterion`)])
+      // a spec with no criteria yet says so
+      const bare = await f.inA(async (tx) => (await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Bare ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: '# Requirements: Bare\n\nNothing yet.\n' } })).spec.slug, f.people.owner.userId)
+      expect(messageOf(await call(c, 'propose_test_cases', args([one()], { spec: bare })))).toBe(`criteria: 1.1 (cases[0]) is not a criterion of the spec ${bare} (it has no acceptance criteria yet). Correct them and propose again: nothing was proposed.`)
+    })
+    expect(await proposalsOf(turn.messageId)).toEqual([])
+  })
+
+  test("what is not a case: TST-1's field limits name the field; 20 cases and 60,000 characters a proposal; criteria need a spec; the spec must be the project's", async () => {
+    const turn = await turnOf(f.people.owner)
+    const deletedSpec = await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Gone ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: LOCKOUT } })
+      return made.spec.slug
+    }, f.people.owner.userId)
+    await w.t.admin`update specs set deleted_at = now() where slug = ${deletedSpec} and project_id = ${f.project.id}`
+    const big = 'x'.repeat(4000)
+    await withTurn(turn, async (c) => {
+      const cases: Array<[unknown, string, RegExp?]> = [
+        [args([]), 'invalid_input'],
+        [args(Array.from({ length: 21 }, (_, i) => one({ title: `Case ${i}` }))), 'invalid_input'],
+        [args([one({ title: '   ' })]), 'invalid_input', /cases\[0\]\.title: is required/],
+        [args([one({ title: 'x'.repeat(301) })]), 'invalid_input', /cases\[0\]\.title: has more than 300 characters/],
+        [args([one({ title: 'Two\nlines' })]), 'invalid_input', /cases\[0\]\.title: must be one line/],
+        [args([one(), one({ steps: [] })]), 'invalid_input', /cases\[1\]\.steps: needs at least one step/],
+        [args([one({ steps: Array.from({ length: 51 }, () => step) })]), 'invalid_input', /cases\[0\]\.steps: has more than 50 steps/],
+        [args([one({ steps: [step, { action: 'x'.repeat(4001), expected: 'y' }] })]), 'invalid_input', /cases\[0\]\.steps\[1\]\.action: has more than 4000 characters/],
+        [args([one({ steps: [{ action: 'Press', expected: '  ' }] })]), 'invalid_input', /cases\[0\]\.steps\[0\]\.expected: is required/],
+        [args([one({ description: 'a\u0007b' })]), 'invalid_input', /cases\[0\]\.description: must not contain control characters/],
+        [args([one({ preconditions: 'p'.repeat(20_001) })]), 'invalid_input', /cases\[0\]\.preconditions: has more than 20000 characters/],
+        // 16 cases of 4,000 characters' steps: 64,000 in all
+        [args(Array.from({ length: 16 }, (_, i) => one({ title: `Big ${i}`, steps: [{ action: big, expected: 'ok' }] }))), 'invalid_input', /one proposal holds at most 60000/],
+        [args([one({ criteria: ['1.1', '1.1'] })]), 'invalid_input'],
+        [args([one({ criteria: ['not an id'] })]), 'invalid_input'],
+        [args([one({ criteria: Array.from({ length: 101 }, (_, i) => `1.${i}`) })]), 'invalid_input'],
+        [{ cases: [one()], summary: 's' }, 'invalid_input', /spec: name the spec/],
+        [args([one()], { summary: '' }), 'invalid_input'],
+        [args([one({ status: 'active' })]), 'invalid_input'],
+        [args([one()], { spec: 'no-such-spec' }), 'not_found'],
+        [args([one()], { spec: deletedSpec }), 'not_found'],
+        // a spec of another project of the organisation, or of another organisation: not this chat's
+        [args([one()], { spec: S.otherSlug }), 'not_found'],
+        [args([one()], { project: 'NXB' }), 'invalid_input'],
+      ]
+      for (const [input, code, message] of cases) {
+        const res = await call(c, 'propose_test_cases', input as Record<string, unknown>)
+        expect({ input: JSON.stringify(input).slice(0, 80), code: codeOf(res) }).toEqual({ input: JSON.stringify(input).slice(0, 80), code })
+        if (message) expect(messageOf(res)).toMatch(message)
+      }
+      // the longest allowed: 300 characters of emoji and other scripts in a title, 20 cases, 50 steps
+      const longest = await call(c, 'propose_test_cases', args([one({ title: '🔒'.repeat(150) + 'é'.repeat(100) + '支'.repeat(50), steps: Array.from({ length: 50 }, () => step) }), ...Array.from({ length: 19 }, (_, i) => one({ title: `Case ${i}` }))]))
+      expect(longest.isError ? longest.structuredContent : null).toBeNull()
+    })
+    const stored = await proposalsOf(turn.messageId)
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.cases).toHaveLength(20)
+    expect([...stored[0]!.cases[0].title]).toHaveLength(300)
+    expect(stored[0]!.cases[0].steps).toHaveLength(50)
+  })
+
+  test("anyone who reads the project's tests may have the agent propose; the answer tells a person who cannot create cases who can", async () => {
+    const outcomes: Record<string, string> = {}
+    for (const who of ['owner', 'admin', 'editor', 'commenter', 'viewer', 'orgViewer', 'orgAdmin'] as const) {
+      const turn = await turnOf(f.people[who])
+      await withTurn(turn, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        outcomes[who] = res.isError ? (codeOf(res) ?? '') : res.content[0]!.text!.includes('they cannot press Create drafts') ? 'proposed, cannot create' : 'proposed'
+        if (res.isError) return
+        if (outcomes[who] === 'proposed, cannot create') expect(res.content[0]!.text).toContain('a project Editor, Admin or Owner can create such cases')
+      })
+    }
+    expect(outcomes).toEqual({
+      owner: 'proposed',
+      admin: 'proposed',
+      editor: 'proposed',
+      commenter: 'proposed, cannot create',
+      viewer: 'proposed, cannot create',
+      // an organisation viewer is capped at viewer whatever the project role
+      orgViewer: 'proposed, cannot create',
+      orgAdmin: 'proposed',
+    })
+  })
+
+  test('the kill switches: specs.agent_test_cases hides the tool and refuses it by name; specs.tests refuses it; on again, it works; a requestId retried; an ended answer', async () => {
+    const live = await turnOf(f.people.editor)
+    await withTurn(live, async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name)).toContain('propose_test_cases')
+    })
+    await setFlag('specs.agent_test_cases', { enabled: false })
+    try {
+      await withTurn(live, async (c) => {
+        const names = (await c.listTools()).tools.map((t) => t.name)
+        expect(names).not.toContain('propose_test_cases')
+        // the other proposal tools stay
+        expect(names).toContain('propose_work_items')
+      })
+      // called by name anyway (a session that listed the tools before): refused, saying what to do instead
+      await withTurn(live, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        expect([codeOf(res), messageOf(res)]).toEqual(['feature_disabled', 'Drafting test cases is turned off for now in this organisation: put the cases in your answer instead.'])
+      })
+    } finally {
+      await setFlag('specs.agent_test_cases', null)
+    }
+    await setFlag('specs.tests', { enabled: false })
+    try {
+      await withTurn(live, async (c) => {
+        const res = await call(c, 'propose_test_cases', args([one()]))
+        expect([codeOf(res), messageOf(res)]).toEqual(['feature_disabled', 'Tests are turned off for now in this organisation.'])
+      })
+    } finally {
+      await setFlag('specs.tests', null)
+    }
+    expect(await proposalsOf(live.messageId)).toEqual([])
+    await withTurn(live, async (c) => {
+      const withId = args([one()], { requestId: 'draft-cases-0001' })
+      const first = await call(c, 'propose_test_cases', withId)
+      expect(first.structuredContent.proposal).toEqual({ id: 'p1', kind: 'test_cases' })
+      expect((await call(c, 'propose_test_cases', withId)).structuredContent).toEqual(first.structuredContent)
+      expect(codeOf(await call(c, 'propose_test_cases', { ...withId, summary: 'Other' }))).toBe('request_id_reused')
+    })
+    expect(await proposalsOf(live.messageId)).toHaveLength(1)
+    await w.t.admin`update spec_agent_chat_messages set status = 'done', finished_at = now() where id = ${live.messageId}`
+    await withTurn(live, async (c) => {
+      const res = await call(c, 'propose_test_cases', args([one()]))
+      expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', expect.stringContaining('This answer has ended')])
+    })
+    expect(await proposalsOf(live.messageId)).toHaveLength(1)
   })
 })
 

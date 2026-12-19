@@ -4643,6 +4643,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "rename",
                 "move",
                 "delete",
+                "test_cases",
               ],
               "type": "string",
             },
@@ -4758,6 +4759,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "rename",
                 "move",
                 "delete",
+                "test_cases",
               ],
               "type": "string",
             },
@@ -4856,6 +4858,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "rename",
                 "move",
                 "delete",
+                "test_cases",
               ],
               "type": "string",
             },
@@ -4951,6 +4954,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "rename",
                 "move",
                 "delete",
+                "test_cases",
               ],
               "type": "string",
             },
@@ -5048,6 +5052,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "rename",
                 "move",
                 "delete",
+                "test_cases",
               ],
               "type": "string",
             },
@@ -5065,6 +5070,152 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose a deletion",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose test cases",
+    },
+    "description": "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with a title, preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. Nothing is created until the person presses Create drafts under your answer; the cases are then Draft, for the team to review and activate. Answers the proposal id.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "description": "1 to 20 test cases",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "criteria": {
+                "description": "The ids of the spec's acceptance criteria the case checks, such as 2.3",
+                "items": {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$",
+                  "type": "string",
+                },
+                "maxItems": 100,
+                "type": "array",
+              },
+              "description": {
+                "description": "Markdown: what the case is for, when it is not clear from the title",
+                "maxLength": 80000,
+                "type": "string",
+              },
+              "preconditions": {
+                "description": "Markdown: the state, accounts (by role or name, never a password) and data the steps start from",
+                "maxLength": 80000,
+                "type": "string",
+              },
+              "steps": {
+                "description": "1 to 50 steps, each one action with its observable expected result",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "One action of the tester",
+                      "maxLength": 16000,
+                      "type": "string",
+                    },
+                    "expected": {
+                      "description": "What the tester observes after it",
+                      "maxLength": 16000,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "action",
+                    "expected",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 100,
+                "type": "array",
+              },
+              "title": {
+                "description": "One line: what the case checks",
+                "maxLength": 1200,
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+              "steps",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "spec": {
+          "description": "The spec whose acceptance criteria the cases check (its slug or id); leave it out only for cases that check no criterion, such as cases the person pasted",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string",
+        },
+        "summary": {
+          "description": "One line the person reads on the proposal: what it does and why",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "cases",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_test_cases",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 3,
+              "type": "string",
+            },
+            "kind": {
+              "enum": [
+                "suggestion",
+                "work_items",
+                "document",
+                "rename",
+                "move",
+                "delete",
+                "test_cases",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "kind",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "proposal",
+      ],
+      "type": "object",
+    },
+    "title": "Propose test cases",
   },
   {
     "annotations": {

@@ -16,8 +16,8 @@ import { writeToolsCalled } from '../route.ts'
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
-/** AGT-2.2: the proposal tools, the chat's alone. */
-const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'] as const
+/** AGT-2.2's proposal tools and TST-2's, the chat's alone. */
+const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_test_cases', 'propose_work_items'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state']
 /** The chat's own tools: the proposals and GRN-2's Questions card. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions'].sort()
@@ -26,7 +26,7 @@ const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
-  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the five proposal tools and set_workflow_state', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the six proposal tools and set_workflow_state', () => {
     const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
     expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
     expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())

@@ -50,6 +50,9 @@ describe('an answer that did not end done', () => {
     expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })
     expect(applyProblem(err('work_item_linked', 409, { links: 2 }))).toEqual({ key: ERROR_CODES.work_item_linked.i18nKey })
     expect(applyProblem(err('anchor_not_found', 409))).toEqual({ key: ERROR_CODES.anchor_not_found.i18nKey })
+    // TST-2.1: Create drafts after a criterion went from the requirements, or past the project's case limit
+    expect(applyProblem(err('invalid_test_case', 422, { field: 'cases.1.criteria', rule: 'not_a_criterion', criterionId: '2.2' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    expect(applyProblem(err('limit_reached', 422, { limit: 'cases_per_project', max: 5000 }))).toEqual({ key: ERROR_CODES.limit_reached.i18nKey })
     // the chat's own codes and the rest stay as for any chat call
     expect(applyProblem(err('confirmation_required', 409))).toEqual({ key: ERROR_CODES.confirmation_required.i18nKey })
     expect(applyProblem(err('proposal_applied', 409))).toEqual({ key: ERROR_CODES.proposal_applied.i18nKey })

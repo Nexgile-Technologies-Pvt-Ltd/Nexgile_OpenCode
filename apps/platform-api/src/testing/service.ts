@@ -75,9 +75,14 @@ function checkFields(input: Parameters<typeof checkTestCaseFields>[0]): void {
   if (first) throw new ApiError('invalid_test_case', undefined, { details: { ...first, problems: problems.slice(0, 20) } })
 }
 
-/** The `source_ref` of a row an actor makes: the MCP client's name for source `mcp` (HND-01), null otherwise. */
-function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName'>): string | null {
-  return actor.source === 'mcp' && actor.clientName ? actor.clientName.slice(0, 300) : null
+/**
+ * The `source_ref` of a row an actor makes: the MCP client's name for source `mcp` (HND-01); for a case an Ask the agent
+ * answer proposed (TST-2, source `agent`), its chat (`agent-chat:<chat id>`); null otherwise.
+ */
+function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName' | 'sourceRef'>): string | null {
+  if (actor.source === 'mcp') return actor.clientName ? actor.clientName.slice(0, 300) : null
+  if (actor.source === 'agent' && actor.sourceRef?.startsWith('agent-chat:')) return actor.sourceRef.slice(0, 300)
+  return null
 }
 
 // ---- history ----

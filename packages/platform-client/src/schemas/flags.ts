@@ -35,6 +35,7 @@ export const FLAG_KEYS = [
   'specs.agent_chat_references',
   'specs.agent_questions',
   'specs.agent_workflows',
+  'specs.agent_test_cases',
   'specs.agent_chat_attachments',
   'specs.agent_chat_skills',
   'specs.run_in_cloud',

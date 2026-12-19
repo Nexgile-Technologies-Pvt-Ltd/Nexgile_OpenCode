@@ -273,9 +273,21 @@ Specs search finds a case by its title or its key (`TC-2`), as the person may se
 keeps only test cases). Coding agents and Ask the agent read cases with the MCP tools `list_test_cases` and
 `get_test_case` ([mcp.md](mcp.md)); the text of a case reaches a model only as data.
 
+## Drafting cases with the agent
+
+[Ask the agent](ask-the-agent.md) drafts cases from a spec's acceptance criteria (TST-2): it proposes up to 20 cases at
+a time with its `propose_test_cases` tool ([mcp.md](mcp.md#propose_test_cases)), each with its preconditions, its steps
+with their expected results and the criterion ids it checks. Every id must be one of the spec's when the agent
+proposes; an unknown one is refused and the agent corrects it. **Create drafts** under the answer makes them here as
+**Draft** cases, with the person who pressed it as their creator, the agent as their source and the chat as their
+reference, linked to their criteria. The agent never makes a case Active: review each one (does it check its
+criterion, are the preconditions and data there, does each step have an observable result) and set it Active. Anyone
+who reads the project's tests may have the agent draft cases; Create drafts needs an Editor, Admin or Owner.
+
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
 Tests tab is hidden, every test case and test run route answers 403 `feature_disabled`, the two MCP tools answer
 `feature_disabled`, search finds no test case and no file can be attached to a case. No case, run or result is
-deleted.
+deleted. The agent's drafting has its own switch, `specs.agent_test_cases`
+([kill-switches.md](../runbooks/kill-switches.md#specsagent_test_cases)), which takes only `propose_test_cases` away.

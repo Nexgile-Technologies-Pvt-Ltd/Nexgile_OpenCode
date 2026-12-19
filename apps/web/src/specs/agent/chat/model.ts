@@ -53,7 +53,7 @@ export function openProblem(error: unknown): AgentProblem {
 }
 
 /** Refusals of an apply whose registry sentence fits as it is. */
-const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked'] as const
+const APPLY_REGISTRY_CODES = ['anchor_not_found', 'work_item_linked', 'limit_reached'] as const
 
 /**
  * AGT-2.2: the sentence of a refused apply. It names what the change itself ran into (the person's role, something
@@ -71,7 +71,7 @@ export function applyProblem(error: unknown): AgentProblem {
   if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.chat.errors.applyForbidden' }
   if (code === 'not_found' || status === 404) return { key: 'specs.agent.chat.errors.applyGone' }
-  if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict') return { key: 'specs.agent.chat.errors.applyInvalid' }
+  if (code === 'validation_failed' || code === 'dependency_cycle' || code === 'conflict' || code === 'invalid_test_case') return { key: 'specs.agent.chat.errors.applyInvalid' }
   return chatProblem(error)
 }
 

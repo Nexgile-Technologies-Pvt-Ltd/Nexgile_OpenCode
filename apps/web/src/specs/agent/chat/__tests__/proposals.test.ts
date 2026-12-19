@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -76,6 +76,61 @@ describe('where a created document opens', () => {
     expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place)).toBe('/o/acme/specs/AGT/knowledge')
     expect(createdHref(document(), place)).toBeNull()
     expect(createdHref(document({ applied: created('system_design', { name: 'billing-service' }) }), null)).toBeNull()
+  })
+})
+
+describe('TST-2.1: a set of Draft test cases', () => {
+  type TestCases = Extract<AgentChatProposal, { kind: 'test_cases' }>
+  const step = { action: 'Enter a wrong password', expected: 'The sign-in is refused' }
+  const cases = (over: Partial<TestCases> = {}): TestCases => ({
+    id: 'p6',
+    kind: 'test_cases',
+    summary: 'Cases for sign-in',
+    specId: ID,
+    specTitle: 'Sign-in',
+    cases: [
+      { title: 'Lock after five tries', steps: [step], criteria: ['1.1'] },
+      { title: 'Unlock after an hour', steps: [step, step], criteria: [] },
+    ],
+    applied: null,
+    ...over,
+  })
+
+  test('it names how many cases and for which spec, with Create drafts; it is pressed without a confirmation', () => {
+    expect(proposalLine(cases(), en)).toBe('2 test cases for Sign-in')
+    expect(proposalLine(cases({ cases: [{ title: 'One', steps: [step], criteria: [] }] }), en)).toBe('1 test case for Sign-in')
+    // pasted cases name no spec
+    expect(proposalLine(cases({ specId: null, specTitle: null }), en)).toBe('2 test cases')
+    expect(applyLabel(cases(), en)).toBe('Create drafts')
+    expect(needsConfirm(cases())).toBe(false)
+    let applied = 0
+    pressProposal(cases(), () => applied++, () => {
+      throw new Error('asked')
+    })
+    expect(applied).toBe(1)
+  })
+
+  test('only a person who may create test cases sees Create drafts; every other kind is unchanged', () => {
+    expect(mayApply(cases(), true)).toBe(true)
+    expect(mayApply(cases(), false)).toBe(false)
+    // not known yet: hidden until the rights are read, never shown and then refused
+    expect(mayApply(cases(), null)).toBe(false)
+    expect(mayApply(cases(), undefined)).toBe(false)
+    expect(mayApply(document(), false)).toBe(true)
+    expect(mayApply(document(), null)).toBe(true)
+  })
+
+  test('once made: the keys of the cases, and where they open (one case at its page, several in the Draft list)', () => {
+    const one = { at: AT, testCases: [{ id: ID, number: 12 }] }
+    const two = { at: AT, testCases: [{ id: ID, number: 12 }, { id: ID, number: 13 }] }
+    expect(appliedLine(cases(), two, en)).toBe('Created Draft test cases TC-12, TC-13.')
+    expect(appliedLine(cases(), one, en)).toBe('Created Draft test cases TC-12.')
+    expect(createdHref(cases({ applied: one }), place)).toBe('/o/acme/specs/AGT/tests/cases/12')
+    expect(createdHref(cases({ applied: two }), place)).toBe('/o/acme/specs/AGT/tests?status=draft')
+    expect(createdHref(cases(), place)).toBeNull()
+    expect(createdHref(cases({ applied: two }), null)).toBeNull()
+    // an applied record without its cases (never written so, but read defensively) links nowhere
+    expect(createdHref(cases({ applied: { at: AT } }), place)).toBeNull()
   })
 })
 

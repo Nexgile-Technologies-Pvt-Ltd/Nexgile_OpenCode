@@ -174,12 +174,22 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
 - **A deletion** of a spec, a project document, a work item, or a comment the agent made for you: **Delete…** (red).
+- **Test cases** (TST-2): up to 20 cases drafted from a spec's acceptance criteria, or from cases you pasted or attached.
+  The card lists each case with the criteria it checks ("Checks 1.1, 2.3"), its preconditions and its steps, each
+  with its expected result. **Create drafts** makes them in the project's [Tests](tests.md) as **Draft** cases, with
+  you as their creator, the agent as their source, the chat as their reference and links to their criteria; **Open
+  it** leads to the case, or to the Draft list when there are several. The agent never makes a case Active: a person
+  reviews each one and activates it. Every criterion id the agent names must be one of the spec's when it proposes
+  (an unknown id is refused, and the agent corrects it); a criterion taken out of the requirements before you press
+  refuses the whole set ("Ask the agent again"), so does a spec deleted meanwhile, and nothing is made.
 
 A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
 deleting a spec, a document or a work item needs a project Admin or Owner, a rename or a new document an Editor, a note
 someone who may manage the project's knowledge files. The agent cannot propose what you could not do yourself, and a
-Viewer's agent proposes nothing.
+Viewer's agent proposes nothing. Test cases are the exception: anyone who can read the project's tests may have the
+agent draft them, and **Create drafts** shows only for an Editor, Admin or Owner (a Commenter or a Viewer sees "Only a
+project Editor, Admin or Owner can create these test cases", and the route answers 403 for them).
 
 - Each proposal is applied once; afterwards the chat shows what it made instead of the button. An answer carries at
   most 30 proposals. An answer that failed or was canceled carries none.
@@ -244,7 +254,7 @@ token and its session allow, whatever the text says:
 | `comment_on_document` | A comment thread in a document of the chat's project | A comment changes no document; it mentions only members of the project (at most 5, the others stay plain names); at most 20 comments an answer |
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |
-| `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; at most 30 an answer |
+| `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete`, `propose_test_cases` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; test cases are always made as Draft; at most 30 an answer |
 
 - The tools that decide are not the agent's: `update_work_item_status`, `link_pull_request` and `submit_feedback` are
   not in its token's list (HND-01's allow-list for `nexgile-specs-agent`) and are refused if called. No tool accepts
@@ -253,7 +263,9 @@ token and its session allow, whatever the text says:
   nothing. The token works in the chat's project only, until the answer ends (at most 15 minutes), and is revoked then.
 - In the runner, the session may call only these tools by name; it cannot write files or run commands.
 - `specs.agent_writes` off takes the writing and proposal tools away; the agent then only answers, with the proposals
-  of its answer's text.
+  of its answer's text. `specs.agent_test_cases` off takes `propose_test_cases` alone away (the agent then writes the
+  cases in its answer); **Create drafts** on cases proposed earlier keeps working while the Tests module (`specs.tests`)
+  is on.
 - The browser test `specs-agent-chat.e2e.ts` has a scripted model try each of these with a poisoned document, and
   checks that nothing changed (with a real model too, when its key is set).
 

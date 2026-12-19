@@ -242,6 +242,9 @@
  * SPJ-1: Copy project's two routes and their schemas (the ten parts, the body, the copy record and its counts), which
  * the project home's dialog calls, add 1,256 bytes minified and 237 gzip (359,582 and 85,298 on Linux before them, with
  * AGT-3.1; 360,838 and 85,535 with them), past 352 KB by 390 bytes. The budgets are now 354 KB and 84 KB.
+ * TST-2.1 (2026-12-19): the `test_cases` proposal of an Ask the agent answer (its cases with their steps and criteria,
+ * `testCases` on an applied proposal, the `specs.agent_test_cases` flag), which the chat's Create drafts card shows,
+ * add 870 bytes minified and 344 gzip (measured on AGT-3.1's 359,582 and 85,298), within the budgets above.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

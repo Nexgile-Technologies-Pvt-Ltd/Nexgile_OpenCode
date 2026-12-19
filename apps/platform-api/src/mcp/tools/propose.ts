@@ -9,9 +9,13 @@
  * They act in the chat's own project: they take no organisation or project, and they answer `forbidden` for any caller
  * but a turn's token (they are not even listed then: `chatOnly`), and like every write of a turn while
  * `specs.agent_writes` is off or once the answer ended (agent-turn.ts).
+ *
+ * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
+ * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
+ * its answer then tells the agent to say so.
  */
 import type { OrgTx } from '@nexgile/db'
-import { knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal } from '@nexgile/platform-client'
+import { checkTestCaseFields, knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal, type AgentChatProposedTestCase } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
@@ -22,6 +26,8 @@ import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } f
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { criteriaTextOf } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -57,15 +63,19 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   rename: 'new title',
   move: 'move',
   delete: 'deletion',
+  test_cases: 'set of Draft test cases',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
-async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>) {
-  const made = await inOrg(deps, ctx, place.org, name, async (tx) => addTurnProposal(tx, place.turn.messageId, await check(tx)))
+async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx) => Promise<string> = async () => '') {
+  const { made, extra } = await inOrg(deps, ctx, place.org, name, async (tx) => {
+    const added = await addTurnProposal(tx, place.turn.messageId, await check(tx))
+    return { made: added, extra: await note(tx) }
+  })
   const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
   return {
     result: { proposal: { id: made.id, kind: made.kind } },
-    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.`,
+    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.${extra}`,
   }
 }
 
@@ -221,3 +231,78 @@ export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, 
     return { kind: 'delete', summary: input.summary, target }
   })
 })
+
+/** Characters of a proposed case's text, as TST-1 counts them (code points). */
+const caseChars = (c: AgentChatProposedTestCase): number =>
+  [c.title, c.description ?? '', c.preconditions ?? '', ...c.steps.flatMap((st) => [st.action, st.expected])].reduce((n, text) => n + [...text].length, 0)
+
+/** TST-2: what a call says while `specs.agent_test_cases` is off (the tool is not listed then). */
+export const TEST_CASES_OFF = 'Drafting test cases is turned off for now in this organisation: put the cases in your answer instead.'
+
+/**
+ * TST-2: Draft test cases, from a spec's acceptance criteria or from cases the person pasted. Every case passes TST-1's
+ * field limits (`invalid_input` naming the field); every criterion id is one of the spec's now (`invalid_input` naming
+ * the unknown ids and the spec's, so the agent corrects them; nothing is proposed). Anyone of the project may have the
+ * agent draft them (a proposal changes nothing): **Create drafts** needs `tests.write`, so for a person without it the
+ * answer says that they cannot create them themselves. `feature_disabled` while `specs.agent_test_cases` or TST-1's
+ * `specs.tests` is off.
+ */
+export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async (deps, input, ctx) => {
+  const place = await turnPlace(deps, ctx, 'propose_test_cases')
+  const flagCtx = { orgId: place.org.id, userId: ctx.principal.userId }
+  if (!deps.app.flags.isEnabled('specs.agent_test_cases', flagCtx)) throw new McpToolFailure('feature_disabled', TEST_CASES_OFF, { flag: 'specs.agent_test_cases' })
+  if (!deps.app.flags.isEnabled('specs.tests', flagCtx)) throw new McpToolFailure('feature_disabled', 'Tests are turned off for now in this organisation.', { flag: 'specs.tests' })
+  const cases: AgentChatProposedTestCase[] = input.cases.map((c) => ({
+    title: c.title.trim(),
+    ...(c.description?.trim() ? { description: c.description } : {}),
+    ...(c.preconditions?.trim() ? { preconditions: c.preconditions } : {}),
+    steps: c.steps.map((st) => ({ action: st.action.trim(), expected: st.expected.trim() })),
+    criteria: c.criteria ?? [],
+  }))
+  for (const [i, c] of cases.entries()) {
+    const problem = checkTestCaseFields(c, `cases[${i}]`)[0]
+    if (problem) throw new McpToolFailure('invalid_input', `${problem.field.replace(/\.(\d+)\./g, '[$1].')}: ${CASE_RULE_WORDS[problem.rule](problem.max)}`)
+  }
+  const total = cases.reduce((n, c) => n + caseChars(c), 0)
+  if (total > SPECS_MCP_LIMITS.proposalTestCasesChars) {
+    throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
+  }
+  if (input.spec === undefined && cases.some((c) => c.criteria.length > 0)) throw new McpToolFailure('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
+  return propose(
+    deps,
+    ctx,
+    'propose_test_cases',
+    place,
+    async (tx) => {
+      if (!(await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.read'))) throw notInProject('The project of this chat')
+      if (input.spec === undefined) return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases }
+      const spec = await findSpec(tx, place.projectId, input.spec)
+      if (!spec) throw notInProject(`The spec ${input.spec}`)
+      const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+      // a criterion named as TST-1 references it (`sign-in:2.3`) is the spec's `2.3`
+      const own = `${spec.slug}:`
+      for (const c of cases) c.criteria = [...new Set(c.criteria.map((id) => (id.startsWith(own) ? id.slice(own.length) : id)))]
+      const unknown = cases.flatMap((c, i) => c.criteria.filter((id) => !known.has(id)).map((id) => `${id} (cases[${i}])`))
+      if (unknown.length > 0) {
+        const ids = [...known.keys()]
+        const listed = ids.length === 0 ? 'it has no acceptance criteria yet' : `its criteria are ${ids.slice(0, 200).join(', ')}${ids.length > 200 ? ', …' : ''}`
+        throw new McpToolFailure('invalid_input', `criteria: ${unknown.slice(0, 20).join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${spec.slug} (${listed}). Correct them and propose again: nothing was proposed.`)
+      }
+      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases }
+    },
+    async (tx) =>
+      (await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write'))
+        ? ' When they press Create drafts, the cases are made as Draft.'
+        : " Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases.",
+  )
+})
+
+/** What TST-1's field rules mean, in words the agent passes on. */
+const CASE_RULE_WORDS: Record<ReturnType<typeof checkTestCaseFields>[number]['rule'], (max?: number) => string> = {
+  required: () => 'is required (not blank)',
+  max_chars: (max) => `has more than ${max} characters`,
+  control_characters: () => 'must not contain control characters',
+  single_line: () => 'must be one line',
+  min_items: () => 'needs at least one step',
+  max_items: (max) => `has more than ${max} steps`,
+}
