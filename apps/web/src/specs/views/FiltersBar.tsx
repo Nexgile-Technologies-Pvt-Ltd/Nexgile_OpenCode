@@ -1,5 +1,6 @@
 /**
- * The views' filters (SPC-11 step 3): status, priority, type, assignee, phase and labels as lists to tick, due date,
+ * The views' filters (SPC-11 step 3): status, priority, type, assignee, phase (WI-5: also the current, previous and
+ * next phase, and all past or upcoming ones, as the calendar moves) and labels as lists to tick, due date,
  * blocked, words of the title or a key, the group rows and the columns shown (the board: its columns' field and its
  * swimlanes). Each change writes the address
  * (`viewSearch`), so a copied link shows the same rows. The lists open in place (`<details>`): on a narrow screen they
@@ -7,7 +8,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BOARD_SWIMLANES, WORK_ITEM_GROUP_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TYPES, type WorkItemGroupField } from '@nexgile/platform-client'
+import { BOARD_SWIMLANES, WORK_ITEM_GROUP_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_RELATIVE_PHASES, WORK_ITEM_STATUSES, WORK_ITEM_TYPES, type WorkItemGroupField, type WorkItemRelativePhase } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { BOARD_FIELDS, boardField, LANE_KEYS, type BoardField } from './model/board-model'
@@ -21,6 +22,15 @@ const GROUP_KEYS: Readonly<Record<WorkItemGroupField, string>> = {
   assignee: 'specs.workItems.field.assignee',
   phase: 'specs.workItems.field.phase',
   label: 'specs.views.groups.label',
+}
+
+/** WI-5: the phase filters that follow the calendar, listed before the project's own phases. */
+export const RELATIVE_PHASE_KEYS: Readonly<Record<WorkItemRelativePhase, string>> = {
+  current: 'specs.views.filters.phaseCurrent',
+  previous: 'specs.views.filters.phasePrevious',
+  next: 'specs.views.filters.phaseNext',
+  past: 'specs.views.filters.phasePast',
+  upcoming: 'specs.views.filters.phaseUpcoming',
 }
 
 const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm'
@@ -145,7 +155,13 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
           />
         )}
         {!myWork && (
-          <ChoiceMenu name="phase" label={t('specs.workItems.field.phase')} choices={[{ value: 'none', label: t('specs.views.groups.noPhase') }, ...phases.map((p) => ({ value: p.id, label: p.name }))]} selected={f.phase ?? []} onChange={(v) => set('phase', v as ViewFilters['phase'])} />
+          <ChoiceMenu
+            name="phase"
+            label={t('specs.workItems.field.phase')}
+            choices={[...WORK_ITEM_RELATIVE_PHASES.map((r) => ({ value: r, label: t(RELATIVE_PHASE_KEYS[r]) })), { value: 'none', label: t('specs.views.groups.noPhase') }, ...phases.map((p) => ({ value: p.id, label: p.name }))]}
+            selected={f.phase ?? []}
+            onChange={(v) => set('phase', v as ViewFilters['phase'])}
+          />
         )}
         <TextFilter name="label" label={t('specs.workItems.field.labels')} value={(f.label ?? []).join(', ')} onCommit={(v) => set('label', parseLabels(v))} />
         <Labelled label={t('specs.views.filters.due')}>

@@ -8,7 +8,7 @@
  * query itself keeps to the projects the person can view. Another person's personal view, and a view, phase or item of
  * another organisation, answer 404. Each change writes its activity and audit rows itself, so writes declare `audit: { none }`.
  */
-import { WorkItemViewQuery, type SPECS_VIEW_ROUTES, type SPECS_WORK_ITEM_ROUTES, type WorkItemQuery } from '@nexgile/platform-client'
+import { dateInTimeZone, WorkItemViewQuery, type SPECS_VIEW_ROUTES, type SPECS_WORK_ITEM_ROUTES, type WorkItemQuery } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -31,9 +31,12 @@ export const SLOW_QUERY_MS = 1000
 
 const phaseResource = (i: { params: { orgId: string; phaseId: string } }) => ({ type: 'spec_phase', id: i.params.phaseId, orgId: i.params.orgId })
 
-function scopeOf(deps: AppDeps, ctx: RequestContext, projectId: string | null): QueryScope {
+/** Whose items, and today: in UTC for the due filters, and in the viewer's time zone (`tz`) for the phase filters (WI-5). */
+function scopeOf(deps: AppDeps, ctx: RequestContext, projectId: string | null, tz?: string): QueryScope {
   const { role } = orgScope(ctx)
-  return { projectId, viewer: { userId: actorOf(ctx).userId, orgRole: role }, today: new Date(deps.now()).toISOString().slice(0, 10) }
+  const now = deps.now()
+  const today = new Date(now).toISOString().slice(0, 10)
+  return { projectId, viewer: { userId: actorOf(ctx).userId, orgRole: role }, today, localToday: tz ? dateInTimeZone(now, tz) : today }
 }
 
 async function timed<T>(ctx: RequestContext, projectId: string | null, q: object, run: () => Promise<T>): Promise<T> {
@@ -64,7 +67,7 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        return timed(ctx, params.projectId, query, () => queryItems(orgScope(ctx).tx, scopeOf(deps, ctx, params.projectId), query))
+        return timed(ctx, params.projectId, query, () => queryItems(orgScope(ctx).tx, scopeOf(deps, ctx, params.projectId, query.tz), query))
       },
     },
 
@@ -73,8 +76,8 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { groupBy, ...filters } = query
-        return timed(ctx, params.projectId, filters, () => queryGroups(orgScope(ctx).tx, scopeOf(deps, ctx, params.projectId), filters, groupBy))
+        const { groupBy, tz, ...filters } = query
+        return timed(ctx, params.projectId, filters, () => queryGroups(orgScope(ctx).tx, scopeOf(deps, ctx, params.projectId, tz), filters, groupBy))
       },
     },
 
@@ -108,7 +111,7 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
       audit: null,
       async handle(ctx, { query }) {
         const q: WorkItemQuery = { ...query, assignee: query.assignee ?? ['me'] }
-        return timed(ctx, null, q, () => queryItems(orgScope(ctx).tx, scopeOf(deps, ctx, null), q))
+        return timed(ctx, null, q, () => queryItems(orgScope(ctx).tx, scopeOf(deps, ctx, null, query.tz), q))
       },
     },
   }

@@ -18,7 +18,7 @@ a link opens the same items for anyone who may see them:
 | `status`, `priority`, `type` | any of the values given | `status=ready,in_progress` |
 | `assignee` | `me`, `none` (unassigned) or people | `assignee=me,none` |
 | `label` | any of the labels (case does not matter; repeat the filter for several, as a label name may hold a comma) | `label=ui&label=api` |
-| `phase` | the phases, or `none` | `phase=none` |
+| `phase` | the phases, `none`, or a phase relative to today: `current`, `previous`, `next`, `past` (all past), `upcoming` (all upcoming); see [Phases](#phases) | `phase=current` |
 | `specId`, `parent` | items of these specs, or under these items (`none`: top-level items) | `parent=NEX-12` |
 | `hasPullRequest` | with or without a linked pull request | `hasPullRequest=true` |
 | `blocked` | Blocked, or waiting for an item that is not Done or Canceled | `blocked=true` |
@@ -113,6 +113,22 @@ in the project, whatever the case), a place among the others and, if you want, s
 and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap; each change is saved at once and
 everyone's roadmap follows. Deleting a phase moves its items to "No phase"; each of them shows the
 change in its history. A project has at most 200 phases.
+
+**Phases relative to today.** The phase filter also offers **Current phase**, **Previous phase**, **Next phase**,
+**All past phases** and **All upcoming phases** (`phase=current`, `previous`, `next`, `past`, `upcoming`). They are
+worked out again each time the list is read, from the phases' dates and today's date where you are, so a saved view
+"Current phase" shows the next phase's items once the current one has ended, without being edited. Only phases with a
+date count; a phase with one date lasts that day:
+
+- **Current**: today is between the phase's start and target dates (both days included). Phases that overlap are all
+  current; between two phases there is none, and the list is empty.
+- **All past** and **All upcoming**: every phase that ended before today, or starts after it.
+- **Previous** and **Next**: of those, the last past phase and the first upcoming one in the project's order of phases.
+- "My work" uses each project's own phases.
+
+The web app sends your browser's time zone with these filters (`tz=Asia/Kolkata`), so "today" changes at your
+midnight; without `tz` the service uses UTC. A saved view keeps the relative value, never the phase it named that day,
+and the time zone is not part of it. A relative value can be combined with phases named directly and with `none`.
 
 ## Changing many items at once
 

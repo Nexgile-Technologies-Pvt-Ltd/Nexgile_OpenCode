@@ -224,6 +224,20 @@ describe('the workspace', () => {
     expect(html).toContain('data-cell-edit="status"')
   })
 
+  test('WI-5: the phase filter lists the phases relative to today first, then No phase and the named ones; a chosen one is shown by name', async () => {
+    const { client, store } = await ready(() => ({ items: [], nextCursor: null }))
+    const phases = [{ id: 'ph-1', name: 'Sprint 1' }]
+    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={{ ...NO_LOOKUPS, phases }} phases={phases as never} stores={{ main: store, unscheduled: null }} search="?phase=current" initialRect={RECT} />)
+    const phaseMenu = html.slice(html.indexOf('data-filter="phase"'), html.indexOf('</details>', html.indexOf('data-filter="phase"')))
+    const values = [...phaseMenu.matchAll(/data-filter-value="([^"]+)"/g)].map((m) => m[1])
+    expect(values).toEqual(['current', 'previous', 'next', 'past', 'upcoming', 'none', 'ph-1'])
+    const text = textOf(phaseMenu)
+    for (const key of ['phaseCurrent', 'phasePrevious', 'phaseNext', 'phasePast', 'phaseUpcoming']) expect(text).toContain(en(`specs.views.filters.${key}`))
+    expect(text).toContain(`${en('specs.workItems.field.phase')}: ${en('specs.views.filters.phaseCurrent')}`)
+    expect(phaseMenu).toContain('data-filter-value="current" checked=""')
+    expect(phaseMenu).not.toContain('data-filter-value="next" checked=""')
+  })
+
   test('a Viewer reads only; the empty table says so; "My work" has no group rows, bulk bar or sharing', async () => {
     const viewer = project({ myRole: 'viewer', allowed: ['project.view'] as never })
     const { client, store } = await ready(() => ({ items: [item(1)], nextCursor: null }))

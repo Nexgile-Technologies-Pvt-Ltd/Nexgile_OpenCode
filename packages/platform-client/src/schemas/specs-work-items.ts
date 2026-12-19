@@ -36,6 +36,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ExternalLinkTitle, ExternalUrl, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { TimeZone } from './workspaces.ts'
 
 /** Statuses, in the order of the board (SPC-11). */
 export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
@@ -342,6 +343,23 @@ export type WorkItemGroupField = (typeof WORK_ITEM_GROUP_FIELDS)[number]
 /** `due=`: past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date. */
 export const WORK_ITEM_DUE_PATTERN = /^(?:overdue|this_week|(?:before|after):\d{4}-\d{2}-\d{2})$/
 
+/**
+ * WI-5: phase filter values that follow the calendar, so a saved view "this phase" needs no editing. They are resolved
+ * on each read from the phases' dates and today in the viewer's time zone (the query's `tz`, UTC without one); a phase
+ * with one date lasts that day, and a phase without dates never matches them. `current`: today is within the phase's
+ * start and target; `past` and `upcoming`: every phase that ended before today, or starts after it; `previous` and
+ * `next`: of those, the last past one and the first upcoming one in the project's order of phases.
+ */
+export const WORK_ITEM_RELATIVE_PHASES = ['current', 'previous', 'next', 'past', 'upcoming'] as const
+export type WorkItemRelativePhase = (typeof WORK_ITEM_RELATIVE_PHASES)[number]
+
+/** The date (`YYYY-MM-DD`) at instant `ms` in time zone `timeZone` (one `isTimeZone` of workspaces.ts accepted). */
+export function dateInTimeZone(ms: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms))
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 /** The columns every listed item carries, whatever `fields` asks for. */
 export const WORK_ITEM_ALWAYS_FIELDS = ['id', 'key', 'number', 'projectId', 'version', 'updatedAt'] as const
 
@@ -551,8 +569,8 @@ export const workItemFilterShape = {
   label: valuesOf(LabelName, 'labels', { split: false }).optional(),
   /** Items with at least one label (true) or none (false): the table's "No label" group. */
   labeled: Flag.optional(),
-  /** Phases' ids, or `none` for items without a phase. */
-  phase: valuesOf(z.union([z.literal('none'), Id]), 'phases').optional(),
+  /** Phases' ids, `none` for items without a phase, or a phase relative to today (`WORK_ITEM_RELATIVE_PHASES`, WI-5). */
+  phase: valuesOf(z.union([z.literal('none'), z.enum(WORK_ITEM_RELATIVE_PHASES), Id]), 'phases').optional(),
   specId: valuesOf(Id, 'specs').optional(),
   /** Items under these items (keys or ids), or `none` for items without a parent. */
   parent: valuesOf(z.union([z.literal('none'), WorkItemRef]), 'items').optional(),
@@ -590,6 +608,8 @@ export const WorkItemQuery = z
     ...workItemFilterShape,
     limit: z.coerce.number().int().min(1).max(WORK_ITEM_QUERY_LIMITS.pageMax).default(WORK_ITEM_QUERY_LIMITS.pageDefault),
     cursor: z.string().min(1).max(WORK_ITEM_QUERY_LIMITS.cursorChars).optional(),
+    /** WI-5: the viewer's time zone, for the relative phase filters (not part of a saved view). */
+    tz: TimeZone.optional(),
   })
   .superRefine((q, ctx) => {
     // a cursor over the length was refused above (zod 4 runs this refinement after that issue too)
@@ -634,6 +654,8 @@ export type WorkItemQueryPage = z.infer<typeof WorkItemQueryPage>
 export const WorkItemGroupsQuery = z.strictObject({
   ...workItemFilterShape,
   groupBy: z.enum(WORK_ITEM_GROUP_FIELDS),
+  /** WI-5: the viewer's time zone, for the relative phase filters. */
+  tz: TimeZone.optional(),
 })
 export type WorkItemGroupsQuery = z.input<typeof WorkItemGroupsQuery>
 

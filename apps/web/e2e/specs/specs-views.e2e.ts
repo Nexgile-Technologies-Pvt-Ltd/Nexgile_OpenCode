@@ -1018,3 +1018,137 @@ test('with DeepSeek: an agent reads the board and starts its most urgent Ready i
   expect(await cardsIn(page, 'ready')).toEqual(['AG-2', 'AG-6'])
   await expect(page.locator('[data-board-column="in_progress"] [data-column-count]').first()).toHaveAttribute('data-column-count', '3')
 })
+
+/** The date (`YYYY-MM-DD`) now in `timeZone`. */
+function dateIn(timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+/** The keys of the rows shown, in order. */
+async function shownKeys(page: Page): Promise<string[]> {
+  return rows(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-work-item-row') ?? ''))
+}
+
+test('WI-5: a saved view "Current phase" shows the next phase\'s items once the date passes, unedited; previous, next, past and upcoming', async ({ browser, page, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Phases', key: 'PH' })
+  const client = clientOf(team)
+  const t = today()
+  // wide enough that "today" is inside Sprint 1 in any time zone of the browser
+  const phase = async (name: string, startDate?: string, targetDate?: string) =>
+    client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name, ...(startDate ? { startDate } : {}), ...(targetDate ? { targetDate } : {}) } })
+  const s1 = await phase('Sprint 1', plusDays(t, -10), plusDays(t, 3))
+  const s2 = await phase('Sprint 2', plusDays(t, 4), plusDays(t, 14))
+  const s3 = await phase('Sprint 3', plusDays(t, 15), plusDays(t, 30))
+  const someday = await phase('Someday')
+  for (const [title, phaseId] of [['Sprint one work', s1.id], ['Sprint two work', s2.id], ['Sprint three work', s3.id], ['Someday work', someday.id], ['Not in a phase', null]] as const) {
+    await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, status: 'ready', ...(phaseId ? { phaseId } : {}) } })
+  }
+
+  await open(page, itemsPath(team, 'PH', '?sort=key'), rows(page).first())
+  await expect(rows(page)).toHaveCount(5)
+  // the menu lists the relative phases first, then No phase and the project's phases
+  await page.locator('[data-filter="phase"] summary').click()
+  const values = await page.locator('[data-filter="phase"] [data-filter-value]').evaluateAll((els) => els.map((el) => el.getAttribute('data-filter-value')))
+  expect(values).toEqual(['current', 'previous', 'next', 'past', 'upcoming', 'none', s1.id, s2.id, s3.id, someday.id])
+  await expect(page.locator('[data-filter="phase"] fieldset')).toContainText(en('specs.views.filters.phaseCurrent'))
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+
+  // "Current phase": the list request carries the browser's time zone
+  const listed = page.waitForRequest((r) => /\/spec-projects\/[^/]+\/work-items\?/.test(r.url()) && new URL(r.url()).searchParams.get('phase') === 'current')
+  await tick(page, 'phase', ['current'])
+  const request = await listed
+  expect(new URL(request.url()).searchParams.get('tz')).toBeTruthy()
+  await expect(page).toHaveURL(/[?&]phase=current/)
+  await expect(rows(page)).toHaveCount(1)
+  expect(await shownKeys(page)).toEqual(['PH-1'])
+  await expect(page.locator('[data-filter="phase"] summary')).toContainText(en('specs.views.filters.phaseCurrent'))
+
+  // saved, shared, as "This sprint"
+  await page.locator('[data-view-save-as]').click()
+  await page.locator('[data-view-name]').fill('This sprint')
+  await page.locator('[data-view-shared]').check()
+  await page.locator('[data-view-save-submit]').click()
+  await expect(page).toHaveURL(/[?&]view=[0-9a-f-]{36}/)
+  const viewId = new URL(page.url()).searchParams.get('view')!
+  const stored = (await client.call('specs.views.list', { params: { orgId: team.orgId, projectId: project.id } })).items.find((v: { id: string }) => v.id === viewId)!
+  expect(stored.query.phase).toEqual(['current'])
+
+  // the calendar moves on: Sprint 1 ended three days ago and Sprint 2 started two days ago (the view is not touched)
+  await client.call('specs.phases.update', { params: { orgId: team.orgId, phaseId: s1.id }, body: { startDate: plusDays(t, -20), targetDate: plusDays(t, -3) } })
+  await client.call('specs.phases.update', { params: { orgId: team.orgId, phaseId: s2.id }, body: { startDate: plusDays(t, -2), targetDate: plusDays(t, 14) } })
+  await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
+  await expect(rows(page)).toHaveCount(1)
+  expect(await shownKeys(page)).toEqual(['PH-2'])
+  await expect(page.locator('[data-view-select] option:checked')).toContainText('This sprint')
+  await expect(page.locator('[data-view-save]')).toHaveCount(0)
+  const after = (await client.call('specs.views.list', { params: { orgId: team.orgId, projectId: project.id } })).items.find((v: { id: string }) => v.id === viewId)!
+  expect(after.updatedAt).toBe(stored.updatedAt)
+
+  // the other relative values, from a link
+  const keysOf = async (phaseQuery: string) => {
+    await open(page, itemsPath(team, 'PH', `?phase=${phaseQuery}&sort=key`), page.locator('[data-work-item-row], [data-work-items-empty]').first())
+    return shownKeys(page)
+  }
+  expect(await keysOf('previous')).toEqual(['PH-1'])
+  expect(await keysOf('next')).toEqual(['PH-3'])
+  expect(await keysOf('past,upcoming')).toEqual(['PH-1', 'PH-3'])
+  expect(await keysOf(`current,none`)).toEqual(['PH-2', 'PH-5'])
+  // no phase is upcoming after the last one ends: an empty list, not every item
+  await client.call('specs.phases.update', { params: { orgId: team.orgId, phaseId: s3.id }, body: { startDate: plusDays(t, -40), targetDate: plusDays(t, -30) } })
+  expect(await keysOf('upcoming')).toEqual([])
+  // a word the page does not know is left out of the link and named
+  await open(page, itemsPath(team, 'PH', '?phase=today&sort=key'), rows(page).first())
+  await expect(rows(page)).toHaveCount(5)
+  await expect(page).not.toHaveURL(/phase=/)
+
+  // 320 px wide: the menu and its choices are reachable
+  await page.setViewportSize({ width: 320, height: 720 })
+  await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
+  await page.locator('[data-filter="phase"] summary').click()
+  for (const v of ['current', 'upcoming']) await expect(page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)).toBeInViewport({ ratio: 1 })
+})
+
+test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date differs from UTC sees their own current phase', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const VIEWER = 'viewer@acme.test'
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Zones', key: 'TZ' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  // a time zone whose date is not UTC's now: a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00
+  const timeZone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago'
+  const utc = dateIn('UTC')
+  const local = dateIn(timeZone)
+  expect(local).not.toBe(utc)
+  const [early, late] = utc < local ? [utc, local] : [local, utc]
+  const client = clientOf(team)
+  const make = async (name: string, startDate: string, targetDate: string) => client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name, startDate, targetDate } })
+  const before = await make('Ends on the earlier day', plusDays(early, -5), early)
+  const afterPhase = await make('Starts on the later day', late, plusDays(late, 5))
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Earlier day work', phaseId: before.id } })
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Later day work', phaseId: afterPhase.id } })
+
+  const context = await browser.newContext({ timezoneId: timeZone })
+  try {
+    const viewer = await context.newPage()
+    await signInAs(viewer, VIEWER, specsPaths.home(team.orgSlug))
+    const listed = viewer.waitForRequest((r) => /\/spec-projects\/[^/]+\/work-items\?/.test(r.url()) && new URL(r.url()).searchParams.get('phase') === 'current')
+    await open(viewer, itemsPath(team, 'TZ', '?phase=current'), rows(viewer).first())
+    expect(new URL((await listed).url()).searchParams.get('tz')).toBe(timeZone)
+    // the browser's current phase holds its own date; in UTC it would be the other one
+    expect(await shownKeys(viewer)).toEqual([local === late ? 'TZ-2' : 'TZ-1'])
+    const inUtc = await client.call('specs.workItems.list', { params: { orgId: team.orgId, projectId: project.id }, query: { phase: ['current'], fields: ['title'] } })
+    expect(inUtc.items.map((i: WorkItemListItem) => i.key)).toEqual([utc === late ? 'TZ-2' : 'TZ-1'])
+    // a viewer reads only: no Save changes, and the filter still works by keyboard
+    await viewer.locator('[data-filter="phase"] summary').focus()
+    await viewer.keyboard.press('Enter')
+    await viewer.locator('[data-filter="phase"] [data-filter-value="previous"]').focus()
+    await viewer.keyboard.press('Space')
+    await expect(viewer).toHaveURL(/phase=current,previous|phase=current%2Cprevious/)
+    await expect(rows(viewer)).toHaveCount(local === late ? 2 : 1)
+  } finally {
+    await context.close()
+  }
+})

@@ -1007,8 +1007,8 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
-| `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|current\|previous\|next\|past\|upcoming\|<id>&tz=<IANA time zone>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters&tz=` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
 | `GET /work-items?…` (the same query; `assignee` defaults to `me`) | `specs.workItems.myWork` | `org.read`, then only projects the person can view |
@@ -1051,6 +1051,13 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 - **Phases** (`spec_project_phases`): names unique in a project ignoring case (409 `conflict`, `phase_name_taken`), a
   position (the others shift), dates; at most 200 (422). Deleting one moves its items to no phase, each with a new
   version and a history row. Events `specs.phase.created|updated|deleted`.
+- **Phases relative to today** (WI-5, `phase-filters.ts`): `phase=current|previous|next|past|upcoming` is replaced,
+  before the query is built, by the ids of the dated phases it names today (`specs.work_items.dated_phases`; the
+  project's phases, or every project's for "My work", each project on its own), so a saved view keeps the word and
+  follows the calendar. Today is the date in `tz` (an IANA name, list and groups queries only, not stored in a view;
+  UTC without it). Current: start ≤ today ≤ target (a phase with one date lasts that day; undated phases never count);
+  past and upcoming: ended before or starts after today; previous and next: the last past and the first upcoming in
+  the project's order (position, then id). A value that names no phase keeps no items.
 - **Large test data.** `bun scripts/seed-work-items.ts --org <slug> --project <KEY> --items <n> --seed <number>` (from
   `apps/platform-api`, development and test only: it exits 1 for any other `NEXGILE_ENV`) makes the project if needed,
   one phase per 500 items and the items, the same for the same seed, through SPC-10's service in the organisation's
@@ -1062,8 +1069,9 @@ and PLT-01's request metrics for each route id. Log: `specs.work_items.slow_quer
 values, and the time) for a query over 1 s. Alert `SpecsWorkItemsListSlow` in `infra/observability/alerts/specs.yaml`,
 runbook [specs-work-items-list-slow.md](../../docs/runbooks/specs-work-items-list-slow.md).
 
-Tests: `src/specs/work-items/__tests__/views.test.ts`, `views.integration.ts` (each filter and sort against SQL, bulk,
-1,300 moves, views, phases, "My work", member removal, the export part) and `views-scale.integration.ts` (20,000 items:
+Tests: `src/specs/work-items/__tests__/views.test.ts`, `phase-filters.test.ts` (relative phases across dates and time
+zones), `views.integration.ts` (each filter and sort against SQL, bulk, 1,300 moves, views, phases and relative phases,
+"My work", member removal, the export part) and `views-scale.integration.ts` (20,000 items:
 p95 of 50 mixed requests under 200 ms, `EXPLAIN` reads indexes); `packages/platform-client/test/specs-work-item-views.test.ts`;
 `packages/spec-model/src/__tests__/order-key.test.ts`.
 

@@ -704,3 +704,129 @@ describe('the personal export', () => {
     expect(counts.savedViews).toBe(views.length)
   })
 })
+
+// WI-5: these tests move the clock forward by days, so they come last
+describe('WI-5: phases relative to today', () => {
+  const DAY = 86_400_000
+  /** Three phases back to back around today (A ends tomorrow, B the next ten days, C after), one undated, one item in each and one in none. */
+  async function sprints() {
+    const p = await aProject()
+    const phases = `${org()}/spec-projects/${p.id}/phases`
+    const t = today()
+    const make = async (name: string, startDate: string | null, targetDate: string | null) =>
+      (await api(P.editor, 'POST', phases, { name, ...(startDate ? { startDate } : {}), ...(targetDate ? { targetDate } : {}) })).body.id as string
+    const ph = {
+      a: await make('Sprint A', addDays(t, -10), addDays(t, 1)),
+      b: await make('Sprint B', addDays(t, 2), addDays(t, 11)),
+      c: await make('Sprint C', addDays(t, 12), addDays(t, 21)),
+      undated: await make('Someday', null, null),
+    }
+    const items = await seed(p.id, [{ phaseId: ph.a }, { phaseId: ph.b }, { phaseId: ph.c }, { phaseId: ph.undated }, {}])
+    return { p, ph, items, base: `${org()}/spec-projects/${p.id}/work-items` }
+  }
+  const listed = async (who: Person, path: string) => {
+    const res = await api(who, 'GET', path)
+    expect({ path, status: res.status }).toEqual({ path, status: 200 })
+    return numbers(WorkItemQueryPage.parse(res.body).items)
+  }
+
+  test('AC: a saved view "current phase" lists the next phase\'s items once the date passes, without editing the view', async () => {
+    const { p, items, base } = await sprints()
+    const created = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'This sprint', kind: 'table', query: { phase: ['current'], sort: ['key'] }, shared: true })
+    expect(created.status).toBe(201)
+    // the view is read back as it was saved, and run as the web app runs it (its query in the address)
+    const open = async (who: Person) => {
+      const view = SavedView.parse((await api(who, 'GET', `${org()}/spec-projects/${p.id}/views`)).body.items.find((v: any) => v.id === created.body.id))
+      expect(view).toMatchObject({ outdated: false, query: { phase: ['current'], sort: ['key'] } })
+      return listed(who, `${base}?phase=${(view.query.phase as string[]).join(',')}&sort=key`)
+    }
+    expect(await open(P.editor)).toEqual([items[0]!.number])
+    expect(await open(P.viewer)).toEqual([items[0]!.number])
+    // tomorrow is Sprint A's last day
+    w.clock.now += DAY
+    expect(await open(P.viewer)).toEqual([items[0]!.number])
+    // the day after, Sprint B is the current phase; the view was not edited
+    w.clock.now += DAY
+    expect(await open(P.viewer)).toEqual([items[1]!.number])
+    const after = SavedView.parse((await api(P.editor, 'GET', `${org()}/spec-projects/${p.id}/views`)).body.items.find((v: any) => v.id === created.body.id))
+    expect(after.updatedAt).toBe(created.body.updatedAt)
+  })
+
+  test('previous, next, all past, all upcoming, combined with an id and No phase; groups count the same items', async () => {
+    const { ph, items, base } = await sprints()
+    const n = (i: number) => items[i]!.number
+    expect(await listed(P.viewer, `${base}?phase=previous&sort=key`)).toEqual([])
+    expect(await listed(P.viewer, `${base}?phase=next&sort=key`)).toEqual([n(1)])
+    expect(await listed(P.viewer, `${base}?phase=upcoming&sort=key`)).toEqual([n(1), n(2)])
+    expect(await listed(P.viewer, `${base}?phase=past&sort=key`)).toEqual([])
+    expect(await listed(P.viewer, `${base}?phase=current,none&sort=key`)).toEqual([n(0), n(4)])
+    expect(await listed(P.viewer, `${base}?phase=next,${ph.undated}&sort=key`)).toEqual([n(1), n(3)])
+    expect(await listed(P.viewer, `${base}?phase=current,previous,next,past,upcoming&sort=key`)).toEqual([n(0), n(1), n(2)])
+    // the phases without dates are never matched by the relative values
+    const groups = WorkItemGroups.parse((await api(P.viewer, 'GET', `${base}/groups?groupBy=phase&phase=upcoming`)).body)
+    expect(groups.total).toBe(2)
+    expect(groups.groups.map((g) => [g.value, g.count])).toEqual([
+      [ph.b, 1],
+      [ph.c, 1],
+    ])
+    // a filter that names no phase today keeps no items (it is never dropped)
+    expect(await listed(P.viewer, `${base}?phase=past`)).toEqual([])
+    expect(WorkItemGroups.parse((await api(P.viewer, 'GET', `${base}/groups?groupBy=status&phase=previous`)).body).total).toBe(0)
+  })
+
+  test("today is the viewer's: tz moves the day near midnight; the list, groups and My work all take it", async () => {
+    const p = await aProject()
+    // half an hour before midnight UTC: already tomorrow in Kolkata (UTC+5:30), still today in Los Angeles
+    const midnight = Math.ceil((w.clock.now + 2 * 3_600_000) / DAY) * DAY
+    w.clock.now = midnight - 30 * 60_000
+    const d = today()
+    const phases = `${org()}/spec-projects/${p.id}/phases`
+    const ends = (await api(P.editor, 'POST', phases, { name: 'Ends today', startDate: addDays(d, -5), targetDate: d })).body.id
+    const starts = (await api(P.editor, 'POST', phases, { name: 'Starts tomorrow', startDate: addDays(d, 1), targetDate: addDays(d, 5) })).body.id
+    const items = await seed(p.id, [
+      { phaseId: ends, assigneeId: P.editor.userId },
+      { phaseId: starts, assigneeId: P.editor.userId },
+    ])
+    const base = `${org()}/spec-projects/${p.id}/work-items`
+    expect(await listed(P.editor, `${base}?phase=current`)).toEqual([items[0]!.number])
+    expect(await listed(P.editor, `${base}?phase=current&tz=UTC`)).toEqual([items[0]!.number])
+    expect(await listed(P.editor, `${base}?phase=current&tz=America/Los_Angeles`)).toEqual([items[0]!.number])
+    expect(await listed(P.editor, `${base}?phase=current&tz=Asia/Kolkata`)).toEqual([items[1]!.number])
+    expect(await listed(P.editor, `${base}?phase=previous&tz=Asia/Kolkata`)).toEqual([items[0]!.number])
+    // tz without a relative phase changes nothing
+    expect(await listed(P.editor, `${base}?tz=Asia/Kolkata&sort=key`)).toEqual([items[0]!.number, items[1]!.number])
+    const groups = async (tz: string) => WorkItemGroups.parse((await api(P.editor, 'GET', `${base}/groups?groupBy=phase&phase=current&tz=${tz}`)).body).groups.map((g) => g.value)
+    expect(await groups('UTC')).toEqual([ends])
+    expect(await groups('Asia/Kolkata')).toEqual([starts])
+    // My work: each project's own current phase
+    const mine = async (tz: string) =>
+      WorkItemQueryPage.parse((await api(P.editor, 'GET', `${org()}/work-items?phase=current&tz=${tz}&limit=200`)).body)
+        .items.filter((i) => i.key.startsWith(`${p.key}-`))
+        .map((i) => i.number)
+    expect(await mine('UTC')).toEqual([items[0]!.number])
+    expect(await mine('Asia/Kolkata')).toEqual([items[1]!.number])
+  })
+
+  test('refusals: a word that is not a phase, a time zone that is not one, tz on a saved view; another organisation sees nothing', async () => {
+    const { p, base } = await sprints()
+    for (const [path, field] of [
+      [`${base}?phase=today`, 'phase.0'],
+      [`${base}?phase=Current`, 'phase.0'],
+      [`${base}?phase=current&tz=Mars/Olympus`, 'tz'],
+      [`${base}?phase=current&tz=${encodeURIComponent('UTC; drop table')}`, 'tz'],
+      [`${base}/groups?groupBy=phase&phase=next&tz=Not/AZone`, 'tz'],
+      [`${org()}/work-items?phase=current&tz=nowhere`, 'tz'],
+    ] as const) {
+      const res = await api(P.editor, 'GET', path)
+      expect({ path, status: res.status, code: res.body.error?.code }).toEqual({ path, status: 400, code: 'validation_failed' })
+      expect(JSON.stringify(res.body.error.details)).toContain(`"path":"query.${field}"`)
+    }
+    expect((await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'With tz', kind: 'table', query: { phase: ['current'], tz: 'UTC' } })).status).toBe(400)
+    expect((await api(P.outsider, 'GET', `${base}?phase=current`)).status).toBe(404)
+    // the other organisation's own "current" never reaches A's phases
+    const theirs = await api(P.outsider, 'GET', `${org(B)}/work-items?phase=current,previous,next,past,upcoming`)
+    expect(theirs.status).toBe(200)
+    expect(theirs.body.items.some((i: any) => i.projectId === p.id)).toBe(false)
+    expect((await api(null, 'GET', `${base}?phase=current`)).status).toBe(401)
+  })
+})

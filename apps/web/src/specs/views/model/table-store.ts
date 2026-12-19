@@ -37,7 +37,7 @@ import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/e
 import { neighboursAt } from './board-model'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
-import { listQuery, viewSearch, type ViewFilters } from './query-url'
+import { listQuery, viewSearch, withTimeZone, type ViewFilters } from './query-url'
 import { emptySection, findItem, groupFilter, keptInSection, memberOf, mergeChanged, patchItems, sectionsOfGroups, withPage, type Section } from './sections'
 
 export type TableClient = Pick<PlatformClient, 'call'>
@@ -211,7 +211,7 @@ export class TableStore {
       if (q.group && this.scope.projectId) {
         const g = await this.client.call('specs.workItems.groups', {
           params: { orgId: this.scope.orgId, projectId: this.scope.projectId },
-          query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never,
+          query: withTimeZone({ ...q.filters, ...(q.extra ?? {}), groupBy: q.group }) as never,
         })
         if (mine !== this.round) return
         sections = sectionsOfGroups(g.groups, [], this.collapsed)
@@ -277,7 +277,7 @@ export class TableStore {
       const [page, groups] = await Promise.all([
         ids.size > 0 ? this.read(q, { id: [...ids] }, null, LIVE_MAX_IDS) : Promise.resolve<WorkItemQueryPage>({ items: [], nextCursor: null }),
         q.group && this.scope.projectId
-          ? this.client.call('specs.workItems.groups', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query: { ...q.filters, ...(q.extra ?? {}), groupBy: q.group } as never })
+          ? this.client.call('specs.workItems.groups', { params: { orgId: this.scope.orgId, projectId: this.scope.projectId }, query: withTimeZone({ ...q.filters, ...(q.extra ?? {}), groupBy: q.group }) as never })
           : Promise.resolve(null),
       ])
       if (mine !== this.round) return

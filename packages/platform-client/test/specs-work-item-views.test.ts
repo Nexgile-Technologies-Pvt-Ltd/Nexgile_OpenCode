@@ -79,6 +79,35 @@ describe('WorkItemQuery', () => {
   })
 })
 
+describe('WI-5: phases relative to today', () => {
+  test('current, previous, next, past and upcoming, beside ids and none', () => {
+    expect(WorkItemQuery.parse({ phase: 'current,previous,next,past,upcoming' }).phase).toEqual(['current', 'previous', 'next', 'past', 'upcoming'])
+    expect(WorkItemQuery.parse({ phase: ['none', 'current', ID] }).phase).toEqual(['none', 'current', ID])
+    expect(WorkItemGroupsQuery.safeParse({ groupBy: 'phase', phase: 'next' }).success).toBe(true)
+  })
+
+  test('a saved view keeps the relative value', () => {
+    expect(WorkItemViewQuery.parse({ phase: ['current'] })).toEqual({ phase: ['current'] })
+    expect(CreateSavedViewBody.safeParse({ name: 'This phase', kind: 'table', query: { phase: ['current'] } }).success).toBe(true)
+  })
+
+  test('other words, another case and repeats are refused', () => {
+    expect(refused({ phase: 'today' })).toBe('phase.0')
+    expect(refused({ phase: 'Current' })).toBe('phase.0')
+    expect(refused({ phase: 'current,current' })).toBe('phase')
+    expect(refused({ phase: '' })).not.toBeNull()
+  })
+
+  test("tz: an IANA time zone, on the list and groups queries only (a saved view keeps none)", () => {
+    expect(WorkItemQuery.parse({ phase: 'current', tz: 'Asia/Kolkata' }).tz).toBe('Asia/Kolkata')
+    expect(WorkItemQuery.parse({ tz: 'UTC' }).tz).toBe('UTC')
+    expect(WorkItemGroupsQuery.safeParse({ groupBy: 'status', tz: 'America/Los_Angeles' }).success).toBe(true)
+    for (const tz of ['Mars/Olympus', 'GMT+5', '', 'x'.repeat(65), 'Europe/Berlin; drop']) expect(refused({ tz })).toMatch(/^tz(,tz)*$/)
+    expect(WorkItemGroupsQuery.safeParse({ groupBy: 'status', tz: 'Not/AZone' }).success).toBe(false)
+    expect(WorkItemViewQuery.safeParse({ phase: ['current'], tz: 'UTC' }).success).toBe(false)
+  })
+})
+
 describe('the cursor', () => {
   test('round trip, and the shape follows the sort (the key always ends it)', () => {
     expect(cursorShape(undefined).map((s) => s.part)).toEqual(['projectKey', 'number'])

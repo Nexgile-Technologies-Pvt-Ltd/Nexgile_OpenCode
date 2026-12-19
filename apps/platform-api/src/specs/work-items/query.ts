@@ -32,6 +32,7 @@ import {
   type WorkItemViewQuery,
 } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../authz.ts'
+import { resolvePhaseFilter } from './phase-filters.ts'
 import { itemJson, linkJson, readItemsByIds, type LinkRow } from './records.ts'
 import { isUuid, uuidArray } from './rules.ts'
 
@@ -42,6 +43,8 @@ export interface QueryScope {
   viewer: { userId: string; orgRole: OrgRole }
   /** Today in UTC (`YYYY-MM-DD`), for `due=overdue` and `due=this_week`. */
   today: string
+  /** WI-5: today in the viewer's time zone (the query's `tz`), for the relative phase filters; `today` without it. */
+  localToday?: string
 }
 
 /** The filters of a query (a `WorkItemViewQuery` without its sort and columns). */
@@ -287,7 +290,8 @@ export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pul
 }
 
 /** One page of a query, each item with the columns asked for (`fields`) or all of them. */
-export async function queryItems(tx: OrgTx, scope: QueryScope, q: WorkItemQuery): Promise<{ items: WorkItemListItem[]; nextCursor: string | null }> {
+export async function queryItems(tx: OrgTx, scope: QueryScope, query: WorkItemQuery): Promise<{ items: WorkItemListItem[]; nextCursor: string | null }> {
+  const q = await resolvePhaseFilter(tx, scope, query)
   const { ids, nextCursor } = await queryPageIds(tx, scope, q)
   if (ids.length === 0) return { items: [], nextCursor }
   const rows = await readItemsByIds(tx, ids)
@@ -342,7 +346,8 @@ async function waitsForOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string
 const MAX_GROUPS = 1000
 
 /** The count of items per value of `groupBy` among those the filters keep, and their total. */
-export async function queryGroups(tx: OrgTx, scope: QueryScope, f: WorkItemFilters, groupBy: WorkItemGroupField): Promise<WorkItemGroups> {
+export async function queryGroups(tx: OrgTx, scope: QueryScope, filters: WorkItemFilters, groupBy: WorkItemGroupField): Promise<WorkItemGroups> {
+  const f = await resolvePhaseFilter(tx, scope, filters)
   const where = whereClause(tx, scope, f)
   const from = fromClause(tx, scope)
   const [{ total }] = (await tx.named('specs.work_items.groups_total')<{ total: number }>`select count(*)::int as total from ${from} where ${where}`) as [{ total: number }]

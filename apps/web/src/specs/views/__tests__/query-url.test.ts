@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { WorkItemQuery } from '@nexgile/platform-client'
-import { builtInState, EMPTY_VIEW_STATE, listQuery, readViewSearch, sameQuery, savedQueryOf, viewSearch, withFilter, type ViewState } from '../model/query-url'
+import { builtInState, EMPTY_VIEW_STATE, listQuery, readViewSearch, sameQuery, savedQueryOf, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
 
@@ -65,5 +65,54 @@ describe('the address of a view', () => {
     const s = withFilter(withFilter(EMPTY_VIEW_STATE, 'status', ['ready']), 'priority', ['high'])
     expect(withFilter(s, 'status', []).filters).toEqual({ priority: ['high'] })
     expect(withFilter(s, 'priority', undefined).filters).toEqual({ status: ['ready'] })
+  })
+})
+
+describe('WI-5: phases relative to today', () => {
+  const PHASE = '00000000-0000-4000-8000-0000000000f1'
+
+  test('the address keeps a relative phase like an id, and a saved view stores it', () => {
+    const state: ViewState = { ...EMPTY_VIEW_STATE, filters: { phase: ['current', 'next', PHASE] } }
+    const search = viewSearch(state)
+    expect(search).toBe(`?phase=current,next,${PHASE}`)
+    expect(readViewSearch(search)).toEqual({ state, refused: [] })
+    expect(savedQueryOf(state)).toEqual({ phase: ['current', 'next', PHASE] })
+    // a word the API does not know is dropped from the address, the rest kept
+    const odd = readViewSearch('?phase=today&status=ready')
+    expect(odd.state.filters).toEqual({ status: ['ready'] })
+    expect(odd.refused).toEqual(['phase'])
+  })
+
+  test("a query with a relative phase carries the viewer's time zone; any other query does not", () => {
+    expect(withTimeZone({ phase: ['current'] }, 'Asia/Kolkata')).toEqual({ phase: ['current'], tz: 'Asia/Kolkata' })
+    expect(withTimeZone({ phase: ['none', 'upcoming'], groupBy: 'status' }, 'UTC')).toEqual({ phase: ['none', 'upcoming'], groupBy: 'status', tz: 'UTC' })
+    const plain = { phase: [PHASE, 'none'], status: ['ready'] }
+    expect(withTimeZone(plain, 'Asia/Kolkata')).toBe(plain)
+    expect(withTimeZone({}, 'Asia/Kolkata')).toEqual({})
+    // no time zone the API would take: none sent (the API uses UTC)
+    expect(withTimeZone({ phase: ['current'] }, null)).toEqual({ phase: ['current'] })
+  })
+
+  test("the list route's query: tz with a relative phase, and it parses", () => {
+    const tz = viewerTimeZone()
+    const q = listQuery({ ...EMPTY_VIEW_STATE, filters: { phase: ['previous'] } }, ['title'], 50)
+    expect(WorkItemQuery.parse(q)).toMatchObject({ phase: ['previous'], ...(tz ? { tz } : {}) })
+    expect(listQuery({ ...EMPTY_VIEW_STATE, filters: { phase: [PHASE] } }, ['title'], 50)).not.toHaveProperty('tz')
+  })
+
+  test("viewerTimeZone: the browser's IANA name, or null when it has none", () => {
+    const tz = viewerTimeZone()
+    expect(tz === null || WorkItemQuery.safeParse({ tz }).success).toBe(true)
+    const original = Intl.DateTimeFormat
+    try {
+      ;(Intl as { DateTimeFormat: unknown }).DateTimeFormat = () => ({ resolvedOptions: () => ({ timeZone: undefined }) })
+      expect(viewerTimeZone()).toBeNull()
+      ;(Intl as { DateTimeFormat: unknown }).DateTimeFormat = () => {
+        throw new RangeError('no time zone')
+      }
+      expect(viewerTimeZone()).toBeNull()
+    } finally {
+      ;(Intl as { DateTimeFormat: unknown }).DateTimeFormat = original
+    }
   })
 })

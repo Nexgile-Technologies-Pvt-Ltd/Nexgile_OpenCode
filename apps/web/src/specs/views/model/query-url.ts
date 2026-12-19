@@ -10,7 +10,9 @@
 import {
   BOARD_SWIMLANES,
   ROADMAP_ZOOMS,
+  isTimeZone,
   WORK_ITEM_GROUP_FIELDS,
+  WORK_ITEM_RELATIVE_PHASES,
   WorkItemViewQuery,
   type BuiltInView,
   type WorkItemGroupField,
@@ -198,14 +200,33 @@ export function listQuery(
   limit: number,
   extra: { cursor?: string | null; filters?: Partial<ViewQuery> } = {},
 ): WorkItemQueryInput {
-  return {
+  return withTimeZone({
     ...state.filters,
     ...(extra.filters ?? {}),
     ...(state.sort.length > 0 ? { sort: state.sort } : {}),
     ...(fields.length > 0 ? { fields: [...fields] } : {}),
     limit,
     ...(extra.cursor ? { cursor: extra.cursor } : {}),
-  } as WorkItemQueryInput
+  } as WorkItemQueryInput & { phase?: string[] }) as WorkItemQueryInput
+}
+
+/** The browser's time zone (`Europe/Berlin`), or null when it has none the API would take. */
+export function viewerTimeZone(): string | null {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return tz && isTimeZone(tz) ? tz : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * WI-5: a query whose phase filter follows the calendar (`current`, `next`, …) carries the viewer's time zone, so
+ * "today" is theirs and not UTC's; any other query is returned as it is (its rows and its cache key do not change).
+ */
+export function withTimeZone<T extends { phase?: readonly string[] | undefined }>(query: T, tz: string | null = viewerTimeZone()): T & { tz?: string } {
+  const relative = (query.phase ?? []).some((v) => (WORK_ITEM_RELATIVE_PHASES as readonly string[]).includes(v))
+  return relative && tz ? { ...query, tz } : query
 }
 
 /** A filter changed in a state: `undefined` or an empty list removes it, and the view is no longer the saved one's. */

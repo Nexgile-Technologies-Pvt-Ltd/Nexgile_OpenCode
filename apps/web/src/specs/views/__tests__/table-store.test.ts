@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type WorkItemListItem } from '@nexgile/platform-client'
 import { failureKind, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery } from '../model/table-store'
 import { NONE } from '../model/sections'
+import { viewerTimeZone } from '../model/query-url'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT = '00000000-0000-4000-8000-000000000501'
@@ -94,6 +95,21 @@ describe('reading', () => {
     await store.loadMore(NONE)
     expect(calls[2]!.input.query).toMatchObject({ assignee: ['none'] })
     expect(keys(store, NONE)).toEqual(['NEX-3', 'NEX-4', 'NEX-5'])
+  })
+
+  test("WI-5: a relative phase filter sends the viewer's time zone with the counts and each page", async () => {
+    const tz = viewerTimeZone()
+    const { client, calls } = fakeClient((c) => (c.id === 'specs.workItems.groups' ? { groupBy: 'status', total: 1, truncated: false, groups: [{ value: 'ready', name: null, count: 1 }] } : { items: [item(1)], nextCursor: null }))
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ ...Q, filters: { phase: ['current'] }, group: 'status' }, new Set())
+    await flush()
+    expect(calls.map((c) => c.id)).toEqual(['specs.workItems.groups', 'specs.workItems.list'])
+    expect(calls[0]!.input.query).toEqual({ phase: ['current'], groupBy: 'status', ...(tz ? { tz } : {}) })
+    expect(calls[1]!.input.query).toMatchObject({ phase: ['current'], status: ['ready'], ...(tz ? { tz } : {}) })
+    // a phase named by its id sends none
+    store.setQuery({ ...Q, filters: { phase: ['00000000-0000-4000-8000-0000000000f1'] } }, new Set())
+    await flush()
+    expect(calls[2]!.input.query).not.toHaveProperty('tz')
   })
 
   test('a first read that fails shows the error; a quiet read again that fails keeps the rows', async () => {
