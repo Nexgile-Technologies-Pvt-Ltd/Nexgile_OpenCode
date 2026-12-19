@@ -195,6 +195,41 @@ Every member of the project sees them; Editors and above add them.
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
 
+### On the Automations page (AUTO-2.2)
+
+- **Recommended** is below the project's automations, and shows only when Nexgile offers at least one. Each entry
+  has its name, what it does, its trigger ("A push to main in the repository you choose" for a code push), "Agent with
+  a prompt", the skill it follows, and the project's automations made from it, each with its version and **Update
+  available** when a newer one is out.
+- **Add** is for Editors, Admins and Owners; Viewers and Commenters read the entries. An entry that runs on code
+  pushes has a **Repository** picker of the project's repositories it was not added for yet; with no repository
+  connected, or with one automation for each, it says so instead of offering Add. While one Add is on its way, the
+  other buttons wait.
+- After **Add**, the page says "Added "<name>". It is off until you turn it on." with a link to the automation, whose
+  page has **Turn on**. The new automation is in the list above, **Off**. A refused Add is said under its entry: an
+  entry the project has already links that automation. An entry Nexgile stopped offering while the page was open is
+  said above the list by name ("Nexgile no longer offers "<name>", so it was not added."), and the entry goes.
+- By keyboard: once **Add** has gone (the entry is added, or the project had it already), the focus moves to what the
+  page says, so it is read out and Tab goes on from there.
+- The project's list shows **Update available** beside an automation whose entry has a newer version.
+
+On the automation's page, an automation added from a recommended one says which and its version ("Added from the
+recommended automation "<name>", version 1."), or that Nexgile no longer offers it (it keeps working as it is).
+When a newer version is out, **Update available** has **Review the update** for Editors, Admins and Owners: what the
+new version changes (the instructions, with the new text to read, the skill, and each tool whose setting moves, such
+as "Comment on documents: Allow → Confirm"), what stays, and a warning when the form below has changes not saved yet,
+which the update replaces. **Update to version N** sends it; the form then shows the updated automation. A version
+that changed again meanwhile, an automation already up to date, an entry no longer offered, or a write set to Allow
+that the person it runs as may not make is said there, and nothing changes. By keyboard, **Review the update** moves
+the focus to the review's heading and **Cancel** back to **Review the update**; after the update, or a refusal, the
+focus is on what the page says.
+
+For developers: in development (`NEXGILE_ENV=development`) the API also offers the entries of the JSON files in
+`infra/.data/dev-recommended-automations/`, one entry a file, in the format of
+`packages/spec-model/src/automations/recommended.ts` (`apps/platform-api/src/automations/dev-recommended.ts`). Write
+a file to try an entry before its story ships it, and raise its `version` to see **Update available**. The browser
+test uses it; staging and production never read it.
+
 ## Run as and restrictions
 
 An automation runs **as a person**: it may do only what that person may do in the project now, and only what its

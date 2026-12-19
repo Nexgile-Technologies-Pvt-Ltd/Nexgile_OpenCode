@@ -1,0 +1,385 @@
+/**
+ * AUTO-2.2: the Recommended automations in the web app.
+ *
+ * - `RecommendedSection`, on a project's Automations page: the entries the app offers (name, what it does, its trigger,
+ *   the skill it follows), the project's automations made from each (with **Update available**), and **Add** for the
+ *   project's Editors, Admins and Owners. An entry that runs on code pushes asks which of the project's repositories
+ *   and may be added once per repository; any other, once per project. Add makes a turned-off automation as the
+ *   person: the page says so, with a link to turn it on. Nothing shows while the app offers no entry.
+ * - `RecommendedUpdate`, on the automation's page: which entry and version it was added from, whether the app still
+ *   offers it, and **Update available** with **Review the update**: what the new version changes (the instructions,
+ *   the skill, each tool's setting), what stays, then **Update to version N** or Cancel.
+ *
+ * Both are views: the pages read the catalogue and send Add and the update; the server decides both.
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ShellLink } from '../components/parts'
+import { automationPath } from '../paths'
+import type { SpecsProblem } from '../specs-errors'
+import { actionWords, entryNeedsRepository, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges } from './model'
+
+const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
+
+/** Whether the focus was lost: the button that had it is gone (Add once added, Review once the update is out of date). */
+const focusLost = (): boolean => typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body)
+
+/** **Update available** beside an automation added from a Recommended entry whose version rose. */
+export function UpdateBadge() {
+  const { t } = useTranslation()
+  return (
+    <span className={`${BADGE} border-accent/50 bg-accent/10 text-foreground`} data-automation-update-available="">
+      {t('specs.automations.recommended.updateAvailable')}
+    </span>
+  )
+}
+
+export type RecommendedListState =
+  | { status: 'loading' }
+  | { status: 'error'; problem: SpecsProblem }
+  | { status: 'ready'; items: RecommendedAutomation[]; canManage: boolean }
+
+/**
+ * A failed Add under its entry; `automationId` links the automation the project has already. `name`: the entry's, for
+ * the section to name it once the entry is no longer listed (Nexgile stopped offering it while the page was open).
+ */
+export type AddProblem = SpecsProblem & { automationId?: string; repository?: boolean; offered?: false; name?: string }
+
+export interface RecommendedSectionProps {
+  orgSlug: string
+  projectKey: string
+  state: RecommendedListState
+  /** The project's automations, for the repositories a code push entry was added for already. */
+  automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>
+  /** The project's repositories (not removed); null while they are read. */
+  repositories: ReadonlyArray<{ id: string; fullName: string }> | null
+  /** The entry whose Add is on its way. */
+  adding: string | null
+  problems: Readonly<Record<string, AddProblem>>
+  /** The automation the last Add made. */
+  added: { automationId: string; name: string } | null
+  onAdd(entryId: string, repositoryId: string | null): void
+  onRetry(): void
+}
+
+function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: RecommendedSectionProps; canManage: boolean }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const needsRepository = entryNeedsRepository(entry)
+  const left = repositoriesToAdd(entry, p.automations, p.repositories ?? [])
+  const [chosen, setChosen] = useState('')
+  const repositoryId = left.some((r) => r.id === chosen) ? chosen : (left[0]?.id ?? '')
+  const trigger = recommendedTriggerWords(entry.trigger, locale, (k) => t(k))
+  const action = actionWords(entry.action, (k) => t(k))
+  const problem = p.problems[entry.id]
+  const busy = p.adding !== null
+  const offered = mayAdd(entry, canManage, left.length)
+  // Add went away with the answer (the project has it already): the focus goes to what the page says
+  const problemRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (problem && focusLost()) problemRef.current?.focus()
+  }, [problem, offered])
+  return (
+    <li className="flex flex-col gap-2 px-3 py-3" aria-labelledby={`${id}-name`} data-recommended={entry.id} data-recommended-version={entry.version}>
+      <h3 id={`${id}-name`} className="break-words text-label font-semibold" data-recommended-name="">
+        {entry.name}
+      </h3>
+      <p className="max-w-2xl break-words text-label-sm" data-recommended-description="">
+        {entry.description}
+      </p>
+      <p className="text-label-sm text-foreground/70" data-recommended-trigger="">
+        {t(trigger.key, trigger.values)} · {t(action.key, action.values)}
+        {entry.skill && <> · {t('specs.automations.recommended.skill', { skill: entry.skill })}</>}
+      </p>
+      {entry.added.length > 0 && (
+        <ul className="flex flex-col gap-1 text-label-sm" aria-label={t('specs.automations.recommended.addedLabel', { name: entry.name })} data-recommended-added="">
+          {entry.added.map((a) => (
+            <li key={a.automationId} className="flex flex-wrap items-center gap-2" data-recommended-added-automation={a.automationId}>
+              <span>{t('specs.automations.recommended.addedAs')}</span>
+              <ShellLink href={automationPath(p.orgSlug, p.projectKey, a.automationId)} className="break-words underline underline-offset-2">
+                {a.name}
+              </ShellLink>
+              <span className="text-foreground/70">{t('specs.automations.recommended.version', { version: a.version })}</span>
+              {a.updateAvailable && <UpdateBadge />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && needsRepository && p.repositories !== null && p.repositories.length === 0 && (
+        <p className="text-label-sm text-foreground/70" data-recommended-no-repository="">
+          {t('specs.automations.recommended.noRepository')}
+        </p>
+      )}
+      {canManage && needsRepository && p.repositories !== null && p.repositories.length > 0 && left.length === 0 && (
+        <p className="text-label-sm text-foreground/70" data-recommended-every-repository="">
+          {t('specs.automations.recommended.everyRepository')}
+        </p>
+      )}
+      {offered && (
+        <div className="flex flex-wrap items-end gap-2">
+          {needsRepository && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">
+                {t('specs.automations.recommended.repository')}
+              </label>
+              <select
+                id={`${id}-repository`}
+                value={repositoryId}
+                onChange={(e) => setChosen(e.target.value)}
+                disabled={busy}
+                aria-invalid={problem?.repository ? true : undefined}
+                aria-describedby={problem ? `${id}-problem` : undefined}
+                className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-label-sm"
+                data-recommended-repository=""
+              >
+                {left.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <PrimaryButton
+            disabled={busy}
+            onClick={() => p.onAdd(entry.id, needsRepository ? repositoryId : null)}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            data-recommended-add=""
+          >
+            {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.add')}
+          </PrimaryButton>
+        </div>
+      )}
+      {problem && (
+        <div ref={problemRef} id={`${id}-problem`} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-problem={problem.key}>
+          <Notice>
+            {t(problem.key, problem.values)}
+            {problem.automationId && (
+              <>
+                {' '}
+                <ShellLink href={automationPath(p.orgSlug, p.projectKey, problem.automationId)} className="underline underline-offset-2" data-recommended-problem-open="">
+                  {t('specs.automations.recommended.openIt')}
+                </ShellLink>
+              </>
+            )}
+          </Notice>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function RecommendedSection(p: RecommendedSectionProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const goneRef = useRef<HTMLDivElement>(null)
+  const listed = p.state.status === 'ready' ? p.state.items : []
+  // Add's problems of entries no longer listed: said above the list, by name
+  const gone = Object.entries(p.problems).filter(([entryId, problem]) => problem.offered === false && problem.name !== undefined && !listed.some((e) => e.id === entryId))
+  // Added: the Add button is gone, so the focus goes to the status that says what happened
+  const addedId = p.added?.automationId ?? null
+  useEffect(() => {
+    if (addedId) statusRef.current?.focus()
+  }, [addedId])
+  useEffect(() => {
+    if (gone.length > 0 && focusLost()) goneRef.current?.focus()
+  }, [gone.length])
+  if (p.state.status === 'loading') return null
+  if (p.state.status === 'ready' && p.state.items.length === 0 && gone.length === 0) return null
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-recommended-section="">
+      <h2 id={`${id}-title`} className="text-label-lg font-semibold">
+        {t('specs.automations.recommended.title')}
+      </h2>
+      {p.state.status === 'error' ? (
+        <div className="flex flex-col items-start gap-2" data-recommended-error="">
+          <Notice>{t(p.state.problem.key, p.state.problem.values)}</Notice>
+          <SecondaryButton onClick={p.onRetry}>{t('specs.project.retry')}</SecondaryButton>
+        </div>
+      ) : (
+        <>
+          <p className="max-w-2xl text-label-sm text-foreground/70">{t(p.state.canManage ? 'specs.automations.recommended.intro' : 'specs.automations.recommended.introRead')}</p>
+          {gone.length > 0 && (
+            <div ref={goneRef} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-gone="">
+              {gone.map(([entryId, problem]) => (
+                <Notice key={entryId}>{t('specs.automations.recommended.errors.notOfferedNamed', { name: problem.name })}</Notice>
+              ))}
+            </div>
+          )}
+          {p.added && (
+            <p ref={statusRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-recommended-added-status="">
+              {t('specs.automations.recommended.addedOff', { name: p.added.name })}{' '}
+              <ShellLink href={automationPath(p.orgSlug, p.projectKey, p.added.automationId)} className="underline underline-offset-2" data-recommended-added-open="">
+                {t('specs.automations.recommended.openToTurnOn')}
+              </ShellLink>
+            </p>
+          )}
+          {listed.length > 0 && (
+            <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('specs.automations.recommended.title')} data-recommended-list="">
+              {listed.map((entry) => (
+                <EntryCard key={entry.id} entry={entry} p={p} canManage={p.state.status === 'ready' && p.state.canManage} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+// ── the automation's page ───────────────────────────────────────────────────
+
+export type RecommendedEntryState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; entry: RecommendedAutomation | null }
+
+export interface RecommendedUpdateProps {
+  automation: Pick<Automation, 'action' | 'recommended'>
+  entry: RecommendedEntryState
+  canManage: boolean
+  reviewing: boolean
+  busy: boolean
+  /** The form below has changes not saved yet, which an update replaces. */
+  dirty: boolean
+  problem: SpecsProblem | null
+  onReview(): void
+  onCancel(): void
+  onUpdate(version: number): void
+  onRetry(): void
+}
+
+function SkillName({ skill }: { skill: string | null }) {
+  const { t } = useTranslation()
+  return <span className="font-medium">{skill ?? t('specs.automations.recommended.noSkill')}</span>
+}
+
+function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; entry: RecommendedAutomation } }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const next = p.entry.entry
+  const changes = updateChanges(p.automation.action, next.action)
+  // opened by Review the update, which is gone now: the focus goes to the review's heading
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    headingRef.current?.focus()
+  }, [])
+  const instructions = next.action.type === 'agent_prompt' ? next.action.instructions : ''
+  return (
+    <div className="flex flex-col gap-2" data-automation-update-review={next.version}>
+      <h3 ref={headingRef} id={`${id}-title`} tabIndex={-1} className="text-label font-semibold outline-none" data-automation-update-review-title="">
+        {t('specs.automations.recommended.reviewTitle', { version: next.version })}
+      </h3>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-label-sm" aria-labelledby={`${id}-title`} data-automation-update-changes="">
+        {changes.nothing && <li data-update-change="nothing">{t('specs.automations.recommended.changeNothing')}</li>}
+        {changes.actionType && <li data-update-change="action">{t('specs.automations.recommended.changeAction')}</li>}
+        {changes.instructions ? (
+          <li data-update-change="instructions">
+            {t('specs.automations.recommended.changeInstructions')}
+            <details className="mt-1">
+              <summary className="cursor-pointer underline underline-offset-2">{t('specs.automations.recommended.readInstructions')}</summary>
+              <p className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border px-2 py-1.5" data-update-instructions="">
+                {instructions}
+              </p>
+            </details>
+          </li>
+        ) : (
+          !changes.nothing && <li data-update-change="instructions-same">{t('specs.automations.recommended.sameInstructions')}</li>
+        )}
+        {changes.skill && (
+          <li data-update-change="skill">
+            {t('specs.automations.recommended.changeSkill')} <SkillName skill={changes.skill.from} /> → <SkillName skill={changes.skill.to} />
+          </li>
+        )}
+        {changes.tools.map((c) => (
+          <li key={c.tool} data-update-change="tool" data-update-tool={c.tool}>
+            <span className="font-medium">{toolWords(c.tool, (k) => t(k))}</span> <span className="text-foreground/70">({c.tool})</span>: {t(TOOL_POLICY_KEYS[c.from])} → {t(TOOL_POLICY_KEYS[c.to])}
+          </li>
+        ))}
+      </ul>
+      <p className="text-label-sm text-foreground/70">{t('specs.automations.recommended.stays')}</p>
+      {p.dirty && (
+        <Notice tone="info">
+          <span data-automation-update-dirty="">{t('specs.automations.recommended.dirty')}</span>
+        </Notice>
+      )}
+      {p.problem && (
+        <div tabIndex={-1} className="outline-none" data-automation-update-problem={p.problem.key}>
+          <Notice>{t(p.problem.key, p.problem.values)}</Notice>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <PrimaryButton disabled={p.busy} onClick={() => p.onUpdate(next.version)} data-automation-update-confirm="">
+          {p.busy ? t('specs.automations.recommended.updating') : t('specs.automations.recommended.updateTo', { version: next.version })}
+        </PrimaryButton>
+        <SecondaryButton disabled={p.busy} onClick={p.onCancel} data-automation-update-cancel="">
+          {t('common.cancel')}
+        </SecondaryButton>
+      </div>
+    </div>
+  )
+}
+
+export function RecommendedUpdate(p: RecommendedUpdateProps) {
+  const { t } = useTranslation()
+  const rec = p.automation.recommended
+  const entry = p.entry.status === 'ready' ? p.entry.entry : null
+  // the catalogue as read now; the automation's own answer until it is read
+  const latest = entry?.version ?? rec?.latestVersion ?? null
+  const updateAvailable = rec !== null && latest !== null && latest > rec.version
+  const offered = p.entry.status === 'ready' ? entry !== null : rec?.latestVersion != null
+  const sectionRef = useRef<HTMLElement>(null)
+  const reviewRef = useRef<HTMLButtonElement>(null)
+  const wasReviewing = useRef(p.reviewing)
+  // Cancel: the focus goes back to Review the update
+  useEffect(() => {
+    if (wasReviewing.current && !p.reviewing) reviewRef.current?.focus()
+    wasReviewing.current = p.reviewing
+  }, [p.reviewing])
+  // a refused update that took the review away (up to date, no longer offered): the focus goes to what the page says
+  useEffect(() => {
+    if (p.problem && focusLost()) sectionRef.current?.querySelector<HTMLElement>('[data-automation-update-problem]')?.focus()
+  }, [p.problem, updateAvailable, offered])
+  if (!rec) return null
+  return (
+    <section ref={sectionRef} className="flex flex-col gap-2 rounded-md border border-border p-4" aria-label={t('specs.automations.recommended.title')} data-automation-recommended={rec.entryId}>
+      <p className="text-label-sm" data-automation-recommended-from="">
+        {entry
+          ? t('specs.automations.recommended.fromEntry', { name: entry.name, version: rec.version })
+          : t('specs.automations.recommended.fromUnnamed', { version: rec.version })}
+      </p>
+      {!offered && (
+        <p className="text-label-sm text-foreground/70" data-automation-recommended-gone="">
+          {t('specs.automations.recommended.noLongerOffered')}
+        </p>
+      )}
+      {p.entry.status === 'error' && (
+        <div className="flex flex-col items-start gap-2">
+          <Notice>{t(p.entry.problem.key, p.entry.problem.values)}</Notice>
+          <SecondaryButton onClick={p.onRetry}>{t('specs.project.retry')}</SecondaryButton>
+        </div>
+      )}
+      {offered && updateAvailable && (
+        <div className="flex flex-col gap-2 rounded-md border border-accent/50 bg-accent/10 px-3 py-2" data-automation-update={latest}>
+          <p className="flex flex-wrap items-center gap-2 text-label-sm">
+            <UpdateBadge />
+            <span>{t('specs.automations.recommended.updateWhat', { version: latest })}</span>
+            {p.canManage && !p.reviewing && (
+              <SecondaryButton ref={reviewRef} onClick={p.onReview} data-automation-update-review-open="">
+                {t('specs.automations.recommended.review')}
+              </SecondaryButton>
+            )}
+          </p>
+          {p.canManage && p.reviewing && p.entry.status === 'loading' && <p className="text-label-sm">{t('specs.automations.loading')}</p>}
+          {p.canManage && p.reviewing && p.entry.status === 'ready' && p.entry.entry && <UpdateReview {...p} entry={{ status: 'ready', entry: p.entry.entry }} />}
+        </div>
+      )}
+      {!updateAvailable && p.problem && (
+        <div tabIndex={-1} className="outline-none" data-automation-update-problem={p.problem.key}>
+          <Notice>{t(p.problem.key, p.problem.values)}</Notice>
+        </div>
+      )}
+    </section>
+  )
+}

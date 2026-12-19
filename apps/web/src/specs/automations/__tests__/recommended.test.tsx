@@ -1,0 +1,423 @@
+/**
+ * AUTO-2.2: the Recommended automations in the web app, read directly (`model.ts`) and through the rendered views with
+ * the real English strings:
+ *
+ * - the section on the Automations page: nothing while the app offers no entry; each entry's name, description,
+ *   trigger (a code push names "the repository you choose") and skill; Add only for those who manage automations, once
+ *   per project, or once per repository for a code push (the repositories left in a labelled picker; none connected,
+ *   or every one used, said so); the automations made from it, with Update available; the status after an Add, and a
+ *   failed Add under its entry (with a link to the automation the project has already);
+ * - Update available in the project's list;
+ * - the automation's page: the entry and version it came from, an entry no longer offered, Update available with
+ *   Review the update (only for those who manage automations), what the new version changes and what stays, the
+ *   warning for unsaved changes in the form, and the sentences of a refused update.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, type Automation, type RecommendedAutomation } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { AutomationsListView } from '../AutomationsPage'
+import {
+  addRecommendedProblem,
+  entryNeedsRepository,
+  mayAdd,
+  recommendedTriggerWords,
+  repositoriesToAdd,
+  updateChanges,
+  updateRecommendedProblem,
+} from '../model'
+import { RecommendedSection, RecommendedUpdate, type RecommendedSectionProps, type RecommendedUpdateProps } from '../RecommendedParts'
+
+const ORG_SLUG = 'acme-dev'
+const PROJECT = '00000000-0000-4000-8000-000000000501'
+const A1 = '00000000-0000-4000-8000-00000000a001'
+const A2 = '00000000-0000-4000-8000-00000000a002'
+const REPO1 = '00000000-0000-4000-8000-00000000e001'
+const REPO2 = '00000000-0000-4000-8000-00000000e002'
+const ANN = '00000000-0000-4000-8000-0000000000b1'
+const T0 = '2026-12-03T09:00:00.000Z'
+const SCRIPT = '<script>alert(1)</script>'
+
+const tr = (key: string) => en(key)
+const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
+
+const RESTRICTIONS = {
+  maxCostUsdPerRun: 0.5,
+  maxRunsPerDay: 10,
+  cloudTaskPermissionMode: 'safe',
+  mayChangeWorkItemStatus: false,
+  mayOpenPullRequests: false,
+  webhookAllowedHosts: [],
+  allowedSourceSlugs: [],
+} as const satisfies Automation['restrictions']
+
+function entry(over: Partial<RecommendedAutomation> = {}): RecommendedAutomation {
+  return {
+    id: 'review-design',
+    version: 1,
+    name: 'Review design changes',
+    description: 'After someone edits a design, checks it against the design writing rules.',
+    skill: 'design-writing-rules',
+    trigger: { type: 'document_edited', kinds: ['design'], quietMinutes: 10 },
+    action: { type: 'agent_prompt', instructions: 'Read the edited design. Comment on each passage that breaks a rule.', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'design-writing-rules' },
+    restrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    added: [],
+    ...over,
+  } as RecommendedAutomation
+}
+
+const PUSH = (over: Partial<RecommendedAutomation> = {}) =>
+  entry({ id: 'code-drift', name: 'Check code against the design', description: 'After a push, compares the code with the design.', skill: null, trigger: { type: 'code_push', branches: ['main'] }, action: { type: 'agent_prompt', instructions: 'Compare.', tools: {}, skill: null }, ...over })
+
+function automation(over: Partial<Automation> = {}): Automation {
+  return {
+    id: A1,
+    projectId: PROJECT,
+    name: 'Review design changes',
+    enabled: false,
+    state: 'disabled',
+    pausedReason: null,
+    trigger: { type: 'document_edited', kinds: ['design'], quietMinutes: 10 },
+    action: { type: 'agent_prompt', instructions: 'Read the edited design. Comment on each passage that breaks a rule.', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'design-writing-rules' },
+    restrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    acceptedRestrictions: { ...RESTRICTIONS, webhookAllowedHosts: [], allowedSourceSlugs: [] },
+    runAs: { userId: ANN, name: 'Ann Editor', acceptedAt: T0 },
+    pendingRunAs: null,
+    nextRunAt: null,
+    lastRun: null,
+    createdBy: { userId: ANN, name: 'Ann Editor' },
+    createdAt: T0,
+    updatedAt: T0,
+    recommended: { entryId: 'review-design', version: 1, latestVersion: 2, updateAvailable: true },
+    ...over,
+  } as Automation
+}
+
+const REPOS = [
+  { id: REPO1, fullName: 'acme/api' },
+  { id: REPO2, fullName: 'acme/web' },
+]
+
+function section(over: Partial<RecommendedSectionProps> = {}) {
+  const props: RecommendedSectionProps = {
+    orgSlug: ORG_SLUG,
+    projectKey: 'NEX',
+    state: { status: 'ready', items: [entry(), PUSH()], canManage: true },
+    automations: [],
+    repositories: REPOS,
+    adding: null,
+    problems: {},
+    added: null,
+    onAdd: () => undefined,
+    onRetry: () => undefined,
+    ...over,
+  }
+  return render(<RecommendedSection {...props} />)
+}
+
+/** The rendered markup of one entry. */
+const cardOf = (html: string, id: string) => {
+  const start = html.indexOf(`data-recommended="${id}"`)
+  const end = html.indexOf('</li>', html.indexOf('data-recommended-trigger', start))
+  return html.slice(start, html.indexOf('data-recommended="', start + 10) > 0 ? html.indexOf('data-recommended="', start + 10) : undefined).slice(0, Math.max(end - start, 0) + 2000)
+}
+
+// ── the model ───────────────────────────────────────────────────────────────
+
+describe('a Recommended entry in words', () => {
+  test("a code push names the repository the person will choose; other triggers read as an automation's", () => {
+    const push = recommendedTriggerWords(PUSH().trigger, 'en', tr)
+    expect(en(push.key, push.values)).toBe('A push to main in the repository you choose')
+    const edited = recommendedTriggerWords(entry().trigger, 'en', tr)
+    expect(en(edited.key, edited.values)).toBe('A document is edited (Design), 10 quiet minutes later')
+    expect(entryNeedsRepository(PUSH())).toBe(true)
+    expect(entryNeedsRepository(entry())).toBe(false)
+  })
+
+  test("a code push may be added once per repository: the ones its automations use are left out", () => {
+    const made = [{ id: A1, trigger: { type: 'code_push', repositoryId: REPO1, branches: ['main'] } }] as Array<Pick<Automation, 'id' | 'trigger'>>
+    const added = PUSH({ added: [{ automationId: A1, name: 'Check code against the design', version: 1, updateAvailable: false }] })
+    expect(repositoriesToAdd(added, made, REPOS)).toEqual([REPOS[1]])
+    // an automation the list does not have (deleted meanwhile) uses none
+    expect(repositoriesToAdd(added, [], REPOS)).toEqual(REPOS)
+    expect(repositoriesToAdd(entry(), made, REPOS)).toEqual([])
+    expect(mayAdd(added, true, 1)).toBe(true)
+    expect(mayAdd(added, true, 0)).toBe(false)
+    expect(mayAdd(added, false, 1)).toBe(false)
+    expect(mayAdd(entry(), true, 0)).toBe(true)
+    expect(mayAdd(entry({ added: [{ automationId: A1, name: 'x', version: 1, updateAvailable: false }] }), true, 0)).toBe(false)
+  })
+
+  test("a failed Add: already added (with the automation), no longer offered, the repository, the rest as an automation's", () => {
+    expect(addRecommendedProblem(err(409, 'conflict', { reason: 'already_added', automationId: A1 }))).toEqual({ key: 'specs.automations.recommended.errors.alreadyAdded', automationId: A1 })
+    expect(addRecommendedProblem(err(404, 'not_found'))).toEqual({ key: 'specs.automations.recommended.errors.notOffered', offered: false })
+    expect(addRecommendedProblem(err(400, 'validation_failed', [{ path: 'body.repositoryId', message: 'is required' }]))).toEqual({ key: 'specs.automations.recommended.errors.repository', repository: true })
+    expect(addRecommendedProblem(err(400, 'limit_reached', { max: 50 })).key).toBe('specs.automations.errors.limitReached')
+    expect(addRecommendedProblem(err(503, 'feature_disabled')).key).toBe('specs.automations.errors.featureDisabled')
+    expect(addRecommendedProblem(err(403, 'forbidden')).notAllowed).toBe(true)
+  })
+
+  test('what an update changes: the instructions, the skill, each tool whose setting moves; nothing else', () => {
+    const now = automation().action
+    expect(updateChanges(now, now)).toEqual({ actionType: false, instructions: false, skill: null, tools: [], nothing: true })
+    const next = { type: 'agent_prompt' as const, instructions: 'Read it twice.', tools: { comment_on_document: 'confirm' as const, add_comment: 'deny' as const }, skill: null }
+    expect(updateChanges(now, next)).toEqual({
+      actionType: false,
+      instructions: true,
+      skill: { from: 'design-writing-rules', to: null },
+      // suggest_spec_change was Deny, its default (Confirm) now
+      tools: [
+        { tool: 'suggest_spec_change', from: 'deny', to: 'confirm' },
+        { tool: 'comment_on_document', from: 'allow', to: 'confirm' },
+        { tool: 'add_comment', from: 'confirm', to: 'deny' },
+      ],
+      nothing: false,
+    })
+    // someone made it a webhook since: it becomes an agent prompt again
+    expect(updateChanges({ type: 'webhook', url: 'https://hooks.example.com/x', headers: [] } as unknown as Automation['action'], next)).toMatchObject({ actionType: true, instructions: true, nothing: false })
+  })
+
+  test('a refused update: each conflict asks to read again; a write the run-as person may not Allow says nothing changed', () => {
+    expect(updateRecommendedProblem(err(409, 'conflict', { reason: 'version_changed', latestVersion: 3 }))).toEqual({ key: 'specs.automations.recommended.errors.versionChanged', values: { version: 3 }, reload: true })
+    expect(updateRecommendedProblem(err(409, 'conflict', { reason: 'up_to_date', latestVersion: 2 }))).toEqual({ key: 'specs.automations.recommended.errors.upToDate', reload: true })
+    expect(updateRecommendedProblem(err(409, 'conflict', { reason: 'not_offered' }))).toEqual({ key: 'specs.automations.recommended.errors.noLongerOffered', reload: true })
+    expect(updateRecommendedProblem(err(409, 'conflict', { reason: 'not_recommended' }))).toEqual({ key: 'specs.automations.recommended.errors.notRecommended', reload: true })
+    expect(updateRecommendedProblem(err(422, 'invalid_action', { reason: 'run_as_not_allowed', tool: 'comment_on_document', userId: ANN }))).toEqual({ key: 'specs.automations.recommended.errors.toolNotAllowed', values: { tool: 'comment_on_document' } })
+    const other = updateRecommendedProblem(err(403, 'forbidden'))
+    expect(other.notAllowed).toBe(true)
+    expect('draftField' in other).toBe(false)
+  })
+})
+
+// ── the section on the Automations page ─────────────────────────────────────
+
+describe('the Recommended section', () => {
+  test('nothing while the catalogue is read or offers nothing; a failed read says so with Try again', () => {
+    expect(section({ state: { status: 'loading' } })).toBe('')
+    expect(section({ state: { status: 'ready', items: [], canManage: true } })).toBe('')
+    const failed = section({ state: { status: 'error', problem: { key: 'specs.project.errors.network' } } })
+    expect(failed).toContain('data-recommended-error')
+    expect(textOf(failed)).toContain('Recommended')
+    expect(textOf(failed)).toContain(en('specs.project.retry'))
+  })
+
+  test('each entry: its name as a heading, what it does, its trigger, the action and the skill; one Add each for an Editor', () => {
+    const html = section()
+    const text = textOf(html)
+    expect(html).toMatch(/<h2 id="[^"]+-title"[^>]*>Recommended<\/h2>/)
+    expect(text).toContain(en('specs.automations.recommended.intro'))
+    expect(text).toContain('Review design changes')
+    expect(text).toContain('After someone edits a design, checks it against the design writing rules.')
+    expect(text).toContain('follows the skill design-writing-rules')
+    expect(text).toContain('A push to main in the repository you choose · Agent with a prompt')
+    expect(html.match(/data-recommended-add=""/g)).toHaveLength(2)
+    // each card is named by its heading
+    const labelled = [...html.matchAll(/<li [^>]*aria-labelledby="([^"]+)"[^>]*data-recommended="/g)].map((m) => m[1]!)
+    expect(labelled).toHaveLength(2)
+    for (const id of labelled) expect(html).toContain(`<h3 id="${id}"`)
+  })
+
+  test('a code push: a labelled picker of the repositories left, the first chosen', () => {
+    const html = section({ state: { status: 'ready', items: [PUSH()], canManage: true } })
+    const select = html.match(/<select id="([^"]+)"[^>]*data-recommended-repository=""/)
+    expect(select).not.toBeNull()
+    expect(html).toContain(`<label for="${select![1]}"`)
+    expect(html).toContain('>acme/api</option>')
+    expect(html).toContain('>acme/web</option>')
+    expect(html).toMatch(/<option value="[^"]+" selected="">acme\/api<\/option>/)
+  })
+
+  test("a code push with no repository connected, or added for each one: said, no Add; while the repositories are read: no Add yet", () => {
+    const none = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, repositories: [] })
+    expect(textOf(none)).toContain(en('specs.automations.recommended.noRepository'))
+    expect(none).not.toContain('data-recommended-add=""')
+    const made = [
+      { id: A1, trigger: { type: 'code_push', repositoryId: REPO1, branches: ['main'] } },
+      { id: A2, trigger: { type: 'code_push', repositoryId: REPO2, branches: ['main'] } },
+    ] as Array<Pick<Automation, 'id' | 'trigger'>>
+    const both = PUSH({ added: [{ automationId: A1, name: 'Drift (api)', version: 1, updateAvailable: false }, { automationId: A2, name: 'Drift (web)', version: 1, updateAvailable: false }] })
+    const every = section({ state: { status: 'ready', items: [both], canManage: true }, automations: made })
+    expect(textOf(every)).toContain(en('specs.automations.recommended.everyRepository'))
+    expect(every).not.toContain('data-recommended-add=""')
+    const reading = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, repositories: null })
+    expect(reading).not.toContain('data-recommended-add=""')
+    expect(reading).not.toContain('data-recommended-no-repository')
+  })
+
+  test('an entry the project has: its automations with their version and Update available, and no second Add', () => {
+    const html = section({ state: { status: 'ready', items: [entry({ version: 2, added: [{ automationId: A1, name: `Mine ${SCRIPT}`, version: 1, updateAvailable: true }] })], canManage: true } })
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${A1}"`)
+    expect(textOf(html)).toContain(`Added as Mine ${SCRIPT} version 1`)
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('data-automation-update-available')
+    expect(html).not.toContain('data-recommended-add=""')
+  })
+
+  test('a Viewer reads the entries without Add', () => {
+    const html = section({ state: { status: 'ready', items: [entry(), PUSH()], canManage: false } })
+    expect(textOf(html)).toContain(en('specs.automations.recommended.introRead'))
+    expect(html).not.toContain('data-recommended-add=""')
+    expect(html).not.toContain('data-recommended-repository')
+    expect(html).not.toContain('data-recommended-no-repository')
+  })
+
+  test('while one Add is on its way: every Add waits, the one sent says Adding…', () => {
+    const html = section({ adding: 'review-design' })
+    expect(html.match(/<button[^>]*disabled=""[^>]*data-recommended-add=""/g)).toHaveLength(2)
+    expect(textOf(cardOf(html, 'review-design'))).toContain(en('specs.automations.recommended.adding'))
+  })
+
+  test('after an Add: the status says it is off, with a link to turn it on', () => {
+    const html = section({ added: { automationId: A1, name: 'Review design changes' } })
+    expect(html).toMatch(/<p role="status"[^>]*data-recommended-added-status=""/)
+    expect(textOf(html)).toContain('Added “Review design changes”. It is off until you turn it on. Open it to turn it on')
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/automations/${A1}"`)
+  })
+
+  test('a failed Add under its entry, tied to its button; already added links the automation; the repository marks the picker', () => {
+    const html = section({ problems: { 'review-design': { key: 'specs.automations.recommended.errors.alreadyAdded', automationId: A2 } } })
+    const card = cardOf(html, 'review-design')
+    expect(textOf(card)).toContain(`${en('specs.automations.recommended.errors.alreadyAdded')} ${en('specs.automations.recommended.openIt')}`)
+    expect(card).toContain(`href="/o/acme-dev/specs/NEX/automations/${A2}"`)
+    const problemId = card.match(/<div id="([^"]+)"[^>]*data-recommended-problem=/)![1]
+    expect(card).toContain(`aria-describedby="${problemId}"`)
+    const repo = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, problems: { 'code-drift': { key: 'specs.automations.recommended.errors.repository', repository: true } } })
+    expect(repo).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-recommended-repository=""/)
+  })
+
+  test('an entry withdrawn while the page was open: its Add problem said above the list by name, also when no entry is left; nothing else of entries not listed', () => {
+    const gone = { key: 'specs.automations.recommended.errors.notOffered', offered: false as const, name: `Gone ${SCRIPT}` }
+    const html = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, problems: { 'review-design': gone } })
+    expect(html).toMatch(/<div tabindex="-1"[^>]*data-recommended-gone=""><div role="alert"/)
+    expect(textOf(html)).toContain(en('specs.automations.recommended.errors.notOfferedNamed', { name: `Gone ${SCRIPT}` }))
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('data-recommended="code-drift"')
+    // the last entry withdrawn: the section stays to say so, with no empty list
+    const alone = section({ state: { status: 'ready', items: [], canManage: true }, problems: { 'review-design': gone } })
+    expect(alone).toContain('data-recommended-gone=""')
+    expect(alone).not.toContain('data-recommended-list')
+    // an entry still listed shows its own problem in its card, not above the list; another refusal of an entry no
+    // longer listed (a failed request) is not said as withdrawn
+    expect(section({ problems: { 'review-design': gone } })).not.toContain('data-recommended-gone')
+    expect(section({ state: { status: 'ready', items: [], canManage: true }, problems: { 'review-design': { key: 'specs.project.errors.offline', name: 'Gone' } } })).toBe('')
+  })
+})
+
+describe("Update available in the project's list", () => {
+  test('beside an automation whose entry has a newer version; not beside the others', () => {
+    const list = (items: Automation[]) => render(<AutomationsListView orgSlug={ORG_SLUG} projectKey="NEX" items={items} orgPause={null} canManage repositories={new Map()} now={Date.parse(T0)} />)
+    expect(list([automation()])).toContain('data-automation-update-available')
+    expect(textOf(list([automation()]))).toContain('Update available')
+    expect(list([automation({ recommended: { entryId: 'review-design', version: 2, latestVersion: 2, updateAvailable: false } })])).not.toContain('data-automation-update-available')
+    expect(list([automation({ recommended: null })])).not.toContain('data-automation-update-available')
+  })
+})
+
+// ── the automation's page ───────────────────────────────────────────────────
+
+function update(over: Partial<RecommendedUpdateProps> = {}) {
+  const props: RecommendedUpdateProps = {
+    automation: automation(),
+    entry: { status: 'ready', entry: entry({ version: 2, action: { type: 'agent_prompt', instructions: `Read it twice. ${SCRIPT}`, tools: { comment_on_document: 'confirm' }, skill: 'design-writing-rules' } }) },
+    canManage: true,
+    reviewing: false,
+    busy: false,
+    dirty: false,
+    problem: null,
+    onReview: () => undefined,
+    onCancel: () => undefined,
+    onUpdate: () => undefined,
+    onRetry: () => undefined,
+    ...over,
+  }
+  return render(<RecommendedUpdate {...props} />)
+}
+
+describe("the automation's Recommended entry and its update", () => {
+  test('an automation made from scratch shows nothing', () => {
+    expect(update({ automation: automation({ recommended: null }) })).toBe('')
+  })
+
+  test('the entry and version it came from; Update available with Review the update for an Editor', () => {
+    const html = update()
+    const text = textOf(html)
+    expect(text).toContain('Added from the recommended automation “Review design changes”, version 1.')
+    expect(html).toContain('data-automation-update="2"')
+    expect(text).toContain('Update available')
+    expect(text).toContain('Version 2 of its recommended automation is out.')
+    expect(html).toContain('data-automation-update-review-open')
+    expect(html).not.toContain('data-automation-update-review=')
+  })
+
+  test('a Viewer sees that an update is out, without Review', () => {
+    const html = update({ canManage: false, reviewing: true })
+    expect(html).toContain('data-automation-update="2"')
+    expect(html).not.toContain('data-automation-update-review')
+  })
+
+  test('the review: what changes (the new instructions as text), what stays, Update to version 2 and Cancel', () => {
+    const html = update({ reviewing: true })
+    const text = textOf(html)
+    expect(html).toContain('data-automation-update-review="2"')
+    expect(text).toContain('What version 2 changes')
+    expect(text).toContain(en('specs.automations.recommended.changeInstructions'))
+    expect(html).toContain('<summary')
+    expect(text).toContain(`Read it twice. ${SCRIPT}`)
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('data-update-tool="comment_on_document"')
+    expect(text).toMatch(/Comment on documents \(comment_on_document\) ?: Allow → Confirm/)
+    // suggest_spec_change was Deny; the new version leaves it out, so Confirm, its default
+    expect(text).toMatch(/Suggest changes to documents \(suggest_spec_change\) ?: Deny → Confirm/)
+    expect(html).not.toContain('data-update-change="skill"')
+    expect(text).toContain(en('specs.automations.recommended.stays'))
+    expect(text).toContain('Update to version 2')
+    expect(html).toContain('data-automation-update-cancel')
+    expect(html).not.toContain('data-automation-update-review-open')
+    expect(html).not.toContain('data-automation-update-dirty')
+  })
+
+  test('the review when only the version changes, and when the skill does', () => {
+    const same = update({ reviewing: true, entry: { status: 'ready', entry: entry({ version: 2 }) } })
+    expect(textOf(same)).toContain(en('specs.automations.recommended.changeNothing'))
+    expect(same).not.toContain('data-update-change="instructions')
+    const skill = update({ reviewing: true, entry: { status: 'ready', entry: entry({ version: 2, action: { ...entry().action, skill: null } as RecommendedAutomation['action'] }) } })
+    expect(textOf(skill)).toContain('The skill: design-writing-rules → none')
+    expect(textOf(skill)).toContain(en('specs.automations.recommended.sameInstructions'))
+  })
+
+  test('unsaved changes in the form are named before the update replaces them', () => {
+    expect(textOf(update({ reviewing: true, dirty: true }))).toContain(en('specs.automations.recommended.dirty'))
+  })
+
+  test('while the update is sent: both buttons wait, Updating…; a refusal shows in the review', () => {
+    const html = update({ reviewing: true, busy: true, problem: { key: 'specs.automations.recommended.errors.toolNotAllowed', values: { tool: 'comment_on_document' } } })
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-automation-update-confirm=""/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-automation-update-cancel=""/)
+    expect(textOf(html)).toContain(en('specs.automations.recommended.updating'))
+    expect(textOf(html)).toContain(en('specs.automations.recommended.errors.toolNotAllowed', { tool: 'comment_on_document' }))
+  })
+
+  test('the catalogue read again: a version newer than the automation knew is the one offered; up to date shows no notice', () => {
+    const newer = update({ reviewing: true, entry: { status: 'ready', entry: entry({ version: 3 }) } })
+    expect(newer).toContain('data-automation-update="3"')
+    expect(textOf(newer)).toContain('Update to version 3')
+    const current = update({ automation: automation({ recommended: { entryId: 'review-design', version: 2, latestVersion: 2, updateAvailable: false } }), entry: { status: 'ready', entry: entry({ version: 2 }) }, problem: { key: 'specs.automations.recommended.errors.upToDate' } })
+    expect(current).not.toContain('data-automation-update=')
+    expect(textOf(current)).toContain(en('specs.automations.recommended.errors.upToDate'))
+  })
+
+  test('an entry the app no longer offers: said, no update', () => {
+    const html = update({ automation: automation({ recommended: { entryId: 'review-design', version: 1, latestVersion: null, updateAvailable: false } }), entry: { status: 'ready', entry: null } })
+    expect(textOf(html)).toContain('Added from a recommended automation, version 1.')
+    expect(textOf(html)).toContain(en('specs.automations.recommended.noLongerOffered'))
+    expect(html).not.toContain('data-automation-update=')
+  })
+
+  test('while the catalogue is read, the automation says what it knows; a failed read says so with Try again', () => {
+    const loading = update({ entry: { status: 'loading' }, reviewing: true })
+    expect(loading).toContain('data-automation-update="2"')
+    expect(textOf(loading)).toContain('Added from a recommended automation, version 1.')
+    expect(textOf(loading)).toContain(en('specs.automations.loading'))
+    const failed = update({ entry: { status: 'error', problem: { key: 'specs.project.errors.network' } } })
+    expect(textOf(failed)).toContain(en('specs.project.retry'))
+  })
+})

@@ -2563,7 +2563,12 @@ automation answer has `recommended` (`entryId`, `version`, `latestVersion`, `upd
 version the person confirmed and replaces the action with the entry's through `updateAutomation` (its checks: an Allow
 the run-as person may not use is 422), keeping the name, trigger, restrictions, run-as person and whether it is on;
 409 `conflict` with `details.reason` `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
-`latestVersion`). Audit: `automations.recommended_updated` (the entry and both versions).
+`latestVersion`). Audit: `automations.recommended_updated` (the entry and both versions). In development only
+(`NEXGILE_ENV=development`; AUTO-2.2, `dev-recommended.ts`), the catalogue also holds the entries of the JSON files in
+`infra/.data/dev-recommended-automations/` (one entry a file, at most 20, read again when they change), for the browser
+test and for trying an entry before its story ships it; a file that does not parse or that the catalogue's checks
+refuse is left out with the warning `automations.dev_recommended_skipped` (the file and why). Staging and production
+never read the folder.
 
 - **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
   notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction

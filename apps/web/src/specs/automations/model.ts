@@ -10,6 +10,8 @@
  * - AUTO-1.3: an `agent_prompt` action's tools (the project agent's Specs tools, reads then writes, each Allow, Confirm
  *   or Deny; the body names only those that differ from their default), the calls of a run that waited for a person
  *   (`pendingCallProblem`, `callArgumentLines`) and whose conversation a run is (`agentChatOf`).
+ * - AUTO-2.2: a Recommended entry's trigger in words, which repositories it may still be added for, what an update to
+ *   its newer version changes (`updateChanges`) and the sentences of a failed Add or update.
  *
  * Nothing here shows a webhook header value, a secret, a prompt of another person or a URL path: a webhook is named by
  * its host.
@@ -41,6 +43,7 @@ import {
   type AutomationSkipReason,
   type AutomationTriggerType,
   type AutomationsPause,
+  type RecommendedAutomation,
   type SpecsRole,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -953,3 +956,103 @@ export function agentChatOf(run: Pick<AutomationRun, 'threadRef' | 'effectivePer
 
 /** Whether `name` can be an action's skill (SSK-1's names; a project's other skills are not offered). */
 export const isSkillName = (name: string): boolean => AgentPromptSkill.safeParse(name).success
+
+// ── AUTO-2.2: the Recommended automations ───────────────────────────────────
+
+/**
+ * A Recommended entry's trigger in words. A code push names no repository yet: the person picks one of the project's
+ * when they add it, so the words say "the repository you choose".
+ */
+export function recommendedTriggerWords(trigger: RecommendedAutomation['trigger'], locale: string, t: (key: string) => string): Words {
+  if (trigger.type === 'code_push' && !('repositoryId' in trigger)) {
+    return triggerWords({ type: 'code_push', repositoryId: '', branches: trigger.branches, linkedFilesOnly: false }, locale, t, () => t('specs.automations.recommended.yourRepository'))
+  }
+  return triggerWords(trigger as AutomationTrigger, locale, t)
+}
+
+/** Whether adding the entry asks for one of the project's repositories (its trigger is a code push). */
+export const entryNeedsRepository = (entry: Pick<RecommendedAutomation, 'trigger'>): boolean => entry.trigger.type === 'code_push'
+
+/**
+ * The project's repositories an entry may still be added for: a code push entry is added once per repository (the
+ * automations made from it, read from the project's list, name theirs). Others: none asked.
+ */
+export function repositoriesToAdd(
+  entry: Pick<RecommendedAutomation, 'trigger' | 'added'>,
+  automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>,
+  repositories: ReadonlyArray<{ id: string; fullName: string }>,
+): Array<{ id: string; fullName: string }> {
+  if (!entryNeedsRepository(entry)) return []
+  const used = new Set(
+    entry.added.flatMap((a) => {
+      const made = automations.find((x) => x.id === a.automationId)
+      return made && made.trigger.type === 'code_push' ? [made.trigger.repositoryId] : []
+    }),
+  )
+  return repositories.filter((r) => !used.has(r.id))
+}
+
+/** Whether Add is offered: by the people who manage automations, for an entry not added yet (code push: a repository left). */
+export function mayAdd(entry: Pick<RecommendedAutomation, 'trigger' | 'added'>, canManage: boolean, repositoriesLeft: number): boolean {
+  if (!canManage) return false
+  return entryNeedsRepository(entry) ? repositoriesLeft > 0 : entry.added.length === 0
+}
+
+/** The sentence of a failed Add; `automationId` when the project has the entry already, `repository` for the picker. */
+export function addRecommendedProblem(error: unknown): SpecsProblem & { automationId?: string; repository?: boolean; offered?: false } {
+  const code = codeOf(error)
+  if (code === 'conflict' && reasonOf(error) === 'already_added') {
+    const automationId = detailString(error, 'automationId')
+    return { key: 'specs.automations.recommended.errors.alreadyAdded', ...(automationId ? { automationId } : {}) }
+  }
+  if (code === 'not_found') return { key: 'specs.automations.recommended.errors.notOffered', offered: false }
+  if (code === 'validation_failed') {
+    const details = (error as { details?: unknown } | null)?.details
+    const onRepository = Array.isArray(details) && details.some((d: { path?: unknown } | null) => d?.path === 'body.repositoryId')
+    if (onRepository) return { key: 'specs.automations.recommended.errors.repository', repository: true }
+  }
+  return automationProblem(error)
+}
+
+/** One tool whose setting an update changes. */
+export interface ToolChange {
+  tool: string
+  from: AgentPromptToolPolicy
+  to: AgentPromptToolPolicy
+}
+
+/** What updating an automation to its entry's version changes in its action (the rest stays). Pure. */
+export function updateChanges(
+  current: AutomationAction,
+  next: AutomationAction,
+): { actionType: boolean; instructions: boolean; skill: { from: string | null; to: string | null } | null; tools: ToolChange[]; nothing: boolean } {
+  const now = current.type === 'agent_prompt' ? current : null
+  const then = next.type === 'agent_prompt' ? next : null
+  const instructions = (now?.instructions ?? '') !== (then?.instructions ?? '')
+  const fromSkill = now?.skill ?? null
+  const toSkill = then?.skill ?? null
+  const skill = fromSkill !== toSkill ? { from: fromSkill, to: toSkill } : null
+  const before = toolsDraftOf(now?.tools ?? null)
+  const after = toolsDraftOf(then?.tools ?? null)
+  const tools = AGENT_TOOLS.filter((tool) => before[tool] !== after[tool]).map((tool) => ({ tool, from: before[tool]!, to: after[tool]! }))
+  // an automation whose action someone changed to another type becomes an agent prompt again
+  const actionType = current.type !== next.type
+  return { actionType, instructions, skill, tools, nothing: !actionType && !instructions && !skill && tools.length === 0 }
+}
+
+/** The sentence of a failed update; `reload` when the page should read the automation and the catalogue again. */
+export function updateRecommendedProblem(error: unknown): SpecsProblem & { reload?: true } {
+  if (codeOf(error) === 'conflict') {
+    const reason = reasonOf(error)
+    const latest = detailNumber(error, 'latestVersion')
+    if (reason === 'version_changed') return { key: 'specs.automations.recommended.errors.versionChanged', values: { version: latest ?? '' }, reload: true }
+    if (reason === 'up_to_date') return { key: 'specs.automations.recommended.errors.upToDate', reload: true }
+    if (reason === 'not_offered') return { key: 'specs.automations.recommended.errors.noLongerOffered', reload: true }
+    if (reason === 'not_recommended') return { key: 'specs.automations.recommended.errors.notRecommended', reload: true }
+  }
+  const found = automationProblem(error)
+  // an Allow of the new version that the person it runs as may not use: nothing changed
+  if (found.key === 'specs.automations.errors.toolNotAllowed') return { key: 'specs.automations.recommended.errors.toolNotAllowed', values: found.values }
+  const { draftField: _ignored, ...rest } = found
+  return rest
+}

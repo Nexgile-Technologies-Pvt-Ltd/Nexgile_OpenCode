@@ -31,17 +31,31 @@
  *   **Run now**: the tool is not offered to the model, the run makes no comment, its conversation names the tool as not
  *   allowed, and its waiting suggestion, rejected with a note, makes nothing.
  *
- * Each run prints `[sag-04]` and `[auto-1]` lines with what it measured (for the issues' closing comments).
+ * AUTO-2.2 (#786), without runner containers: entries written to the development catalogue folder
+ * (`infra/.data/dev-recommended-automations/`, ids of this run only, removed after it) show under **Recommended** on the
+ * project's Automations page; one whose skill does not ship does not. The owner adds the design review entry (Add pressed
+ * twice at once makes one automation, off, as the owner, with the entry's action and restrictions; the API refuses a
+ * second) and the code push entry once for each of two repositories (before one is connected it asks for one). The
+ * entry's version rises: **Update available** in the list; on the automation's page **Review the update** lists what
+ * changes, warns of a form change not saved; the version rises again while the owner looks, so Update to version 2 is
+ * refused and the review shows 3; the update keeps the name, trigger and restrictions. Turned on, it stays on. A
+ * Viewer sees the entries and the notice with no Add and no Review. The entry no longer offered: the update is refused
+ * and the automation keeps working. Axe on each step.
+ *
+ * Each run prints `[sag-04]`, `[auto-1]` and `[auto-2]` lines with what it measured (for the issues' closing comments).
  */
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
+import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -461,4 +475,262 @@ test('SYNC-1.1: a code push automation for pushes that change a linked file: set
     ])
   }).toPass({ timeout: 60_000, intervals: [1_000] })
   console.log(`[sag-04] e2e SYNC-1.1: the skipped run was on the page ${skippedMs} ms after the push`)
+})
+
+// ── AUTO-2.2: the Recommended section and the update notice ─────────────────
+
+/** The development catalogue folder: platform-api reads it in development only, which the local stack is (deps.ts). */
+const DEV_RECOMMENDED = join(REPO_ROOT, 'infra', '.data', 'dev-recommended-automations')
+
+/** One entry a file, in the format of `@nexgile/spec-model/automations/recommended`. */
+interface DevEntry {
+  id: string
+  version: number
+  name: string
+  description: string
+  skill: string | null
+  trigger: Record<string, unknown>
+  instructions: string
+  tools: Record<string, 'allow' | 'confirm' | 'deny'>
+  restrictions?: Record<string, number>
+}
+
+/** Files an earlier run left behind (killed before its `finally`): the folder reads 20 files at most. */
+function removeStaleDevEntries(): void {
+  const hourAgo = Date.now() - 3_600_000
+  for (const name of readdirSync(DEV_RECOMMENDED)) {
+    if (!name.startsWith('e2e') || !name.endsWith('.json')) continue
+    const file = join(DEV_RECOMMENDED, name)
+    if (statSync(file).mtimeMs < hourAgo) rmSync(file, { force: true })
+  }
+}
+
+test('AUTO-2.2: the owner adds a design review and a code push entry from Recommended (off, as the owner, once per project or repository); its version rises twice while the owner reviews; the update keeps name, restrictions and On; a Viewer sees no Add and no Review; an entry no longer offered; axe', async ({ browser, specsTeam, fakeGithub, consoleGuard }) => {
+  test.setTimeout(300_000)
+  mkdirSync(DEV_RECOMMENDED, { recursive: true })
+  removeStaleDevEntries()
+  // ids of this run alone: other runs and workers share the folder (and see these entries in their own projects)
+  const tag = `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const files: string[] = []
+  const write = (entry: DevEntry): void => {
+    const file = join(DEV_RECOMMENDED, `${entry.id}.json`)
+    if (!files.includes(file)) files.push(file)
+    writeFileSync(file, `${JSON.stringify(entry, null, 2)}\n`)
+  }
+  const review = (version: number, instructions: string, tools: DevEntry['tools'], skill: string | null = 'design-writing-rules'): DevEntry => ({
+    id: `${tag}-review-design`,
+    version,
+    name: `Review design changes ${tag}`,
+    description: 'After someone edits a design, checks it against the design writing rules and comments on what breaks them.',
+    skill,
+    trigger: { type: 'document_edited', kinds: ['design'] },
+    instructions,
+    tools,
+    restrictions: { maxCostUsdPerRun: 0.5, maxRunsPerDay: 10 },
+  })
+  const V1 = 'Read the edited design. Comment on each passage that breaks the design writing rules.'
+  const V2 = 'Read the edited design. Comment on each passage that breaks the design writing rules, quoting the rule.'
+  const V3 = 'Read the edited design and comment where it is unclear.'
+  const V4 = 'Read the edited design and comment where it is unclear or out of date.'
+  const drift: DevEntry = {
+    id: `${tag}-code-drift`,
+    version: 1,
+    name: `Check code against the design ${tag}`,
+    description: 'After a push, compares the changed code with the design and comments where they differ.',
+    skill: null,
+    trigger: { type: 'code_push', branches: ['main'] },
+    instructions: 'Compare the pushed code with the design and comment where they differ.',
+    tools: {},
+  }
+  // its skill ships with no project: never listed
+  const unshipped: DevEntry = { ...drift, id: `${tag}-unshipped`, name: `Needs a skill ${tag}`, skill: `${tag}-not-shipped`, trigger: { type: 'feedback_created' } }
+
+  try {
+    write(review(1, V1, { comment_on_document: 'allow', suggest_spec_change: 'deny' }))
+    write(drift)
+    write(unshipped)
+    const team = await specsTeam(browser, [{ email: 'viewer@acme.test', orgRole: 'viewer' }])
+    const installed = await fakeGithub.installApp(team.org, { repositories: ['hello-world', 'specs-demo'] })
+    const repo = installed.repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
+    const other = installed.repositories.find((r) => r.fullName.endsWith('/hello-world'))!
+    const project = await createProject(team, { name: 'Recommended', key: 'RA', visibility: 'organisation' })
+    const client = clientOf(team)
+    const params = { orgId: team.orgId, projectId: project.id }
+    const page = team.owner.page
+    const list = automationsPath(team.orgSlug, project.key)
+    const section = page.locator('[data-recommended-section]')
+    const card = (id: string) => section.locator(`[data-recommended="${id}"]`)
+    const reviewCard = card(`${tag}-review-design`)
+    const driftCard = card(`${tag}-code-drift`)
+
+    // the section: both entries, not the one whose skill does not ship; a code push entry asks for a repository first
+    await page.goto(list)
+    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.emptyManage'))
+    await expect(section.getByRole('heading', { name: en('specs.automations.recommended.title') })).toBeVisible()
+    await expect(section).toContainText(en('specs.automations.recommended.intro'))
+    await expect(reviewCard).toHaveAttribute('data-recommended-version', '1')
+    await expect(reviewCard.locator('[data-recommended-name]')).toHaveText(`Review design changes ${tag}`)
+    await expect(reviewCard.locator('[data-recommended-trigger]')).toContainText(en('specs.automations.recommended.skill', { skill: 'design-writing-rules' }))
+    await expect(card(`${tag}-unshipped`)).toHaveCount(0)
+    await expect(driftCard.locator('[data-recommended-trigger]')).toContainText(en('specs.automations.recommended.yourRepository'))
+    await expect(driftCard.locator('[data-recommended-no-repository]')).toHaveText(en('specs.automations.recommended.noRepository'))
+    await expect(driftCard.locator('[data-recommended-add]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+
+    // Add, pressed twice at once: one automation, off, as the owner, with the entry's action and restrictions
+    await reviewCard.locator('[data-recommended-add]').dblclick()
+    await expect(section.locator('[data-recommended-added-status]')).toContainText(en('specs.automations.recommended.addedOff', { name: `Review design changes ${tag}` }))
+    await expect(reviewCard.locator('[data-recommended-added-automation]')).toHaveCount(1)
+    await expect(reviewCard.locator('[data-recommended-add]')).toHaveCount(0)
+    const reviewId = (await reviewCard.locator('[data-recommended-added-automation]').getAttribute('data-recommended-added-automation'))!
+    const row = page.locator(`[data-automations-list] [data-automation="${reviewId}"]`)
+    await expect(row.locator('[data-automation-state]')).toHaveAttribute('data-automation-state', 'disabled')
+    await expect(row.locator('[data-automation-update-available]')).toHaveCount(0)
+    let all = (await client.call('specs.automations.list', { params })).items
+    expect(all.map((a) => a.id)).toEqual([reviewId])
+    const added = (await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: reviewId } })).automation
+    expect(added).toMatchObject({
+      name: `Review design changes ${tag}`,
+      enabled: false,
+      runAs: { userId: userIdOf(team, team.owner.email) },
+      trigger: { type: 'document_edited' },
+      action: { type: 'agent_prompt', instructions: V1, skill: 'design-writing-rules', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' } },
+      restrictions: { maxCostUsdPerRun: 0.5, maxRunsPerDay: 10 },
+      recommended: { entryId: `${tag}-review-design`, version: 1, latestVersion: 1, updateAvailable: false },
+    })
+    // the API refuses a second one with a link to the first
+    await expect(client.call('specs.automations.addRecommended', { params: { ...params, entryId: `${tag}-review-design` }, body: {} })).rejects.toMatchObject({
+      status: 409,
+      code: 'conflict',
+      details: { reason: 'already_added', automationId: reviewId },
+    })
+    // a Viewer may not add
+    const viewerClient = clientOf(team, team.people['viewer@acme.test']!)
+    await expect(viewerClient.call('specs.automations.addRecommended', { params: { ...params, entryId: `${tag}-code-drift` }, body: {} })).rejects.toMatchObject({ status: 403 })
+
+    // two repositories connected: the code push entry asks which, is added once for each, then says so
+    await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: other.id } })
+    await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repo.id } })
+    await page.reload()
+    const select = driftCard.locator('[data-recommended-repository]')
+    await expect(driftCard.getByLabel(en('specs.automations.recommended.repository'))).toHaveCount(1)
+    await expect(select.locator('option')).toHaveCount(2)
+    expect((await select.locator('option').allInnerTexts()).sort()).toEqual([other.fullName, repo.fullName].sort())
+    await select.selectOption(repo.id)
+    await driftCard.locator('[data-recommended-add]').click()
+    await expect(section.locator('[data-recommended-added-status]')).toContainText(en('specs.automations.recommended.addedOff', { name: `Check code against the design ${tag}` }))
+    await expect(select.locator('option')).toHaveText([other.fullName])
+    await expect(select).toHaveValue(other.id)
+    await expect(driftCard.locator('[data-recommended-added-automation]')).toHaveCount(1)
+    await expectNoSeriousViolations(page)
+    await driftCard.locator('[data-recommended-add]').click()
+    await expect(driftCard.locator('[data-recommended-added-automation]')).toHaveCount(2)
+    await expect(driftCard.locator('[data-recommended-every-repository]')).toHaveText(en('specs.automations.recommended.everyRepository'))
+    await expect(driftCard.locator('[data-recommended-add]')).toHaveCount(0)
+    await expect(select).toHaveCount(0)
+    all = (await client.call('specs.automations.list', { params })).items
+    const pushes = all.filter((a) => a.recommended?.entryId === `${tag}-code-drift`)
+    expect(pushes.map((a) => (a.trigger.type === 'code_push' ? a.trigger.repositoryId : null)).sort()).toEqual([repo.id, other.id].sort())
+    for (const a of pushes) expect(a).toMatchObject({ enabled: false, trigger: { type: 'code_push', branches: ['main'] }, action: { type: 'agent_prompt', skill: null } })
+    const pushAutomation = pushes[0]!
+    // the API refuses a third for a repository it has already
+    await expect(client.call('specs.automations.addRecommended', { params: { ...params, entryId: `${tag}-code-drift` }, body: { repositoryId: repo.id } })).rejects.toMatchObject({ status: 409, details: { reason: 'already_added' } })
+    await expectNoSeriousViolations(page)
+
+    // version 2: Update available in the list and on the entry's card
+    write(review(2, V2, { comment_on_document: 'confirm', suggest_spec_change: 'deny' }))
+    await page.reload()
+    await expect(row.locator('[data-automation-update-available]')).toHaveText(en('specs.automations.recommended.updateAvailable'))
+    await expect(reviewCard.locator(`[data-recommended-added-automation="${reviewId}"] [data-automation-update-available]`)).toHaveCount(1)
+    await expect(page.locator(`[data-automation="${pushAutomation.id}"] [data-automation-update-available]`)).toHaveCount(0)
+
+    // the automation's page: where it came from, Review the update (what changes, axe)
+    await row.locator('[data-automation-name]').click()
+    await expect(page).toHaveURL(new RegExp(`/automations/${reviewId}$`))
+    const notice = page.locator(`[data-automation-recommended="${tag}-review-design"]`)
+    await expect(notice.locator('[data-automation-recommended-from]')).toHaveText(en('specs.automations.recommended.fromEntry', { name: `Review design changes ${tag}`, version: 1 }))
+    await expect(notice.locator('[data-automation-update]')).toHaveAttribute('data-automation-update', '2')
+    await notice.locator('[data-automation-update-review-open]').click()
+    const reviewing = notice.locator('[data-automation-update-review]')
+    await expect(reviewing).toHaveAttribute('data-automation-update-review', '2')
+    await expect(reviewing.locator('[data-update-change]')).toHaveCount(2)
+    await expect(reviewing.locator('[data-update-change="instructions"]')).toContainText(en('specs.automations.recommended.changeInstructions'))
+    await reviewing.getByText(en('specs.automations.recommended.readInstructions')).click()
+    await expect(reviewing.locator('[data-update-instructions]')).toHaveText(V2)
+    await expect(reviewing.locator('[data-update-tool="comment_on_document"]')).toContainText(`${en('specs.automations.toolPolicy.allow')} → ${en('specs.automations.toolPolicy.confirm')}`)
+    await expect(reviewing.locator('[data-update-tool="suggest_spec_change"]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    // a change in the form not saved: the review says the update replaces it
+    await expect(reviewing.locator('[data-automation-update-dirty]')).toHaveCount(0)
+    await field(page, 'name').fill(`Renamed but not saved ${tag}`)
+    await expect(reviewing.locator('[data-automation-update-dirty]')).toHaveText(en('specs.automations.recommended.dirty'))
+
+    // version 3 while the owner looks at 2: Update to version 2 is refused, the review shows 3 (its skill goes)
+    const refusals = new RegExp(`/automations/${reviewId}/recommended-update$`)
+    consoleGuard.allow(refusals)
+    write(review(3, V3, { comment_on_document: 'confirm', suggest_spec_change: 'deny' }, null))
+    await reviewing.locator('[data-automation-update-confirm]').click()
+    await expect(notice.locator('[data-automation-update-problem]')).toHaveText(en('specs.automations.recommended.errors.versionChanged', { version: 3 }))
+    await expect(reviewing).toHaveAttribute('data-automation-update-review', '3')
+    await expect(reviewing.locator('[data-update-change="skill"]')).toContainText(`design-writing-rules → ${en('specs.automations.recommended.noSkill')}`)
+    await expect(reviewing.locator('[data-update-tool]')).toHaveCount(1)
+    await expect(reviewing.locator('[data-automation-update-confirm]')).toHaveText(en('specs.automations.recommended.updateTo', { version: 3 }))
+    await reviewing.locator('[data-automation-update-confirm]').click()
+    await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.recommended.updated'))
+    await expect(notice.locator('[data-automation-update]')).toHaveCount(0)
+    await expect(notice.locator('[data-automation-recommended-from]')).toHaveText(en('specs.automations.recommended.fromEntry', { name: `Review design changes ${tag}`, version: 3 }))
+    await expect(field(page, 'name')).toHaveValue(`Review design changes ${tag}`)
+    const updated = (await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: reviewId } })).automation
+    expect(updated).toMatchObject({
+      name: `Review design changes ${tag}`,
+      enabled: false,
+      runAs: { userId: userIdOf(team, team.owner.email) },
+      trigger: { type: 'document_edited' },
+      action: { type: 'agent_prompt', instructions: V3, skill: null, tools: { comment_on_document: 'confirm', suggest_spec_change: 'deny' } },
+      restrictions: { maxCostUsdPerRun: 0.5, maxRunsPerDay: 10 },
+      recommended: { version: 3, latestVersion: 3, updateAvailable: false },
+    })
+    // turned on, it stays on through the next update
+    await page.locator('[data-automation-toggle="on"]').click()
+    await expect(page.locator('[data-automation-controls] [data-automation-toggle="off"]')).toBeVisible()
+
+    // version 4: a Viewer sees the entries and the notice, with no Add and no Review
+    write(review(4, V4, { comment_on_document: 'confirm', suggest_spec_change: 'deny' }, null))
+    const viewer = team.people['viewer@acme.test']!.page
+    await viewer.goto(list)
+    const viewerSection = viewer.locator('[data-recommended-section]')
+    await expect(viewerSection).toContainText(en('specs.automations.recommended.introRead'))
+    await expect(viewerSection.locator(`[data-recommended="${tag}-review-design"]`)).toHaveAttribute('data-recommended-version', '4')
+    await expect(viewerSection.locator(`[data-recommended="${tag}-review-design"] [data-recommended-add]`)).toHaveCount(0)
+    await expect(viewerSection.locator(`[data-recommended="${tag}-code-drift"] [data-recommended-every-repository]`)).toHaveCount(0)
+    await expect(viewer.locator(`[data-automation="${reviewId}"] [data-automation-update-available]`)).toHaveCount(1)
+    await expectNoSeriousViolations(viewer)
+    await viewer.locator(`[data-automations-list] [data-automation="${reviewId}"] [data-automation-name]`).click()
+    await expect(viewer.locator('[data-automation-update]')).toHaveAttribute('data-automation-update', '4')
+    await expect(viewer.locator('[data-automation-update-review-open]')).toHaveCount(0)
+    await expectNoSeriousViolations(viewer)
+
+    // the owner reviews 4, the entry is no longer offered: the update is refused, the automation keeps working
+    await page.reload()
+    await notice.locator('[data-automation-update-review-open]').click()
+    await expect(reviewing).toHaveAttribute('data-automation-update-review', '4')
+    rmSync(join(DEV_RECOMMENDED, `${tag}-review-design.json`), { force: true })
+    await reviewing.locator('[data-automation-update-confirm]').click()
+    await expect(notice.locator('[data-automation-update-problem]')).toHaveText(en('specs.automations.recommended.errors.noLongerOffered'))
+    await expect(notice.locator('[data-automation-recommended-gone]')).toHaveText(en('specs.automations.recommended.noLongerOffered'))
+    await expect(notice.locator('[data-automation-recommended-from]')).toHaveText(en('specs.automations.recommended.fromUnnamed', { version: 3 }))
+    await expect(notice.locator('[data-automation-update]')).toHaveCount(0)
+    const kept = (await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: reviewId } })).automation
+    expect(kept).toMatchObject({ enabled: true, action: { instructions: V3 }, recommended: { version: 3, latestVersion: null, updateAvailable: false } })
+    await page.goto(list)
+    await expect(card(`${tag}-code-drift`)).toBeVisible()
+    await expect(card(`${tag}-review-design`)).toHaveCount(0)
+    await expect(row.locator('[data-automation-state]')).toHaveAttribute('data-automation-state', 'active')
+    await expect(row.locator('[data-automation-update-available]')).toHaveCount(0)
+    // the two refusals the page showed, and no other
+    expect(consoleGuard.seen.filter((p) => p.where !== undefined && refusals.test(p.where)).map((p) => p.text.match(/status of (\d+)/)?.[1])).toEqual(['409', '409'])
+    console.log(`[auto-2] e2e: ${tag}: added the review entry once and the code push entry for two repositories, updated 1 → 3 through a refused 2, a Viewer saw no Add and no Review, an entry no longer offered`)
+  } finally {
+    for (const file of files) rmSync(file, { force: true })
+  }
 })

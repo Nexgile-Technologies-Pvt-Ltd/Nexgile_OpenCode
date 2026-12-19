@@ -10,8 +10,12 @@
  *   opens its detail page.
  *
  * While the organisation's automations are paused, the banner says so on this page too.
+ *
+ * AUTO-2.2: an automation added from a Recommended entry says which, and **Update available** once the entry's version
+ * rose: **Review the update** shows what the new version changes; **Update to version N** replaces the action's
+ * instructions, skill and tools (the server keeps the rest), and the form starts again from the result.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -27,8 +31,9 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AutomationForm, type FormPerson } from './AutomationForm'
-import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isSkillName, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, type AutomationDraft, type DraftField } from './model'
+import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isSkillName, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, updateRecommendedProblem, type AutomationDraft, type DraftField } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
+import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
 
 // ── the header: state, run-as, Take over and the controls ───────────────────
 
@@ -215,6 +220,16 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [status, setStatus] = useState<AutomationRunStatus | ''>('')
   const choices = useProjectChoices(client, org.orgId, project.id)
   const automation = loaded.status === 'ready' ? loaded.automation : null
+  // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
+  const [entry, setEntry] = useState<RecommendedEntryState>({ status: 'loading' })
+  const [reviewing, setReviewing] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const updatingRef = useRef(false)
+  const [updateProblem, setUpdateProblem] = useState<SpecsProblem | null>(null)
+  // after an update the review is gone: the focus goes to the status that says it was made
+  const focusSaved = useRef(false)
+  const savedRef = useRef<HTMLParagraphElement>(null)
+  const entryId = automation?.recommended?.entryId ?? null
 
   const load = useCallback(async () => {
     if (automationId === null) {
@@ -238,6 +253,50 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   useEffect(() => {
     void load()
   }, [load])
+
+  const loadEntry = useCallback(async () => {
+    if (!entryId) return
+    try {
+      const list = await client.call('specs.automations.recommended', { params: { orgId: org.orgId, projectId: project.id } })
+      setEntry({ status: 'ready', entry: list.items.find((e) => e.id === entryId) ?? null })
+    } catch (error) {
+      setEntry({ status: 'error', problem: specsProblem(error) })
+    }
+  }, [client, entryId, org.orgId, project.id])
+  useEffect(() => {
+    void loadEntry()
+  }, [loadEntry])
+
+  const updateToEntry = async (version: number) => {
+    if (!automation || updatingRef.current) return
+    updatingRef.current = true
+    setUpdating(true)
+    setUpdateProblem(null)
+    setSaved(null)
+    try {
+      const answer = await client.call('specs.automations.updateRecommended', { params: { orgId: org.orgId, automationId: automation.id }, body: { version } })
+      replace(answer.automation, answer.orgPause)
+      setFields([])
+      setProblem(null)
+      setToolProblem(null)
+      setReviewing(false)
+      focusSaved.current = true
+      setSaved('specs.automations.recommended.updated')
+      await loadEntry()
+    } catch (error) {
+      const found = updateRecommendedProblem(error)
+      setUpdateProblem(found)
+      if (found.reload) await Promise.all([load(), loadEntry()])
+    } finally {
+      updatingRef.current = false
+      setUpdating(false)
+    }
+  }
+
+  useEffect(() => {
+    if (saved && focusSaved.current) savedRef.current?.focus()
+    focusSaved.current = false
+  }, [saved])
 
   // the form starts from what was read (and again after a save)
   const draftSource = loaded.status === 'ready' ? loaded.automation : undefined
@@ -318,6 +377,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const locale = i18n.language || 'en'
   const now = Date.now()
   const title = useMemo(() => (automation ? automation.name : t('specs.automations.editor.newTitle')), [automation, t])
+  // the form has changes an update would replace
+  const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
@@ -374,10 +435,29 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                     })
                   }
                 />
+                <RecommendedUpdate
+                  automation={automation}
+                  entry={entry}
+                  canManage={rights.canManage}
+                  reviewing={reviewing}
+                  busy={updating || busy}
+                  dirty={dirty}
+                  problem={updateProblem}
+                  onReview={() => {
+                    setUpdateProblem(null)
+                    setReviewing(true)
+                  }}
+                  onCancel={() => {
+                    setUpdateProblem(null)
+                    setReviewing(false)
+                  }}
+                  onUpdate={(version) => void updateToEntry(version)}
+                  onRetry={() => void loadEntry()}
+                />
               </>
             )}
             {saved && (
-              <p role="status" className="text-label-sm" data-automation-saved="">
+              <p ref={savedRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-automation-saved="">
                 {t(saved)}
               </p>
             )}
