@@ -30,6 +30,9 @@
  *   status line is a polite live region; Tab reaches every button of the tab in the order they are drawn.
  * - With a real model (`realModel`, skipped without its key): Draft, Refine with an instruction and a poisoned document
  *   (it tells the agent to approve, write a file and accept) get suggestions only; the repository checkout stays clean.
+ * - SSK-2.2's criterion 3 with a real model: the team adds "Every requirement has a Terminology section" to the
+ *   project's Requirements writing rules; Draft with agent then suggests a Terminology section (the rule reached the
+ *   model inside the skill's tag). Prints one `[ssk-2.2]` line.
  * - A Viewer, a Commenter and the owner in Viewing mode see no Draft, Refine or Ask button (toolbar or selection menu;
  *   SAG-08's Analyze requirements shows in every mode to whoever may suggest), and the route answers the Viewer's
  *   and the Commenter's `POST …/agent-jobs` from the browser's console with 403.
@@ -50,7 +53,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -1011,6 +1014,50 @@ test.describe('agent drafting with runner containers', () => {
     expect(suggestions.length, 'the design becomes suggestions').toBeGreaterThan(0)
     expect(suggestions.filter(x => x.status !== 'pending')).toEqual([])
     console.log(`[sag-07] real model ${realModel.provider} ${realModel.upstreamModel}: warm-up ${facts(warm)}; design ${facts(designed)}; ${snippets.length} snippets in the prompt (${snippets.map(x => `${x.path}:${x.lines}`).join(', ')}); ${suggestions.length} suggestions, all pending; design cites greet: ${suggestions.some(x => /greet/i.test(x.afterText))}`)
+  })
+
+  /**
+   * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
+   * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence, added at the end
+   * of the skill's text before anyone opened it; the draft's suggestions hold a level-2 or level-3 Terminology heading.
+   */
+  test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, realModel)
+    const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TE')
+    const documentId = target.documents.requirements!
+    await seedDocument(team, documentId, BEFORE)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    const rules = (await clientOf(team).call('specs.skills.list', { params })).items.find(s => s.source === 'writing-rules/requirements')!
+    expect(rules.rules).toEqual(['requirements.write'])
+    const RULE = 'Every requirement has a Terminology section.'
+    await seedDocument(team, rules.id, `${(await storedMarkdown(team, rules.id)).trimEnd()}\n\n## House rules\n\n- ${RULE}\n`)
+    await untilStored(team, rules.id, md => md.includes(RULE), 'the house rule')
+
+    const asked = (await clientOf(team, team.people[EDITOR]).call('specs.agentJobs.create', { params, body: { kind: 'draft', target: 'requirements', specId: target.spec.id } })).job
+    let job!: AgentJob
+    await expect.poll(async () => {
+      job = (await clientOf(team).call('specs.agentJobs.get', { params: { orgId: team.orgId, jobId: asked.id } })).job
+      return job.finishedAt !== null
+    }, { message: 'the draft ends', timeout: 600_000, intervals: [2_000] }).toBe(true)
+    const facts = `${job.status}${job.errorCode ? ` (${job.errorCode})` : ''}, ${job.suggestionCount} suggestions, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens, cost ${job.costUsd ?? '?'} USD`
+    expect(job, facts).toMatchObject({ status: 'succeeded' })
+    // the rule reached the model inside the writing rules skill's tag
+    const prompt = realModel.proxy.requests.map(r => lastUserText(r.body)).find(t => t.includes('# Specs agent job')) ?? ''
+    expect(prompt).toContain('<skill name="requirements-writing-rules"')
+    expect(prompt).toContain(RULE)
+    // and the draft follows it: accepted, the document has a Terminology heading with text under it (a suggestion's
+    // own text has no Markdown marks, so the stored document is what is read)
+    const drafted = await pending(team, documentId)
+    expect(drafted.length).toBeGreaterThan(0)
+    const before = await storedMarkdown(team, documentId)
+    for (const x of drafted) await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: x.id } })
+    const accepted = await untilStored(team, documentId, md => md !== before, 'the accepted draft')
+    const heading = /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(accepted)
+    await test.info().attach('accepted.md', { body: accepted, contentType: 'text/markdown' })
+    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 })
 
