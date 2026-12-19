@@ -39,7 +39,7 @@ import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, Specs
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
-import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowState } from './schemas/specs-workflows.ts'
+import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowHeldDocuments, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
 import { WIREFRAME_LIMITS } from './schemas/specs-attachments.ts'
 import {
@@ -1319,6 +1319,8 @@ const WorkflowStateOutput = z.strictObject({
   workflow: SpecAgentWorkflowSchema,
   /** Null: the workflow was never started in the project. */
   run: SpecAgentWorkflowRun.omit({ workflow: true }).nullable(),
+  /** BRN-2.2: get_workflow_state of a saved Reverse engineering run: where the documents it names are now. */
+  held: WorkflowHeldDocuments.optional(),
 })
 const ItemKey = z.string().max(16)
 const Person = z.strictObject({ id: Id, name: Name.nullable() })

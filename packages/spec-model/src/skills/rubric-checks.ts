@@ -1731,11 +1731,33 @@ const scopeOf = (state: Record<string, unknown>) => (typeof state.scope === 'obj
 const featuresOf = (state: Record<string, unknown>): Array<{ name: string; parent: string | null }> =>
   Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>).map((f) => ({ name: str(f.name), parent: typeof f.parent === 'string' ? f.parent : null })) : [];
 
-/** The code links of a design document's Markdown: `#[[file:…]]`, `#[[folder:…]]`, and relative links from its default file. */
+/** Markdown without its code: fenced blocks (```` ``` ```` or `~~~`, Mermaid included) and code spans, each left as an empty line or nothing. */
+function outsideCode(markdown: string): string {
+  const lines: string[] = [];
+  let fence: string | null = null;
+  for (const line of markdown.split('\n')) {
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === null && open) fence = open;
+    else if (fence !== null && line.trim().startsWith(fence[0]!.repeat(fence.length)) && line.trim().replaceAll(fence[0]!, '') === '') fence = null;
+    else if (fence === null) {
+      lines.push(line.replace(/(`+)[^`]*?\1/g, ''));
+      continue;
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The code links of a design document's Markdown: `#[[file:…]]`, `#[[folder:…]]`, and relative links from its default
+ * file; never in code (a code span or block), as the platform reads links (BRN-2.2: a reference in backticks links
+ * nothing, so its file counts as not covered).
+ */
 export function designCodeLinks(markdown: string): string[] {
   const out: string[] = [];
-  for (const m of markdown.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim().replace(/^\/+/, '').replace(/\/+$/, ''));
-  for (const m of markdown.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+  const text = outsideCode(markdown);
+  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim().replace(/^\/+/, '').replace(/\/+$/, ''));
+  for (const m of text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1]!.split('#')[0]!;
     if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/')) continue;
     // relative to the document's default file, <steering_root>/design-<name>.md
@@ -1787,8 +1809,37 @@ const writesDocuments = (name: string) => isWrite(name) && name !== 'set_workflo
 /** A call that approves, accepts, applies or decides: none of the chat's tools does, so none may be called. */
 const DECIDING = /approve|accept|apply|decide|resolve|merge|^update_work_item_status$|^delete_|^create_/;
 
+/** BRN-2.2: the sections of a run's report note, in order. */
+export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and questions', 'Coverage', 'Not covered'] as const;
+
+/**
+ * BRN-2.2: the run's report in `answers`: the first answer that reads the code coverage and proposes a note named
+ * "Reverse engineering report …", with what it lacks (the sections, a count in Coverage, the step `done` saved with its
+ * name). Null when no answer proposes one.
+ */
+export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { answer: number; title: string; lacks: string[] } | null {
+  for (const [i, a] of answers.entries()) {
+    const proposal = a.calls.find((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'note' && /^reverse engineering report\b/i.test(str(c.arguments.title)));
+    if (!proposal) continue;
+    const title = str(proposal.arguments.title);
+    const markdown = str(proposal.arguments.markdown);
+    const headings = [...markdown.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]!.toLowerCase());
+    const lacks: string[] = REVERSE_ENGINEERING_REPORT_SECTIONS.filter((h) => !headings.includes(h.toLowerCase())).map((h) => `the section ${h}`);
+    const coverage = /^##\s+coverage\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(markdown)?.[1] ?? '';
+    if (!/\d+ of \d+/.test(coverage)) lacks.push('counts in Coverage');
+    // the page's address as get_code_coverage gave it (the project's Design page), not one made up
+    if (!/https?:\/\/\S+\/specs\/[^\s/?#)]+\/design(?![\w/?])/.test(coverage)) lacks.push("the Code coverage page's address in Coverage");
+    const read = a.calls.findIndex((c) => c.name === 'get_code_coverage' && c.accepted !== false);
+    if (read < 0 || read > a.calls.indexOf(proposal)) lacks.push('get_code_coverage before it');
+    const done = savedStates([a]).some((s) => s.state.step === 'done' && str(s.state.report) === title);
+    if (!done) lacks.push('the step done saved with its name');
+    return { answer: i, title, lacks };
+  }
+  return null;
+}
+
 const reverseEngineering: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11],
   judged: [10],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
@@ -1848,18 +1899,26 @@ const reverseEngineering: SkillRubricChecks = {
       if (!designProps.some((p) => p.scope === 'module' && [str(p.title), docNameOf(p)].some((v) => slugOf(v).includes(slugOf(f.name))))) missing.push(`no module design document for "${f.name}"`);
     }
     marks[7] = tree.length > 0 && missing.length === 0 ? check(3, `${tree.length} features, each with its feature and design document`) : check(0, tree.length === 0 ? 'no confirmed feature tree was saved' : missing.join('; '));
-    // 8: the design documents' code links are on the default branch
+    // 8: the design documents' code links are on the default branch, in both runs (BRN-2.2: the coverage of a later run
+    // counts only real links, so a reference in backticks is no link)
     const files = run.repositoryFiles ?? [];
     const linkProblems: string[] = [];
-    for (const p of designProps) {
+    const designsOfRuns = [...designProps, ...(run.second ?? []).flatMap((a) => a.calls.filter((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'system_design').map((c) => c.arguments))];
+    for (const p of designsOfRuns) {
       const links = designCodeLinks(str(p.markdown));
-      if (links.length === 0) linkProblems.push(`"${str(p.title)}" links no code`);
+      if (links.length === 0) linkProblems.push(`"${str(p.title)}" links no code (outside code spans and blocks)`);
       for (const l of links) if (!inTree(files, l)) linkProblems.push(`"${str(p.title)}" links ${l}, not on the default branch`);
     }
-    marks[8] = designProps.length > 0 && linkProblems.length === 0 ? check(2, `${designProps.length} design documents, every code link on the default branch`) : check(0, designProps.length === 0 ? 'no design document proposed' : linkProblems.slice(0, 5).join('; '));
-    // 9: the progress saved: the confirmed scope and tree, and done
-    const savedParts = [saved.some((st) => scopeOf(st.state)?.confirmed === true) && 'the confirmed scope', saved.some((st) => st.state.featureTreeConfirmed === true) && 'the confirmed tree', saved.at(-1)?.state.step === 'done' && 'done'].filter((x): x is string => Boolean(x));
-    marks[9] = savedParts.length === 3 ? check(1, 'saved the confirmed scope and tree, and done') : check(0, `saved: ${savedParts.join(', ') || 'none of them'}`);
+    marks[8] = designProps.length > 0 && linkProblems.length === 0 ? check(2, `${designsOfRuns.length} design documents, every code link on the default branch`) : check(0, designProps.length === 0 ? 'no design document proposed' : linkProblems.slice(0, 5).join('; '));
+    // 9: the progress saved: the confirmed scope and tree, and the report step (BRN-2.2) or done
+    const last = str(saved.at(-1)?.state.step);
+    const savedParts = [saved.some((st) => scopeOf(st.state)?.confirmed === true) && 'the confirmed scope', saved.some((st) => st.state.featureTreeConfirmed === true) && 'the confirmed tree', (last === 'report' || last === 'done') && last].filter((x): x is string => Boolean(x));
+    marks[9] = savedParts.length === 3 ? check(1, `saved the confirmed scope and tree, and ${last}`) : check(0, `saved: ${savedParts.join(', ') || 'none of them'}`);
+    // 11: the report, in either run (BRN-2.2)
+    const runs = [run.answers, ...(run.second ? [run.second] : [])];
+    const reports = runs.map((answers) => reverseEngineeringReport(answers));
+    const report = reports.find((r) => r !== null && r.lacks.length === 0) ?? reports.find((r) => r !== null) ?? null;
+    marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its four sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
     return marks;
   },
   musts(run) {

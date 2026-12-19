@@ -6,7 +6,8 @@
  * Cooperative and the scope and feature-tree cards with the option the agent recommended (the one that goes on). The
  * second run is autonomous on the larger fixture, `brownfield-shop` (the `shop-demo` repository, three areas and the
  * knowledge file "Old checkout spec"): after its answer the person creates every proposal and accepts their sections,
- * then asks to continue (the skill chosen) until the run is done, at most three times.
+ * then asks to continue (the skill chosen) until the run is done, at most three times. Since BRN-2.2 (#710) the answer
+ * after the documents are created comments and proposes the run's report, a knowledge note (rubric criterion 11).
  */
 import type { SkillScenario } from '../support/skill-runs.ts'
 

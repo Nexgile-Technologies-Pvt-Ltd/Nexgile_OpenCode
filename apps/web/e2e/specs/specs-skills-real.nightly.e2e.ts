@@ -160,9 +160,10 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         let last = await recorded(team, other, asked, realModel, { as: EDITOR })
         const answers = [...last.answers]
         // it goes on while the last answer proposed documents (its comments on them wait for them) or the run saved no
-        // step `done` (an accepted set_workflow_state)
+        // step `done` (an accepted set_workflow_state); BRN-2.2: the run's report, a note, is the person's to create and
+        // asks for no further answer
         const done = () => answers.some((a) => a.calls.some((c) => c.name === 'set_workflow_state' && c.accepted !== false && (c.arguments.state as { step?: unknown } | undefined)?.step === 'done'))
-        const proposed = () => last.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && !p.applied))
+        const proposed = () => last.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && p.documentType !== 'note' && !p.applied))
         for (let i = 0; i < rounds && (proposed() || !done()); i++) {
           await createProposed(team, last, { as: EDITOR })
           last = await recorded(team, other, { ...asked, question: then }, realModel, { as: EDITOR })

@@ -20,7 +20,7 @@ import {
   type SpecsMcpToolDefinition,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
-import { ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
 import { WIREFRAME_LIMITS } from '../src/schemas/specs-attachments.ts'
 
 const ITEM = 'NEX-2'
@@ -898,7 +898,7 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     // a refused reverse engineering state says why once, not again for the workflow named
     const early = set.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state: { step: 'steering', mode: 'cooperative' } })
     expect(early.success).toBe(false)
-    expect(early.error!.issues.map((i) => i.message)).toEqual(['the steps steering, features and done need the mode, a confirmed scope and a confirmed feature tree'])
+    expect(early.error!.issues.map((i) => i.message)).toEqual(['the steps steering, features, report and done need the mode, a confirmed scope and a confirmed feature tree'])
   })
 
   test('the state: the writing steps need a mode, a confirmed scope and a confirmed tree; the tree has no stray parent or cycle', () => {
@@ -936,5 +936,23 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     // under each field's limit, over 16 KB as a whole
     const heavy = Array.from({ length: 30 }, (_, i) => ({ name: `${i} ${'💳'.repeat(90)}`, paths: paths(20).map((p) => p + '/x'.repeat(10)) }))
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: heavy } }).success).toBe(false)
+  })
+
+  test('BRN-2.2: one area a run (the others left for a later run), the report step after the features, and the name of the report', () => {
+    const later = { name: 'Accounts', paths: ['src/accounts'], files: 2, later: true }
+    const oneArea = { ...scope, leftOut: [later, { name: 'Its own specs', paths: ['.nexgile'], later: false }] }
+    const reported = { ...state, scope: oneArea, step: 'report' as const, report: 'Reverse engineering report 2026-12-19, Catalogue' }
+    expect(ReverseEngineeringState.parse(reported) as unknown).toEqual(reported)
+    expect(ReverseEngineeringState.parse({ ...reported, step: 'done' }).step).toBe('done')
+    // the report step writes: it needs what the other writing steps need
+    expect(ReverseEngineeringState.safeParse({ ...reported, featureTreeConfirmed: false }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, leftOut: [{ ...later, later: 'yes' }] } }).success).toBe(false)
+    // an area the run analyses is not left for later: only what is left out has `later`
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, areas: [{ ...area, later: true }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, scope: { ...oneArea, leftOut: [{ ...later, extra: 1 }] } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: '' }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: 'r'.repeat(WORKFLOW_STATE_LIMITS.nameChars + 1) }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...reported, report: 'Report\nSecond line' }).success).toBe(false)
+    expect(REVERSE_ENGINEERING_STEPS.indexOf('report')).toBe(REVERSE_ENGINEERING_STEPS.indexOf('features') + 1)
   })
 })

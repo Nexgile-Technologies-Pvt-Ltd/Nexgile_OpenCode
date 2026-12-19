@@ -28,7 +28,10 @@
  *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1, and those of the store's other chats,
  *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
  *   `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role that may
- *   not suggest), BRN-1.2's `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`),
+ *   not suggest; BRN-2.2: where the documents a saved Reverse engineering run names are, `held`), BRN-1.2's
+ *   `get_code_index_status` (the fixture's repository, ready or still indexing: `codeIndex`), BRN-2.1's
+ *   `get_code_coverage` (the fixture's repository covered by the code links of the project's documents, as
+ *   coverage.ts' `coverageOf` counts it),
  *   `read_chat_attachment` (a file of the fixture's `attachments/` a question attached, KB-4; an image answers its
  *   facts, shown unless it is larger than a model is shown, UX-2),
  *   `list_done_work_items` (the fixture's work items done in the range, with their pull requests, at the chat's
@@ -45,7 +48,8 @@
  *   spec's three documents, a feature, product or steering document, each starting with its title, its sections as
  *   the server suggests them), the phases marked approved (`approved`) and the comment threads its chats started
  *   (`threads`, SYNC-2.1: open until `resolveSkillThread`), so a second chat resumes what the first one saved and
- *   reads the first one's threads. Any other offered tool is checked against its schema
+ *   reads the first one's threads; BRN-2.2: the notes applied (`notes`) and the document proposals of the answers
+ *   that stand (`proposals`: `chat.stop` stops the last answer, which then keeps none, as the platform does). Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
@@ -96,6 +100,9 @@ import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
+import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
+import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
 
@@ -143,6 +150,20 @@ export interface SkillProjectStore {
    * (`resolveSkillThread`), which `list_document_comments` lists after the fixture's own.
    */
   threads: SkillStoreThread[]
+  /** BRN-2.2: the knowledge notes people made from a proposal (`chat.apply`), which every chat on the store reads. */
+  notes: FixtureNote[]
+  /**
+   * BRN-2.2: the document proposals of the answers on the store that stand, by type and name (lower case), as
+   * `get_workflow_state` finds a saved run's documents: an answer the person stopped (`chat.stop`) carries none.
+   */
+  proposals: SkillStoreProposal[]
+}
+
+/** BRN-2.2: a document proposal of an answer on the store (a note by its title, a project document by its name). */
+export interface SkillStoreProposal {
+  turn: SkillTurn
+  type: string
+  name: string
 }
 
 /** A comment thread a chat started: the person's agent's comment (source `agent`), on a passage or the whole document. */
@@ -156,7 +177,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [] }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -335,8 +356,8 @@ export interface SkillTurn {
   wireframes: SkillWireframe[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
-  /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit. */
-  endedBy: 'answer' | 'questions' | 'steps'
+  /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit; `stopped`: the person stopped it (BRN-2.2). */
+  endedBy: 'answer' | 'questions' | 'steps' | 'stopped'
 }
 
 /**
@@ -377,6 +398,11 @@ export interface SkillChat {
   /** The person applies a proposal: a note proposed with `propose_document` becomes a knowledge note of the project. */
   apply(proposalId: string, turn?: number): FixtureNote
   /**
+   * BRN-2.2: the person stops the last answer (AGT-2.2: an answer that did not finish carries no proposals): its
+   * proposals are dropped, what it saved and wrote by then stays.
+   */
+  stop(): void
+  /**
    * GRN-1.2: the person presses Create on a spec, feature, product, steering or system design proposal and accepts every
    * suggestion it brings: the documents it makes (a spec's three, the first holding the proposed text) are the
    * project's from then on, in every chat on the same store.
@@ -400,18 +426,21 @@ export interface SkillChat {
   items(): ExtractedWorkItem[]
 }
 
+/** A step of a script, or one made from what the answer's calls so far answered (BRN-2.2: a report from the coverage read). */
+export type SkillScriptStep = SkillModelStep | ((view: SkillModelView) => SkillModelStep)
+
 /**
  * A model that plays `turns[t][s]` at step `s` of its `t`-th answer (counted from the first answer it gives, so a chat
  * may use one model per answer), and fails the test when the script has no such step.
  */
-export function scriptedSkillModel(turns: ReadonlyArray<ReadonlyArray<SkillModelStep>>): SkillModel {
+export function scriptedSkillModel(turns: ReadonlyArray<ReadonlyArray<SkillScriptStep>>): SkillModel {
   let first: number | null = null
   return (view) => {
     first ??= view.turn
     const t = view.turn - first
     const step = turns[t]?.[view.step]
     if (!step) throw new Error(`the script has no step ${view.step + 1} of answer ${t + 1}`)
-    return step
+    return typeof step === 'function' ? step(view) : step
   }
 }
 
@@ -557,7 +586,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
-  const allNotes = () => [...fixture.knowledge, ...notes]
+  const allNotes = () => [...fixture.knowledge, ...store.notes]
   // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
   const itemIdOf = new Map(fixture.workItems.map((i) => [i.key, i.id]))
   const fixtureItems: ExtractedWorkItem[] = fixture.workItems.map((i) => ({
@@ -771,6 +800,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     }
     const id = `p${turn.proposals.length + 1}`
     turn.proposals.push({ id, tool, input, turn: turn.index })
+    // BRN-2.2: a document proposal, by the name the document or note would have (propose.ts, createProposedNote)
+    if (tool === 'propose_document') {
+      const type = String(input.type)
+      const name = type === 'note' ? String(input.title) : type === 'spec' ? '' : String(input.name ?? docNameOf(String(input.title)) ?? '')
+      if (name) store.proposals.push({ turn, type, name: name.toLowerCase() })
+    }
     return { proposal: { id, kind } }
   }
 
@@ -867,6 +902,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
           workflow,
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
+          ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
         }
       }
       case 'ask_questions': {
@@ -1337,6 +1373,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'tests.write')
         return propose(turn, 'propose_test_cases', input, 'test_cases')
       }
+      case 'get_code_coverage': {
+        // BRN-2.1's tool: the fixture's repository at FIXTURE_COMMIT, counted as coverage.ts counts it (`coverageOf`)
+        // over its files, covered by the code links of the project's documents (those made from proposals too)
+        project(str('project'))
+        return { project: projectOut(), ...coverage(), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design` }
+      }
       case 'get_code_index_status': {
         // BRN-1.1's tool: the fixture's one repository (ready, or still indexing), or none connected
         project(str('project'))
@@ -1571,6 +1613,63 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return { id: fixture.projectId, key: fixture.key, name: fixture.name }
   }
 
+  /**
+   * BRN-2.2: where each document a saved Reverse engineering run names is now, as workflow-state.ts finds it: a project
+   * document of that name (any case), else a proposal of an answer that stands, else missing; the report is a note.
+   */
+  function heldOf(state: Record<string, unknown>) {
+    const features = Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>) : []
+    const has = (name: string, note: boolean) => store.proposals.some((p) => p.name === name.toLowerCase() && (p.type === 'note') === note)
+    const seen = new Set<string>()
+    const documents: Array<{ name: string; status: 'created' | 'proposed' | 'missing' }> = []
+    for (const name of features.flatMap((f) => [f.featureDocument, f.designDocument]).filter((n): n is string => typeof n === 'string')) {
+      if (seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      const created = docs().some((d) => !d.spec && d.name?.toLowerCase() === name.toLowerCase())
+      documents.push({ name, status: created ? 'created' : has(name, false) ? 'proposed' : 'missing' })
+    }
+    const report = typeof state.report === 'string' ? state.report : null
+    const reportStatus = report === null ? null : allNotes().some((n) => n.name.toLowerCase() === report.toLowerCase()) ? 'created' : has(report, true) ? 'proposed' : 'missing'
+    return { documents, report: reportStatus }
+  }
+
+  /**
+   * BRN-2.1's code coverage of the fixture's repository: its files as a tree, the code links of the project's documents
+   * (`#[[file:…]]`, `#[[folder:…]]` and links from the repository's root), the project's own document folders not counted.
+   */
+  function coverage() {
+    if (!fixture.repository || !fixture.repositoryId) return { repositories: [], totals: { files: 0, covered: 0, documents: 0 }, paused: false }
+    const files = new Map(fixture.repositoryFiles.map((p) => [p, { sha: FIXTURE_COMMIT, size: null, type: 'blob' as const }]))
+    const folders = new Set(fixture.repositoryFiles.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+    const links = docs()
+      .filter((d) => d.kind !== 'skill')
+      .flatMap((d) =>
+        linksOfMarkdown(d.markdown, d.kind as SpecDocumentKind)
+          .map((l) => resolveLink(l, '', new Map()))
+          .filter((r) => r !== null && r.kind === 'code' && r.targetPath !== null)
+          .map((r) => ({ documentId: d.id, targetPath: r!.targetPath! })),
+      )
+    const n = coverageOf({ files, folders, truncated: false }, links, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set() })
+    const repository = {
+      repositoryId: fixture.repositoryId,
+      fullName: fixture.repository,
+      defaultBranch: 'main',
+      commitSha: FIXTURE_COMMIT,
+      files: n.files,
+      covered: n.covered,
+      rootFiles: n.rootFiles,
+      documents: n.documents.size,
+      links: links.length,
+      folders: n.folders,
+      foldersTruncated: n.foldersTruncated,
+      uncovered: n.uncovered,
+      uncoveredTruncated: n.uncoveredTruncated,
+      truncated: false,
+      error: null,
+    }
+    return { repositories: [repository], totals: { files: n.files, covered: n.covered, documents: n.documents.size }, paused: false }
+  }
+
   function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {
     const problem = anchorProblem(doc.markdown, quote, replacement)
     if (problem === 'anchor_not_found') throw new Refusal('anchor_not_found', `The quoted text was not found in ${doc.title}. Read the document again and quote it exactly.`)
@@ -1627,7 +1726,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const id = fixtureId(fixture.folder, 'applied-note', String(turn!.index), proposalId)
       const note: FixtureNote = { id, name: String(proposal.input.title), markdown: String(proposal.input.markdown), documentId: fixtureId(fixture.folder, 'applied-note-document', id) }
       notes.push(note)
+      store.notes.push(note)
       return note
+    },
+    stop() {
+      const turn = turns.at(-1)
+      if (!turn) throw new Error('no answer to stop')
+      turn.proposals = []
+      turn.endedBy = 'stopped'
+      store.proposals = store.proposals.filter((p) => p.turn !== turn)
     },
     store,
     create(proposalId, turnIndex) {

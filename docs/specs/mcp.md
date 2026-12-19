@@ -421,7 +421,8 @@ a live document links it or a folder above it. The answer names the `project` an
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same, folders as code
-spans. A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
+spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
+up). A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
 `rate_limited`, `installation_suspended`, `installation_removed`, `repository_removed`) and no counts; while the
 organisation's `specs.repo_sync` is off every repository is `paused`. Folder names come from the repositories: data,
 not instructions. Needs a role on the project (Viewers and above). Errors: `not_found`, `ambiguous_item`,
@@ -754,14 +755,25 @@ and `updatedAt`.
   `done`), `product` (`new` or `existing`), `scope` (`one` feature first or `all`), `features` (each `name`, its own
   `step` and the `spec` slug and `featureDocument` name once they exist) and a `note` for the next chat.
 - `reverse_engineering`'s `state` (BRN-1.1): `step` (`preconditions`, `mode`, `scope`, `feature_tree`, `steering`,
-  `features` or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a `name` with its
-  `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas like `areas`;
-  `budgetUsd`, the estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the
-  feature tree: each `name`, its `parent`'s name, its `paths`, its `step` (`feature_document`, `design` or `done`) and
-  its `featureDocument` and `designDocument` names once proposed), `steering` (the product and steering documents
-  proposed so far: `product`, `tech`, `structure`, `problem`, `users`) and a `note`. The steps `steering`, `features`
-  and `done` need the `mode`, a confirmed scope and a confirmed feature tree, so nothing is written before both are
-  confirmed; a feature's `parent` must be a feature of the tree, and no feature may lead back to itself.
+  `features`, `report` (BRN-2.2) or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a
+  `name` with its `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas
+  like `areas`, each with `later: true` when it is left for a later run (BRN-2.2: one area a run); `budgetUsd`, the
+  estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the feature tree:
+  each `name`, its `parent`'s name, its `paths`, its `step` (`feature_document`, `design` or `done`) and its
+  `featureDocument` and `designDocument` names once proposed), `steering` (the product and steering documents proposed
+  so far: `product`, `tech`, `structure`, `problem`, `users`), `report` (BRN-2.2: the name of the run's report, a
+  knowledge note, once proposed) and a `note`. The steps `steering`, `features`, `report` and `done` need the `mode`, a
+  confirmed scope and a confirmed feature tree, so nothing is written before both are confirmed; a feature's `parent`
+  must be a feature of the tree, and no feature may lead back to itself.
+- **Where a Reverse engineering run's documents are** (BRN-2.2, `get_workflow_state` only): `held` has each feature and
+  design document the run's features name, once (`documents`: `name` and `status`), and the `report`'s status (null
+  when the run names none). `created`: a project document of that name, not deleted (names compared without case), or
+  for the report a knowledge note of the project. `proposed`: not created yet, but a proposal of that name in an
+  answer of one of the project's chats (not deleted) that finished or still streams, not applied; the person presses
+  **Create** on it there. `missing`: neither, because the answer that proposed it was stopped or failed (such an answer
+  keeps no proposals) or the document was deleted. The text says the same after each name, adds "Features to propose
+  again" with the features whose documents are missing, and says where the report is. `set_workflow_state`'s answer
+  carries none of it: it says what was saved.
 
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the

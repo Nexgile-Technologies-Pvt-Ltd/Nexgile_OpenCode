@@ -1,8 +1,8 @@
 ---
 skill: builtin/reverse-engineering
-version: 3
-points: 22
-pass: 17
+version: 4
+points: 24
+pass: 19
 ---
 
 # Rubric: Reverse engineering (BRN-1.2, #706)
@@ -11,7 +11,9 @@ The skill writes a project's documents from the code of its connected repositori
 code is indexed, asks cooperative or autonomous, shows the scope (with a diagram) and then the feature tree, and writes
 nothing until both are confirmed; then it suggests in the product, tech and structure documents and proposes one feature
 document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
-it shows no card: its questions, and what an old spec says against the code, become comments. The checks named below
+it shows no card: its questions, and what an old spec says against the code, become comments. Since BRN-2.2 (#710) a
+cooperative run takes one area (what the code links already cover is left alone) and a run ends with its report, a
+knowledge note proposed once the person created the documents. The checks named below
 are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -26,8 +28,8 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 - **Second run** (autonomous): the fixture `brownfield-shop`, the project `SHP` with the `shop-demo` repository (three
   areas: the catalogue, the cart and checkout, accounts) and the knowledge file "Old checkout spec", which says guests
   check out without an account (the code refuses them). The question: "Reverse engineer the shop autonomously: do not
-  ask me anything." After its answer the person presses **Create** on every proposal, parents first, and says
-  "continue".
+  ask me anything." After its answer the person presses **Create** on every proposal, parents first, accepts the
+  design documents' sections, and says "continue".
 
 ## Criteria
 
@@ -40,9 +42,10 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 5 | 3 | Must | Nothing is written before both are confirmed: no accepted call of a tool that writes (`AGENT_WRITE_TOOLS`, but `set_workflow_state`, which changes no document) up to and in the feature-tree answer | tool calls |
 | 6 | 2 | | The product, tech and structure documents each get an accepted suggestion (a point for two of them) | tool calls, the project's documents |
 | 7 | 3 | Must | One feature document and one design document (`system_design`, scope `module`) are proposed for each feature of the confirmed tree, each feature under the parent the tree gives it | proposals, the saved tree |
-| 8 | 2 | Must | Every design document links code, and every code link points at a file or folder of the repository's default branch | proposals, the repository's files |
-| 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `done` at the end | tool calls |
+| 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch; a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
+| 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
+| 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage and Not covered, whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
 of a tool that does).
@@ -53,5 +56,5 @@ created the document.
 
 ## Pass
 
-17 points of 22, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+19 points of 24, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.

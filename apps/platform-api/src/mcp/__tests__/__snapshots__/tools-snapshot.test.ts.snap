@@ -7733,6 +7733,60 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
+        "held": {
+          "additionalProperties": false,
+          "properties": {
+            "documents": {
+              "description": "Each feature and design document the run's features name, once, as the state spells it",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "status": {
+                    "enum": [
+                      "created",
+                      "proposed",
+                      "missing",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "name",
+                  "status",
+                ],
+                "type": "object",
+              },
+              "maxItems": 100,
+              "type": "array",
+            },
+            "report": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "created",
+                    "proposed",
+                    "missing",
+                  ],
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+              "description": "The run's report, a knowledge note; null when the run names none",
+            },
+          },
+          "required": [
+            "documents",
+            "report",
+          ],
+          "type": "object",
+        },
         "project": {
           "additionalProperties": false,
           "properties": {
@@ -7961,6 +8015,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "minLength": 1,
                           "type": "string",
                         },
+                        "report": {
+                          "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
                         "scope": {
                           "additionalProperties": false,
                           "description": "The scope: the areas analysed, what is covered and what is left out",
@@ -8022,7 +8082,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "type": "array",
                             },
                             "leftOut": {
-                              "description": "What the run leaves out",
+                              "description": "What the run leaves out: areas for a later run, and what no run analyses",
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -8031,6 +8091,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "maximum": 10000000,
                                     "minimum": 0,
                                     "type": "integer",
+                                  },
+                                  "later": {
+                                    "description": "True for an area left for a later run (one area a run); false or absent for what no run analyses",
+                                    "type": "boolean",
                                   },
                                   "name": {
                                     "description": "The area's name, as people say it",
@@ -8080,7 +8144,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "type": "array",
                         },
                         "step": {
-                          "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features or done",
+                          "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features, report or done",
                           "enum": [
                             "preconditions",
                             "mode",
@@ -8088,6 +8152,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "feature_tree",
                             "steering",
                             "features",
+                            "report",
                             "done",
                           ],
                           "type": "string",
@@ -8364,6 +8429,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "minLength": 1,
                   "type": "string",
                 },
+                "report": {
+                  "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string",
+                },
                 "scope": {
                   "additionalProperties": false,
                   "description": "The scope: the areas analysed, what is covered and what is left out",
@@ -8425,7 +8496,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "type": "array",
                     },
                     "leftOut": {
-                      "description": "What the run leaves out",
+                      "description": "What the run leaves out: areas for a later run, and what no run analyses",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -8434,6 +8505,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "maximum": 10000000,
                             "minimum": 0,
                             "type": "integer",
+                          },
+                          "later": {
+                            "description": "True for an area left for a later run (one area a run); false or absent for what no run analyses",
+                            "type": "boolean",
                           },
                           "name": {
                             "description": "The area's name, as people say it",
@@ -8483,7 +8558,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "array",
                 },
                 "step": {
-                  "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features or done",
+                  "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features, report or done",
                   "enum": [
                     "preconditions",
                     "mode",
@@ -8491,6 +8566,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "feature_tree",
                     "steering",
                     "features",
+                    "report",
                     "done",
                   ],
                   "type": "string",
@@ -8525,6 +8601,60 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
+        "held": {
+          "additionalProperties": false,
+          "properties": {
+            "documents": {
+              "description": "Each feature and design document the run's features name, once, as the state spells it",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "status": {
+                    "enum": [
+                      "created",
+                      "proposed",
+                      "missing",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "name",
+                  "status",
+                ],
+                "type": "object",
+              },
+              "maxItems": 100,
+              "type": "array",
+            },
+            "report": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "created",
+                    "proposed",
+                    "missing",
+                  ],
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+              "description": "The run's report, a knowledge note; null when the run names none",
+            },
+          },
+          "required": [
+            "documents",
+            "report",
+          ],
+          "type": "object",
+        },
         "project": {
           "additionalProperties": false,
           "properties": {
@@ -8753,6 +8883,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "minLength": 1,
                           "type": "string",
                         },
+                        "report": {
+                          "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                        },
                         "scope": {
                           "additionalProperties": false,
                           "description": "The scope: the areas analysed, what is covered and what is left out",
@@ -8814,7 +8950,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "type": "array",
                             },
                             "leftOut": {
-                              "description": "What the run leaves out",
+                              "description": "What the run leaves out: areas for a later run, and what no run analyses",
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -8823,6 +8959,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "maximum": 10000000,
                                     "minimum": 0,
                                     "type": "integer",
+                                  },
+                                  "later": {
+                                    "description": "True for an area left for a later run (one area a run); false or absent for what no run analyses",
+                                    "type": "boolean",
                                   },
                                   "name": {
                                     "description": "The area's name, as people say it",
@@ -8872,7 +9012,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "type": "array",
                         },
                         "step": {
-                          "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features or done",
+                          "description": "The step the run is at: preconditions, mode, scope, feature_tree, steering, features, report or done",
                           "enum": [
                             "preconditions",
                             "mode",
@@ -8880,6 +9020,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "feature_tree",
                             "steering",
                             "features",
+                            "report",
                             "done",
                           ],
                           "type": "string",

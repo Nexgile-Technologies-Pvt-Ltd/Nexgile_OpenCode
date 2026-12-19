@@ -153,7 +153,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 3 (BRN-1.3, #707) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 4 (BRN-2.2, #710) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Yes, version 1 |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
@@ -935,24 +935,31 @@ connected repositories ([reverse-engineering.md](reverse-engineering.md)). Choos
 workflow skill: its answers have the raised workflow caps, and its progress is the project's
 (`get_workflow_state`/`set_workflow_state`, workflow `reverse_engineering`), so a new chat carries on. The agent:
 
-1. carries on a saved run, or starts one; checks the code index (`get_code_index_status`) and stops, writing nothing,
-   when no repository is connected or one is not indexed;
+1. carries on a saved run ("continue reverse engineering", in any chat: the documents the saved run names read as
+   created, proposed or missing, and the missing ones are proposed again), or starts one; checks the code index
+   (`get_code_index_status`) and stops, writing nothing, when no repository is connected or one is not indexed;
 2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
-3. shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat
-   draws, then the feature tree, each with a card in cooperative mode, and writes nothing until both are confirmed
-   (the platform refuses the writing steps before that);
+3. reads the code coverage (`get_code_coverage`) and shows the scope (areas, what is covered, what is left out, the
+   estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
+   mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
+   cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
 4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
    parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code;
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
-   document where a knowledge file that reads like an old spec says the opposite of the code, citing both.
+   document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
+6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
+   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts and what is not
+   covered by name (BRN-2.2).
 
 - It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
   proposal (parents first) and reviews the suggestions.
 - Its rubric is
   [`reverse-engineering.rubric.md`](../../packages/spec-model/src/skills/rubrics/reverse-engineering.rubric.md), on
   the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
-  spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']`. The run in the browser and the nightly run
-  with a real model come with BRN-1.3 (#707), which also serves `shop-demo` from the fake GitHub.
+  spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
+  `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
+  in a code span or block). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code
 

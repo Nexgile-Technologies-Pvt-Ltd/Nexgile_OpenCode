@@ -734,3 +734,336 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
     expect(caps.slice(1).every((c) => c.workflow === 'reverse_engineering'), JSON.stringify(caps)).toBe(true)
   })
 })
+
+// ── BRN-2.2: one area at a time, the report, and a stopped run resumed ─────────
+
+const RE_AREA_1 = 'Reverse engineer the catalogue, step by step with me.'
+const RE_AREA_2 = 'Reverse engineer the cart and checkout, step by step with me.'
+const RE_NEXT = 'continue with the checkout'
+const RE_RESUME = 'continue reverse engineering'
+const WRITING_CHECKOUT = "Writing the checkout's documents…"
+
+/** The two areas the test runs, as the scripted model splits the shop: the catalogue, then the cart and the checkout. */
+const AREAS: Array<{ area: ReProject['areas'][number]; features: Feature[]; covered: string[] }> = [
+  { area: SHOP.areas[0]!, features: SHOP.features.filter((f) => f.paths.every((x) => x.startsWith('src/catalog/'))), covered: [] },
+  {
+    area: SHOP.areas[1]!,
+    features: [
+      { title: 'Cart', name: 'cart', paths: ['src/checkout/cart.ts'], requirements: ['A cart holds at most 10 of one product.'], files: ['src/checkout/cart.ts'] },
+      { title: 'Checkout', name: 'checkout', paths: ['src/checkout/checkout.ts'], requirements: ['Only a signed-in customer can check out.'], files: ['src/checkout/checkout.ts'], folders: ['src/checkout'] },
+    ],
+    covered: ['Catalogue'],
+  },
+]
+
+interface AreaRun extends Run {
+  /** The area the run is on (0: the catalogue, 1: the cart and checkout). */
+  at: 0 | 1
+  /** What "continue reverse engineering" does next: the first run's report, or the second run's resume. */
+  next: 'report' | 'resume'
+  /** The report's Markdown, once proposed. */
+  report?: string
+}
+
+const areaScope = (at: 0 | 1, confirmed: boolean) => {
+  const { area, covered } = AREAS[at]!
+  const later = SHOP.areas.filter((a) => a !== area && !covered.includes(a.name))
+  return { areas: [area], covered, leftOut: [...later.map((a) => ({ ...a, later: true })), ...SHOP.leftOut], budgetUsd: 2, confirmed }
+}
+const areaTree = (at: 0 | 1, done: string[] = []) =>
+  AREAS[at]!.features.map((f) => ({
+    name: f.title,
+    ...(f.parent ? { parent: AREAS[at]!.features.find((g) => g.name === f.parent)!.title } : {}),
+    paths: f.paths,
+    ...(done.includes(f.title) ? { step: 'done', featureDocument: f.name, designDocument: `${f.name}-design` } : { step: 'feature_document' }),
+  }))
+
+/** The covered folders `get_code_coverage`'s text lists (`- \`src/catalog\`: 2 of 2`), by the area they belong to. */
+function coveredAreas(coverage: string): string[] {
+  const full = [...coverage.matchAll(/- `([^`]+)`: (\d+) of (\d+)/g)].filter((m) => Number(m[3]) > 0 && m[2] === m[3]).map((m) => m[1]!)
+  return SHOP.areas.filter((a) => a.paths.every((x) => full.includes(x))).map((a) => a.name)
+}
+
+function areaScopeText(at: 0 | 1, coverage: string): string {
+  const scope = areaScope(at, false)
+  const covered = coveredAreas(coverage)
+  return [
+    `I read the code of ${SHOP.repository} and its code coverage.`,
+    '',
+    '### Areas',
+    '',
+    ...scope.areas.map((a) => `- **${a.name}**: ${a.paths.map((x) => `\`${x}\``).join(', ')} (${a.files} files)`),
+    '',
+    '### Already covered',
+    '',
+    ...(covered.length > 0 ? covered.map((c) => `- **${c}**: every file of its folder is linked from a design document of an earlier run.`) : ['Nothing yet: no document links the code.']),
+    '',
+    '### Left out',
+    '',
+    ...scope.leftOut.map((a) => `- ${a.name}: ${a.paths.map((x) => `\`${x}\``).join(', ')}${'later' in a ? ', left for a later run' : ''}`),
+    '',
+    '### Estimated cost',
+    '',
+    'About 2 USD (an estimate, from the file counts).',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    ...scope.areas.map((a, i) => `  a${i}["${a.name} (${a.files} files)"]`),
+    '  subgraph out [Left out]',
+    ...scope.leftOut.map((a, i) => `    o${i}["${a.name}"]`),
+    '  end',
+    '```',
+  ].join('\n')
+}
+
+/** The report note from `get_code_coverage`'s text: its counts and the folders it names as not covered, as given. */
+function reportOf(at: 0 | 1, coverage: string): { title: string; markdown: string } {
+  const { area, features } = AREAS[at]!
+  const scope = areaScope(at, true)
+  const counts = coverage.split('\n').filter((l) => /^- .+: \d+ of \d+ files? covered/.test(l) || l.startsWith('In all:') || l.startsWith('The Code coverage page'))
+  const uncovered = [...(/Not covered: (.+)\.$/m.exec(coverage)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1]!)
+  const markdown = [
+    '## Documents',
+    '',
+    ...features.flatMap((f) => [`- ${f.title}`, `- ${f.title} design`]),
+    '',
+    '## Conflicts and questions',
+    '',
+    'None.',
+    '',
+    '## Coverage',
+    '',
+    ...counts,
+    '',
+    '## Not covered',
+    '',
+    ...uncovered.map((u) => `- \`${u}\``),
+    ...scope.leftOut.filter((a) => 'later' in a).map((a) => `- ${a.name} (${a.paths.map((x) => `\`${x}\``).join(', ')}), left for a later run`),
+  ].join('\n')
+  return { title: `Reverse engineering report ${new Date().toISOString().slice(0, 10)}, ${area.name}`, markdown }
+}
+
+/** The scripted model of the area-by-area runs (one project): each answer of the skill at version 4, in steps. */
+function areaResponder(runs: Map<string, AreaRun>) {
+  return (body: any) => {
+    const all = JSON.stringify(body?.messages ?? [])
+    const run = [...runs.values()].find((r) => all.includes(`(key ${r.key},`))
+    if (!run) return undefined
+    const said = lastUserText(body)
+    const step = stepOf(body)
+    const t = (name: string) => toolOf(body, name)
+    const call = (name: string, args: Record<string, unknown>) => ({ name: t(name)!, arguments: args })
+    const { key, at } = run
+    const state = (s: Record<string, unknown>) => call('set_workflow_state', { project: key, workflow: 'reverse_engineering', state: s })
+    const record = () => {
+      const names = new Map<string, string>()
+      for (const m of sinceUser(body)) for (const c of Array.isArray(m?.tool_calls) ? m.tool_calls : []) names.set(String(c?.id), String(c?.function?.name ?? c?.name ?? ''))
+      for (const m of sinceUser(body)) {
+        if (m?.role !== 'tool' || run.seen.has(String(m.tool_call_id))) continue
+        run.seen.add(String(m.tool_call_id))
+        ;(run.results[(names.get(String(m.tool_call_id)) ?? 'tool').replace(/^.*__/, '')] ??= []).push(textOf(m))
+      }
+    }
+    const last = (tool: string) => run.results[tool]?.at(-1) ?? ''
+    const proposalsOf = (features: Feature[]) =>
+      features.flatMap((f) => [
+        call('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+        call('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
+      ])
+    const confirmed = { mode: 'cooperative', scope: areaScope(at, true), features: areaTree(at), featureTreeConfirmed: true }
+
+    // a new run on an area: the saved run and the index, then the coverage, then the scope card
+    if (said.includes(RE_AREA_1) || said.includes(RE_AREA_2)) {
+      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), call('get_code_index_status', { project: key })] }
+      if (step === 1) {
+        record()
+        return { toolCalls: [state({ step: 'mode', mode: 'cooperative' }), call('get_code_coverage', { project: key })] }
+      }
+      record()
+      return { content: areaScopeText(at, last('get_code_coverage')), toolCalls: [state({ step: 'scope', mode: 'cooperative', scope: areaScope(at, false) }), call('ask_questions', { questions: [{ question: 'Is this the scope to analyse?', options: ['Yes, go on', 'Change it'], recommended: 0, other: true }] })] }
+    }
+    if (said.includes('Is this the scope to analyse?')) {
+      const text = ['The features, as a tree:', '', ...AREAS[at]!.features.map((f) => `${f.parent ? '  ' : ''}- **${f.title}**: ${f.paths.map((x) => `\`${x}\``).join(', ')}`)].join('\n')
+      return { content: text, toolCalls: [state({ step: 'feature_tree', mode: 'cooperative', scope: areaScope(at, true), features: areaTree(at), featureTreeConfirmed: false }), call('ask_questions', { questions: [{ question: 'Is this the feature tree to write?', options: ['Yes, write the documents', 'Change it'], recommended: 0, other: true }] })] }
+    }
+    // the writes: the first run all of its features (and the steering documents); the second its first feature
+    if (said.includes('Is this the feature tree to write?')) {
+      const steering = at === 0 ? ['product', 'tech', 'structure'] : []
+      const plan = [
+        () => ({ toolCalls: [state({ step: 'steering', ...confirmed })] }),
+        ...(at === 0 ? [() => ({ toolCalls: [call('suggest_spec_change', { document: run.steering.product, kind: 'replace', quote: { exact: GUIDANCE.product }, text: SHOP.steering.product, note: 'From the code: what the product does.' })] })] : []),
+        () => ({ toolCalls: [state({ ...confirmed, step: 'features', ...(at === 0 ? { steering } : {}) }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }),
+        () => ({ toolCalls: proposalsOf(at === 0 ? AREAS[0]!.features : [AREAS[1]!.features[0]!]) }),
+        () => {
+          record()
+          return at === 0
+            ? { toolCalls: [state({ ...confirmed, step: 'report', steering: ['product'], features: areaTree(0, AREAS[0]!.features.map((f) => f.title)) })] }
+            : { toolCalls: [state({ ...confirmed, step: 'features', features: areaTree(1, ['Cart']) })] }
+        },
+        () => ({
+          content:
+            at === 0
+              ? 'Every feature is written. Press Create on the proposals, parents first, accept the sections of the design documents, and say "continue reverse engineering" for the run\'s report.'
+              : `One feature is left, Checkout. Press Create on these, and say "${RE_NEXT}".`,
+        }),
+      ]
+      return plan[Math.min(step, plan.length - 1)]!()
+    }
+    // the second run's next feature: saved as done, then the person stops the answer
+    if (said.includes(RE_NEXT)) {
+      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+      if (step === 1) return { toolCalls: proposalsOf([AREAS[1]!.features[1]!]) }
+      if (step === 2) return { toolCalls: [state({ ...confirmed, step: 'features', features: areaTree(1, ['Cart', 'Checkout']) })] }
+      return { content: WRITING_CHECKOUT, delayMs: 240_000 }
+    }
+    if (said.includes(RE_RESUME)) {
+      // the first run's report: the coverage of the code links written, as a note
+      if (run.next === 'report') {
+        const done = { ...confirmed, steering: ['product'], features: areaTree(0, AREAS[0]!.features.map((f) => f.title)) }
+        if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' })] }
+        if (step === 1) {
+          record()
+          return { toolCalls: [call('get_code_coverage', { project: key })] }
+        }
+        if (step === 2) {
+          record()
+          const report = reportOf(0, last('get_code_coverage'))
+          run.report = report.markdown
+          return { toolCalls: [call('propose_document', { type: 'note', title: report.title, markdown: report.markdown, summary: 'What this run of Reverse engineering wrote, and what it did not cover' })] }
+        }
+        if (step === 3) {
+          record()
+          return { toolCalls: [state({ ...done, step: 'done', report: reportOf(0, '').title })] }
+        }
+        return { content: `I proposed the run's report: press Create on it to add it to the project's knowledge. ${/^- .+ files? covered.*$/m.exec(run.report ?? '')?.[0] ?? ''} The run is done.` }
+      }
+      // a new chat on the stopped run: the documents the stopped answer proposed are missing, so they are proposed again
+      if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), call('read_skill', { project: key, skill: 'design-writing-rules' })] }
+      if (step === 1) {
+        record()
+        const again = [...(/Features to propose again \(their documents are missing\): (.+)\.$/m.exec(last('get_workflow_state'))?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]!)
+        const features = AREAS[1]!.features.filter((f) => again.includes(f.title))
+        return features.length > 0 ? { toolCalls: proposalsOf(features) } : { content: 'Nothing to propose again.' }
+      }
+      if (step === 2) {
+        record()
+        return { toolCalls: [state({ ...confirmed, step: 'report', features: areaTree(1, ['Cart', 'Checkout']) })] }
+      }
+      return { content: 'I proposed the checkout\'s documents again (the answer that proposed them was stopped). Press Create on them, accept the design\'s sections, and say "continue reverse engineering" for the report.' }
+    }
+    return undefined
+  }
+}
+
+/** Chooses the card's option `option` and waits for the next answer to finish (not the card's own answer). */
+async function chooseAndWait(page: Page, option: 'a' | 'b'): Promise<void> {
+  const before = await chat(page).locator('[data-chat-message="agent"]').count()
+  await choose(page, option)
+  await expect(chat(page).locator('[data-chat-message="agent"]')).toHaveCount(before + 1, { timeout: 30_000 })
+  await answered(page)
+}
+
+test.describe('BRN-2.2: Reverse engineering one area at a time, with runner containers', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test('the first run takes the catalogue and its report names the other areas as not covered, with the Code coverage panel\'s numbers; a second run shows the catalogue covered; stopped in its features, "continue reverse engineering" in a new chat resumes at the next unfinished feature', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    test.setTimeout(1_500_000)
+    const runs = new Map<string, AreaRun>()
+    const model = await scriptedModel(areaResponder(runs), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const ana = team.people[ANA]!.page
+    const built = await buildSkillProject(team, SHOP.folder, { editor: ANA, fakeGithub })
+    const run: AreaRun = { ...newRun(SHOP, built), at: 0, next: 'report' }
+    runs.set(run.key, run)
+    await ana.goto(askPage(team, run.key))
+    await ask(ana, WARM_UP)
+    await answered(ana)
+    await untilIndexed(team, built.projectId)
+
+    // the first run, on the catalogue: nothing covered yet; the two other areas left for a later run
+    await ask(ana, RE_AREA_1, { skill: true })
+    await answered(ana)
+    expect(run.results.get_code_coverage!.at(-1)).toContain(': 0 of 9 files covered (0%) by 0 documents.')
+    await expect(answer(ana).getByRole('heading', { name: 'Already covered' })).toBeVisible()
+    await expect(answer(ana)).toContainText('Nothing yet: no document links the code.')
+    await expect(answer(ana)).toContainText('Cart and checkout: src/checkout, left for a later run')
+    expect(await savedRun(built.projectId)).toMatchObject({ step: 'scope', scope: { areas: [{ name: 'Catalogue' }], leftOut: [{ name: 'Cart and checkout', later: true }, { name: 'Accounts', later: true }, { name: 'Sample data' }, { name: 'Package and README' }] } })
+    await chooseAndWait(ana, 'a')
+    await chooseAndWait(ana, 'a')
+    await expect(answer(ana)).toContainText('say "continue reverse engineering" for the run\'s report')
+    expect(await savedRun(built.projectId)).toMatchObject({ step: 'report' })
+    await createAll(ana, 4)
+    await acceptAll(team, ANA, [...(await designDocs(team, built.projectId)).values()])
+    await expectDesignLinks(team, built.projectId, { 'catalogue-design': ['src/catalog/products.ts: ok', 'src/catalog: ok'], 'product-search-design': ['src/catalog/search.ts: ok'] })
+
+    // "continue reverse engineering": the report, from the coverage of the links written
+    await ask(ana, RE_RESUME)
+    await answered(ana)
+    expect(run.results.get_workflow_state!.at(-1)).toContain('feature document "catalogue" (created), design document "catalogue-design" (created)')
+    const coverage = run.results.get_code_coverage!.at(-1)!
+    expect(coverage).toContain(': 2 of 9 files covered (22%) by 2 documents.')
+    expect(coverage).toContain('Not covered: `scripts`, `src/accounts`, `src/checkout`.')
+    // the page's address ends the counts, so the report gives it as the tool did
+    const page = /^The Code coverage page \(on the project's Design page\): (\S+)$/m.exec(coverage)?.[1]
+    expect(page, 'the coverage page address').toMatch(new RegExp(`/o/${team.orgSlug}/specs/${run.key}/design$`))
+    const report = run.report!
+    expect(report).toContain(page!)
+    for (const named of ['`src/checkout`', '`src/accounts`', 'Cart and checkout (`src/checkout`), left for a later run', 'Accounts (`src/accounts`), left for a later run']) expect(report).toContain(named)
+    const title = reportOf(0, '').title
+    expect(await savedRun(built.projectId)).toMatchObject({ step: 'done', report: title })
+    await createAll(ana, 1)
+    const [notes] = await systemSql<{ name: string }>([`select name from knowledge_files where project_id = ${literal(built.projectId)} and kind = 'note' and status <> 'deleted'`])
+    // the fixture's own note, and the report
+    expect(notes!.map((n) => n.name).sort()).toEqual(['Old checkout spec', title])
+    // the Code coverage panel shows the report's numbers
+    const [, covered, files, documents] = /: (\d+) of (\d+) files covered \(\d+%\) by (\d+) documents\./.exec(report)!
+    // the report's address opens the Design page with the panel
+    await ana.goto(new URL(page!).pathname)
+    const panel = ana.locator('[data-code-coverage] [data-coverage-repo$="/shop-demo"]')
+    await expect(panel.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', `${covered}/${files}/${documents}`, { timeout: 60_000 })
+    await expect(panel.locator('[data-coverage-uncovered]')).toHaveAttribute('data-coverage-uncovered', 'scripts src/accounts src/checkout')
+
+    // the second run, in a new chat, on the cart and checkout: the catalogue is covered, nothing is proposed for it
+    run.at = 1
+    run.next = 'resume'
+    await ana.goto(askPage(team, run.key))
+    await chat(ana).locator('[data-chat-new]').click()
+    await ask(ana, RE_AREA_2, { skill: true })
+    await answered(ana)
+    expect(run.results.get_workflow_state!.at(-1)).toContain(`Report: ${JSON.stringify(title)} (created as a knowledge note).`)
+    expect(run.results.get_code_coverage!.at(-1)).toMatch(/- `src\/catalog`: 2 of 2/)
+    await expect(answer(ana)).toContainText('Catalogue: every file of its folder is linked from a design document of an earlier run.')
+    expect(await savedRun(built.projectId)).toMatchObject({ step: 'scope', scope: { areas: [{ name: 'Cart and checkout' }], covered: ['Catalogue'], leftOut: [{ name: 'Accounts', later: true }, { name: 'Sample data' }, { name: 'Package and README' }] } })
+    await chooseAndWait(ana, 'a')
+    await chooseAndWait(ana, 'a')
+    const proposed = answer(ana).locator('[data-proposal-kind="document"]')
+    await expect(proposed).toHaveCount(2)
+    await expect(proposed.nth(0)).toContainText('Cart')
+    await expect(proposed.nth(1)).toContainText('Cart design')
+    await createAll(ana, 2)
+
+    // the next feature, stopped by the person while it is written: its proposals go with the answer, its step stays saved
+    await ask(ana, RE_NEXT)
+    await expect(answer(ana)).toContainText(WRITING_CHECKOUT, { timeout: 120_000 })
+    await expect.poll(async () => (await savedRun(built.projectId))?.features?.map((f: { name: string; step: string }) => `${f.name}:${f.step}`), { timeout: 60_000 }).toEqual(['Cart:done', 'Checkout:done'])
+    await chat(ana).locator('[data-chat-cancel]').click()
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'canceled', { timeout: 60_000 })
+    await expect(answer(ana).locator('[data-proposal-kind]')).toHaveCount(0)
+
+    // a new chat: "continue reverse engineering" resumes at the checkout, proposing its documents again, and not the cart's
+    await chat(ana).locator('[data-chat-new]').click()
+    await ask(ana, RE_RESUME)
+    await answered(ana)
+    const resumedAt = run.results.get_workflow_state!.at(-1)!
+    expect(resumedAt).toContain('feature document "cart" (created), design document "cart-design" (created)')
+    expect(resumedAt).toContain('Features to propose again (their documents are missing): "Checkout".')
+    const again = answer(ana).locator('[data-proposal-kind="document"]')
+    await expect(again).toHaveCount(2)
+    await expect(again.nth(0)).toContainText('Checkout')
+    await expect(again.nth(1)).toContainText('Checkout design')
+    expect(await savedRun(built.projectId)).toMatchObject({ step: 'report', scope: { covered: ['Catalogue'] } })
+    await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
+  })
+})
