@@ -158,6 +158,14 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   and deletes its evidence files in the same change. Each execution keeps when its first result was recorded (or when
   the tester began, as the web app sends it) and when its last one was, and who recorded it and how (a person, the
   agent, an MCP client or the API).
+- **Evidence**: an execution takes up to 10 files that show what happened (TST-3.2): screenshots (PNG, JPEG, GIF,
+  WebP), PDF, plain text and log files, Markdown, CSV, JSON, and screen recordings as **MP4** or **WebM** videos up to
+  100 MB (the same limit as a document's videos; other files up to 10 MB). Whoever may record a result on the
+  execution adds and deletes them, while its run is not Completed (409 `run_completed` after the end, for a delete
+  too); everyone who reads the run sees and downloads them. Each file is checked by its bytes before it shows: a
+  program renamed to `.webm` is refused (`type_not_allowed`) and deleted. QuickTime, AVI and HTML are refused (415).
+  The execution's history counts its files as they are added and deleted. Setting the execution back to **Untested**,
+  or deleting its run, deletes them. ([Attachments](attachments.md#evidence-on-test-results))
 - **Testers**: each execution has a tester or nobody. A tester must be a member who may write tests. Someone given
   executions by another person is told once per batch (`specs.test_run.assigned`). A person who leaves the project, or
   whose new role may no longer write tests, stops being the tester of their Untested executions in runs that are not
@@ -178,8 +186,8 @@ Who may do what in a run, besides the project role ([Who may do what](#who-may-d
 |---|---|
 | See runs, executions and results; download the CSV | everyone with `tests.read` |
 | Make a run, change its name and environment, add cases, start it | `tests.write` |
-| Record a result on an execution of yours, or of nobody | `tests.write` |
-| Record on another tester's execution, give executions to testers, give the run to someone else, end it | the run's owner (with `tests.write`), or `tests.manage` |
+| Record a result on an execution of yours, or of nobody, and add or delete its evidence | `tests.write` |
+| Record on another tester's execution (and change its evidence), give executions to testers, give the run to someone else, end it | the run's owner (with `tests.write`), or `tests.manage` |
 | Delete a run | `tests.manage`, signed in to the web app |
 
 Every change carries the run's or the execution's `version` (409 `version_conflict` with it as it is now in
@@ -204,13 +212,14 @@ counts, results and field names, never a name, a step or a comment's text).
 | `GET /test-runs/:runId/export.csv` | `tests.read` | The CSV above; 10 a minute per person |
 | `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
 | `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result |
+| `GET /test-executions/:executionId/attachments` | `tests.read` | The execution's evidence files that passed their checks, oldest first (upload and delete through [the attachments routes](attachments.md#evidence-on-test-results), target `test_execution`) |
 | `GET /test-cases/:caseId/executions` | `tests.read` | The case in every run, newest run first (the case page's execution history) |
 
 Refusals: 422 `invalid_test_run` names the field and the rule (`required`, `max_chars`, `control_characters`,
 `single_line`, `not_a_writer` for a tester or owner who may not write tests, `not_in_run` for a tester of a case the
 run does not take, `untested` for a comment with the result Untested); 422 `cases_not_active`, `comment_required`,
-`limit_reached` (`executions_per_run`); 409 `run_completed`, `run_not_in_progress`, `version_conflict`; 403 for a
-change that needs the run's owner or an admin.
+`limit_reached` (`executions_per_run`, and `attachments_per_test_execution` for an 11th evidence file); 409
+`run_completed`, `run_not_in_progress`, `version_conflict`; 403 for a change that needs the run's owner or an admin.
 
 ## Search and MCP
 

@@ -978,6 +978,14 @@ function testRunRows(): Limit[] {
       owner: 'TST-3',
     },
     { what: "A result's comment", key: 'execution', limit: `${num(r.commentChars)} characters`, window: '—', over: '422 `invalid_test_run` (`body.comment`)', owner: 'TST-3' },
+    {
+      what: 'Evidence files of an execution (screenshots, logs, MP4 or WebM recordings)',
+      key: 'execution',
+      limit: `${num(ATTACHMENT_LIMITS.perTestExecution)} files; a video ${bytes(ATTACHMENT_LIMITS.maxVideoBytes)}, another file ${bytes(ATTACHMENT_LIMITS.maxBytes)}`,
+      window: '—',
+      over: '422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`)',
+      owner: 'TST-3',
+    },
     { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
   ]
 }

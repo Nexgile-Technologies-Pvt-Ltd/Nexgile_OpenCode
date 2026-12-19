@@ -5,13 +5,17 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ATTACHMENT_CONTENT_TYPES,
+  ATTACHMENT_EVIDENCE_TYPES,
   ATTACHMENT_LIMITS,
+  ATTACHMENT_TARGET_TYPES,
+  attachmentMaxBytes,
   AttachmentName,
   AttachmentHtml,
   attachmentContentType,
   attachmentUrl,
   CreateAttachmentRequest,
   isAttachmentImageType,
+  isEvidenceAttachmentType,
   parseAttachmentUrl,
   ROUTES,
   SPECS_ATTACHMENT_ROUTES,
@@ -94,6 +98,20 @@ describe('the create request', () => {
     // TST-1.2: a test case takes files as a work item does, 20 of them
     expect(CreateAttachmentRequest.parse({ ...ok, targetType: 'test_case', name: 'steps.pdf', contentType: 'application/pdf' }).targetType).toBe('test_case')
     expect(ATTACHMENT_LIMITS.perTestCase).toBe(20)
+  })
+
+  test('TST-3.2: an execution of a test run takes evidence: a work item\'s types and MP4 or WebM videos, never HTML or SVG; 10 files', () => {
+    expect(ATTACHMENT_TARGET_TYPES).toEqual(['document', 'comment', 'work_item', 'test_case', 'test_execution'])
+    expect(CreateAttachmentRequest.parse({ ...ok, targetType: 'test_execution', name: 'failure.webm', contentType: 'video/webm', sizeBytes: 50 * 1024 * 1024 }).targetType).toBe('test_execution')
+    expect([...ATTACHMENT_EVIDENCE_TYPES]).toEqual([...ATTACHMENT_CONTENT_TYPES, 'video/mp4', 'video/webm'])
+    for (const type of ['image/png', 'application/pdf', 'text/plain', 'video/mp4', 'video/webm']) expect({ type, ok: isEvidenceAttachmentType(type) }).toEqual({ type, ok: true })
+    for (const type of ['text/html', 'image/svg+xml', 'video/quicktime', 'video/x-msvideo', 'application/x-msdownload', 'application/octet-stream', '']) {
+      expect({ type, ok: isEvidenceAttachmentType(type) }).toEqual({ type, ok: false })
+    }
+    // one video limit for documents and evidence
+    expect(attachmentMaxBytes('video/webm')).toBe(ATTACHMENT_LIMITS.maxVideoBytes)
+    expect(attachmentMaxBytes('image/png')).toBe(ATTACHMENT_LIMITS.maxBytes)
+    expect(ATTACHMENT_LIMITS.perTestExecution).toBe(10)
   })
 
   test('names: 1 to 200 characters, no control character or line break', () => {

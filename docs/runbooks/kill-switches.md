@@ -415,9 +415,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation at once.
 - **What people see**: the project's **Tests** tab is hidden; every test case route (`/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases…`,
   `…/test-criteria` and `/api/v1/orgs/:orgId/test-cases/:caseId…`) and every test run route (`…/spec-projects/:projectId/test-runs`,
-  `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId`) answers 403
+  `/api/v1/orgs/:orgId/test-runs/:runId…` and `/api/v1/orgs/:orgId/test-executions/:executionId…`) answers 403
   `feature_disabled`; the MCP tools `list_test_cases` and `get_test_case` refuse with `feature_disabled`; a file cannot
-  be attached to a test case; the requirements page shows no test counts. **Keeps working**: everything else in Specs,
+  be attached to a test case, nor evidence to an execution (a file already there still downloads by its link); the
+  requirements page shows no test counts. **Keeps working**: everything else in Specs,
   work items included. No test case, run or result is deleted.
 - **Command and back on**: `kill specs.tests`, then `set specs.tests --enabled true`; the tab, the routes and the
   tools come back at once with every case, run and result as it was. Runbook: [../specs/tests.md](../specs/tests.md).

@@ -99,6 +99,7 @@ describe('the registry', () => {
       'specs.testRuns.executions': 'specs.tests',
       'specs.testRuns.assign': 'specs.tests',
       'specs.testRuns.export': 'specs.tests',
+      'specs.testExecutions.attachments': 'specs.tests',
       'specs.testExecutions.get': 'specs.tests',
       'specs.testExecutions.update': 'specs.tests',
     }

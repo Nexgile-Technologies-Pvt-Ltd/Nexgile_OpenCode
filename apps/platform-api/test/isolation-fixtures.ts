@@ -2235,6 +2235,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testRuns.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, query: { q: 'secret', groupBy: 'tester' } })),
   'specs.testRuns.assign': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { ids: [r.executionId], testerId: null } })),
   'specs.testRuns.export': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testExecutions.attachments': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.get': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId } })),
   'specs.testExecutions.update': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), executionId: r.executionId }, body: { version: 2, result: 'pass' } })),
   'specs.feedback.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { limit: '20' } })),

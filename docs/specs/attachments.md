@@ -1,14 +1,14 @@
 # Images and attachments
 
-How images get into a spec document, and files onto comments, work items and test cases, for support and for the web
+How images get into a spec document, and files onto comments, work items, test cases and test results, for support and for the web
 app's help link. The browser side is `apps/web/src/specs/editor/attachments/`, `apps/web/src/specs/comments/CommentAttachments.tsx`
 and `apps/web/src/specs/items/ItemAttachments.tsx`; the service and its API are the "Attachments" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#attachments) (SPC-17).
 
 A document never holds a file's bytes. An image in a document is a Markdown image whose address is the attachment's
 own page of the API, `![](/api/v1/orgs/<organisation>/attachments/<id>)`, and the file lives in the organisation's
-storage. Only people who may read the document (or the comment's document, the work item's project or the test case's
-Tests tab) can open it.
+storage. Only people who may read the document (or the comment's document, the work item's project, or the Tests tab
+of the test case or test run) can open it.
 
 ## Images in a document
 
@@ -88,17 +88,35 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
   section answers "Tests are turned off" and nothing can be attached; a file already there can still be downloaded by
   its link.
 
+## Evidence on test results
+
+- An execution of a test run (TST-3.2: [Test runs](tests.md#test-runs)) takes up to 10 files as evidence of what
+  happened: what a work item takes, and screen recordings as MP4 or WebM videos (`.mp4`, `.m4v`, `.webm`) up to
+  100 MB, the same limit as a document's videos. QuickTime and AVI films, HTML and SVG are refused.
+- Its tester, anyone who may write tests on an execution of nobody, the run's owner and project admins add and delete
+  them, while the run is not Completed: once it is, its evidence is locked with its results (409 `run_completed`).
+  The uploader may also delete their own file within 24 hours. Everyone who can open the Tests tab sees and downloads
+  them.
+- A video is checked by its first bytes: an MP4 must start as an ISO media file (`ftyp` at byte 4, not QuickTime's
+  brand), a WebM with an EBML header (`1A 45 DF A3`) whose document type is `webm`. A program or anything else renamed
+  to `.webm` or `.mp4` is refused ("This file can't be attached") and deleted.
+- Setting the execution back to Untested deletes its evidence at once, and so does deleting the run; the execution's
+  history counts its files as they come and go. While the organisation's Tests are turned off (`specs.tests`), nothing
+  can be added; a file already there can still be downloaded by its link.
+- The list is `GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments`; uploads use the create route above
+  with `targetType: "test_execution"`.
+
 ## What is refused
 
 | What you see | Why |
 | --- | --- |
 | This file is larger than 10 MB. | The file is over the size limit. |
-| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. |
+| This file can't be attached: it isn't an image, PDF or text file of the type it says it is. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. An execution's evidence also takes MP4 and WebM videos, checked the same way (a program renamed to `.webm` is refused). |
 | A document takes images, HTML prototypes and MP4 or WebM videos of the type they say they are. | A document was given another kind of file (a PDF, a QuickTime film), or a file whose bytes are not what its name says (an HTML file that is binary or UTF-16, a video that is not MP4 or WebM inside). |
-| This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video is over its size limit. |
+| This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video (of a document or of an execution's evidence) is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |
 | This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
-| No more files can be attached here. | 5 per comment, 20 per work item or test case, or 200 images, prototypes and videos per document. |
+| No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |

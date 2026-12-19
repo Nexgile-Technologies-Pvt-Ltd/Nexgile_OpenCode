@@ -10,8 +10,8 @@
  * delete (a person's session only), narrowed by their scopes. Bulk delete also needs `tests.manage`, checked here.
  *
  * TST-3 adds test runs (runs.ts): the run list and create on a project, a run by id (read, change, delete, add cases,
- * start, end, its executions, assign testers, the CSV export) and an execution by id (read, record a result), plus a
- * case's executions in every run. Resolvers `test_run` and `test_execution` give the actions; what needs the run's
+ * start, end, its executions, assign testers, the CSV export) and an execution by id (read, record a result, its
+ * evidence: TST-3.2), plus a case's executions in every run. Resolvers `test_run` and `test_execution` give the actions; what needs the run's
  * owner or `tests.manage` besides (`RunRights`) is checked in runs.ts with the caller's actions read here. Deleting a
  * run is `tests.manage`, a person's session only.
  *
@@ -28,7 +28,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { cut } from '../modules/identity/store.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
-import { attachmentsOfTestCase } from '../specs/attachments.ts'
+import { attachmentsOfTestCase, attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
 import { allowedTestsActions, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
@@ -451,6 +451,17 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         return executionAnswer(ctx, tx, await locatedExecution(ctx, tx, params.executionId))
+      },
+    },
+
+    'specs.testExecutions.attachments': {
+      authz: { action: 'tests.read', orgFrom: 'params.orgId', resource: testExecutionResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await locatedExecution(ctx, tx, params.executionId)
+        return { items: await attachmentsOfTestExecution(tx, row.id) }
       },
     },
 

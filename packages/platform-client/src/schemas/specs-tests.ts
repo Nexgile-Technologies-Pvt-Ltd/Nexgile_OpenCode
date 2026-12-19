@@ -30,6 +30,7 @@
  * GET    /api/v1/orgs/:orgId/test-runs/:runId/export.csv                   specs.testRuns.export     tests.read (every execution, as CSV)
  * GET    /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.get    tests.read
  * PATCH  /api/v1/orgs/:orgId/test-executions/:executionId                  specs.testExecutions.update tests.write (another tester's: the run's owner or tests.manage)
+ * GET    /api/v1/orgs/:orgId/test-executions/:executionId/attachments      specs.testExecutions.attachments tests.read (its evidence, TST-3.2)
  *
  * A run picks Active cases only (422 `cases_not_active` naming the Draft, Deprecated or deleted ones, unless
  * `skipInactive` leaves them out and the answer names them in `skipped`), at most 500. Each execution copies its case's
@@ -38,7 +39,9 @@
  * answers 409 `run_completed`, and ending a run that is not in progress 409 `run_not_in_progress`.
  *
  * A case's files are SPC-17's attachments with target `test_case` (specs-attachments.ts): `specs.attachments.create`
- * with `tests.write`, 20 per case; this list holds the ready ones, oldest first.
+ * with `tests.write`, 20 per case; this list holds the ready ones, oldest first. An execution's evidence is the same
+ * with target `test_execution` (TST-3.2): 10 files, MP4 and WebM videos too, uploaded by whoever may record on it while
+ * its run is not Completed.
  *
  * `:caseId` is a case's id. Who may do what comes from the person's project role (docs/specs/roles.md): every role
  * reads (`tests.read`), commenters and up comment (`tests.comment`), editors and up write cases (`tests.write`), admins
@@ -484,8 +487,8 @@ export const TEST_RUN_LIMITS = {
   idsPerRequest: 500,
   /** A result's comment (Markdown). */
   commentChars: 10_000,
-  /** Evidence files of one execution (TST-3.2). */
-  evidencePerExecution: 10,
+  /** Evidence files of one execution (TST-3.2): `ATTACHMENT_LIMITS.perTestExecution`. */
+  evidencePerExecution: ATTACHMENT_LIMITS.perTestExecution,
   pageMax: 100,
   queryChars: 200,
 } as const
@@ -1000,6 +1003,16 @@ export const SPECS_TESTS_ROUTES = {
     path: '/api/v1/orgs/:orgId/test-executions/:executionId',
     params: ExecutionParams,
     response: TestExecutionAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.testExecutions.attachments': defineRoute({
+    id: 'specs.testExecutions.attachments',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/test-executions/:executionId/attachments',
+    params: ExecutionParams,
+    response: AttachmentList,
     auth: 'session_or_token',
     scopes: ['specs:read'],
     scope: 'org',

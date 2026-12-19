@@ -1,6 +1,6 @@
 /**
- * Images and files attached to spec documents, comments, work items (SPC-17) and test cases (TST-1), and the
- * prototypes and videos embedded in documents (EDT-3).
+ * Images and files attached to spec documents, comments, work items (SPC-17) and test cases (TST-1), the prototypes
+ * and videos embedded in documents (EDT-3), and the evidence of a test run's executions (TST-3).
  *
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/attachments   specs.attachments.create        by target (below); 201, Idempotency-Key
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.read          302 to a download link of 5 minutes
@@ -8,13 +8,15 @@
  * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/html         specs.attachments.html          an HTML prototype's text, for the isolated frame (EDT-3)
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete        the uploader within 24 hours, or the target's moderators (204)
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem   specs.project.view
- * A test case's list is `specs.testCases.attachments` (specs-tests.ts).
+ * A test case's list is `specs.testCases.attachments`, an execution's `specs.testExecutions.attachments` (specs-tests.ts).
  *
  * Rights by target: a document needs `specs.document.edit` or `specs.document.suggest` (a suggestion may add an image),
  * a comment `specs.document.comment` on its document and must be the uploader's own, a work item
- * `specs.workItem.write`, a test case `tests.write` (and 403 `feature_disabled` while `specs.tests` is off). Reading
+ * `specs.workItem.write`, a test case `tests.write` (and 403 `feature_disabled` while `specs.tests` is off). An
+ * execution of a test run (TST-3.2) needs `tests.write` and the right to record on it (its tester, nobody's, or the
+ * run's owner or `tests.manage`), and its run must not be Completed (409 `run_completed`, for a delete too). Reading
  * needs `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test
- * cases). Anyone else, and anyone outside the organisation, gets 404.
+ * cases and executions). Anyone else, and anyone outside the organisation, gets 404.
  *
  * An upload: the create route checks the right and the limits and answers PLT-17's signed `PUT`; the browser uploads
  * the bytes, calls `objects.complete`, then polls `specs.attachments.info` (every second, at most
@@ -33,6 +35,10 @@
  * (`@nexgile/spec-editor`'s `specEmbed`). The web app reads a prototype's text through `specs.attachments.html` (JSON,
  * never served as a page of the app's origin) and draws it in an isolated frame on the frames origin; a video plays
  * from the read route's redirect. Comments and work items take neither.
+ *
+ * TST-3.2: an execution takes what a work item takes and MP4 or WebM videos too (a screen recording of the failure, at
+ * most `maxVideoBytes`, the documents' limit), never an HTML prototype; 10 files an execution. Setting the execution
+ * back to Untested, or deleting its run, deletes them.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -55,6 +61,8 @@ export const ATTACHMENT_LIMITS = {
    */
   perWorkItem: 20,
   perTestCase: 20,
+  /** TST-3.2: evidence files (and videos) of one execution of a test run. */
+  perTestExecution: 10,
   perComment: 5,
   imagesPerDocument: 200,
   /** Uploads one person may start in an hour (429 `rate_limited` beyond). */
@@ -84,7 +92,10 @@ export const ATTACHMENT_EMBED_TYPES = [ATTACHMENT_HTML_TYPE, ...ATTACHMENT_VIDEO
 /** Every type the `spec_attachment` class stores. */
 export const ATTACHMENT_STORED_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHMENT_EMBED_TYPES] as const
 
-export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case'] as const
+/** TST-3.2: what an execution of a test run takes as evidence: a work item's types and videos. */
+export const ATTACHMENT_EVIDENCE_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHMENT_VIDEO_TYPES] as const
+
+export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case', 'test_execution'] as const
 export type AttachmentTargetType = (typeof ATTACHMENT_TARGET_TYPES)[number]
 
 /** `uploading` until the inspection has read the bytes; `ready`; `refused` (its file deleted). */
@@ -111,6 +122,11 @@ export function isAttachmentEmbedType(type: string): boolean {
 /** What a document takes: an image, a prototype or a video. */
 export function isDocumentAttachmentType(type: string): boolean {
   return isAttachmentImageType(type) || isAttachmentEmbedType(type)
+}
+
+/** TST-3.2: what an execution of a test run takes: an image, a PDF, a text file or a video. */
+export function isEvidenceAttachmentType(type: string): boolean {
+  return (ATTACHMENT_EVIDENCE_TYPES as readonly string[]).includes(type)
 }
 
 /** The largest file of this type: 5 MB for a prototype, 100 MB for a video, 10 MB for anything else. */
@@ -184,7 +200,7 @@ export const AttachmentMediaType = z
 
 export const CreateAttachmentRequest = z.strictObject({
   targetType: z.enum(ATTACHMENT_TARGET_TYPES),
-  /** The document, the comment (the caller's own), the work item, or the test case (TST-1). */
+  /** The document, the comment (the caller's own), the work item, the test case (TST-1), or the execution of a test run (TST-3). */
   targetId: Id,
   name: AttachmentName,
   contentType: AttachmentMediaType,
@@ -199,7 +215,7 @@ export const AttachmentSummary = z.strictObject({
   projectId: Id,
   targetType: z.enum(ATTACHMENT_TARGET_TYPES),
   targetId: Id,
-  /** The document of a document or comment target; null for a work item or a test case. */
+  /** The document of a document or comment target; null for a work item, a test case or an execution. */
   documentId: Id.nullable(),
   name: AttachmentName,
   contentType: z.string().max(100),

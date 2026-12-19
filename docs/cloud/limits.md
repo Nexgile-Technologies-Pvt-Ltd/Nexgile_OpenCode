@@ -350,8 +350,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.put` (PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
+| `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skills.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skills.keepBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skills.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -388,6 +392,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testCases.history` (GET /api/v1/orgs/:orgId/test-cases/:caseId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testExecutions.attachments` (GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.addCases` (POST /api/v1/orgs/:orgId/test-runs/:runId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -828,6 +833,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Executions of a test run (one per test case) | test run | 500 | — | 422 `limit_reached` (`details.limit`: `executions_per_run`) | TST-3 |
 | A test run's name and environment | test run | 200 and 200 characters | — | 422 `invalid_test_run` naming the field; nothing is stored | TST-3 |
 | A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
+| Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |

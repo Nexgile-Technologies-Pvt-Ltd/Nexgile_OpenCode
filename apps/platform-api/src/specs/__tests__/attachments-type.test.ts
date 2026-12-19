@@ -6,9 +6,9 @@
  * `secret_in_attachment` naming the rule, never the value.
  */
 import { describe, expect, test } from 'bun:test'
-import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS } from '@nexgile/platform-client'
-import { imageSize, imageSizeAllowed, inspectAttachment, sniffImage, textOf } from '../attachment-inspect.ts'
-import { be16, bytes, enc, gif, jpeg, le32, pad, png, webpExtended, webpLossless, webpLossy } from './attachment-fixtures.ts'
+import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_EVIDENCE_TYPES, ATTACHMENT_LIMITS } from '@nexgile/platform-client'
+import { imageSize, imageSizeAllowed, inspectAttachment, sniffImage, sniffVideo, textOf } from '../attachment-inspect.ts'
+import { be16, bytes, enc, gif, jpeg, le32, mp4, pad, png, webm, webpExtended, webpLossless, webpLossy } from './attachment-fixtures.ts'
 
 const PDF = bytes('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n')
 const ZIP = bytes([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0, 8, 0], pad(40))
@@ -79,6 +79,38 @@ describe('refused shapes are type_not_allowed', () => {
   ]
   for (const [name, b, type] of cases) {
     test(name, () => {
+      expect(inspectAttachment(b, type)).toEqual({ ok: false, reason: 'type_not_allowed' })
+    })
+  }
+})
+
+describe('TST-3.2: the videos an execution takes as evidence', () => {
+  test('a WebM recording (EBML 1A 45 DF A3, doctype webm) and an MP4 (ftyp at byte 4) pass; they are the only types evidence adds', () => {
+    expect([...ATTACHMENT_EVIDENCE_TYPES].filter((t) => !(ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(t))).toEqual(['video/mp4', 'video/webm'])
+    expect(inspectAttachment(webm(), 'video/webm')).toEqual({ ok: true, width: null, height: null })
+    expect(inspectAttachment(mp4(), 'video/mp4')).toEqual({ ok: true, width: null, height: null })
+    // a phone's recording: brands other than isom
+    for (const brand of ['mp42', 'avc1', 'iso5', 'M4V ']) expect({ brand, type: sniffVideo(mp4(brand)) }).toEqual({ brand, type: 'video/mp4' })
+  })
+
+  const AVI = bytes('RIFF', [0x24, 0, 0, 0], 'AVI LIST', pad(40))
+  const refused: Array<[string, Uint8Array, string]> = [
+    ['a Windows program (.exe renamed to .webm)', PE, 'video/webm'],
+    ['a Windows program (.exe renamed to .mp4)', PE, 'video/mp4'],
+    ['an ELF binary as WebM', ELF, 'video/webm'],
+    ['a ZIP as MP4', ZIP, 'video/mp4'],
+    ['HTML as WebM', HTML, 'video/webm'],
+    ['an AVI as MP4', AVI, 'video/mp4'],
+    ['a QuickTime movie as MP4', mp4('qt  '), 'video/mp4'],
+    ['a Matroska file (EBML, doctype matroska) as WebM', webm('matr'), 'video/webm'],
+    ['the EBML magic alone', bytes([0x1a, 0x45, 0xdf, 0xa3]), 'video/webm'],
+    ['ftyp at byte 0 instead of 4', bytes('ftypisom', pad(16)), 'video/mp4'],
+    ['ftyp with no brand after it', bytes([0, 0, 0, 0x20], 'ftyp'), 'video/mp4'],
+    ['an empty file as WebM', new Uint8Array(0), 'video/webm'],
+    ['a PNG screenshot declared as WebM', png(10, 10), 'video/webm'],
+  ]
+  for (const [name, b, type] of refused) {
+    test(`${name} is type_not_allowed`, () => {
       expect(inspectAttachment(b, type)).toEqual({ ok: false, reason: 'type_not_allowed' })
     })
   }

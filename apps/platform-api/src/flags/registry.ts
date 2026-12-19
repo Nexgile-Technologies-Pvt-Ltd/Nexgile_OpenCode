@@ -385,7 +385,7 @@ export const FLAGS = [
   {
     key: 'specs.tests',
     description:
-      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case and test run route answers 403 feature_disabled, the MCP tools list_test_cases and get_test_case refuse with feature_disabled, and files cannot be attached to a test case. Test cases, runs and results stay in the database and come back as they were when it is on again.",
+      "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case and test run route answers 403 feature_disabled, the MCP tools list_test_cases and get_test_case refuse with feature_disabled, and files cannot be attached to a test case or to an execution of a run. Test cases, runs, results and their evidence stay in the database and come back as they were when it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -416,6 +416,7 @@ export const FLAGS = [
         'specs.testRuns.executions',
         'specs.testRuns.assign',
         'specs.testRuns.export',
+        'specs.testExecutions.attachments',
         'specs.testExecutions.get',
         'specs.testExecutions.update',
       ],

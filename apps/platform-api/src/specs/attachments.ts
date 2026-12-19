@@ -1,5 +1,6 @@
 /**
- * Images and files attached to spec documents, comments, work items (SPC-17) and test cases (TST-1). The bytes are PLT-17 objects of the
+ * Images and files attached to spec documents, comments, work items (SPC-17), test cases (TST-1) and the executions of
+ * test runs (evidence, TST-3.2). The bytes are PLT-17 objects of the
  * class `spec_attachment` (modules/storage/classes.ts); `spec_attachments` (migration 0066) says what each one belongs
  * to, its state and who added it.
  *
@@ -11,6 +12,7 @@
  * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete
  * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem
  * GET    /api/v1/orgs/:orgId/test-cases/:caseId/attachments         specs.testCases.attachments (testing/routes.ts)
+ * GET    /api/v1/orgs/:orgId/test-executions/:id/attachments        specs.testExecutions.attachments (testing/routes.ts)
  * and each comment of SPC-05's thread payload lists its ready attachments (`attachmentsOfComments`).
  *
  * Rights. `authorize()` first resolves the project (the `spec_attachment` resolver: an attachment of a deleted document
@@ -21,16 +23,21 @@
  *   `specs.document.edit` too (it is added in Editing only, so not by a Commenter, nor to an approved document); a
  *   comment needs `specs.document.comment` on its document and must be the caller's own, not deleted; a work item needs
  *   `specs.workItem.write`; a live test case needs `tests.write` (testing/authz.ts), and answers 403 `feature_disabled`
- *   while the organisation's `specs.tests` is off;
+ *   while the organisation's `specs.tests` is off; an execution of a live run (TST-3.2) needs what recording a result on
+ *   it needs (`tests.write`, and its tester, nobody's, or the run's owner or `tests.manage`: testing/runs.ts), takes
+ *   a work item's types and MP4 or WebM videos (never a prototype), 409 `run_completed` once its run is Completed, and
+ *   the same `feature_disabled`;
  * - read: `specs.document.read` on the document (document and comment targets), `specs.project.view` (work items) or
- *   `tests.read` (test cases); an attachment that is not `ready` is seen by its uploader only (404 for anyone else);
+ *   `tests.read` (test cases and executions); an attachment that is not `ready` is seen by its uploader only (404 for
+ *   anyone else);
  * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's),
- *   `specs.workItem.write` (a work item's) and `tests.write` (a test case's); 403 otherwise.
+ *   `specs.workItem.write` (a work item's), `tests.write` (a test case's) and the right to record on it (an
+ *   execution's); 403 otherwise. An execution's evidence is locked with its Completed run (409 `run_completed`).
  *
  * Upload. The type's own size limit first (`attachmentMaxBytes`: 10 MB, 5 MB for a prototype, 100 MB for a video; 413
  * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for update`), the
- * per-target count is taken (20 per work item, 20 per test case, 5 per comment, 200 images, prototypes and videos per
- * document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
+ * per-target count is taken (20 per work item, 20 per test case, 10 per execution, 5 per comment, 200 images, prototypes
+ * and videos per document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
  * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
  * row is written `uploading`. 60 uploads per person an hour (the route's rate limit, 429). After the browser's PUT and
  * `objects.complete`, storage.verify makes the object `ready` and the class's `onReady` enqueues
@@ -39,7 +46,8 @@
  *
  * Inspection (`specs.attachments.inspect`, attachment-inspect.ts): reads the bytes outside any transaction, then in one
  * transaction makes the attachment `ready` (with an image's width and height, and the `specs.attachment.added`
- * activity and audit row) or `refused`, and deletes a refused file. Safe to run twice; an attachment deleted meanwhile
+ * activity and audit row; an execution's history gets its new count of evidence) or `refused`, and deletes a refused
+ * file. Safe to run twice; an attachment deleted meanwhile
  * has its file deleted.
  *
  * Prototype (EDT-3). `…/html` answers a ready HTML attachment's text as JSON (`{ id, html, reaches }`, never as a page
@@ -53,8 +61,9 @@
  *
  * Retention (`specs.attachments.sweep`, daily, batches of 500, resumable): deleted more than 30 days ago and unused (a
  * document image: no version and not the current text) → file and row deleted; `uploading` older than 24 hours and
- * `refused` older than a day → deleted; a comment or a test case that was deleted, or a work item that is gone, takes its
- * attachments with it; `spec_attachment` objects whose row is gone (a hard-deleted project's cascade) are deleted.
+ * `refused` older than a day → deleted; a comment or a test case that was deleted, a work item that is gone, or an
+ * execution whose run was deleted, takes its attachments with it (a reset to Untested deletes an execution's evidence
+ * at once: testing/runs.ts); `spec_attachment` objects whose row is gone (a hard-deleted project's cascade) are deleted.
  *
  * Observability: `specs_attachments_uploaded_total{type}`, `specs_attachments_refused_total{reason}`,
  * `specs_attachments_inspect_duration_seconds`; logs `specs.attachment.refused` (ids, reason, type, size) and
@@ -64,6 +73,7 @@ import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_EMBED_TYPES,
+  ATTACHMENT_EVIDENCE_TYPES,
   ATTACHMENT_HTML_TYPE,
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_LIMITS,
@@ -72,6 +82,7 @@ import {
   isAttachmentEmbedType,
   isAttachmentVideoType,
   isDocumentAttachmentType,
+  isEvidenceAttachmentType,
   type AttachmentRefusal,
   type AttachmentStatus,
   type AttachmentSummary,
@@ -81,7 +92,7 @@ import {
 import type { AuditSink } from '../audit/sink.ts'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
-import type { RequestContext } from '../http/context.ts'
+import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
@@ -96,6 +107,7 @@ import { allowedSpecsActions, findLiveDocumentProject, specsCheckOf, specsResolv
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
+import { evidenceLocked, evidenceTarget, recordEvidenceChange } from '../testing/runs.ts'
 
 export const INSPECT_JOB = 'specs.attachments.inspect'
 export const SWEEP_JOB = 'specs.attachments.sweep'
@@ -246,7 +258,17 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
   }
   if (a.targetType === 'work_item') return (await findItem(tx, a.targetId)) !== null
   if (a.targetType === 'test_case') return (await liveTestCase(tx, a.targetId)) !== null
+  if (a.targetType === 'test_execution') return (await liveExecution(tx, a.targetId)) !== null
   return true
+}
+
+/** TST-3.2: an execution of a run that is not deleted, with its project and its run's status. */
+async function liveExecution(tx: OrgTx, id: string): Promise<{ projectId: string; runStatus: string } | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('specs.attachments.test_execution')<{ projectId: string; runStatus: string }>`
+    select e.project_id as "projectId", r.status as "runStatus" from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
+    where e.id = ${id} and e.org_id = ${tx.orgId} and r.deleted_at is null`
+  return rows[0] ?? null
 }
 
 /** A test case that is not deleted, with its project (locked for an upload's count). */
@@ -263,11 +285,16 @@ export async function attachmentsOfTestCase(tx: OrgTx, caseId: string): Promise<
   return (await readyAttachmentsOf(tx, 'test_case', [caseId])).get(caseId) ?? []
 }
 
+/** TST-3.2: the ready evidence of an execution, oldest first (`specs.testExecutions.attachments`; the route checked `tests.read`). */
+export async function attachmentsOfTestExecution(tx: OrgTx, executionId: string): Promise<AttachmentSummary[]> {
+  return (await readyAttachmentsOf(tx, 'test_execution', [executionId])).get(executionId) ?? []
+}
+
 /** Throws 404 (or 403) unless `userId` may read the attachment's target now. */
 async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: SpecsCheck): Promise<void> {
   const actor = { userId, source: 'person' as const }
   if (a.targetType === 'work_item') await check(tx, actor, 'project.view', { projectId: a.projectId })
-  else if (a.targetType === 'test_case') {
+  else if (a.targetType === 'test_case' || a.targetType === 'test_execution') {
     // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
     if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
   } else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
@@ -364,7 +391,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
-  if (a.targetType === 'test_case') return null
+  if (a.targetType === 'test_case' || a.targetType === 'test_execution') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -421,6 +448,7 @@ interface LockedTarget {
 const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   work_item: { max: ATTACHMENT_LIMITS.perWorkItem, limit: 'attachments_per_work_item' },
   test_case: { max: ATTACHMENT_LIMITS.perTestCase, limit: 'attachments_per_test_case' },
+  test_execution: { max: ATTACHMENT_LIMITS.perTestExecution, limit: 'attachments_per_test_execution' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -429,7 +457,7 @@ const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
  * Locks the target's row (so parallel uploads count one after another) and checks the caller's right on it. 404 when
  * it is not in the project or gone; 403 without the right (or another person's comment).
  */
-async function lockTarget(tx: OrgTx, userId: string, projectId: string, targetType: AttachmentTargetType, targetId: string, check: SpecsCheck): Promise<LockedTarget> {
+async function lockTarget(tx: OrgTx, principal: Principal, userId: string, projectId: string, targetType: AttachmentTargetType, targetId: string, check: SpecsCheck): Promise<LockedTarget> {
   const actor = { userId, source: 'person' as const }
   if (targetType === 'document') {
     const rows = await tx.named('specs.attachments.lock_document')<{ projectId: string }>`
@@ -454,6 +482,16 @@ async function lockTarget(tx: OrgTx, userId: string, projectId: string, targetTy
     const found = await liveTestCase(tx, targetId, { forUpdate: true })
     if (!found || found.projectId !== projectId) throw new ApiError('not_found')
     if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw new ApiError('forbidden', 'You cannot attach files to this test case.')
+    return { documentId: null }
+  }
+  if (targetType === 'test_execution') {
+    // the execution and its run, locked: an upload never slips past End run or a reset
+    const found = await evidenceTarget(tx, principal, userId, targetId)
+    if (!found || found.row.projectId !== projectId) throw new ApiError('not_found')
+    if (!(await mayOnTests(tx, userId, projectId, 'tests.read'))) throw new ApiError('not_found')
+    if (!found.writer) throw new ApiError('forbidden', 'You cannot add evidence to this execution.')
+    if (found.row.runStatus === 'completed') throw evidenceLocked()
+    if (!found.mayChange) throw new ApiError('forbidden', "Only its tester, the run's owner or a project admin may add evidence here.")
     return { documentId: null }
   }
   const item = await findItem(tx, targetId)
@@ -553,6 +591,8 @@ export async function inspectAttachmentJob(env: AttachmentJobsEnv, log: Pick<Log
   const outcome = await env.db.withOrg(
     orgId,
     async (tx): Promise<InspectOutcome> => {
+      // an execution's evidence: its execution first, as a reset to Untested locks it before it deletes the evidence
+      if (a.targetType === 'test_execution') await tx.named('specs.attachments.inspect.execution')`select id from test_executions where org_id = ${orgId} and id = ${a.targetId} for key share`
       const cur = await readAttachment(tx, attachmentId, { forUpdate: true })
       if (!cur || cur.status !== 'uploading') return 'skipped'
       if (cur.deletedAt) {
@@ -564,6 +604,9 @@ export async function inspectAttachmentJob(env: AttachmentJobsEnv, log: Pick<Log
           update spec_attachments set status = 'ready', width = ${verdict.width}, height = ${verdict.height}, ready_at = now()
           where id = ${attachmentId} and org_id = ${orgId}`
         await recordAttachment(tx, env.auditSink, 'specs.attachment.added', cur, cur.createdBy ? { userId: cur.createdBy, source: 'person' } : { userId: null, source: 'system' })
+        if (cur.targetType === 'test_execution') {
+          await recordEvidenceChange(tx, cur.targetId, cur.createdBy ? { userId: cur.createdBy, source: 'person' } : { userId: null, source: 'system' }, true, new Date())
+        }
         return 'ready'
       }
       const rule = 'rule' in verdict && verdict.rule ? verdict.rule.slice(0, 100) : null
@@ -604,7 +647,7 @@ export interface SweepCounts {
   deleted: number
   /** Deleted past 30 days, kept because a version or the current text of their document uses them. */
   kept: number
-  /** Of a comment that was deleted or a work item that is gone. */
+  /** Of a comment or a test case that was deleted, a work item that is gone, or an execution whose run was deleted. */
   orphaned: number
   /** `spec_attachment` objects without a row (a hard-deleted project's). */
   objects: number
@@ -658,6 +701,12 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
         (select a.org_id, a.id, 'orphaned', null from spec_attachments a
          where a.target_type = 'test_case' and a.status <> 'refused'
            and not exists (select 1 from test_cases c where c.id = a.target_id and c.org_id = a.org_id and c.deleted_at is null)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'test_execution' and a.status <> 'refused'
+           and not exists (select 1 from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
+                           where e.id = a.target_id and e.org_id = a.org_id and r.deleted_at is null)
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -844,18 +893,23 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         if (body.targetType === 'document' && !isDocumentAttachmentType(body.contentType)) {
           throw new ApiError('unsupported_media_type', 'A document takes images, HTML prototypes and videos; attach other files to a comment or a work item.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_EMBED_TYPES] } })
         }
-        if (body.targetType === 'test_case' && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
+        if ((body.targetType === 'test_case' || body.targetType === 'test_execution') && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Tests are turned off for now in this organisation.', { details: { flag: 'specs.tests' } })
         }
-        if (body.targetType !== 'document' && isAttachmentEmbedType(body.contentType)) {
+        if (body.targetType === 'test_execution') {
+          // TST-3.2: evidence is a work item's types and videos (a screen recording); a prototype goes into a document
+          if (isAttachmentEmbedType(body.contentType) && !isEvidenceAttachmentType(body.contentType)) {
+            throw new ApiError('unsupported_media_type', 'HTML prototypes go into a document; evidence takes images, PDF, text files and MP4 or WebM videos.', { details: { accepted: [...ATTACHMENT_EVIDENCE_TYPES] } })
+          }
+        } else if (body.targetType !== 'document' && isAttachmentEmbedType(body.contentType)) {
           throw new ApiError('unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment, a work item or a test case.', { details: { accepted: [...ATTACHMENT_CONTENT_TYPES] } })
         }
         // each type's own limit (the class takes up to the largest, a video's)
         const maxBytes = attachmentMaxBytes(body.contentType)
         if (body.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
-        const target = await lockTarget(tx, actor.userId, params.projectId, body.targetType, body.targetId, check)
+        const target = await lockTarget(tx, ctx.principal, actor.userId, params.projectId, body.targetType, body.targetId, check)
         // a prototype or a video is added in Editing only (a suggestion holds text): Editors, and not to an approved document
-        if (isAttachmentEmbedType(body.contentType)) await check(tx, { userId: actor.userId, source: 'person' }, 'document.edit', { projectId: params.projectId, documentId: body.targetId })
+        if (body.targetType === 'document' && isAttachmentEmbedType(body.contentType)) await check(tx, { userId: actor.userId, source: 'person' }, 'document.edit', { projectId: params.projectId, documentId: body.targetId })
         const limit = LIMITS[body.targetType]
         if ((await countOn(tx, body.targetType, body.targetId)) >= limit.max) {
           metrics().refused.inc({ reason: 'limit_reached' })
@@ -969,14 +1023,20 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const actor = actorOf(ctx)
         const tx = orgScope(ctx).tx
+        // an execution's evidence: the execution and its run are locked first (as a reset to Untested and End run lock
+        // them before they touch the evidence), then the file; changed by whoever may record on it, never once Completed
+        const peek = await readAttachment(tx, params.attachmentId)
+        const evidence = peek?.targetType === 'test_execution' ? await evidenceTarget(tx, ctx.principal, actor.userId, peek.targetId) : null
         const a = await readAttachment(tx, params.attachmentId, { forUpdate: true })
         if (!a || (a.status !== 'ready' && a.createdBy !== actor.userId) || !(await targetAlive(tx, a))) throw new ApiError('not_found')
         await checkRead(tx, actor.userId, a, check)
         if (a.deletedAt) return undefined
+        if (evidence?.row.runStatus === 'completed') throw evidenceLocked()
         const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
         if (!own) {
           let may: boolean
           if (a.targetType === 'test_case') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
+          else if (a.targetType === 'test_execution') may = evidence?.mayChange === true
           else {
             // KB-3: the project of a document, the organisation's knowledge project too
             const project = await findLiveDocumentProject(tx, a.projectId)
@@ -991,6 +1051,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         await tx.named('specs.attachments.delete')`update spec_attachments set deleted_at = ${new Date(deps.now())} where id = ${a.id} and org_id = ${tx.orgId}`
         if (a.status === 'ready') {
           await recordAttachment(tx, deps.auditSink, 'specs.attachment.deleted', a, { userId: actor.userId, source: actor.source }, actor.meta)
+          if (a.targetType === 'test_execution') await recordEvidenceChange(tx, a.targetId, { userId: actor.userId, source: actor.source }, false, new Date(deps.now()))
         } else if (a.objectId) {
           // an upload given up before it was checked: its file goes now
           await deps.objects.delete(tx, tx.orgId, a.objectId)

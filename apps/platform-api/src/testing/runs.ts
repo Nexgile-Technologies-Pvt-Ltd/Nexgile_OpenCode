@@ -48,8 +48,9 @@ import {
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
+import type { Principal } from '../http/context.ts'
 import type { SpecsActor } from '../specs/authz.ts'
-import { mayOnTests } from './authz.ts'
+import { allowedTestsActions, mayOnTests } from './authz.ts'
 import { countsOf, emptyCounts, executionCount, executionJson, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
 import { uuidArray } from './store.ts'
@@ -568,6 +569,41 @@ export async function updateTestExecution(tx: OrgTx, env: TestsEnv, actor: Tests
  * Untested executions in runs that are not completed (a recorded result keeps its tester). History source `system`,
  * no notification. Returns how many executions changed.
  */
+// ---- evidence (TST-3.2) ----
+
+/**
+ * The execution an evidence file goes to or leaves, locked with its run, and whether the caller may change its evidence:
+ * as for a result, `tests.write` and its tester, nobody's, or the run's owner or `tests.manage` (a token never has it).
+ * Null when it is not an execution of a live run of the organisation (404). A Completed run is the caller's to refuse
+ * (409 `run_completed`).
+ */
+export async function evidenceTarget(tx: OrgTx, principal: Principal, userId: string, executionId: string): Promise<{ row: ExecutionRow; writer: boolean; mayChange: boolean } | null> {
+  const row = await readExecution(tx, executionId, { forUpdate: true })
+  if (!row) return null
+  const allowed = await allowedTestsActions(tx, principal, row.projectId)
+  if (!allowed.includes('tests.write')) return { row, writer: false, mayChange: false }
+  const manage = mayManageRun({ ownerId: row.runOwnerId }, { userId }, { manage: allowed.includes('tests.manage') })
+  return { row, writer: true, mayChange: manage || row.testerId === null || row.testerId === userId }
+}
+
+/** 409 `run_completed`: the results of a Completed run, and their evidence, are locked. */
+export const evidenceLocked = (): ApiError => runCompleted()
+
+/**
+ * One history row for an evidence file that became ready (`added`) or was deleted from the execution: the count of its
+ * ready files before and after. Called in the transaction that changed the file, after the change.
+ */
+export async function recordEvidenceChange(tx: OrgTx, executionId: string, actor: { userId: string | null; source: SpecsActor['source'] | 'system' }, added: boolean, at: Date): Promise<void> {
+  const [row] = await tx.named('tests.execution_evidence_count')<{ id: string; projectId: string; runId: string; n: number }>`
+    select e.id, e.project_id as "projectId", e.run_id as "runId",
+           (select count(*)::int from spec_attachments a
+            where a.org_id = e.org_id and a.target_type = 'test_execution' and a.target_id = e.id and a.status = 'ready' and a.deleted_at is null) as n
+    from test_executions e where e.org_id = ${tx.orgId} and e.id = ${executionId}`
+  if (!row) return
+  const before = added ? Math.max(0, row.n - 1) : row.n + 1
+  await writeExecutionEvents(tx, row, { source: actor.source, userId: actor.userId, sourceRef: null }, [{ field: 'evidence', old: { count: before }, new: { count: row.n } }], at)
+}
+
 export async function releaseUntestedExecutions(tx: OrgTx, env: Pick<TestsEnv, 'now'>, projectId: string, userId: string): Promise<number> {
   const rows = await tx.named('tests.release_rows')<{ id: string; runId: string }>`
     select e.id, e.run_id as "runId" from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id

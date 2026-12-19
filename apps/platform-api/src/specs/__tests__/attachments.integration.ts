@@ -4,8 +4,9 @@
  * huge image header, the per-target limits, 60 uploads an hour), comment and work item attachments, delete and the
  * 24-hour window, a restored version that still shows its deleted image, the route rules (401, 400, idempotency),
  * thirty parallel uploads to one item, the quota and `cloud.uploads`, races, the retention sweep on a fake clock,
- * activity, audit, metrics and logs, the personal export, the timings of the issue, and the export of a spec's images to
- * its repository and their import back (SPC-13's sync with the in-memory Git host). Run by `bun run test:platform` with
+ * activity, audit, metrics and logs, the personal export, the timings of the issue, the export of a spec's images to
+ * its repository and their import back (SPC-13's sync with the in-memory Git host), and the evidence of a test run's
+ * executions with its videos (TST-3.2). Run by `bun run test:platform` with
  * TEST_DATABASE_URL.
  *
  * Storage: the local stack's S3-compatible server (OPS-01, `bun run cloud:dev`) when the `OBJECT_STORAGE_*` values are
@@ -17,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createHash } from 'node:crypto'
 import { cpus } from 'node:os'
 import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectsCommand, ListObjectVersionsCommand, PutBucketVersioningCommand, S3Client } from '@aws-sdk/client-s3'
-import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList, type SpecImport } from '@nexgile/platform-client'
+import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_EVIDENCE_TYPES, ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList, type SpecImport } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -92,7 +93,10 @@ let specId = ''
 let docs: Record<string, string> = {}
 let sctx: SpecsContext
 /** `tester` and `caseLimiter` upload to test cases (TST-1.2), so the others keep their hourly upload limit for their own tests. */
-const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'racer' | 'limiter' | 'timer' | 'tester' | 'caseLimiter' | 'stranger' | 'outsider', Person>
+const P = {} as Record<
+  'owner' | 'editor' | 'commenter' | 'viewer' | 'racer' | 'limiter' | 'timer' | 'tester' | 'caseLimiter' | 'runOwner' | 'runTester' | 'runOther' | 'runLimiter' | 'stranger' | 'outsider',
+  Person
+>
 /** File names the tests upload: none may reach a log line. */
 const names = new Set<string>()
 const run = Date.now().toString(36)
@@ -117,7 +121,7 @@ beforeAll(async () => {
   P.outsider = c.members.B.owner
   // an organisation editor without a role on the project
   P.stranger = c.members.A.editor
-  for (const who of ['editor', 'commenter', 'viewer', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter'] as const) {
+  for (const who of ['editor', 'commenter', 'viewer', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter', 'runOwner', 'runTester', 'runOther', 'runLimiter'] as const) {
     P[who] = await w.signIn(`att-${who}-${run}@a.test`)
     await addMember(w, A, P[who], 'editor')
   }
@@ -128,7 +132,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Attachments', key: 'ATT', description: 'SPC-17', visibility: 'private' })
       projectId = project.id
-      for (const who of ['editor', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter'] as const) await putMember(tx, sctx, actor, project.id, P[who].userId, 'editor')
+      for (const who of ['editor', 'racer', 'limiter', 'timer', 'tester', 'caseLimiter', 'runOwner', 'runTester', 'runOther', 'runLimiter'] as const) await putMember(tx, sctx, actor, project.id, P[who].userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Sign in', type: 'feature', description: 'Email sign-in' })
@@ -171,7 +175,7 @@ const fetchUrl = (url: string, init?: RequestInit) => (new URL(url).origin === n
 /** Where the read route sends browsers. */
 const storageOrigin = () => new URL(USE_S3 ? s3PublicEndpoint : app.config.publicUrl).origin
 
-type Target = { type: 'document' | 'comment' | 'work_item' | 'test_case'; id: string }
+type Target = { type: 'document' | 'comment' | 'work_item' | 'test_case' | 'test_execution'; id: string }
 interface FileIn {
   name: string
   type: string
@@ -248,10 +252,32 @@ async function newItem(title: string): Promise<{ id: string; key: string }> {
 }
 
 /** TST-1.2: a test case of the project (or of `project`), made through the service by the owner. */
-async function newCase(title: string, project = projectId): Promise<{ id: string; key: string }> {
+async function newCase(title: string, project = projectId, status: 'draft' | 'active' = 'draft'): Promise<{ id: string; key: string }> {
   const env = { audit: w.deps.auditSink, now: () => w.clock.now }
-  const tc = await w.t.db.withOrg(A, (tx) => createTestCase(tx, env, { userId: P.owner.userId, source: 'person' }, project, { title, steps: [{ action: 'Open the page', expected: 'It shows' }] }), { userId: P.owner.userId })
+  const tc = await w.t.db.withOrg(A, (tx) => createTestCase(tx, env, { userId: P.owner.userId, source: 'person' }, project, { title, status, steps: [{ action: 'Open the page', expected: 'It shows' }] }), { userId: P.owner.userId })
   return { id: tc.id, key: `TC-${tc.number}` }
+}
+
+/** TST-3.2: a run of `P.runOwner` with one Active case per tester given (null: nobody's), through the route; its executions in that order. */
+async function newRun(name: string, testers: Array<Person | null>): Promise<{ runId: string; executions: string[] }> {
+  const cases: string[] = []
+  for (let i = 0; i < testers.length; i++) cases.push((await newCase(`${name} ${i + 1}`, projectId, 'active')).id)
+  const made = await api(P.runOwner, 'POST', `${org()}/spec-projects/${projectId}/test-runs`, {
+    name,
+    caseIds: cases,
+    testers: cases.map((caseId, i) => ({ caseId, testerId: testers[i]?.userId ?? null })),
+  })
+  expect([made.status, made.text.slice(0, 200)]).toEqual([201, expect.any(String)])
+  const runId = made.body.run.id as string
+  const page = await api(P.runOwner, 'GET', `${org()}/test-runs/${runId}/executions`)
+  const byCase = new Map((page.body.items as Array<{ id: string; caseId: string }>).map((e) => [e.caseId, e.id]))
+  return { runId, executions: cases.map((c) => byCase.get(c)!) }
+}
+const evidenceOf = (who: Person | null, executionId: string, orgId = A) => api(who, 'GET', `${org(orgId)}/test-executions/${executionId}/attachments`)
+const executionOf = async (who: Person, executionId: string) => (await api(who, 'GET', `${org()}/test-executions/${executionId}`)).body.execution as { version: number; result: string; comment: string }
+async function evidenceHistory(executionId: string): Promise<Array<[unknown, unknown, string | null]>> {
+  const rows = (await w.t.admin`select old, new, actor_user_id from test_execution_events where execution_id = ${executionId} and field = 'evidence' order by at, id`) as Array<{ old: unknown; new: unknown; actor_user_id: string | null }>
+  return rows.map((r) => [r.old, r.new, r.actor_user_id])
 }
 const caseFiles = (who: Person | null, caseId: string, orgId = A) => api(who, 'GET', `${org(orgId)}/test-cases/${caseId}/attachments`)
 
@@ -596,9 +622,12 @@ describe('test cases (TST-1.2)', () => {
     expect(await objectState(u.objectId)).toBe('deleting')
   })
 
-  test('specs.tests off for the organisation: an upload to a case and the list are 403 feature_disabled; a work item still takes files; on again: uploads work', async () => {
+  test('specs.tests off for the organisation: an upload to a case or an execution and their lists are 403 feature_disabled; a work item still takes files; on again: uploads work', async () => {
     const tc = await newCase('Switched off')
     const kept = await upload(P.tester, { type: 'test_case', id: tc.id }, file(`kept-${run}.txt`, 'text/plain', bytes('kept\n')))
+    // TST-3.2: an execution's evidence follows the same switch
+    const { executions } = await newRun(`Switched off ${run}`, [P.runTester])
+    const keptEvidence = await upload(P.runTester, { type: 'test_execution', id: executions[0]! }, file(`kept-evidence-${run}.webm`, 'video/webm', webm()))
     const setTests = (on: boolean) =>
       changeFlag(
         w.t.db,
@@ -618,6 +647,10 @@ describe('test cases (TST-1.2)', () => {
       expect(errorOf(await caseFiles(P.viewer, tc.id))).toEqual([403, 'feature_disabled'])
       const refused = await create(P.tester, { type: 'test_case', id: tc.id }, file(`off-${run}.txt`, 'text/plain', bytes('off\n')))
       expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.tests' }])
+      const noEvidence = await create(P.runTester, { type: 'test_execution', id: executions[0]! }, file(`off-evidence-${run}.webm`, 'video/webm', webm()))
+      expect([noEvidence.status, noEvidence.body.error.code, noEvidence.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.tests' }])
+      expect(errorOf(await evidenceOf(P.viewer, executions[0]!))).toEqual([403, 'feature_disabled'])
+      expect((await read(P.viewer, keptEvidence.id)).status).toBe(302)
       const item = await newItem('Still takes files')
       expect((await create(P.tester, { type: 'work_item', id: item.id }, file(`item-while-off-${run}.txt`, 'text/plain', bytes('i\n')))).status).toBe(201)
       // a file already there is still a file of the project: its link keeps working
@@ -626,6 +659,171 @@ describe('test cases (TST-1.2)', () => {
       await setTests(true)
     }
     await within(30_000, async () => (await create(P.tester, { type: 'test_case', id: tc.id }, file(`on-again-${run}.txt`, 'text/plain', bytes('on\n')))).status === 201)
+  })
+})
+
+// ---- TST-3.2: evidence on an execution of a test run ----
+
+describe('evidence on an execution of a test run (TST-3.2)', () => {
+  test('a WebM recording of the failure and a PNG are taken as evidence: listed, read by a Viewer, counted in the history; up to the video limit, 413 past it', async () => {
+    const { executions } = await newRun(`Evidence ${run}`, [P.runTester])
+    const x = executions[0]!
+    const recording = webm('webm', 4096)
+    const v = await upload(P.runTester, { type: 'test_execution', id: x }, file(`checkout-failure-${run}.webm`, 'video/webm', recording))
+    const shot = await upload(P.runTester, { type: 'test_execution', id: x }, image(`checkout-error-${run}.png`))
+    expect([v.outcome, shot.outcome]).toEqual(['ready', 'ready'])
+    const listed = await evidenceOf(P.viewer, x)
+    expect(listed.status).toBe(200)
+    expect(listed.body.items.map((a: AttachmentSummary) => [a.id, a.targetType, a.targetId, a.documentId, a.contentType, a.sizeBytes])).toEqual([
+      [v.id, 'test_execution', x, null, 'video/webm', recording.length],
+      [shot.id, 'test_execution', x, null, 'image/png', expect.any(Number)],
+    ])
+    const got = await fetchUrl((await read(P.viewer, v.id)).headers.get('location')!)
+    expect(sha(new Uint8Array(await got.arrayBuffer()))).toBe(sha(recording))
+    // the execution's history counts its evidence, by the uploader
+    expect(await evidenceHistory(x)).toEqual([
+      [{ count: 0 }, { count: 1 }, P.runTester.userId],
+      [{ count: 1 }, { count: 2 }, P.runTester.userId],
+    ])
+    // the activity names the execution as the target; no spec
+    const added = (await w.t.admin`select spec_id, data from spec_activity where object_id = ${v.id} and verb = 'specs.attachment.added'`) as Array<{ spec_id: string | null; data: Record<string, unknown> }>
+    expect(added.map((a) => [a.spec_id, a.data.target_type, a.data.target_id, a.data.content_type])).toEqual([[null, 'test_execution', x, 'video/webm']])
+    // a video up to the limit is signed for upload; one byte more is 413 with the limit, before anything is written
+    const atLimit = await create(P.runTester, { type: 'test_execution', id: x }, file(`long-${run}.mp4`, 'video/mp4', mp4(), ATTACHMENT_LIMITS.maxVideoBytes))
+    expect(atLimit.status).toBe(201)
+    expect((await del(P.runTester, atLimit.body.attachment.id)).status).toBe(204)
+    const over = await create(P.runTester, { type: 'test_execution', id: x }, file(`too-long-${run}.webm`, 'video/webm', webm(), ATTACHMENT_LIMITS.maxVideoBytes + 1))
+    expect([over.status, over.body.error.code, over.body.error.details]).toEqual([413, 'payload_too_large', { maxBytes: ATTACHMENT_LIMITS.maxVideoBytes }])
+    // an MP4 from a phone too
+    expect((await upload(P.runTester, { type: 'test_execution', id: x }, file(`phone-${run}.mp4`, 'video/mp4', mp4('mp42', 2048)))).outcome).toBe('ready')
+    expect((await evidenceOf(P.viewer, x)).body.items).toHaveLength(3)
+  })
+
+  test('an .exe renamed to .webm is refused type_not_allowed and its file deleted; a WebM on a work item, a test case or a comment is 415; HTML and SVG on an execution are 415', async () => {
+    const { executions } = await newRun(`Refusals ${run}`, [P.runTester])
+    const x = executions[0]!
+    const exe = bytes('MZ', [0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff], pad(200))
+    const u = await upload(P.runTester, { type: 'test_execution', id: x }, file(`screen-recording-${run}.webm`, 'video/webm', exe))
+    expect(u.outcome).toBe('refused')
+    const answer = await info(P.runTester, u.id)
+    expect([answer.status, answer.body.error.code]).toEqual([422, 'type_not_allowed'])
+    expect((await row(u.id))!.refuse_reason).toBe('type_not_allowed')
+    expect(await objectState(u.objectId)).toBe('deleting')
+    expect((await evidenceOf(P.viewer, x)).body.items).toEqual([])
+    expect(await evidenceHistory(x)).toEqual([])
+    // videos are a document's and an execution's only
+    const item = await newItem('No videos here')
+    const onItem = await create(P.runTester, { type: 'work_item', id: item.id }, file(`item-clip-${run}.webm`, 'video/webm', webm()))
+    expect([onItem.status, onItem.body.error.code, onItem.body.error.message]).toEqual([415, 'unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment, a work item or a test case.'])
+    const tc = await newCase('No videos on a case')
+    expect(errorOf(await create(P.tester, { type: 'test_case', id: tc.id }, file(`case-clip-${run}.webm`, 'video/webm', webm())))).toEqual([415, 'unsupported_media_type'])
+    const comment = await newComment(P.commenter, docs.tasks!, 'No videos on a comment')
+    expect(errorOf(await create(P.commenter, { type: 'comment', id: comment }, file(`comment-clip-${run}.webm`, 'video/webm', webm())))).toEqual([415, 'unsupported_media_type'])
+    const proto = await create(P.runTester, { type: 'test_execution', id: x }, file(`proto-${run}.html`, 'text/html', bytes('<!doctype html><p>hi</p>')))
+    expect([proto.status, proto.body.error.message, proto.body.error.details.accepted]).toEqual([415, 'HTML prototypes go into a document; evidence takes images, PDF, text files and MP4 or WebM videos.', [...ATTACHMENT_EVIDENCE_TYPES]])
+    expect(errorOf(await create(P.runTester, { type: 'test_execution', id: x }, file(`diagram-${run}.svg`, 'image/svg+xml', bytes('<svg xmlns="http://www.w3.org/2000/svg"/>'))))).toEqual([415, 'unsupported_media_type'])
+    expect(errorOf(await create(P.runTester, { type: 'test_execution', id: x }, file(`clip-${run}.mov`, 'video/quicktime', mp4('qt  '))))).toEqual([415, 'unsupported_media_type'])
+  })
+
+  test("who adds evidence: the execution's tester, anyone who writes tests on nobody's, the run's owner and an admin on anyone's; not another editor, a Viewer or a Commenter; 404 outside the project", async () => {
+    const { executions } = await newRun(`Rights ${run}`, [P.runTester, null])
+    const [mine, nobodys] = [executions[0]!, executions[1]!]
+    const txt = (who: string) => file(`${who}-${run}.log`, 'text/plain', bytes(`${who} 2026-12-19T10:00:00Z ERROR timeout\n`))
+    expect((await create(P.runTester, { type: 'test_execution', id: mine }, txt('tester'))).status).toBe(201)
+    const other = await create(P.runOther, { type: 'test_execution', id: mine }, txt('other'))
+    expect([other.status, other.body.error.code, other.body.error.message]).toEqual([403, 'forbidden', "Only its tester, the run's owner or a project admin may add evidence here."])
+    expect((await create(P.runOther, { type: 'test_execution', id: nobodys }, txt('other-on-nobodys'))).status).toBe(201)
+    expect((await create(P.runOwner, { type: 'test_execution', id: mine }, txt('run-owner'))).status).toBe(201)
+    expect((await create(P.owner, { type: 'test_execution', id: mine }, txt('admin'))).status).toBe(201)
+    for (const who of [P.viewer, P.commenter]) {
+      const refused = await create(who, { type: 'test_execution', id: nobodys }, txt(`reader-${who.userId}`))
+      expect([refused.status, refused.body.error.message]).toEqual([403, 'You cannot add evidence to this execution.'])
+    }
+    // no role on the project, another organisation, nobody
+    expect(errorOf(await create(P.stranger, { type: 'test_execution', id: nobodys }, txt('stranger')))).toEqual([404, 'not_found'])
+    expect(errorOf(await evidenceOf(P.stranger, mine))).toEqual([404, 'not_found'])
+    expect((await evidenceOf(P.outsider, mine)).status).toBe(404)
+    expect((await evidenceOf(P.outsider, mine, B)).status).toBe(404)
+    expect((await evidenceOf(null, mine)).status).toBe(401)
+    // an execution named under another project, an id that is no execution, a case's id: 404, nothing written
+    const other2 = await w.t.db.withOrg(A, (tx) => createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: `Runs elsewhere ${run}`, key: 'ATR', description: 'TST-3.2', visibility: 'private' }), { userId: P.owner.userId })
+    const before = ((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`) as Array<{ n: number }>)[0]!.n
+    expect(errorOf(await create(P.owner, { type: 'test_execution', id: mine }, txt('wrong-project'), undefined, other2.id))).toEqual([404, 'not_found'])
+    const tc = await newCase('A case, not an execution')
+    for (const id of [tc.id, '01900000-0000-7000-8000-000000000000']) {
+      expect({ id, answer: errorOf(await create(P.owner, { type: 'test_execution', id }, txt('nowhere'))) }).toEqual({ id, answer: [404, 'not_found'] })
+    }
+    expect(((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`) as Array<{ n: number }>)[0]!.n).toBe(before)
+  })
+
+  test('the 11th file of one execution is 422 limit_reached attachments_per_test_execution', async () => {
+    const { executions } = await newRun(`Many ${run}`, [null])
+    const x = executions[0]!
+    for (let i = 0; i < ATTACHMENT_LIMITS.perTestExecution; i++) expect((await create(P.runLimiter, { type: 'test_execution', id: x }, file(`step-${i}-${run}.txt`, 'text/plain', bytes(`step ${i}\n`)))).status).toBe(201)
+    const over = await create(P.runLimiter, { type: 'test_execution', id: x }, file(`step-11-${run}.txt`, 'text/plain', bytes('one more\n')))
+    expect([over.status, over.body.error.code, over.body.error.details]).toEqual([422, 'limit_reached', { limit: 'attachments_per_test_execution', max: 10 }])
+  })
+
+  test('back to Untested deletes the evidence: the files answer 404, the list is empty, the history says so; new evidence is taken again', async () => {
+    const { executions } = await newRun(`Reset ${run}`, [P.runTester])
+    const x = executions[0]!
+    const a = await upload(P.runTester, { type: 'test_execution', id: x }, image(`reset-a-${run}.png`))
+    const b = await upload(P.runTester, { type: 'test_execution', id: x }, file(`reset-b-${run}.webm`, 'video/webm', webm()))
+    let ex = await executionOf(P.runTester, x)
+    expect((await api(P.runTester, 'PATCH', `${org()}/test-executions/${x}`, { version: ex.version, result: 'fail', comment: 'The total is wrong.' })).status).toBe(200)
+    ex = await executionOf(P.runTester, x)
+    const reset = await api(P.runTester, 'PATCH', `${org()}/test-executions/${x}`, { version: ex.version, result: 'untested' })
+    expect([reset.status, reset.body.execution.result, reset.body.execution.comment]).toEqual([200, 'untested', ''])
+    for (const id of [a.id, b.id]) {
+      expect((await read(P.viewer, id)).status).toBe(404)
+      expect((await info(P.runTester, id)).status).toBe(404)
+      expect((await row(id))!.deleted_at).not.toBeNull()
+    }
+    expect((await evidenceOf(P.viewer, x)).body.items).toEqual([])
+    expect((await evidenceHistory(x)).at(-1)).toEqual([{ count: 2 }, { count: 0 }, P.runTester.userId])
+    expect((await upload(P.runTester, { type: 'test_execution', id: x }, image(`after-reset-${run}.png`))).outcome).toBe('ready')
+  })
+
+  test("delete: the uploader within 24 hours; after that the tester's peers may not, the run's owner may; a Completed run locks its evidence (409 run_completed) for uploads and deletes", async () => {
+    const { runId, executions } = await newRun(`Delete ${run}`, [P.runTester])
+    const x = executions[0]!
+    const a = await upload(P.runTester, { type: 'test_execution', id: x }, file(`del-a-${run}.txt`, 'text/plain', bytes('a\n')))
+    const b = await upload(P.runTester, { type: 'test_execution', id: x }, file(`del-b-${run}.txt`, 'text/plain', bytes('b\n')))
+    const c = await upload(P.runTester, { type: 'test_execution', id: x }, file(`del-c-${run}.txt`, 'text/plain', bytes('c\n')))
+    expect((await del(P.runTester, a.id)).status).toBe(204)
+    expect((await evidenceHistory(x)).at(-1)).toEqual([{ count: 3 }, { count: 2 }, P.runTester.userId])
+    await w.t.admin`update spec_attachments set created_at = created_at - interval '25 hours' where id in (${b.id}, ${c.id})`
+    expect(errorOf(await del(P.runOther, b.id))).toEqual([403, 'forbidden'])
+    expect(errorOf(await del(P.viewer, b.id))).toEqual([403, 'forbidden'])
+    // the tester may still record on it, so the 24 hours do not stop them; nor the run's owner
+    expect((await del(P.runTester, b.id)).status).toBe(204)
+    const d = await upload(P.runTester, { type: 'test_execution', id: x }, file(`del-d-${run}.txt`, 'text/plain', bytes('d\n')))
+    const e = await executionOf(P.runTester, x)
+    expect((await api(P.runTester, 'PATCH', `${org()}/test-executions/${x}`, { version: e.version, result: 'pass' })).status).toBe(200)
+    expect((await api(P.runOwner, 'POST', `${org()}/test-runs/${runId}/end`)).status).toBe(200)
+    // Completed: no new evidence, and none taken away, not even by the uploader within the hour
+    expect(errorOf(await create(P.runTester, { type: 'test_execution', id: x }, file(`late-${run}.txt`, 'text/plain', bytes('late\n'))))).toEqual([409, 'run_completed'])
+    expect(errorOf(await del(P.runTester, d.id))).toEqual([409, 'run_completed'])
+    expect(errorOf(await del(P.runOwner, c.id))).toEqual([409, 'run_completed'])
+    // still read by everyone who reads the run
+    expect((await evidenceOf(P.viewer, x)).body.items.map((f: AttachmentSummary) => f.id)).toEqual([c.id, d.id])
+    expect((await read(P.viewer, d.id)).status).toBe(302)
+  })
+
+  test('a deleted run: its evidence answers 404, a new upload 404, and the sweep removes it with its file', async () => {
+    const { runId, executions } = await newRun(`Deleted run ${run}`, [P.runTester])
+    const x = executions[0]!
+    const u = await upload(P.runTester, { type: 'test_execution', id: x }, file(`gone-${run}.webm`, 'video/webm', webm()))
+    expect((await api(P.owner, 'DELETE', `${org()}/test-runs/${runId}`)).status).toBe(200)
+    expect((await read(P.viewer, u.id)).status).toBe(404)
+    expect((await info(P.runTester, u.id)).status).toBe(404)
+    expect((await evidenceOf(P.viewer, x)).status).toBe(404)
+    expect(errorOf(await create(P.runTester, { type: 'test_execution', id: x }, file(`late-${run}.txt`, 'text/plain', bytes('late\n'))))).toEqual([404, 'not_found'])
+    expect(errorOf(await del(P.runTester, u.id))).toEqual([404, 'not_found'])
+    const counts = await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now)
+    expect(counts.orphaned).toBeGreaterThanOrEqual(1)
+    expect(await row(u.id)).toBeNull()
+    expect(await objectState(u.objectId)).toBe('deleting')
   })
 })
 

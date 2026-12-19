@@ -211,7 +211,7 @@ describe('TST-3: test runs', () => {
 describe('SPECS_TESTS_ROUTES', () => {
   const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
 
-  test('twenty-five routes, in ROUTES', () => {
+  test('twenty-six routes, in ROUTES', () => {
     expect(ids.sort()).toEqual([
       'specs.testCases.attachments',
       'specs.testCases.bulk',
@@ -225,6 +225,7 @@ describe('SPECS_TESTS_ROUTES', () => {
       'specs.testCases.history',
       'specs.testCases.list',
       'specs.testCases.update',
+      'specs.testExecutions.attachments',
       'specs.testExecutions.get',
       'specs.testExecutions.update',
       'specs.testRuns.addCases',

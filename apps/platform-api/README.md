@@ -1823,11 +1823,11 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 
 ## Attachments
 
-`src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), and on test
-cases (TST-1). The bytes are
+`src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), on test
+cases (TST-1), and the evidence of a test run's executions with its videos (TST-3.2). The bytes are
 PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
 deleted; up to 100 MB, for a video of a document: EDT-3, below); `spec_attachments` (migrations `0066_specs_attachments.sql`, `0091_spec_attachment_videos.sql`) says what each one belongs to (`target_type`
-`document`, `comment`, `work_item` or `test_case`, `target_id`, and `document_id` for the first two), its state (`uploading`,
+`document`, `comment`, `work_item`, `test_case` or `test_execution` (migration `0110_specs_test_runs.sql`), `target_id`, and `document_id` for the first two), its state (`uploading`,
 `ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
 and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
 
@@ -1836,21 +1836,23 @@ and when it was deleted. People read about it in [docs/specs/attachments.md](../
 
 | Method and path | Route id | Who |
 |---|---|---|
-| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write`; a test case: `tests.write` (403 `feature_disabled` while `specs.tests` is off) |
-| `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test cases) |
+| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images), and `specs.document.edit` too for an HTML prototype or a video; a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write`; a test case: `tests.write` (403 `feature_disabled` while `specs.tests` is off); an execution: what recording on it needs (its tester, nobody's, or the run's owner or `tests.manage`), 409 `run_completed` once its run is Completed, the same `feature_disabled` |
+| `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets), `specs.project.view` (work items) or `tests.read` (test cases and executions) |
 | `GET /attachments/:attachmentId/info` | `specs.attachments.info` | the same; an attachment not yet `ready` only to its uploader |
 | `GET /attachments/:attachmentId/html` | `specs.attachments.html` (JSON `{ id, html, reaches }`) | `specs.document.read`, for a document's HTML prototype (EDT-3) |
-| `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's), `specs.workItem.write` (a work item's) or `tests.write` (a test case's) |
+| `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's), `specs.workItem.write` (a work item's), `tests.write` (a test case's) or the right to record on it (an execution's); an execution's evidence never once its run is Completed (409 `run_completed`) |
 | `GET /work-items/:key/attachments` | `specs.attachments.listForItem` | `specs.project.view` |
 | `GET /test-cases/:caseId/attachments` | `specs.testCases.attachments` (`testing/routes.ts`) | `tests.read` |
+| `GET /test-executions/:executionId/attachments` | `specs.testExecutions.attachments` (`testing/routes.ts`) | `tests.read` |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Each comment of
 SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 
-- **Upload.** In one transaction the create route locks the target's row, counts what it holds (20 per work item, 20
-  per test case, 5 per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached`
-  with `details.limit` `attachments_per_work_item`, `attachments_per_test_case`, `attachments_per_comment` or
-  `images_per_document`), and calls PLT-17's
+- **Upload.** In one transaction the create route locks the target's row (an execution with its run), counts what it
+  holds (20 per work item, 20 per test case, 10 per execution, 5 per comment, 200 images per document, not counting
+  deleted or refused ones: 422 `limit_reached` with `details.limit` `attachments_per_work_item`,
+  `attachments_per_test_case`, `attachments_per_test_execution`, `attachments_per_comment` or `images_per_document`),
+  and calls PLT-17's
   `createUpload`, whose 413 `payload_too_large`, 415 `unsupported_media_type` (SVG among them) and 402
   `quota_exceeded` pass through; OPS-16's `cloud.uploads` off is 403 `feature_disabled`. It writes the row
   `uploading` and answers the signed `PUT` (`upload`), `objectId` and the attachment's `url`
@@ -1865,7 +1867,10 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
   Markdown, CSV, JSON and `.log` files UTF-8 text without NUL bytes, not a UTF-16 file, not starting like a binary or
   an HTML, SVG or XML document, and JSON that parses (else `type_not_allowed`); text is searched with
   `findSecretsInContent` (`secret_in_attachment` naming the rule, never the value). Then, in one transaction, the
-  attachment becomes `ready` (activity and audit `specs.attachment.added`) or `refused`, and a refused file is deleted.
+  attachment becomes `ready` (activity and audit `specs.attachment.added`; an execution's `test_execution_events` get
+  its new count of evidence) or `refused`, and a refused file is deleted. A video (a document's, or an execution's
+  evidence) is checked by its first 64 KB: `ftyp` at byte 4 and not QuickTime's brand for MP4, the EBML header with
+  the doctype `webm` for WebM.
   An object PLT-17 rejected (another size, type or SHA-256) makes the attachment `refused` (`upload_rejected`).
 - **Read.** 302 with `Cache-Control: private, no-store` to PLT-17's signed URL (5 minutes, `Content-Disposition:
   attachment`); 409 `conflict` (`details.reason: object_not_ready`) while `uploading`, 404 once refused, 410 `gone`
@@ -1879,7 +1884,7 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 - **Retention** (`specs.attachments.sweep`, daily, batches of 500, resumable; the `retention.sweep` system task finds
   due rows): deleted more than 30 days ago and used by no version and not by the document's current text: file and row
   deleted (`kept` otherwise); `uploading` after 24 hours and `refused` after a day: deleted; the attachments of a
-  deleted comment or a gone work item: deleted; `spec_attachment` objects without a row (a hard-deleted project's
+  deleted comment, test case or run, or of a gone work item: deleted; `spec_attachment` objects without a row (a hard-deleted project's
   cascade), an hour after they were made: deleted.
 - **Observability.** `specs_attachments_uploaded_total{type}`, `specs_attachments_refused_total{reason}` (the three
   checks and `limit_reached`), `specs_attachments_inspect_duration_seconds`; log events `specs.attachment.refused`
@@ -2204,7 +2209,12 @@ actions (a deleted run, and its executions, are not found); what needs the run's
 | `GET /test-runs/:runId/export.csv` | `specs.testRuns.export` (10 a minute) | `tests.read` |
 | `GET /test-executions/:executionId` | `specs.testExecutions.get` | `tests.read` |
 | `PATCH /test-executions/:executionId` `{ version, result?, comment?, testerId?, startedAt? }` | `specs.testExecutions.update` | `tests.write` on an execution of the caller or of nobody; another tester's, or a new tester: the owner or `tests.manage` |
+| `GET /test-executions/:executionId/attachments` | `specs.testExecutions.attachments` | `tests.read`: the evidence (Attachments above) |
 | `GET /test-cases/:caseId/executions` | `specs.testCases.executions` | `tests.read` |
+
+Evidence (TST-3.2): SPC-17 attachments with target `test_execution`, 10 an execution, a work item's types and MP4 or
+WebM videos up to `ATTACHMENT_LIMITS.maxVideoBytes` (100 MB, the documents' limit), never a prototype; uploaded and
+deleted by whoever may record on the execution (`evidenceTarget` in `runs.ts`), locked with a Completed run.
 
 Limits: 500 executions a run (422 `limit_reached`, `executions_per_run`), names and environments of 200 characters,
 comments of 10,000. Only Active cases (422 `cases_not_active` with `details.cases`, or `skipInactive`); a result other
