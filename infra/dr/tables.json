@@ -100,6 +100,9 @@
   "feedback_quotes": {
     "optional": true
   },
+  "feedback_theme_labels": {
+    "optional": true
+  },
   "feedback_themes": {
     "optional": true
   },
@@ -276,6 +279,9 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_agent_chat_attachments": {
+    "optional": true
+  },
   "spec_agent_chat_messages": {
     "optional": true
   },
@@ -349,6 +355,9 @@
   "spec_phase_reopens": {
     "optional": true
   },
+  "spec_project_copies": {
+    "optional": true
+  },
   "spec_project_members": {
     "optional": true
   },
@@ -377,6 +386,12 @@
     "optional": true
   },
   "spec_templates": {
+    "optional": true
+  },
+  "spec_work_item_shared_chats": {
+    "optional": true
+  },
+  "spec_work_item_statuses": {
     "optional": true
   },
   "spec_workflow_runs": {
@@ -471,6 +486,9 @@
     "optional": true
   },
   "work_item_comments": {
+    "optional": true
+  },
+  "work_item_context_links": {
     "optional": true
   },
   "work_item_dependencies": {

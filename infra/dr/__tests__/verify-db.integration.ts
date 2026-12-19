@@ -218,6 +218,8 @@ describe('the release the restore must match', () => {
     return { root, full, older: git('rev-parse', 'HEAD') }
   }
 
+  // It builds a release repository of every migration (over 140 by 19 December 2026) and checks a copy against two
+  // revisions of it: well past bun's 5-second default.
   test('the database matches the release it was taken from, and not an older one', async () => {
     const t = await restoredCopy()
     const repo = releasesRepo()
@@ -228,7 +230,7 @@ describe('the release the restore must match', () => {
     expect(older.detail).toMatch(/^latest applied (\d{4}_\w+), the release's newest file \d{4}_\w+; \1 is applied but not in the release$/)
     await expect(at('no-such-revision')).rejects.toThrow('git ls-tree no-such-revision')
     expect(() => releaseMigrations('HEAD; rm -rf /', repo.root)).toThrow('is not a git revision')
-  })
+  }, 120_000)
 })
 
 describe('the smoke start', () => {
