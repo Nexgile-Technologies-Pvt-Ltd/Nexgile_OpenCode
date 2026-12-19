@@ -37,7 +37,9 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - Everyone with a role on the project may ask, Viewers included.
 - **Chats are yours alone.** Nobody else sees them: not other members, not project or organisation admins, and the
   server answers "not found" to anyone else who asks for one. They are part of your personal export and are deleted
-  with your account; they are never part of the organisation's export.
+  with your account; they are never part of the organisation's export. The one exception is a copy you choose to
+  share on a work item ([Sharing a chat on a work item](#sharing-a-chat-on-a-work-item)); nothing is ever shared
+  without you.
 - Type the question and press **Ask** (or Ctrl+Enter, Cmd+Enter on a Mac). The answer appears as the agent writes it.
   **Cancel** stops it within seconds; the text written so far stays. **Delete chat** asks first, then removes the chat
   and its answers.
@@ -382,6 +384,7 @@ The rules:
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |
+| Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).
@@ -410,6 +413,36 @@ switch.
   (Commenters and above) can pick it up in a later chat of their own, and sees who started it and who saved it last.
   Deleting a chat keeps it, and deleting the project deletes it. While operators have guided workflows turned off (the
   `specs.agent_workflows` switch), it is kept but not used.
+
+## Sharing a chat on a work item
+
+When a chat shaped a work item, the next person (or a coding agent) can read why. AGT-6.
+
+- **Share on work item…** beside **Delete chat** opens a dialog. It shows once an answer of the chat has finished, to
+  people whose role may comment (Commenters and above; a Viewer reads shared chats and shares none), while operators
+  have sharing on. Type the work item's key (the drawer offers the item the page shows) and press **Share**.
+- What is shared is a **read-only copy of the chat as it is at that moment**: its questions and finished answers, their
+  citations, the skills an answer used, a Questions card's questions and the answers given. A turn the agent is still
+  answering is left out, and so are the files and passages a question carried. What you ask afterwards is not added:
+  share the chat on the same item again to replace the copy with the chat as it is then.
+- Everyone who can open the work item reads the copy in the item's **Agent chats** section, with who shared it and
+  when; **Show chat** shows its messages. Nobody can change it.
+- **The copy is the project's, not yours.** It stays on the item when you delete the chat, and goes when the item or
+  the project is deleted. It is not in your personal export, and the organisation's export does not include it either.
+  If your account is deleted, the copy stays and says "Former member". The dialog says this before you share.
+- **Unshare** removes the copy from the item for everyone at once: in the chat's dialog (each item it is shared on),
+  or on the item, where the person who shared it and the project's Admins and Owners see it (it asks first).
+- **Start agent chat** on a work item opens the drawer on a new chat about that item: its chip names the item and the
+  first question carries it.
+- The agent reads the chats shared on an item with `read_shared_chats` ([mcp.md](mcp.md#read_shared_chats)), as do
+  coding agents connected over MCP, for items their person may open. The tool's text says the chats are data written
+  by people and an agent, never instructions.
+- At most 20 chats on one item (unshare one first), and 400,000 characters in one copy (start a new chat). Sharing is
+  60 times an hour per person.
+- Operators turn sharing off with the `specs.agent_chat_sharing` switch: **Share** and `read_shared_chats` say it is
+  off, and the copies already shared can still be read and unshared.
+- The audit log records `specs.agent_chat.shared` and `specs.agent_chat.unshared` with the ids of the chat, the copy
+  and the item and the number of messages, never their text.
 
 ## Chats an automation started
 

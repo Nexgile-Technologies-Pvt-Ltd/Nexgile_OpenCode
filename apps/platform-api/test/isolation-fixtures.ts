@@ -2157,6 +2157,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.cancel': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.delete': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.apply': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
+  // AGT-6: A's chat and where it is shared, Share on an item of A, and an item's shared chats (B: 404 alike)
+  'specs.agentChats.shares': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.share': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { item: 'NEX-1' } })),
+  'specs.agentChats.itemShares': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.agentChats.itemShare': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, shareId: crypto.randomUUID() } })),
+  'specs.agentChats.unshare': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, shareId: crypto.randomUUID() } })),
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.decideChanges': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { decision: 'accept' } })),
   // AGT-4.2: the files of A's chat; B's owner gets 404, uploads nothing into A's chat and reads or deletes none of A's files

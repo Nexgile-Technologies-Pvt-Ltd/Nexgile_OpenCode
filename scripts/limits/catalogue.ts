@@ -153,6 +153,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.*', 'SAG-09'],
   ['specs.agentChats.changes', 'EDT-1'],
   ['specs.agentChats.decideChanges', 'EDT-1'],
+  ['specs.agentChats.shares', 'AGT-6'],
+  ['specs.agentChats.share', 'AGT-6'],
+  ['specs.agentChats.itemShares', 'AGT-6'],
+  ['specs.agentChats.itemShare', 'AGT-6'],
+  ['specs.agentChats.unshare', 'AGT-6'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -1108,6 +1113,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: "Skills the Ask the agent's instructions list (name and description)", key: 'turn', limit: num(AGENT_CHAT_PROMPT_SKILLS), window: '—', over: 'the rest are counted; the agent lists them with `list_skills`', owner: 'AGT-3' },
     { what: "Text of the skill a question chose, in the agent's prompt", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SKILL_CHARS)} characters`, window: '—', over: 'the rest is cut; the agent reads it with `read_skill`', owner: 'AGT-3' },
     { what: 'Skills an Ask the agent answer records (the chosen one and each one `read_skill` read)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.skillsPerMessage), window: '—', over: 'the next ones are read but not recorded', owner: 'AGT-3' },
+    // AGT-6: chats shared on work items
+    { what: 'Ask the agent chats shared on one work item', key: 'work item', limit: num(AGENT_CHAT_LIMITS.sharedChatsPerItem), window: 'at once', over: '422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first', owner: 'AGT-6' },
+    { what: 'Text of the copy of a chat shared on a work item', key: 'shared chat', limit: `${num(AGENT_CHAT_LIMITS.sharedChatChars)} characters`, window: '—', over: '422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat', owner: 'AGT-6' },
     { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // AGT-2.3: what one answer's turn writes through the Specs tools
     { what: 'Suggestions an Ask the agent answer makes through its tools', key: 'answer', limit: withVariable(num(a.chatSuggestionsPerTurn), 'SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'), window: '—', over: 'the tool answers `limit_reached` (`details.limit`: `suggestions_per_turn`); the agent says what it did not do', owner: 'AGT-2', variables: ['SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN'] },

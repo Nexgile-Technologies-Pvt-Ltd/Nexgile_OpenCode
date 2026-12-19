@@ -28,6 +28,9 @@ import {
   DecideAgentChatChangesResult,
   ROUTES,
   SendAgentChatMessageBody,
+  ShareAgentChatBody,
+  SharedAgentChat,
+  SharedAgentChatMessage,
   SPECS_AGENT_CHAT_ROUTES,
 } from '@nexgile/platform-client'
 
@@ -35,7 +38,7 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('fifteen organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files)', () => {
+  test('twenty organisation routes of a session, in ROUTES (AGT-4.2 added the five of a chat\'s files, AGT-6 the five of chats shared on work items)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -53,6 +56,11 @@ describe('the routes', () => {
       ['specs.agentChats.attachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 200],
       ['specs.agentChats.deleteAttachment', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 204],
       ['specs.agentChats.readAttachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file', 302],
+      ['specs.agentChats.shares', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/shares', 200],
+      ['specs.agentChats.share', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/shares', 201],
+      ['specs.agentChats.itemShares', 'GET', '/api/v1/orgs/:orgId/work-items/:key/shared-chats', 200],
+      ['specs.agentChats.itemShare', 'GET', '/api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId', 200],
+      ['specs.agentChats.unshare', 'DELETE', '/api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId', 204],
     ])
     for (const r of routes) {
       expect({ id: r.id, auth: r.auth, scope: r.scope, inRoutes: (ROUTES as Record<string, unknown>)[r.id] === r }).toEqual({ id: r.id, auth: 'session', scope: 'org', inRoutes: true })
@@ -415,5 +423,27 @@ describe('AGT-3: a skill chosen for a question, and the skills a message used', 
     expect(AgentChatMessage.safeParse({ ...base, skills: Array.from({ length: 21 }, () => skill) }).success).toBe(false)
     expect(AgentChatMessage.safeParse({ ...base, skills: [{ ...skill, deleted: undefined }] }).success).toBe(false)
     expect(AgentChatMessage.safeParse({ ...base, skills: [{ ...skill, text: 'the instructions' }] }).success).toBe(false)
+  })
+})
+
+describe('AGT-6: a chat shared on a work item', () => {
+  const summary = { id: ID, chatId: ID, item: { id: ID, key: 'NEX-12', title: 'Lock the account 🔒' }, title: 'Why 15 minutes?', messageCount: 1, sharedBy: null, sharedByName: null, sharedAt: AT, canUnshare: false }
+  const message = { role: 'agent', text: 'Because.', status: 'done', citations: [], skills: ['Lockout rules'], createdAt: AT }
+
+  test('the body names the item only, by key or id; nothing else is shared', () => {
+    expect(ShareAgentChatBody.safeParse({ item: 'NEX-12' }).success).toBe(true)
+    expect(ShareAgentChatBody.safeParse({ item: ID }).success).toBe(true)
+    for (const bad of [{}, { item: 'nex 12' }, { item: 'NEX-12', everyone: true }, { item: 'NEX-12', people: [ID] }]) expect(ShareAgentChatBody.safeParse(bad).success).toBe(false)
+    const r = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.share']
+    expect([r.idempotency, r.maxBodyBytes, r.status]).toEqual(['supported', 1024, 201])
+  })
+
+  test('a copy: finished messages only (no streaming), a deleted sharer as null, at most 20 an item in a list', () => {
+    expect(SharedAgentChat.safeParse({ ...summary, messages: [message] }).success).toBe(true)
+    expect(SharedAgentChat.safeParse({ ...summary, messages: [{ ...message, status: 'streaming' }] }).success).toBe(false)
+    expect(SharedAgentChat.safeParse({ ...summary, messages: [{ ...message, text: 'x'.repeat(AGENT_CHAT_LIMITS.textChars + 1) }] }).success).toBe(false)
+    expect(SharedAgentChatMessage.safeParse({ ...message, role: 'person', answers: { skipped: false, items: [{ question: 'How many?', answer: '5' }], note: null } }).success).toBe(true)
+    expect(AGENT_CHAT_LIMITS.sharedChatsPerItem).toBe(20)
+    expect(AGENT_CHAT_LIMITS.sharedChatChars).toBe(400_000)
   })
 })

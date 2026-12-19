@@ -25,6 +25,8 @@
  *   text mentions the item.
  * - Context (WI-3): `ItemContext.tsx`, before the links: documents (and headings), knowledge files, feedback and
  *   themes of the project; read again with the item's history when the project's events say something changed.
+ * - Agent chats (AGT-6): `ItemSharedChats.tsx`, after "Mentioned in": the chats their owners shared on the item,
+ *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +39,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { useFlag } from '../../shell/flags'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -53,7 +56,8 @@ import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
-import { useAgentContext } from '../agent/chat/drawer-state'
+import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
 import { useProjectStatuses } from './use-statuses'
@@ -705,8 +709,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   }
 
   const item = state.item
+  // AGT-6: Start agent chat while Ask the agent is on
+  const agentChatOn = useFlag('specs.agent_chat', org.orgId)
   // AGT-1: the agent drawer's chip names this item
-  useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}` } : null)
+  useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}`, itemKey: item.key } : null)
   // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
   const recentScope = session ? { userId: session.user.id, orgId: org.orgId, projectId: project.id } : null
   useRecordOpened(recentScope, item ? { kind: 'workItem', id: item.id, label: `${item.key} ${item.title}` } : null)
@@ -743,6 +749,12 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         <div className="flex flex-wrap items-center gap-3">
           {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}
           {item && <ShellLink href={connectAgentPath(org.slug)} className="text-label-sm underline underline-offset-2" data-item-connect-agent="">{t('specs.connectAgent.workOnThis')}</ShellLink>}
+          {/* AGT-6: a new chat in the agent drawer, about this item */}
+          {item && agentChatOn && (
+            <SecondaryButton className="h-8 px-2.5 text-label-sm" onClick={(e) => startAgentChat({ from: e.currentTarget })} data-item-start-chat="">
+              {t('specs.workItems.page.startAgentChat')}
+            </SecondaryButton>
+          )}
           {buttonState && (
             <RunInCloudButton
               ref={runButton}
@@ -817,6 +829,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             <>
               <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
               <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
+              <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />
             </>
           }
           context={

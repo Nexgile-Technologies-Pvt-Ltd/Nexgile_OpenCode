@@ -23,6 +23,9 @@
  * AGT-3.2: skills (`SkillPicker.tsx`): "/" in the question box opens the project's skills, the page's suggested skills
  * stand above it, the chosen one goes with the next question, and a question and an answer name their skills ("Used
  * skill: …"). Hidden while `specs.agent_chat_skills` is off.
+ * AGT-6: **Share on work item…** beside Delete (`ShareChatDialog.tsx`): a read-only copy of the chat on a work item, for
+ * everyone who can open it; only by the chat's owner, once an answer is finished, while `specs.agent_chat_sharing` is on
+ * and the person's role may comment.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -55,6 +58,8 @@ import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, mess
 import { filesBusy, streamingAnswer, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { canShareChat } from './share'
+import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 
 export const CHAT_PANEL_ID = 'agent-chat'
 
@@ -106,6 +111,8 @@ export interface AskAgentViewProps {
   /** AGT-3.2: the project's skills for the "/" menu and the page's suggestions; absent while skills are off. */
   skills?: SkillOffer | null
   onChooseSkill?(skill: ChatSkill | null): void
+  /** AGT-6: opens the Share dialog of the open chat; absent where the person may not share (or sharing is off). */
+  onShare?(): void
 }
 
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
@@ -658,9 +665,16 @@ function ChatBody({ props, streaming, open, canSend, chars, tooLong, waiting, go
               </SecondaryButton>
             </span>
           ) : (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onAskDelete(state.chatId)} data-chat-delete="">
-              {t('specs.agent.chat.delete')}
-            </SecondaryButton>
+            <>
+              {props.onShare && canShareChat(state.messages) && (
+                <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" disabled={state.busy} onClick={props.onShare} data-chat-share="">
+                  {t('specs.agent.chat.share.open')}
+                </SecondaryButton>
+              )}
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={() => props.onAskDelete(state.chatId)} data-chat-delete="">
+                {t('specs.agent.chat.delete')}
+              </SecondaryButton>
+            </>
           )}
         </div>
       )}
@@ -795,6 +809,8 @@ export interface AskAgentProps {
   pick?: PickSource
   /** AGT-3.2: where the project's skills are read, and the categories the page suggests. */
   skills?: AgentSkillsSource
+  /** AGT-6: where the open chat is shared on work items; without it, no Share. */
+  share?: ShareSource
 }
 
 export interface PickSource {
@@ -882,12 +898,15 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-4.3: the picker, the files and the box's own hold of the question (the focus goes back to it)
   const referencesOn = useFlag('specs.agent_chat_references', pick?.orgId ?? null) && !!pick
   const filesOn = useFlag('specs.agent_chat_attachments', pick?.orgId ?? null) && !!pick
+  // AGT-6: Share, for a person whose role may comment, while sharing is on
+  const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
+  const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
   const people = usePeople(pick, picking !== null)
   const question = useRef<HTMLTextAreaElement | null>(null)
@@ -957,6 +976,17 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           onClose={() => closePicker(false)}
         />
       )}
+      {sharing !== null && share && (
+        <ShareChatDialog
+          source={share}
+          chatId={sharing}
+          place={place}
+          now={Date.now()}
+          locale={i18n.language}
+          onClose={() => setSharing(null)}
+          {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
+        />
+      )}
       {confirming && copy && (
         <ConfirmDialog
           name="agent-chat-proposal"
@@ -1007,6 +1037,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onRemoveFile={(key) => void store.removeFile(key)}
         skills={offer}
         onChooseSkill={store.chooseSkill}
+        {...(sharingOn ? { onShare: () => state.chatId && setSharing(state.chatId) } : {})}
       />
     </>
   )

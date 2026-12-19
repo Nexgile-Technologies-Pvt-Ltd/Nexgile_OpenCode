@@ -179,6 +179,18 @@ calls `read_skill`. What an answer read is `spec_agent_chat_messages.skill_reads
 - **Turn it off** for an organisation with [`specs.skill_rules`](kill-switches.md#specsskill_rules): writes stop
   waiting and prompts leave the rules out; the skills themselves keep working.
 
+### Shared chats
+
+- **A copy should not be on an item** (shared by mistake, or it holds what the item's readers should not read): the
+  person who shared it, or an Admin or Owner of the project, presses **Unshare** on the item; that deletes the copy at
+  once. Operators can also delete the row, as the organisation:
+  `delete from spec_work_item_shared_chats where id = '<share id>';` (the audit row `specs.agent_chat.shared` names the
+  share, the chat and the item). Never select `messages` or `title` to find it: use the ids of the audit rows.
+- **Too many shares, or the tool's text too large**: turn sharing off for the organisation
+  ([`specs.agent_chat_sharing`](kill-switches.md#specsagent_chat_sharing)); the copies stay readable and can be
+  unshared. `mcp_tool_calls_total{tool="read_shared_chats",outcome}` counts the tool's calls; `denied` (an item the
+  person cannot open, or another project than the chat's) is expected.
+
 ### Answers without the Specs tools
 
 1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).

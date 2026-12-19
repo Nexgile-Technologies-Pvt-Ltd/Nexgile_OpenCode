@@ -37,6 +37,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_chat_attachment: { organisation: 'acme', attachmentId: DOC, cursor: '50000' },
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
+  read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -67,7 +68,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("thirty-six tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two and TST-5's one), snake_case, each read or write, with a title and a description", () => {
+  test("thirty-seven tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one and AGT-6's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -82,6 +83,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_chat_attachment',
       'list_skills',
       'read_skill',
+      'read_shared_chats',
       'list_feedback_themes',
       'list_document_comments',
       'list_test_cases',

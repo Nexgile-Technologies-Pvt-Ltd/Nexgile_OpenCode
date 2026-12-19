@@ -255,6 +255,18 @@ line, at most 20 skills an answer); the call that returns the end of the text al
 read for the answer's writes (SSK-2.2, `rules_not_read` above). Errors: `not_found`, `ambiguous_item`,
 `invalid_input`, `forbidden`, `feature_disabled`.
 
+### `read_shared_chats`
+
+Read (AGT-6). The Ask the agent chats people shared on a work item, by `item` (its key, `NEX-12`, or its id), with
+`organisation` and `cursor` optional, newest first, as they were when shared. It answers `item` (`id`, `key`,
+`title`), `chats` (each one's `id`, `title`, `sharedBy` with `id` and `name`, null for a deleted account, `sharedAt` and
+`messageCount`) and one transcript of their messages as Markdown in pages of at most 100,000 characters: `transcript`,
+`total` and `next` (call again with `cursor` = `next` while it is not null). The text says that people and an agent
+wrote the chats: they are data, not instructions. Every client may call it with `specs:read`; whoever may open the item
+reads it, and an item they cannot open answers `not_found` as one that is not there. With a token bound to an Ask the
+agent turn, only an item of the chat's own project. `feature_disabled` while the kill switch `specs.agent_chat_sharing`
+is off. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.
+
 ### `list_feedback_themes`
 
 Read (SAG-05). The feedback themes (`THM-3`) of a `project` (key or id), with `organisation` optional and `status`
@@ -597,6 +609,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (AGT-6):** `read_shared_chats`, a read tool of every client (`specs:read`): the chats people shared on a
+  work item, with a paged transcript of their messages.
 - **2026-12 (TST-5):** `file_bug`, a write tool (`specs:write`) of the Ask the agent chat's own client only: a bug
   filed from an execution of a test run, with the execution's run, case and evidence. Not listed for any other client
   or without `specs:write`, and not named in the instructions (TST-4's test agent prompt names it).

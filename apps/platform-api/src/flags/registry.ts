@@ -277,6 +277,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/turn-rules.ts (the refusal in suggest_spec_change and the propose_ tools), specs/agent-chat/turns.ts (the prompt of a turn that starts), specs/agent-jobs/dispatcher.ts (the prompt of a Draft or Refine job)',
   },
   {
+    key: 'specs.agent_chat_sharing',
+    description:
+      "Chats shared on work items (AGT-6): while off, Share on a work item answers 403 feature_disabled and the agent's read_shared_chats answers feature_disabled. The chats already shared stay on their items, where people read them and their owners unshare them.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/shares.ts (shareChat) and mcp/tools/read-shared-chats.ts',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

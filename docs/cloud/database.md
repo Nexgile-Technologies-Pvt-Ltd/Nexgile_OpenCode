@@ -558,6 +558,13 @@ The base tables:
 - `0126_specs_feature_tree_index.sql` (DOC-2.1, no transaction) builds `spec_documents_parent_idx` on `(org_id,
   parent_id) where parent_id is not null` concurrently: a feature's children, for the foreign key and for moving a
   deleted feature's children up. Expand only.
+- `0128_work_item_shared_chats.sql` (AGT-6) adds `spec_work_item_shared_chats`: an Ask the agent chat shared on a
+  work item by its owner, as a read-only copy taken when shared (`messages`, a JSON array of at most 200 messages:
+  each one's role, text, status, citations, skill titles, a Questions card's questions and the answers given;
+  `message_count`, `text_chars` of at most 400,000, the chat's `title`). One row per item and chat (sharing again
+  replaces it). `chat_id` has no foreign key, so the copy stays when the chat is deleted; it goes with the item and
+  the project; `shared_by` is set to null when the person is deleted. RLS with `org_isolation`, `platform_roles` and
+  `backup_read`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

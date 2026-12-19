@@ -228,6 +228,9 @@ const AgentChatDetails = z.strictObject({
   count: Count.optional(),
   skipped_count: Count.optional(),
   message_count: Count.optional(),
+  /** AGT-6: a chat shared on a work item (the copy's id) and the item. */
+  share_id: Uuid.optional(),
+  work_item_id: Uuid.optional(),
 })
 /** SAG-08: a status proposal decided (ids, the state, the commit; never the evidence). */
 const StatusProposalDetails = z.strictObject({
@@ -1891,6 +1894,19 @@ export const AUDIT_ACTIONS = {
     details: AgentChatDetails,
     description: 'Someone deleted one of their Ask the agent chats (its messages are removed within 24 hours).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_count: 6 },
+  },
+  // AGT-6: chats shared on work items (ids and counts; never a message).
+  'specs.agent_chat.shared': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone shared one of their Ask the agent chats on a work item of its project (again: a new copy replaced the old one); everyone who may open the item reads the copy.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', share_id: '01a2273d-97a2-7000-9e62-918f72541c99', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', message_count: 6 },
+  },
+  'specs.agent_chat.unshared': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'A chat shared on a work item was removed from it, by the person who shared it or a project Admin or Owner; the copy is deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', share_id: '01a2273d-97a2-7000-9e62-918f72541c99', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', message_count: 6 },
   },
   // SAG-08: status proposals of a check against code (ids, the state and the commit; never the evidence).
   'specs.status_proposal.accepted': {

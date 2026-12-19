@@ -1136,6 +1136,11 @@ the same as a chat that is not there, to project members, admins and other organ
 | `GET /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.attachment` (`{ attachment }`) | AGT-4.2; 600 a minute with the file route |
 | `DELETE /agent-chats/:chatId/attachments/:attachmentId` | `specs.agentChats.deleteAttachment` (204) | AGT-4.2; 120 a minute; 409 `attachment_sent` once a question took it |
 | `GET /agent-chats/:chatId/attachments/:attachmentId/file` | `specs.agentChats.readAttachment` (302 to a signed URL) | AGT-4.2; 409 `object_not_ready`, 404 once refused or failed, 410 `gone` |
+| `GET /agent-chats/:chatId/shares` | `specs.agentChats.shares` (`{ items }`) | AGT-6; the items the caller's own chat is shared on (404 for anyone else's chat) |
+| `POST /agent-chats/:chatId/shares` `{ item }` | `specs.agentChats.share` (201 `{ share }`, `Idempotency-Key`) | AGT-6; 60 an hour with unshare; the caller's own chat, a role with `specs.document.comment` (403); an item of the chat's project (400 `body.item`); a finished answer (400 `chatId`); 20 an item and 400,000 characters a copy (422 `limit_reached`); again on the same item replaces the copy |
+| `GET /work-items/:key/shared-chats` | `specs.agentChats.itemShares` (`{ items }`) | AGT-6; `specs.project.view` on the item; `canUnshare` for the sharer and `specs.project.manage` |
+| `GET /work-items/:key/shared-chats/:shareId` | `specs.agentChats.itemShare` (the summary with `messages`) | AGT-6; the copy as shared |
+| `DELETE /work-items/:key/shared-chats/:shareId` | `specs.agentChats.unshare` (204) | AGT-6; the sharer or `specs.project.manage` (403); 404 once gone |
 
 - **A chat's changes** (EDT-1, `changes.ts`): the suggestions with source `agent` and `sourceRef.agentChatId` = the
   chat (made by its agent through the Specs tools, AGT-2, or applied from its answers) and the comments its agent wrote,
@@ -1221,6 +1226,16 @@ the same as a chat that is not there, to project members, admins and other organ
   chat's own client only) read the chat's own project only when the token is bound to a turn. Kill switch
   `specs.agent_chat_skills`: off, a question with a skill answers 403 `feature_disabled`, a turn leaves skills out and
   both tools answer `feature_disabled`. The ids are in the person's export (`skillIds`).
+- **Shared chats** (AGT-6, shares.ts, migration 0128): the owner shares a read-only copy of their chat on a work item
+  of its project (`spec_work_item_shared_chats`, one row per item and chat, an upsert on sharing again): the finished
+  turns only (a turn still answered is left out whole), each message's text, status, citations, skill titles, a
+  Questions card's questions and the answers given; never its references or files. Everyone who may open the item
+  reads the copies; the sharer and the project's Admins and Owners unshare (a delete). The copy has no foreign key to
+  the chat: it stays when the chat is deleted or purged, is not in the person's export, and goes with the item.
+  `read_shared_chats` (mcp/tools/read-shared-chats.ts, `specs:read`, every client) answers an item's copies as one
+  Markdown transcript in pages of 100,000 characters; bound to a turn, the chat's own project only. Kill switch
+  `specs.agent_chat_sharing`: off, share answers 403 `feature_disabled` and the tool `feature_disabled`; reading and
+  unsharing go on.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
@@ -1295,8 +1310,8 @@ the same as a chat that is not there, to project members, admins and other organ
   delete the files of their questions with them (AGT-4.2). The personal export holds `agent-chats.json`, and
   `agent-chat-files.json` with each file under `agent-chat-files/<chat id>/`.
 
-Audit: `specs.agent_chat.turn_finished`, `.proposal_applied` and `.deleted` (ids, status, counts, cost; never a
-question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
+Audit: `specs.agent_chat.turn_finished`, `.proposal_applied`, `.deleted`, `.shared` and `.unshared` (ids, status,
+counts, cost; never a question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
 `specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
 `specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
 `specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,

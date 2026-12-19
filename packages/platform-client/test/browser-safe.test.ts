@@ -272,6 +272,12 @@
  * Linux before them, with DOC-2.1; 374,701 and 88,500 with them). `main` with TST-5.2 and EDT-2 measured 375,421 and
  * 88,546 without them, past 366 KB by 637 bytes already; 375,663 and 88,657 with them. The minified budget is now
  * 368 KB.
+ *
+ * AGT-6 (2026-12-19): the five routes of chats shared on work items and their schemas (the copy of a chat's messages,
+ * its summary, the share body), the `specs.agent_chat_sharing` flag and `read_shared_chats`'s input and output, which
+ * the chat's Share dialog and the item's Agent chats section call, add 2,444 bytes minified and 411 gzip (375,663 and
+ * 88,657 on Linux before them, with ACC-4; 378,107 and 89,068 with them), past 368 KB by 1,275 bytes. The minified
+ * budget is now 370 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -287,7 +293,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 368 * 1024, gzipBytes: 87 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 370 * 1024, gzipBytes: 87 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

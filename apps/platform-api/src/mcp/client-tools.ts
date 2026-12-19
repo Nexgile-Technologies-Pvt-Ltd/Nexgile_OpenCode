@@ -37,6 +37,9 @@
  * TST-5 adds the write tool `file_bug` (a bug filed from an execution of a test run, for TST-4's test agent), the
  * chat's client's alone (`agentOnly`): a write, so only with a turn's token that holds `specs:write`, in the chat's
  * project, at most 10 bugs an answer. A bug is a record the team triages, not a change of a spec or a work item.
+ *
+ * AGT-6 adds `read_shared_chats` (the chats people shared on a work item) to the chat's reads; coding agents have it
+ * too. With a token bound to a turn it reads only items of the chat's own project.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -59,6 +62,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_chat_attachment',
   'list_skills',
   'read_skill',
+  'read_shared_chats',
   'list_feedback_themes',
   'list_document_comments',
   'list_test_cases',

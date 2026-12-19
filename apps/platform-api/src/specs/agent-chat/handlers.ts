@@ -17,6 +17,11 @@
  * per person, each document checked with the person's own `specs.suggestion.decide` and decided through SPC-04's bulk
  * decision, whose activity and audit rows (`specs.suggestion.accepted|rejected`) it writes. Neither is behind the kill
  * switch: deciding what the agent already suggested stays possible when chats are switched off.
+ *
+ * AGT-6's shared chats (`shares.ts`): the chat's owner lists where it is shared and shares it (`specs.project.view` on
+ * the chat, then 404 for a chat that is not theirs); a work item's shared chats are read by everyone who may open the
+ * item (`specs.project.view` on it); Unshare is the sharer's or `specs.project.manage`'s (403 otherwise). Share and
+ * Unshare 60 an hour per person; Share is behind `specs.agent_chat_sharing`.
  */
 import type { SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
@@ -28,6 +33,7 @@ import { specsResolver } from '../authz.ts'
 import { specsCheckOf } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { itemResource } from '../work-items/records.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { testsEnv } from '../../testing/routes.ts'
 import { chatAttachmentHandlers } from './attachments.ts'
@@ -35,6 +41,7 @@ import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } 
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
+import { chatShares, itemShare, itemShares, shareChat, unshareChat } from './shares.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** Step 11's route rules. */
@@ -45,6 +52,12 @@ export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windo
 export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
 /** EDT-1: decisions on a chat's changes across documents. */
 export const AGENT_CHAT_DECIDES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+
+/** AGT-6: Share and Unshare, per person (each takes a copy of a whole chat, or deletes one). */
+export const AGENT_CHAT_SHARES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+
+/** AGT-6: why Share and Unshare write no audit row of the binder's. */
+export const SHARE_AUDIT = 'the module audits sharing and unsharing a chat with the copy (specs.agent_chat.shared, specs.agent_chat.unshared)'
 
 /** Why a state-changing chat route writes no audit row of the binder's. */
 export const CHAT_AUDIT = 'chats are personal; their answers, applied proposals and deletion are audited by the module (specs.agent_chat.*)'
@@ -217,6 +230,53 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         })
         traceProject(ctx, projectId)
         return result
+      },
+    },
+
+    // AGT-6: chats shared on work items (shares.ts): the owner's list and Share, the item's list and copy, Unshare
+    'specs.agentChats.shares': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await chatShares(orgScope(ctx).tx, actorOf(ctx).userId, params.chatId) }
+      },
+    },
+
+    'specs.agentChats.share': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_SHARES,
+      audit: { none: SHARE_AUDIT },
+      async handle(ctx, { params, body }) {
+        return { share: await shareChat(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.item) }
+      },
+    },
+
+    'specs.agentChats.itemShares': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await itemShares(orgScope(ctx).tx, actorOf(ctx).userId, params.key) }
+      },
+    },
+
+    'specs.agentChats.itemShare': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return itemShare(orgScope(ctx).tx, actorOf(ctx).userId, params.key, params.shareId)
+      },
+    },
+
+    'specs.agentChats.unshare': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_SHARES,
+      audit: { none: SHARE_AUDIT },
+      async handle(ctx, { params }) {
+        await unshareChat(envOf(), params.orgId, chatActor(actorOf(ctx)), params.key, params.shareId)
+        return undefined
       },
     },
   }

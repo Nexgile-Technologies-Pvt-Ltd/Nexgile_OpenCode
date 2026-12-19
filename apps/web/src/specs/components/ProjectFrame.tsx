@@ -60,13 +60,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask'
+  // AGT-6: a role that may comment may share a chat on a work item
+  const canShare = project.allowed.includes('document.comment')
   useEffect(() => {
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
-    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, page, pageLabel])
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, page, pageLabel])
   useEffect(() => () => setAgentProject(null, null), [])
   return (
     <div className={`mx-auto flex w-full ${full ? 'max-w-none' : wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>

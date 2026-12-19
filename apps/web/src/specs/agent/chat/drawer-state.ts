@@ -23,6 +23,8 @@ export interface AgentProject {
   orgSlug: string
   projectId: string
   projectKey: string
+  /** AGT-6: the person's role may comment there (`document.comment`), so they may share a chat on a work item. */
+  canShare?: boolean
 }
 
 /** What a page says the person is looking at, and the chip's words for it. */
@@ -40,6 +42,8 @@ export interface AgentTarget {
   onCiteHere?: (citation: Extract<AgentChatCitation, { kind: 'doc' }>) => boolean
   /** AGT-3.2: the skill categories the page suggests above the box (absent: what its context implies). */
   skills?: readonly SkillCategoryName[]
+  /** AGT-6: a work item's key, which the chat's Share dialog offers first. */
+  itemKey?: string
 }
 
 export interface AgentDrawerState {
@@ -55,6 +59,8 @@ export interface AgentDrawerState {
   width: number
   /** Raised each time the drawer should put the focus in its question box. */
   focusRequest: number
+  /** AGT-6: raised each time the drawer should start a new chat (**Start agent chat** on a work item). */
+  newChatRequest: number
 }
 
 export const DRAWER_WIDTH = { min: 320, max: 720, initial: 400 } as const
@@ -104,7 +110,7 @@ export function contextKey(context: AgentChatMessageContext | null | undefined):
 }
 
 const kept = readKept()
-let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, width: kept.width, focusRequest: 0 }
+let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, width: kept.width, focusRequest: 0, newChatRequest: 0 }
 const listeners = new Set<() => void>()
 /** Where the focus was when the drawer opened (given back when it closes). */
 let returnFocus: HTMLElement | null = null
@@ -148,7 +154,12 @@ export function restoreAgentChip(): void {
 
 /** The project of the page (ProjectFrame), or null when the page is not a project's. */
 export function setAgentProject(project: AgentProject | null, frame: AgentTarget | null): void {
-  const same = state.project?.projectId === project?.projectId && state.project?.orgId === project?.orgId && state.project?.orgSlug === project?.orgSlug && state.project?.projectKey === project?.projectKey
+  const same =
+    state.project?.projectId === project?.projectId &&
+    state.project?.orgId === project?.orgId &&
+    state.project?.orgSlug === project?.orgSlug &&
+    state.project?.projectKey === project?.projectKey &&
+    state.project?.canShare === project?.canShare
   if (same && contextKey(state.frame?.context) === contextKey(frame?.context) && state.frame?.label === frame?.label) return
   // a page's own target is not touched: its page sets it and takes it away (its effects may run before the frame's)
   set({ project: same ? state.project : project, frame })
@@ -202,6 +213,15 @@ export function closeAgentDrawer(opts: { restoreFocus?: boolean } = {}): void {
   else if (opts.restoreFocus !== false && typeof document !== 'undefined') document.querySelector<HTMLElement>('[data-agent-drawer-toggle]')?.focus()
 }
 
+/**
+ * AGT-6: **Start agent chat** (a work item's page): the drawer opens on a new chat whose first question carries what
+ * the page shows (its chip comes back if it was removed), with the focus in the question box.
+ */
+export function startAgentChat(opts: { from?: Element | null } = {}): void {
+  set({ removed: null, newChatRequest: state.newChatRequest + 1 })
+  openAgentDrawer(opts)
+}
+
 export function toggleAgentDrawer(opts: { from?: Element | null } = {}): void {
   if (state.open) closeAgentDrawer()
   else openAgentDrawer(opts)
@@ -247,6 +267,7 @@ export function framePageOf(tab: string | null): AgentChatContextPage | null {
 export function resetAgentDrawer(): void {
   const k = readKept()
   returnFocus = null
-  state = { project: null, frame: null, target: null, removed: null, open: k.open, width: k.width, focusRequest: 0 }
+  // the drawer remembers the last new-chat request it answered: the count goes on
+  state = { project: null, frame: null, target: null, removed: null, open: k.open, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest }
   for (const listener of [...listeners]) listener()
 }

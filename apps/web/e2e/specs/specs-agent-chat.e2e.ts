@@ -48,6 +48,11 @@
  * - SSK-2.2: the scripted turns of EDT-1.2, EDT-1 and AGT-2, which write in kinds of documents other than the one the
  *   chat is open on, first read those kinds' writing rules with `read_skill`, as the prompt tells the agent to;
  *   without it the write is refused (`rules_not_read`, tested in platform-api's turns.integration.ts).
+ * - AGT-6 (#654): on a work item the owner presses **Start agent chat**: the drawer opens on a new chat whose chip is
+ *   the item, the keyboard in its question box, and the question carries the item. **Share on work item…** says what
+ *   sharing does, offers the item, and shares on Enter. Ana (Editor) and the Viewer read the copy in the item's **Agent
+ *   chats** (no Unshare, nothing to edit; the chat itself still 404 for them); the owner's **Unshare** asks first and
+ *   removes it for everyone. axe on the dialog and the section.
  *
  * Each run prints one `[sag-09]` line with the times it measured (for the issue's closing comment).
  */
@@ -1190,5 +1195,82 @@ test.describe("EDT-8: rating the agent's comment, with runner containers", () =>
     await viewer.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/skills`)
     await expect(viewer.locator('[data-skill="review-requirements"]')).toBeVisible({ timeout: 30_000 })
     await expect(viewer.locator('[data-skill-ratings]')).toHaveCount(0)
+  })
+})
+
+/** AGT-6: the question of the chat the owner shares, and its answer. */
+const SHARE_QUESTION = 'Why does the lockout wait 15 minutes?'
+const SHARE_ANSWER = 'Because support asked for it in the review of the lockout requirement.'
+
+test.describe('AGT-6: a chat shared on a work item, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('the owner starts a chat from the item, shares it there by keyboard; an Editor and a Viewer read it on the item, read-only; Unshare removes it for everyone', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const model = await scriptedModel(body => (JSON.stringify(body?.messages ?? []).includes(SHARE_QUESTION) ? { content: SHARE_ANSWER } : undefined), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [VIEWER]: 'viewer' }, 'SH')
+    const client = clientOf(team)
+    const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lock the account after five tries' } })
+    const itemPage = specsPaths.item(team.orgSlug, target.project.key, item.key)
+
+    // Start agent chat: the drawer opens on a new chat about the item, the keyboard in its question box
+    const owner = team.owner.page
+    await owner.goto(itemPage)
+    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+    await owner.locator('[data-item-start-chat]').click()
+    const drawer = owner.locator('[data-agent-drawer]')
+    await expect(drawer.locator('[data-agent-chip="workItem"]')).toContainText(item.key)
+    await expect(drawer.locator('[data-chat-question]')).toBeFocused()
+    await owner.keyboard.type(SHARE_QUESTION)
+    await owner.keyboard.press('Enter')
+    await expect(answer(owner)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    const [mine] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id } })).items
+    const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    expect(detail.messages.find(m => m.role === 'person')?.context).toEqual({ kind: 'workItem', itemId: item.id })
+
+    // Share on work item…: the privacy words first, the item offered, Enter shares
+    await drawer.locator('[data-chat-share]').click()
+    const dialog = owner.locator('[data-settings-dialog="agent-chat-share"]')
+    await expect(dialog).toContainText(en('specs.agent.chat.share.privacyCopy'))
+    await expect(dialog.locator('[data-chat-share-item]')).toHaveValue(item.key)
+    await expect(dialog.locator('[data-chat-share-none]')).toBeVisible()
+    await expectNoSeriousViolations(owner, { include: '[data-settings-dialog="agent-chat-share"]' })
+    await dialog.locator('[data-chat-share-item]').focus()
+    await owner.keyboard.press('Enter')
+    await expect(dialog.locator('[data-chat-share-live]')).toHaveText(en('specs.agent.chat.share.done', { key: item.key }))
+    await expect(dialog.locator(`[data-chat-share-row="${item.key}"]`)).toBeVisible()
+    await owner.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+
+    // Ana (Editor) reads it on the item, read-only: no Unshare, the question and the answer
+    for (const email of [ANA, VIEWER]) {
+      const page = team.people[email]!.page
+      await page.goto(itemPage)
+      const section = page.locator('[data-item-shared-chats]')
+      const row = section.locator('[data-shared-chat]')
+      await expect(row).toHaveCount(1, { timeout: 30_000 })
+      await expect(row.locator('[data-shared-chat-title]')).toHaveText(SHARE_QUESTION)
+      await expect(row.locator('[data-shared-chat-unshare]')).toHaveCount(0)
+      await row.locator('[data-shared-chat-toggle]').click()
+      await expect(row.locator('[data-shared-message="person"]')).toContainText(SHARE_QUESTION)
+      await expect(row.locator('[data-shared-message="agent"]')).toContainText(SHARE_ANSWER)
+      await expect(row.locator('[data-shared-chat-toggle]')).toHaveAttribute('aria-expanded', 'true')
+      await expectNoSeriousViolations(page, { include: '[data-item-shared-chats]' })
+      // nothing in the copy can be changed, and the chat itself stays the owner's
+      await expect(row.locator('textarea, input')).toHaveCount(0)
+      expect((await page.request.get(`/api/v1/orgs/${team.orgId}/agent-chats/${mine!.id}`)).status()).toBe(404)
+    }
+
+    // the owner unshares from the item, after a confirmation: gone for everyone
+    await owner.goto(itemPage)
+    await owner.locator('[data-shared-chat-unshare]').click()
+    await owner.locator('[data-settings-dialog="shared-chat-unshare"] button[type="submit"]').click()
+    await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible()
+    const ana = team.people[ANA]!.page
+    await ana.reload()
+    await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
   })
 })

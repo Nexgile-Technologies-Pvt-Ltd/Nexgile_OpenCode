@@ -13,6 +13,7 @@
  *   whether it is open are kept per browser.
  * - Not on the project's own Agent page, which shows the same chats in full.
  * - AGT-3.2: above the question box, the skills of the page's categories (a work item's, a requirements document's…).
+ * - AGT-6: the chat's Share on work item offers the work item the page shows.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,6 +47,8 @@ export const AGENT_DRAWER_ID = 'spec-agent-drawer'
 const WIDTH_STEP = 16
 /** The last focus request the drawer answered (it outlives a drawer that closed). */
 let handledFocus = 0
+/** AGT-6: the last new-chat request the drawer answered. */
+let handledNewChat = 0
 
 /**
  * Alt+J anywhere in a project (the editor included, before it sees the key): opens the drawer and focuses its question
@@ -224,6 +227,13 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     else aside.current?.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
   }, [s.focusRequest])
 
+  // AGT-6: Start agent chat on a work item: a new chat (its first question carries the item)
+  useEffect(() => {
+    if (s.newChatRequest === handledNewChat) return
+    handledNewChat = s.newChatRequest
+    void store.open(null)
+  }, [s.newChatRequest, store])
+
   // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)
   const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return
@@ -238,6 +248,9 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   // AGT-4.3: the @ picker searches the project, and files are attached to its chats
   const pick = useMemo(() => ({ client, orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   const removed = chip === null && s.removed !== null ? shown : null
+  // AGT-6: Share on work item offers the item the page shows
+  const itemKey = shown?.itemKey ?? null
+  const share = useMemo(() => ({ client, orgId: project.orgId, canShare: project.canShare === true, itemKey }), [client, project.orgId, project.canShare, itemKey])
 
   return (
     <aside
@@ -278,6 +291,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           changes={changes}
           pick={pick}
           skills={skills}
+          share={share}
           {...(onCiteHere ? { onCiteHere } : {})}
         />
       </div>

@@ -175,6 +175,19 @@ a heading's link opens the document at that heading. A heading that was renamed 
   linked to the items picked; picking a spec keeps items linked to any of its documents
   ([work-item-views.md](work-item-views.md#one-query-for-every-view)).
 
+## Agent chats
+
+The item page's **Agent chats** section (AGT-6) lists the Ask the agent chats their owners shared on the item, newest
+first, with who shared each and when. They are read-only copies of the chats as they were when shared; **Show chat**
+shows the questions and answers. Everyone who can open the item reads them. The person who shared a chat and the
+project's Admins and Owners see **Unshare**, which asks first and removes it for everyone. A chat is shared from the
+chat itself, never from here and never on its own ([ask-the-agent.md](ask-the-agent.md#sharing-a-chat-on-a-work-item)).
+Deleting the item deletes its shared chats; deleting a chat leaves its copy on the item.
+
+**Start agent chat**, beside **Work on this**, opens the agent drawer on a new chat about the item: the drawer's chip
+names it, and the keyboard is in the question box. A coding agent reads the shared chats with `read_shared_chats`
+([mcp.md](mcp.md#read_shared_chats)).
+
 ## Bugs from tests
 
 A bug of the project's tests (TST-5, [tests.md](tests.md#bugs)) is promoted to the work items that fix it: **Link** an

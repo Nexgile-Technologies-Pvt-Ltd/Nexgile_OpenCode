@@ -78,7 +78,7 @@ import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowl
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES } from './specs-work-items.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
 import { SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -157,6 +157,10 @@ export const AGENT_CHAT_LIMITS = {
   attachmentNameChars: 200,
   /** AGT-3: skills one answer records (the one the person chose, then each one the agent read with `read_skill`). */
   skillsPerMessage: 20,
+  /** AGT-6: chats shared on one work item (unshare one to share another). */
+  sharedChatsPerItem: 20,
+  /** AGT-6: characters of one shared chat's copy, its messages together (a longer chat cannot be shared). */
+  sharedChatChars: 400_000,
 } as const
 
 /** AGT-4.2: what a file attached to a question may be: the knowledge formats and the four image types. */
@@ -893,8 +897,72 @@ export const DecideAgentChatChangesResult = z.strictObject({
 })
 export type DecideAgentChatChangesResult = z.infer<typeof DecideAgentChatChangesResult>
 
+/**
+ * AGT-6: one message of a chat shared on a work item, as it was when it was shared: its text (an answer's citation
+ * markers stay, with `citations`), the skills it used by title, and a Questions card's questions or the answers to
+ * one. Streaming messages are left out.
+ */
+export const SharedAgentChatMessage = z.strictObject({
+  role: z.enum(AGENT_CHAT_MESSAGE_ROLES),
+  text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+  status: z.enum(['done', 'failed', 'canceled']),
+  citations: z.array(AgentChatCitation).max(AGENT_CHAT_LIMITS.citationsPerMessage),
+  skills: z.array(z.string().max(200)).max(AGENT_CHAT_LIMITS.skillsPerMessage),
+  /** An answer's Questions card (GRN-2): each question with its options (none: a free-text question). */
+  questions: z
+    .array(z.strictObject({ text: z.string().max(AGENT_CHAT_LIMITS.questionChars * 2), options: z.array(z.string().max(AGENT_CHAT_LIMITS.optionChars * 2)).max(AGENT_CHAT_LIMITS.optionsMax) }))
+    .max(AGENT_CHAT_LIMITS.questionsPerCard)
+    .optional(),
+  /** A person's answers to a card: each question with the option or text given, or skipped, and the note. */
+  answers: z
+    .strictObject({
+      skipped: z.boolean(),
+      items: z.array(z.strictObject({ question: z.string().max(AGENT_CHAT_LIMITS.questionChars * 2), answer: z.string().max(AGENT_CHAT_LIMITS.answerChars * 2) })).max(AGENT_CHAT_LIMITS.questionsPerCard),
+      note: z.string().max(AGENT_CHAT_LIMITS.noteChars * 2).nullable(),
+    })
+    .optional(),
+  createdAt: Timestamp,
+})
+export type SharedAgentChatMessage = z.infer<typeof SharedAgentChatMessage>
+
+/**
+ * AGT-6: a chat its owner shared on a work item: a read-only copy that everyone who may open the item reads, until the
+ * owner unshares it (or the item's project Admins and Owners remove it). The copy is the project's: it stays when the
+ * chat is deleted and is not part of the owner's personal export.
+ */
+export const SharedAgentChatSummary = z.strictObject({
+  id: Id,
+  /** The chat it copies (only its owner can open the chat itself). */
+  chatId: Id,
+  item: z.strictObject({ id: Id, key: z.string().max(40), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4) }),
+  title: z.string().max(AGENT_CHAT_LIMITS.titleChars),
+  messageCount: z.number().int().min(0).max(AGENT_CHAT_LIMITS.messagesPerChat),
+  /** Who shared it; null once their account was deleted. */
+  sharedBy: Id.nullable(),
+  sharedByName: z.string().max(200).nullable(),
+  /** When it was shared, or shared again (which takes a new copy). */
+  sharedAt: Timestamp,
+  /** The reader may unshare it: they shared it, or they manage the project. */
+  canUnshare: z.boolean(),
+})
+export type SharedAgentChatSummary = z.infer<typeof SharedAgentChatSummary>
+
+export const SharedAgentChat = SharedAgentChatSummary.extend({
+  messages: z.array(SharedAgentChatMessage).max(AGENT_CHAT_LIMITS.messagesPerChat),
+})
+export type SharedAgentChat = z.infer<typeof SharedAgentChat>
+
+/** AGT-6: share a chat on a work item of its project, by the item's key (NEX-12) or id. */
+export const ShareAgentChatBody = z.strictObject({ item: WorkItemRef })
+export type ShareAgentChatBody = z.infer<typeof ShareAgentChatBody>
+
+export const SharedAgentChatList = z.strictObject({ items: z.array(SharedAgentChatSummary).max(AGENT_CHAT_LIMITS.sharedChatsPerItem * 50) })
+export type SharedAgentChatList = z.infer<typeof SharedAgentChatList>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
+const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
+const ItemShareParams = z.strictObject({ orgId: Id, key: WorkItemRef, shareId: Id })
 const AttachmentParams = z.strictObject({ orgId: Id, chatId: Id, attachmentId: Id })
 const AttachmentAnswer = z.strictObject({ attachment: AgentChatAttachment })
 
@@ -1055,6 +1123,61 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: AttachmentParams,
     response: { kind: 'redirect' },
     status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-6: the work items the caller's own chat is shared on. */
+  'specs.agentChats.shares': defineRoute({
+    id: 'specs.agentChats.shares',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/shares',
+    params: ChatParams,
+    response: SharedAgentChatList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-6: share the caller's own chat on a work item of its project (again: a new copy replaces the old one). */
+  'specs.agentChats.share': defineRoute({
+    id: 'specs.agentChats.share',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/shares',
+    params: ChatParams,
+    body: ShareAgentChatBody,
+    response: z.strictObject({ share: SharedAgentChatSummary }),
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 1024,
+  }),
+  /** AGT-6: the chats shared on a work item, for everyone who may open it. */
+  'specs.agentChats.itemShares': defineRoute({
+    id: 'specs.agentChats.itemShares',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/shared-chats',
+    params: ItemShareListParams,
+    response: SharedAgentChatList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-6: one chat shared on a work item, with its messages as they were shared. */
+  'specs.agentChats.itemShare': defineRoute({
+    id: 'specs.agentChats.itemShare',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId',
+    params: ItemShareParams,
+    response: SharedAgentChat,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** AGT-6: remove a shared chat from a work item: the person who shared it, or the project's Admins and Owners. */
+  'specs.agentChats.unshare': defineRoute({
+    id: 'specs.agentChats.unshare',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId',
+    params: ItemShareParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

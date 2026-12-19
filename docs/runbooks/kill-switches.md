@@ -338,6 +338,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.skill_rules --enabled true`. A turn that is running keeps the prompt it started with;
   its writes stop waiting at the next flag read. Runbook: [specs-agent-chat.md](specs-agent-chat.md#skill-rules).
 
+### specs.agent_chat_sharing
+
+- **When**: sharing Ask the agent chats on work items (AGT-6) misbehaves: copies shown to people who should not read
+  them, a flood of shares, or `read_shared_chats` putting too much text in agents' prompts.
+- **What people see**: **Share** in a chat answers 403 `feature_disabled` ("Sharing chats is turned off for now.") and
+  the button goes once the page reads the switch again (within a minute); the agent's and coding agents'
+  `read_shared_chats` answers `feature_disabled`. **Keeps working**: the chats themselves, the copies already shared
+  (read on their items) and **Unshare** (in the chat's dialog and on the item), so a copy can still be taken down.
+- **Command and back on**: `kill specs.agent_chat_sharing` (or `set specs.agent_chat_sharing --deny-org <slug>` for
+  one organisation), then `set specs.agent_chat_sharing --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#shared-chats).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
