@@ -114,7 +114,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-pr-sync.md](specs-pr-sync.md) | SPC-12 | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket | 2026-12-03 |
 | [specs-drift-checks.md](specs-drift-checks.md) | SAG-06 | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket | 2026-12-03 |
 | [specs-feedback.md](specs-feedback.md) | SAG-05 | `SpecsFeedbackFormSpam`, `SpecsFeedbackFormErrors` (SAG-05); also rotating a form's link, the switch `specs.feedback_form` and removing spam | ticket | 2026-12-03 |
-| [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-03 |
+| [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-19 |
 | [specs-propagation.md](specs-propagation.md) | OPS-04 | `SpecsEditPropagationP95` | page | 2026-12-10 |
 | [specs-search-index.md](specs-search-index.md) | SPC-14 | `SpecsSearchIndexBehind` (SPC-14); also rebuilding a project's search index | ticket | 2026-12-04 |
 | [specs-search-slow.md](specs-search-slow.md) | SPC-14 | `SpecsSearchSlow` (SPC-14) | ticket | 2026-12-04 |
