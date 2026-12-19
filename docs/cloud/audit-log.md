@@ -417,6 +417,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.attachment.added` | `spec_attachment` | `project_id`, `attachment_id`, `target_type`, `target_id`, `content_type`, `size_bytes` |  | An image or a file was attached to a spec document, a comment or a work item, and passed its checks (ids, type and size). |
 | `specs.attachment.deleted` | `spec_attachment` | `project_id`, `attachment_id`, `target_type`, `target_id`, `content_type`, `size_bytes` |  | An attachment was deleted; a document image a version still uses stays readable until no version uses it. |
 | `specs.work_items.bulk_updated` | `spec_project` | `count`, `changed`, `fields` |  | Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row. |
+| `specs.work_items.exported` | `spec_project` | `rows`, `columns`, `filters` |  | Someone downloaded a view of a project's work items as CSV: how many rows, which columns, and which filters were set (their names, never their values). |
 | `specs.view.created` | `saved_view` | `viewId`, `kind`, `shared` |  | Someone saved a view of work items (table, board or roadmap), for themselves or shared with the project. |
 | `specs.view.shared` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`). |
 | `specs.view.deleted` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was deleted (by its owner, or a shared one by an admin). |

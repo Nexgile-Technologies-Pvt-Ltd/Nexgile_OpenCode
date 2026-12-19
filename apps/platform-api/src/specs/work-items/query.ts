@@ -371,6 +371,13 @@ async function waitsForOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string
 
 // ---- groups ----
 
+/** WI-6: how many items the filters keep (an export over its limit is refused before anything is read). */
+export async function countItems(tx: OrgTx, scope: QueryScope, filters: WorkItemFilters): Promise<number> {
+  const f = await resolvePhaseFilter(tx, scope, filters)
+  const [{ total }] = (await tx.named('specs.work_items.count')<{ total: number }>`select count(*)::int as total from ${fromClause(tx, scope)} where ${whereClause(tx, scope, f)}`) as [{ total: number }]
+  return total
+}
+
 const MAX_GROUPS = 1000
 
 /** The count of items per value of `groupBy` among those the filters keep, and their total. */

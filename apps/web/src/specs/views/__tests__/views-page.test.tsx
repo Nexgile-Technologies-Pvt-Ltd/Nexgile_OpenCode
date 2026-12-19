@@ -10,6 +10,9 @@ import { en, ORG_ID, PROJECT_ID, project, render, textOf } from '../../__tests__
 import { matchSpecsRoute, myWorkPath } from '../../paths'
 import { onProjectEvent } from '../../versions/store'
 import { bulkSetOf, EMPTY_BULK } from '../BulkBar'
+import { exportProblem } from '../ExportCsv'
+import { SpecsProblemNotice } from '../../components/parts'
+import { specsProblem } from '../../specs-errors'
 import { NO_LOOKUPS, type CellActions } from '../cells'
 import { columnsOfLayout, DEFAULT_COLUMNS, MY_WORK_COLUMNS } from '../model/columns'
 import { builtInState, MY_WORK_DEFAULT } from '../model/query-url'
@@ -236,6 +239,27 @@ describe('the workspace', () => {
     expect(text).toContain(`${en('specs.workItems.field.phase')}: ${en('specs.views.filters.phaseCurrent')}`)
     expect(phaseMenu).toContain('data-filter-value="current" checked=""')
     expect(phaseMenu).not.toContain('data-filter-value="next" checked=""')
+  })
+
+  test('WI-6: Export CSV is on the table of a project, not on the board, the roadmap or "My work"; a view over the limit says how many items it has', async () => {
+    const { client, store } = await ready(() => ({ items: [item(1)], nextCursor: null }))
+    const exportClient = { download: () => Promise.reject(new Error('not in this test')) }
+    const table = render(<ViewsWorkspace org={org} project={project()} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)
+    expect(table).toContain('data-export-csv=""')
+    expect(textOf(table)).toContain(en('specs.views.export.button'))
+    // a Viewer may export what they see
+    const viewer = { ...project(), role: 'viewer', allowed: ['specs.project.view'] } as never
+    expect(render(<ViewsWorkspace org={org} project={viewer} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)).toContain('data-export-csv=""')
+    expect(render(<ViewsWorkspace org={org} project={project()} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)).not.toContain('data-export-csv')
+    expect(render(<ViewsWorkspace org={org} project={null} client={client} exportClient={exportClient} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" />)).not.toContain('data-export-csv')
+    expect(render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)).not.toContain('data-export-csv')
+
+    const over = exportProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'rows_per_export', max: 10_000, count: 12_345 } }))
+    expect(over).toEqual({ key: 'specs.views.export.tooMany', values: { total: '12,345', max: '10,000' } })
+    expect(textOf(render(<SpecsProblemNotice problem={over} />))).toBe('This view has 12,345 items, and an export holds at most 10,000. Narrow the filters to export it.')
+    // another limit, a failure or a refusal: the Specs pages' own words
+    expect(exportProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'links_per_item', max: 1 } })).key).not.toBe('specs.views.export.tooMany')
+    expect(exportProblem(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' })).key).toBe(specsProblem(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' })).key)
   })
 
   test('a Viewer reads only; the empty table says so; "My work" has no group rows, bulk bar or sharing', async () => {

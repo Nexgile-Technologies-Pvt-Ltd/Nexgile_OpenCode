@@ -1916,6 +1916,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SPC-11. The query routes name A's project (or only A's organisation: "My work" and its views); the others A's
   // item, phase or view.
   'specs.workItems.groups': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { groupBy: 'status' } })),
+  'specs.workItems.export': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { columns: 'key,title,status' } })),
   'specs.workItems.bulk': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { items: [{ key: i.key, version: 1 }], set: { priority: 'urgent' } } })),
   'specs.workItems.move': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, after: i.otherKey, status: 'in_review' } })),
   'specs.workItems.myWork': {

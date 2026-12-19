@@ -3,10 +3,11 @@
  * `fields`), the sort key behind its header and what it edits in place. A view's layout keeps the columns chosen, their
  * order and widths (`ViewLayout.columns`); an id this version does not know is left out.
  */
-import { ViewLayout, type WorkItemGroupField, type WorkItemQueryField, type WorkItemSortKey } from '@nexgile/platform-client'
+import { ViewLayout, WORK_ITEM_DEFAULT_COLUMNS, WORK_ITEM_TABLE_COLUMNS, type WorkItemGroupField, type WorkItemQueryField, type WorkItemSortKey, type WorkItemTableColumn } from '@nexgile/platform-client'
 
-export const TABLE_COLUMNS = ['key', 'title', 'status', 'priority', 'type', 'assignee', 'phase', 'labels', 'start', 'due', 'spec', 'pullRequests', 'updated'] as const
-export type TableColumnId = (typeof TABLE_COLUMNS)[number]
+/** The table's columns, in their order: the API's list, which the CSV export (WI-6) writes too. */
+export const TABLE_COLUMNS = WORK_ITEM_TABLE_COLUMNS
+export type TableColumnId = WorkItemTableColumn
 
 /** What a cell edits in place. */
 export type CellEdit = 'status' | 'priority' | 'type' | 'assignee' | 'phase' | 'labels' | 'startDate' | 'dueDate'
@@ -45,7 +46,7 @@ export const COLUMNS: Readonly<Record<TableColumnId, ColumnDef>> = {
 }
 
 /** A project's table when its view keeps no columns. */
-export const DEFAULT_COLUMNS: readonly TableColumnId[] = ['key', 'title', 'status', 'priority', 'assignee', 'phase', 'due', 'updated']
+export const DEFAULT_COLUMNS: readonly TableColumnId[] = WORK_ITEM_DEFAULT_COLUMNS
 
 /** "My work"'s table (the key names the project). */
 export const MY_WORK_COLUMNS: readonly TableColumnId[] = ['key', 'title', 'status', 'priority', 'due', 'updated']

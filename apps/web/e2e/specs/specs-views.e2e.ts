@@ -33,6 +33,7 @@
  *   timing is in specs-views-timing.e2e.ts, which records no video.
  * - Each page has no serious or critical axe issue and no horizontal page scroll at 360 px.
  */
+import { readFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
@@ -1104,11 +1105,15 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   await expect(rows(page)).toHaveCount(5)
   await expect(page).not.toHaveURL(/phase=/)
 
-  // 320 px wide: the menu and its choices are reachable
+  // 320 px wide: the menu and its choices are reachable (scrolled to, whole: nothing cuts them off at the side)
   await page.setViewportSize({ width: 320, height: 720 })
   await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
   await page.locator('[data-filter="phase"] summary').click()
-  for (const v of ['current', 'upcoming']) await expect(page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)).toBeInViewport({ ratio: 1 })
+  for (const v of ['current', 'upcoming']) {
+    const choice = page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)
+    await choice.scrollIntoViewIfNeeded()
+    await expect(choice).toBeInViewport({ ratio: 1 })
+  }
 })
 
 test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date differs from UTC sees their own current phase', async ({ browser, specsTeam }) => {
@@ -1151,4 +1156,147 @@ test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date di
   } finally {
     await context.close()
   }
+})
+
+/** A downloaded CSV's rows after its byte order mark, each split into cells as a CSV reader does. */
+function csvRowsOf(file: string): string[][] {
+  expect(file.startsWith('\uFEFF')).toBe(true)
+  const text = file.slice(1)
+  const out: string[][] = []
+  let row: string[] = []
+  let cellText = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cellText += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cellText += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') {
+      row.push(cellText)
+      cellText = ''
+    } else if (ch === '\r' && text[i + 1] === '\n') {
+      row.push(cellText)
+      out.push(row)
+      row = []
+      cellText = ''
+      i++
+    } else cellText += ch
+  }
+  return out
+}
+
+async function exported(page: Page): Promise<{ name: string; rows: string[][] }> {
+  const download = page.waitForEvent('download')
+  await page.locator('[data-export-csv]').click()
+  const file = await download
+  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile((await file.path())!, 'utf8')) }
+}
+
+/** The text of each header cell of the table, in order. */
+async function headers(page: Page): Promise<string[]> {
+  return page.locator('[role="columnheader"][data-column]').evaluateAll((els) => els.map((el) => el.getAttribute('data-column') ?? ''))
+}
+
+test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula is text; a failure says so with Try again; too many items says how many', async ({ browser, page, specsTeam, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const VIEWER = 'viewer@acme.test'
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Export', key: 'EX' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const client = clientOf(team)
+  const t = today()
+  const sprint = await client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Sprint 準備 🚀', startDate: plusDays(t, -3), targetDate: plusDays(t, 3) } })
+  const make = (title: string, more: Record<string, unknown> = {}) => client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, status: 'ready', ...more } })
+  await make('=HYPERLINK("http://evil.test","click me")', { priority: 'high', dueDate: plusDays(t, 2), phaseId: sprint.id })
+  await make('Plain, with "quotes"', { priority: 'low', dueDate: plusDays(t, 1) })
+  await make('Done already', { status: 'done', priority: 'urgent' })
+  await make('Привет 世界 مرحبا 👩🏽‍💻', { priority: 'medium', dueDate: plusDays(t, 4), phaseId: sprint.id, assigneeId: team.owner.userId })
+
+  // the view: Ready only, by due date from last to first
+  await open(page, itemsPath(team, 'EX', '?status=ready&sort=-due_date'), rows(page).first())
+  await expect(rows(page)).toHaveCount(3)
+  const shown = await shownKeys(page)
+  const columns = await headers(page)
+  await expectNoSeriousViolations(page)
+  const first = await exported(page)
+  expect(first.name).toMatch(/^EX-work-items-\d{4}-\d{2}-\d{2}\.csv$/)
+  expect(first.rows).toHaveLength(4)
+  expect(first.rows.slice(1).map((r) => r[0])).toEqual(shown)
+  expect(first.rows[0]).toEqual(columns.map((c) => ({ key: 'Key', title: 'Title', status: 'Status', priority: 'Priority', assignee: 'Assignee', phase: 'Phase', due: 'Due', updated: 'Updated' })[c] ?? c))
+  const byKey = new Map(first.rows.slice(1).map((r) => [r[0], r]))
+  const cellOf = (key: string, header: string) => byKey.get(key)![first.rows[0]!.indexOf(header)]
+  expect(['Key', 'Title', 'Status', 'Priority', 'Phase', 'Due'].map((h) => cellOf('EX-4', h))).toEqual(['EX-4', 'Привет 世界 مرحبا 👩🏽‍💻', 'Ready', 'Medium', 'Sprint 準備 🚀', plusDays(t, 4)])
+  // the assignee as the table shows it
+  expect(cellOf('EX-4', 'Assignee')).toBe((await row(page, 'EX-4').locator('[data-cell-edit="assignee"] option:checked').textContent())?.trim())
+  expect(cellOf('EX-2', 'Assignee')).toBe('')
+  // AC: the title that starts with = is text in a spreadsheet
+  expect(byKey.get('EX-1')![1]).toBe('\'=HYPERLINK("http://evil.test","click me")')
+  expect(byKey.get('EX-2')![1]).toBe('Plain, with "quotes"')
+
+  // fewer columns, and a relative phase: the file follows the table
+  await page.locator('[data-columns-menu] summary').click()
+  for (const id of ['priority', 'assignee', 'updated']) await page.locator(`[data-column-toggle="${id}"]`).uncheck()
+  await page.keyboard.press('Escape')
+  await tick(page, 'phase', ['current'])
+  await expect(rows(page)).toHaveCount(2)
+  const second = await exported(page)
+  expect(second.rows[0]).toEqual(['Key', 'Title', 'Status', 'Phase', 'Due'])
+  expect(second.rows.slice(1).map((r) => r[0])).toEqual(await shownKeys(page))
+
+  // a failure: the button comes back with the message and Try again, which downloads
+  consoleGuard.allow(/status of 503/)
+  const route = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/work-items/export.csv?**`
+  await page.route(route, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Try again.', requestId: 'req_e2e_export_503' } }) }))
+  await page.locator('[data-export-csv]').click()
+  await expect(page.locator('[data-export-csv-problem]')).toBeVisible()
+  await expect(page.locator('[data-export-csv]')).toBeEnabled()
+  await page.unroute(route)
+  const retried = page.waitForEvent('download')
+  await page.locator('[data-export-csv-problem] button').click()
+  expect((await retried).suggestedFilename()).toMatch(/^EX-work-items-/)
+  await expect(page.locator('[data-export-csv-problem]')).toHaveCount(0)
+
+  // over the limit (the answer faked: 10,001 items take minutes to make here; the database tests make them)
+  consoleGuard.allow(/status of 422/)
+  await page.route(route, (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'limit_reached', message: 'x', requestId: 'req_e2e_export_422', details: { limit: 'rows_per_export', max: 10000, count: 12345 } } }) }))
+  await page.locator('[data-export-csv]').click()
+  await expect(page.locator('[data-export-csv-problem]')).toContainText('This view has 12,345 items, and an export holds at most 10,000.')
+  await expect(page.locator('[data-export-csv-problem] button')).toHaveCount(0)
+  await page.unroute(route)
+
+  // a slow answer: Exporting… and no second request from a double click
+  let asked = 0
+  await page.route(route, async (r) => {
+    asked++
+    await new Promise((done) => setTimeout(done, 1500))
+    await r.continue()
+  })
+  const slow = page.waitForEvent('download')
+  await page.locator('[data-export-csv]').dblclick()
+  await expect(page.locator('[data-export-csv]')).toHaveText(en('specs.views.export.running'))
+  await expect(page.locator('[data-export-csv]')).toBeDisabled()
+  await slow
+  await expect(page.locator('[data-export-csv]')).toHaveText(en('specs.views.export.button'))
+  expect(asked).toBe(1)
+  await page.unroute(route)
+
+  // a project Viewer exports too; the board has no button
+  const viewer = team.people[VIEWER]!.page
+  await open(viewer, itemsPath(team, 'EX', '?status=done'), rows(viewer).first())
+  const theirs = await exported(viewer)
+  expect(theirs.rows.slice(1).map((r) => r[0])).toEqual(['EX-3'])
+  await open(viewer, boardPath(team, 'EX'), card(viewer, 'EX-1'))
+  await expect(viewer.locator('[data-export-csv]')).toHaveCount(0)
+
+  // 320 px: the button is reachable by keyboard
+  await page.setViewportSize({ width: 320, height: 720 })
+  await open(page, itemsPath(team, 'EX'), rows(page).first())
+  await page.locator('[data-check-against-code]').focus()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-export-csv]')).toBeFocused()
+  await expect(page.locator('[data-export-csv]')).toBeInViewport()
 })

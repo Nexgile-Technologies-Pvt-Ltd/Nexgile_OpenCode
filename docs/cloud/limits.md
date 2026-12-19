@@ -410,6 +410,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.delete` (DELETE /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.events` (GET /api/v1/orgs/:orgId/work-items/:key/events) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WI-6 |
 | `specs.workItems.generate` (POST /api/v1/orgs/:orgId/specs/:specId/work-items/generate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.get` (GET /api/v1/orgs/:orgId/work-items/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.groups` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
@@ -795,6 +796,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One work item query (list, groups, "My work") | request | 200 items a page (25 by default), 50 values a filter, 2 sort keys, a cursor of 2,048 characters | — | 400 `validation_failed` | SPC-11 |
 | Groups one count answers | request | 1,000 people, phases or labels (the largest) | — | `truncated: true` | SPC-11 |
 | Items one bulk edit changes | request | 200 | — | 400 `validation_failed` | SPC-11 |
+| Items one CSV export of a view holds | request | 10,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) with the view's count; nothing is written | WI-6 |
 | Personal saved views | person and spec project (or "My work") | 100 | — | 422 `limit_reached` (`details.limit`: `saved_views_per_person`) | SPC-11 |
 | Shared saved views | spec project | 50 | — | 422 `limit_reached` (`details.limit`: `shared_views_per_project`) | SPC-11 |
 | Phases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `phases_per_project`) | SPC-11 |

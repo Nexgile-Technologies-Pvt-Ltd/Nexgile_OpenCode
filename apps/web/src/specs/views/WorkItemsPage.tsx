@@ -13,6 +13,7 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
+import type { ExportClient } from './ExportCsv'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
@@ -60,7 +61,7 @@ export function usePhases(client: SpecsClient, orgId: string, projectId: string)
   return [phases, reload]
 }
 
-function ItemsController({ org, project, client, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; kind: ViewKind }) {
+function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const people = useProjectPeople(client, org.orgId, project.id)
   const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
@@ -70,11 +71,11 @@ function ItemsController({ org, project, client, kind }: { org: CurrentOrg; proj
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" full={kind !== 'table'}>
-      <ViewsWorkspace org={org} project={project} client={client} lookups={lookups} onPhasesChanged={reloadPhases} kind={kind} phases={phases} />
+      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} kind={kind} phases={phases} />
     </ProjectFrame>
   )
 }
 
-export default function WorkItemsPage({ projectKey, client = platform, kind = 'table' }: { projectKey: string; client?: SpecsClient; kind?: ViewKind }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}:${kind}`} org={org} project={project} client={client} kind={kind} />} />
+export default function WorkItemsPage({ projectKey, client = platform, exportClient = platform, kind = 'table' }: { projectKey: string; client?: SpecsClient; exportClient?: ExportClient; kind?: ViewKind }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}:${kind}`} org={org} project={project} client={client} exportClient={exportClient} kind={kind} />} />
 }

@@ -654,6 +654,36 @@ export const WorkItemQuery = z
 export type WorkItemQuery = z.output<typeof WorkItemQuery>
 export type WorkItemQueryInput = z.input<typeof WorkItemQuery>
 
+/**
+ * WI-6: the columns of the views' table, in their own order (`apps/web/src/specs/views/model/columns.ts` shows them),
+ * which `GET …/work-items/export.csv` writes when `columns` names them.
+ */
+export const WORK_ITEM_TABLE_COLUMNS = ['key', 'title', 'status', 'priority', 'type', 'assignee', 'phase', 'labels', 'start', 'due', 'spec', 'pullRequests', 'updated'] as const
+export type WorkItemTableColumn = (typeof WORK_ITEM_TABLE_COLUMNS)[number]
+
+/** The table's columns when a view keeps none (the CSV's too, when `columns` is left out). */
+export const WORK_ITEM_DEFAULT_COLUMNS: readonly WorkItemTableColumn[] = ['key', 'title', 'status', 'priority', 'assignee', 'phase', 'due', 'updated']
+
+export const WORK_ITEM_EXPORT_LIMITS = {
+  /** Rows one CSV export holds: a view with more is refused (422 `limit_reached`), never cut. */
+  rows: 10_000,
+} as const
+
+/**
+ * `GET …/spec-projects/:projectId/work-items/export.csv` (WI-6): the view's filters and sort (as the list takes them),
+ * the visible columns in their order (`columns`, the key and title always among them), and the viewer's time zone for
+ * the relative phase filters. Strict, as the list's query.
+ */
+export const WorkItemExportQuery = z
+  .strictObject(workItemFilterShape)
+  .omit({ fields: true })
+  .extend({
+    columns: valuesOf(z.enum(WORK_ITEM_TABLE_COLUMNS), 'columns').optional(),
+    tz: TimeZone.optional(),
+  })
+export type WorkItemExportQuery = z.output<typeof WorkItemExportQuery>
+export type WorkItemExportQueryInput = z.input<typeof WorkItemExportQuery>
+
 /** SPC-10's name of the list's query. */
 export const WorkItemListQuery = WorkItemQuery
 export type WorkItemListQuery = WorkItemQueryInput
@@ -1051,6 +1081,16 @@ export const SPECS_WORK_ITEM_ROUTES = {
     params: ProjectParams,
     query: WorkItemGroupsQuery,
     response: WorkItemGroups,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.export': defineRoute({
+    id: 'specs.workItems.export',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/export.csv',
+    params: ProjectParams,
+    query: WorkItemExportQuery,
+    response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session',
     scope: 'org',
   }),

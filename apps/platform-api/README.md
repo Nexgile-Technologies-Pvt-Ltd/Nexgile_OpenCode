@@ -1113,6 +1113,7 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 |---|---|---|
 | `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|current\|previous\|next\|past\|upcoming\|<id>&tz=<IANA time zone>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters&tz=` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items/export.csv?…filters&sort=&columns=<table columns>&tz=` (WI-6) | `specs.workItems.export` → `text/csv` (a file; 422 `limit_reached` `rows_per_export` over 10,000 items; 10 a minute per person) | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
 | `GET /work-items?…` (the same query; `assignee` defaults to `me`) | `specs.workItems.myWork` | `org.read`, then only projects the person can view |
@@ -1155,6 +1156,15 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 - **Phases** (`spec_project_phases`): names unique in a project ignoring case (409 `conflict`, `phase_name_taken`), a
   position (the others shift), dates; at most 200 (422). Deleting one moves its items to no phase, each with a new
   version and a history row. Events `specs.phase.created|updated|deleted`.
+- **CSV export** (WI-6, `export-csv.ts`): the list's filters and sort (`WorkItemExportQuery`: no `fields`, `limit` or
+  `cursor`; `columns` are the table's column ids, key and title always first when left out, the table's defaults when
+  none). It counts first (`specs.work_items.count`) and refuses more than `WORK_ITEM_EXPORT_LIMITS.rows` (10,000) with
+  422 `limit_reached` (`details`: `limit: 'rows_per_export'`, `max`, `count`), then reads at most that many with
+  `queryItems` and the phases' and live specs' names. The file: a UTF-8 byte order mark, a header row of en.json's column
+  names, CRLF lines, en.json's words for statuses, priorities and types; each cell through `csvCell`
+  (`@nexgile/shared/audit/csv`: `=`, `+`, `-`, `@`, tab and carriage return get a leading `'`). An `authz-only` route
+  (a file answer): it reads and writes `specs.work_items.exported` (rows, columns, filter names) in one `withOrg` of
+  its own; `Content-Disposition` names `<KEY>-work-items-<date>.csv`, `Cache-Control: private, no-store`.
 - **Phases relative to today** (WI-5, `phase-filters.ts`): `phase=current|previous|next|past|upcoming` is replaced,
   before the query is built, by the ids of the dated phases it names today (`specs.work_items.dated_phases`; the
   project's phases, or every project's for "My work", each project on its own), so a saved view keeps the word and
@@ -1174,8 +1184,9 @@ values, and the time) for a query over 1 s. Alert `SpecsWorkItemsListSlow` in `i
 runbook [specs-work-items-list-slow.md](../../docs/runbooks/specs-work-items-list-slow.md).
 
 Tests: `src/specs/work-items/__tests__/views.test.ts`, `phase-filters.test.ts` (relative phases across dates and time
-zones), `views.integration.ts` (each filter and sort against SQL, bulk, 1,300 moves, views, phases and relative phases,
-"My work", member removal, the export part) and `views-scale.integration.ts` (20,000 items:
+zones), `export-csv.test.ts` (the CSV's cells and escaping), `views.integration.ts` (each filter and sort against SQL,
+bulk, 1,300 moves, views, phases and relative phases, the CSV export against the list and its 10,000 limit, "My work",
+member removal, the export part) and `views-scale.integration.ts` (20,000 items:
 p95 of 50 mixed requests under 200 ms, `EXPLAIN` reads indexes); `packages/platform-client/test/specs-work-item-views.test.ts`;
 `packages/spec-model/src/__tests__/order-key.test.ts`.
 

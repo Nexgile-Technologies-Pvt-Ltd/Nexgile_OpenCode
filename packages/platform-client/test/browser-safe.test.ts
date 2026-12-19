@@ -151,6 +151,10 @@
  * which the chat's Agent changes box calls, add 1,719 bytes minified and 356 gzip (318,000 and 77,371 on Linux before
  * them, 319,719 and 77,727 with them), past 312 KB. The budgets are now 314 KB and 77 KB, so that TST-1.2 keeps the room
  * TST-1 left it.
+ *
+ * WI-6: the CSV export route of a project's work items, its query and the table's columns (which the web table now
+ * reads from here), add 679 bytes minified and 154 gzip (319,719 and 77,727 on Linux before them, 320,398 and 77,881
+ * with them), within 314 KB and 77 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

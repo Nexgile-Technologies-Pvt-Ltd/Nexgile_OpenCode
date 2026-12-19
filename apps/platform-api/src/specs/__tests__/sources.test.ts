@@ -239,8 +239,14 @@ describe('the specs module sources', () => {
         'specs.workItems.removeLink specs.workItem.write spec_work_item',
         'specs.workItems.restore specs.workItem.write spec_work_item',
         'specs.workItems.update specs.workItem.write spec_work_item',
+        // WI-3: the context links of a work item, and the project items one can point at
+        'specs.workItems.addContext specs.workItem.write spec_work_item',
+        'specs.workItems.context specs.project.view spec_work_item',
+        'specs.workItems.contextTargets specs.project.view spec_project',
+        'specs.workItems.removeContext specs.workItem.write spec_work_item',
         // SPC-11: a saved view is checked in its handler (its owner; a shared one also the project's admins)
         'specs.workItems.bulk specs.workItem.write spec_project',
+        'specs.workItems.export specs.project.view spec_project',
         'specs.workItems.groups specs.project.view spec_project',
         'specs.workItems.move specs.workItem.write spec_work_item',
         'specs.workItems.myWork org.read -',

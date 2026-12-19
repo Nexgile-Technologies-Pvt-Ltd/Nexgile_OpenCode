@@ -30,6 +30,7 @@ import { workItemsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
+import { ExportCsvButton, ExportCsvProblem, useCsvExport, type ExportClient } from './ExportCsv'
 import { BoardView } from './BoardView'
 import { BulkBar } from './BulkBar'
 import type { CellActions, ItemChange, TableLookups } from './cells'
@@ -85,6 +86,8 @@ export interface ViewsWorkspaceProps {
   /** null: "My work". */
   project: SpecProjectDetail | null
   client: TableClient
+  /** WI-6: the client that downloads the table's CSV (the page passes the tab's own); without one, no Export CSV. */
+  exportClient?: ExportClient
   lookups: TableLookups
   /** Phases changed (an event): read them again. */
   onPhasesChanged?(): void
@@ -426,6 +429,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // "My work"'s own default (not Done or Canceled) is not a filter the person chose
   const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
+  // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
+  const csv = kind === 'table' && project !== null && props.exportClient !== undefined
+  const csvExport = useCsvExport(csv && project && props.exportClient ? { client: props.exportClient, orgId: org.orgId, project, state, columns: columns.map((c) => c.id) } : null)
   const kindSearch = viewSearch({ ...EMPTY_VIEW_STATE, filters: state.filters })
   const builtIns = myWork
     ? [{ id: 'open', label: t('specs.views.builtIns.open') }, { id: 'all', label: t('specs.views.builtIns.allMine') }]
@@ -449,6 +455,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             <SecondaryButton aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
               {t('specs.agent.check.open')}
             </SecondaryButton>
+            {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
             <nav aria-label={t('specs.views.kinds.label')}>
               <ul className="flex flex-wrap gap-1">
                 {(['table', 'board', 'roadmap'] as const).map((k) => (
@@ -468,6 +475,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           </div>
         )}
       </div>
+      {csv && <ExportCsvProblem status={csvExport.status} onRetry={csvExport.run} />}
       {project && checking && (
         <CheckAgainstCode
           client={client}

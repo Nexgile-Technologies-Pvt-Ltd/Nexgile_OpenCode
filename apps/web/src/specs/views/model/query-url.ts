@@ -9,15 +9,18 @@
  */
 import {
   BOARD_SWIMLANES,
+  dateInTimeZone,
   ROADMAP_ZOOMS,
   isTimeZone,
   WORK_ITEM_GROUP_FIELDS,
   WORK_ITEM_RELATIVE_PHASES,
   WorkItemViewQuery,
   type BuiltInView,
+  type WorkItemExportQueryInput,
   type WorkItemGroupField,
   type WorkItemQueryField,
   type WorkItemQueryInput,
+  type WorkItemTableColumn,
   type WorkItemViewQuery as ViewQuery,
 } from '@nexgile/platform-client'
 
@@ -211,6 +214,19 @@ export function listQuery(
     limit,
     ...(extra.cursor ? { cursor: extra.cursor } : {}),
   } as WorkItemQueryInput & { phase?: string[] }) as WorkItemQueryInput
+}
+
+/**
+ * WI-6: the CSV export's query: the view's filters and sort as the table reads them, the table's columns in their order,
+ * and the viewer's time zone when a phase filter follows the calendar.
+ */
+export function exportQuery(state: Pick<ViewState, 'filters' | 'sort'>, columns: readonly WorkItemTableColumn[], tz: string | null = viewerTimeZone()): WorkItemExportQueryInput {
+  return withTimeZone({ ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns] } as WorkItemExportQueryInput & { phase?: string[] }, tz) as WorkItemExportQueryInput
+}
+
+/** The downloaded file's name: the project's key and today where the viewer is (`NEX-work-items-2027-03-14.csv`). */
+export function exportFileName(projectKey: string, now: number = Date.now(), tz: string | null = viewerTimeZone()): string {
+  return `${projectKey}-work-items-${dateInTimeZone(now, tz ?? 'UTC')}.csv`
 }
 
 /** The browser's time zone (`Europe/Berlin`), or null when it has none the API would take. */

@@ -91,6 +91,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'Starting one, specs.exports.create, is 10 an hour per project.',
   },
   {
+    route: 'specs.workItems.export',
+    bound: 'exports',
+    reason:
+      'WI-6\'s CSV of one view of a project\'s work items (the rows the table lists, with its columns), not OPS-07\'s data ' +
+      'export: what the person already sees page by page, at most 10,000 items (422 rows_per_export past it, counted before ' +
+      'anything is read), built in one short transaction and audited (specs.work_items.exported). 10 a minute per person; ' +
+      'specs.project.view.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

@@ -705,6 +705,144 @@ describe('the personal export', () => {
   })
 })
 
+describe('WI-6: a view as CSV', () => {
+  /** The file's rows after its byte order mark, each split into cells as a CSV reader does. */
+  function csvRows(file: string): string[][] {
+    expect(file.startsWith('\uFEFF')).toBe(true)
+    const text = file.slice(1)
+    const rows: string[][] = []
+    let row: string[] = []
+    let cell = ''
+    let quoted = false
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]!
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') {
+          cell += '"'
+          i++
+        } else if (ch === '"') quoted = false
+        else cell += ch
+      } else if (ch === '"') quoted = true
+      else if (ch === ',') {
+        row.push(cell)
+        cell = ''
+      } else if (ch === '\r' && text[i + 1] === '\n') {
+        row.push(cell)
+        rows.push(row)
+        row = []
+        cell = ''
+        i++
+      } else cell += ch
+    }
+    return rows
+  }
+  const exportOf = (p: { id: string }) => `${org()}/spec-projects/${p.id}/work-items/export.csv`
+
+  test('AC: the file holds exactly the rows and the columns of the view, in its order, with its words', async () => {
+    const p = await aProject()
+    const phases = `${org()}/spec-projects/${p.id}/phases`
+    const sprint = (await api(P.editor, 'POST', phases, { name: 'Sprint "One", 準備 🚀' })).body.id as string
+    const t = today()
+    const made = await seed(p.id, [
+      { status: 'ready', priority: 'high', labels: ['ui'], assigneeId: P.editor.userId, phaseId: sprint, dueDate: addDays(t, 3) },
+      { status: 'in_progress', priority: 'urgent', labels: ['ui', 'api'], dueDate: addDays(t, 1) },
+      { status: 'ready', priority: 'low', labels: ['api'], assigneeId: P.owner.userId },
+      { status: 'done', priority: 'high', labels: ['ui'], dueDate: addDays(t, 2) },
+      { status: 'ready', priority: 'medium', labels: ['ui'], title: '=HYPERLINK("http://evil.test","x")', dueDate: addDays(t, 5) },
+      { status: 'blocked', blockedReason: 'Waiting', priority: 'none', labels: ['ui'], type: 'bug', title: 'Line one, "two"' },
+    ] as never)
+    const filters = 'status=ready,in_progress,blocked&label=ui&sort=-due_date'
+    const columns = 'key,title,status,priority,type,assignee,phase,labels,due'
+    const view = (await walk(P.viewer, `${org()}/spec-projects/${p.id}/work-items`, `${filters}&fields=title,status,priority,type,assigneeName,phaseId,labels,dueDate`, 2)).items
+    const res = await api(P.viewer, 'GET', `${exportOf(p)}?${filters}&columns=${columns}`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8')
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename*=UTF-8''${p.key}-work-items-${t}.csv`)
+    expect(res.headers.get('cache-control')).toContain('no-store')
+    const rows = csvRows(res.text)
+    expect(rows[0]).toEqual(['Key', 'Title', 'Status', 'Priority', 'Type', 'Assignee', 'Phase', 'Labels', 'Due'])
+    // the same items in the same order as the view lists them
+    expect(rows.slice(1).map((r) => r[0])).toEqual(view.map((i: any) => i.key))
+    expect(rows.slice(1).map((r) => r[0])).toEqual([made[4]!.key, made[0]!.key, made[1]!.key, made[5]!.key])
+    const byKey = new Map(rows.slice(1).map((r) => [r[0], r]))
+    expect(byKey.get(made[0]!.key)).toEqual([made[0]!.key, 'Item 1', 'Ready', 'High', 'Feature', 'Eda Editor', 'Sprint "One", 準備 🚀', 'ui', addDays(t, 3)])
+    expect(byKey.get(made[1]!.key)).toEqual([made[1]!.key, 'Item 2', 'In progress', 'Urgent', 'Feature', '', '', 'api, ui', addDays(t, 1)])
+    expect(byKey.get(made[5]!.key)).toEqual([made[5]!.key, 'Line one, "two"', 'Blocked', 'No priority', 'Bug', '', '', 'ui', ''])
+    // AC: the title that starts with = is text
+    expect(byKey.get(made[4]!.key)![1]).toBe('\'=HYPERLINK("http://evil.test","x")')
+    // the bytes: a byte order mark, CRLF lines
+    const raw = new Uint8Array(await (await w.fetch(`http://localhost:8080${exportOf(p)}?${filters}&columns=${columns}`, { headers: { cookie: P.viewer.cookie } })).arrayBuffer())
+    expect([...raw.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+    expect(new TextDecoder().decode(raw.slice(3)).split('\r\n')).toHaveLength(view.length + 2)
+    // audited: the count, the columns and the filters' names, never their values
+    const audit = await w.t.admin`select actor_id, details from audit_events where org_id = ${A} and action = 'specs.work_items.exported' and target_id = ${p.id} order by occurred_at, id`
+    expect(audit).toHaveLength(2) // the export and the raw read of its bytes
+    expect(audit[0]).toMatchObject({ actor_id: P.viewer.userId, details: { rows: 4, columns: columns.split(','), filters: ['label', 'sort', 'status'] } })
+    expect(JSON.stringify(audit[0]!.details)).not.toContain('in_progress')
+  })
+
+  test('the default columns, relative phases in the viewer\'s time zone, an empty view, and columns key and title kept', async () => {
+    const p = await aProject()
+    const t = today()
+    const phase = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/phases`, { name: 'Now', startDate: addDays(t, -2), targetDate: addDays(t, 2) })).body.id
+    const made = await seed(p.id, [{ phaseId: phase }, {}])
+    const all = csvRows((await api(P.editor, 'GET', exportOf(p))).text)
+    expect(all[0]).toEqual(['Key', 'Title', 'Status', 'Priority', 'Assignee', 'Phase', 'Due', 'Updated'])
+    expect(all.slice(1).map((r) => r[0])).toEqual([made[0]!.key, made[1]!.key])
+    expect(all[1]![7]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+    expect(csvRows((await api(P.editor, 'GET', `${exportOf(p)}?phase=current&tz=Asia/Kolkata&columns=status`)).text)).toEqual([
+      ['Key', 'Title', 'Status'],
+      [made[0]!.key, 'Item 1', 'Backlog'],
+    ])
+    const none = await api(P.editor, 'GET', `${exportOf(p)}?q=${encodeURIComponent('nothing like this')}`)
+    expect(none.status).toBe(200)
+    expect(csvRows(none.text)).toEqual([['Key', 'Title', 'Status', 'Priority', 'Assignee', 'Phase', 'Due', 'Updated']])
+  })
+
+  test('more than 10,000 items is refused before anything is written; 10,000 is exported whole', async () => {
+    const p = await aProject()
+    await w.t.admin`
+      insert into work_items (id, org_id, project_id, number, title, status, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${p.id}, g, 'Bulk ' || g, case when g = 10001 then 'done' else 'ready' end, now(), now()
+      from generate_series(1, 10001) g`
+    const over = await api(P.editor, 'GET', exportOf(p))
+    expect(over.status).toBe(422)
+    expect(over.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'rows_per_export', max: 10_000, count: 10_001 } })
+    const whole = await api(P.editor, 'GET', `${exportOf(p)}?status=ready&columns=key,title&sort=key`)
+    expect(whole.status).toBe(200)
+    const rows = csvRows(whole.text)
+    expect(rows).toHaveLength(10_001)
+    expect(rows[1]).toEqual([`${p.key}-1`, 'Bulk 1'])
+    expect(rows[10_000]).toEqual([`${p.key}-10000`, 'Bulk 10000'])
+    // the refusal is not audited as an export
+    const audit = await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.work_items.exported' and target_id = ${p.id}`
+    expect(audit.map((a: any) => a.details.rows)).toEqual([10_000])
+  }, 180_000)
+
+  test('who may export: viewers yes; another organisation, signed out and a bad query no', async () => {
+    const p = await aProject()
+    await seed(p.id, [{}])
+    expect((await api(P.viewer, 'GET', exportOf(p))).status).toBe(200)
+    expect((await api(P.commenter, 'GET', exportOf(p))).status).toBe(200)
+    expect((await api(P.outsider, 'GET', exportOf(p))).status).toBe(404)
+    expect((await api(P.outsider, 'GET', `${org(B)}/spec-projects/${p.id}/work-items/export.csv`)).status).toBe(404)
+    expect((await api(null, 'GET', exportOf(p))).status).toBe(401)
+    for (const [query, field] of [
+      ['columns=password', 'columns.0'],
+      ['columns=key,key', 'columns'],
+      ['fields=title', 'fields'],
+      ['limit=5', 'limit'],
+      ['phase=today', 'phase.0'],
+      ['tz=Mars/Olympus', 'tz'],
+      ['sort=drop', 'sort.0'],
+    ] as const) {
+      const res = await api(P.editor, 'GET', `${exportOf(p)}?${query}`)
+      expect({ query, status: res.status, code: res.body.error?.code }).toEqual({ query, status: 400, code: 'validation_failed' })
+      expect(JSON.stringify(res.body.error.details)).toContain(`"path":"query.${field}"`)
+    }
+  })
+})
+
 // WI-5: these tests move the clock forward by days, so they come last
 describe('WI-5: phases relative to today', () => {
   const DAY = 86_400_000

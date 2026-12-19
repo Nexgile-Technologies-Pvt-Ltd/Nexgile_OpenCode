@@ -5,8 +5,8 @@ How a spec project's [work items](work-items.md) are seen and planned: a table, 
 support and for the web app's help link. The service and its API are the "Work item views" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#work-item-views) (SPC-11).
 
-**Status.** In place: the service and its routes, saved views, the table, the board, the roadmap, phases, "My work",
-live updates and keyboard use of all three views.
+**Status.** In place: the service and its routes, saved views, the table (and its CSV export), the board, the roadmap,
+phases, "My work", live updates and keyboard use of all three views.
 
 ## One query for every view
 
@@ -77,6 +77,25 @@ signing in again shows the same rows. A part of a link that can no longer be rea
   paused** and reads the rows again once it is back.
 
 Viewers and Commenters see the same table without the edit controls and checkboxes.
+
+### Export CSV
+
+**Export CSV** next to the heading saves the table as it is now as a file (`<KEY>-work-items-<date>.csv`): the items
+its filters keep (a phase filter relative to today in your time zone), in its sort, with the columns it shows in their
+order. Everyone who can see the project can export it, Viewers too.
+
+- The first row holds the columns' names as the table shows them. Values are the table's words: a status, priority or
+  type by its name, the assignee's name ("Former member" for someone who left), a phase's or spec's name, labels and
+  pull requests (`owner/repo#12`) separated by commas, dates as `2027-03-14`, and the last change as a UTC time
+  (`2027-03-14T09:30:00.000Z`). A cell is empty where the item has no value. Group rows are not in the file: it is the
+  flat list in the view's sort.
+- The file is UTF-8 with a byte order mark, so a spreadsheet shows other scripts and emoji as they are, with one line per
+  item ending in CRLF. A value that starts with `=`, `+`, `-` or `@` (or a tab or carriage return) begins with `'`, so a
+  spreadsheet shows it as text and never runs it as a formula; quotes, commas and line breaks are quoted.
+- A file holds at most 10,000 items. A view with more is not exported: the page says how many items it has and asks you
+  to narrow the filters (nothing is cut). Ten exports a minute per person; each one is in the organisation's audit log
+  (`specs.work_items.exported`: how many rows, which columns and which filters were set, never their values).
+- While the file is made the button says **Exporting…**; if it fails, the page says so with **Try again**.
 
 ## Groups
 

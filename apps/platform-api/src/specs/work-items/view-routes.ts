@@ -16,8 +16,10 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { bulkUpdateWorkItems, moveWorkItem, type ViewChangeHooks } from './bulk.ts'
+import { exportFileName, exportWorkItems } from './export-csv.ts'
 import { filterKeys, queryGroups, queryItems, type QueryScope } from './query.ts'
 import { itemJson, itemResource, requireItem } from './records.ts'
 import { workItemsContext } from './routes.ts'
@@ -31,9 +33,12 @@ export const SLOW_QUERY_MS = 1000
 
 const phaseResource = (i: { params: { orgId: string; phaseId: string } }) => ({ type: 'spec_phase', id: i.params.phaseId, orgId: i.params.orgId })
 
+/** WI-6: CSV exports a person may ask for (each reads up to 10,000 items). */
+export const EXPORTS: readonly RateLimitRule[] = [{ key: 'user', limit: 10, windowSeconds: 60 }]
+
 /** Whose items, and today: in UTC for the due filters, and in the viewer's time zone (`tz`) for the phase filters (WI-5). */
 function scopeOf(deps: AppDeps, ctx: RequestContext, projectId: string | null, tz?: string): QueryScope {
-  const { role } = orgScope(ctx)
+  const role = ctx.org?.role ?? orgScope(ctx).role
   const now = deps.now()
   const today = new Date(now).toISOString().slice(0, 10)
   return { projectId, viewer: { userId: actorOf(ctx).userId, orgRole: role }, today, localToday: tz ? dateInTimeZone(now, tz) : today }
@@ -60,7 +65,7 @@ function hooksOf(deps: AppDeps): ViewChangeHooks {
 }
 
 /** The handlers of SPC-11's work item routes, for `workItemHandlers` (routes.ts). */
-export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.workItems.list' | 'specs.workItems.groups' | 'specs.workItems.bulk' | 'specs.workItems.move' | 'specs.workItems.myWork'> {
+export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.workItems.list' | 'specs.workItems.groups' | 'specs.workItems.export' | 'specs.workItems.bulk' | 'specs.workItems.move' | 'specs.workItems.myWork'> {
   return {
     'specs.workItems.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
@@ -78,6 +83,46 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
       async handle(ctx, { params, query }) {
         const { groupBy, tz, ...filters } = query
         return timed(ctx, params.projectId, filters, () => queryGroups(orgScope(ctx).tx, scopeOf(deps, ctx, params.projectId, tz), filters, groupBy))
+      },
+    },
+
+    'specs.workItems.export': {
+      // a file answer: the decision has its own transaction, and the export reads and records in one of its own
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: EXPORTS,
+      audit: { none: 'specs.work_items.exported is recorded by the handler, in the transaction that reads the rows' },
+      async handle(ctx, { params, query }) {
+        const actor = actorOf(ctx)
+        const scope = scopeOf(deps, ctx, params.projectId, query.tz)
+        const c = workItemsContext(deps, ctx)
+        const out = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const key = await projectKeyOf(tx, params.projectId)
+            if (!key) throw new ApiError('not_found')
+            const { tz: _tz, columns: _columns, ...filters } = query
+            const made = await timed(ctx, params.projectId, filters, () => exportWorkItems(tx, scope, query, { onLimit: () => c.onLimit?.('rows_per_export') }))
+            await c.audit.record(
+              {
+                action: 'specs.work_items.exported',
+                orgId: params.orgId,
+                actor: { type: 'user', id: actor.userId },
+                target: { type: 'spec_project', id: params.projectId },
+                outcome: 'success',
+                details: { rows: made.rows, columns: made.columns, filters: filterKeys(filters as never) },
+                requestId: ctx.requestId,
+                ip: ctx.clientIp,
+                userAgent: actor.meta?.userAgent ?? null,
+              },
+              tx,
+            )
+            return { ...made, key }
+          },
+          { userId: actor.userId, name: 'specs.workItems.export' },
+        )
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: exportFileName(out.key, scope.localToday ?? scope.today) }
       },
     },
 
@@ -260,4 +305,11 @@ export function savedViewHandlers(deps: AppDeps): Handlers<V> {
       },
     },
   }
+}
+
+/** The key of a live project of the transaction's organisation (null when it is archived or gone). */
+async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  const rows = await tx.named('specs.work_items.export_project')<{ key: string }>`
+    select key from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  return rows[0]?.key ?? null
 }

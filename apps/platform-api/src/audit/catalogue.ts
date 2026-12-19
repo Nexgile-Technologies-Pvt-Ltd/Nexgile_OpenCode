@@ -67,6 +67,7 @@ import {
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
   WORK_ITEM_STATUSES,
+  WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -1482,6 +1483,17 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row.',
     sample: { count: 150, changed: 148, fields: ['assignee', 'priority'] },
+  },
+  // WI-6: a view's rows leave the product as a file (counts, column ids and filter keys; never the filters' values).
+  'specs.work_items.exported': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      rows: Count,
+      columns: z.array(z.enum(WORK_ITEM_TABLE_COLUMNS)).max(WORK_ITEM_TABLE_COLUMNS.length),
+      filters: z.array(z.string().max(32)).max(32),
+    }),
+    description: "Someone downloaded a view of a project's work items as CSV: how many rows, which columns, and which filters were set (their names, never their values).",
+    sample: { rows: 148, columns: ['key', 'title', 'status', 'priority', 'assignee', 'phase', 'due', 'updated'], filters: ['phase', 'sort', 'status'] },
   },
   'specs.view.created': {
     targetType: 'saved_view',

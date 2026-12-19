@@ -24,6 +24,7 @@ import { createDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createLogger } from '../../../observability/logger.ts'
 import { READS, WRITES } from '../../http.ts'
+import { EXPORTS } from '../view-routes.ts'
 import type { SpecsSource } from '../../authz.ts'
 import { chars, historyValue, labelColour, LABEL_COLOURS, OPEN_STATUSES, PROGRAM_STATUSES, sameValue, statusRefusal, textArray, uuidArray } from '../rules.ts'
 import { workItemHandlers } from '../routes.ts'
@@ -241,7 +242,10 @@ describe('the routes', () => {
     const orgWide = new Set(['specs.workItems.myWork'])
     for (const [id, h] of Object.entries(handlers)) {
       const method = SPECS_WORK_ITEM_ROUTES[id as keyof typeof SPECS_WORK_ITEM_ROUTES].method
-      if (method === 'GET') {
+      if (id === 'specs.workItems.export') {
+        // WI-6: a file of up to 10,000 items: viewers, 10 a minute, audited by its handler, in a transaction of its own
+        expect({ action: h.authz.action, transaction: h.authz.transaction, rate: h.rateLimit, audit: typeof (h.audit as { none?: string })?.none }).toEqual({ action: 'specs.project.view', transaction: 'authz-only', rate: EXPORTS, audit: 'string' })
+      } else if (method === 'GET') {
         expect({ id, action: h.authz.action, rate: h.rateLimit, audit: h.audit }).toEqual({ id, action: orgWide.has(id) ? 'org.read' : 'specs.project.view', rate: READS, audit: null })
       } else {
         expect({ id, rate: h.rateLimit, audit: typeof (h.audit as { none?: string })?.none }).toEqual({ id, rate: WRITES, audit: 'string' })

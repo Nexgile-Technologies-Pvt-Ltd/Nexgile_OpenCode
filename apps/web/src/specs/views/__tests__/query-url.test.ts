@@ -3,8 +3,8 @@
  * not, and makes the list route's query from it.
  */
 import { describe, expect, test } from 'bun:test'
-import { WorkItemQuery } from '@nexgile/platform-client'
-import { builtInState, EMPTY_VIEW_STATE, listQuery, readViewSearch, sameQuery, savedQueryOf, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
+import { WorkItemExportQuery, WorkItemQuery } from '@nexgile/platform-client'
+import { builtInState, EMPTY_VIEW_STATE, exportFileName, exportQuery, listQuery, readViewSearch, sameQuery, savedQueryOf, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
 
@@ -114,5 +114,24 @@ describe('WI-5: phases relative to today', () => {
     } finally {
       ;(Intl as { DateTimeFormat: unknown }).DateTimeFormat = original
     }
+  })
+})
+
+describe('WI-6: the CSV export of a view', () => {
+  test("the export's query: the view's filters and sort, the columns in the table's order; tz only for a relative phase", () => {
+    const state: ViewState = { ...EMPTY_VIEW_STATE, filters: { status: ['ready'], label: ['needs, review'], q: 'sign in' }, sort: ['-due_date'], group: 'priority' }
+    const q = exportQuery(state, ['key', 'title', 'due', 'status'], 'Asia/Kolkata')
+    expect(q).toEqual({ status: ['ready'], label: ['needs, review'], q: 'sign in', sort: ['-due_date'], columns: ['key', 'title', 'due', 'status'] })
+    expect(WorkItemExportQuery.parse(q)).toEqual({ status: ['ready'], label: ['needs, review'], q: 'sign in', sort: ['-due_date'], columns: ['key', 'title', 'due', 'status'] })
+    // no sort: none sent (the table's own order, by key)
+    expect(exportQuery({ filters: {}, sort: [] }, ['key', 'title'], null)).toEqual({ columns: ['key', 'title'] })
+    expect(exportQuery({ filters: { phase: ['current'] }, sort: [] }, ['key', 'title'], 'Asia/Kolkata')).toEqual({ phase: ['current'], columns: ['key', 'title'], tz: 'Asia/Kolkata' })
+  })
+
+  test("the file's name: the project's key and today where the viewer is", () => {
+    const lateUtc = Date.UTC(2027, 2, 14, 23, 30)
+    expect(exportFileName('NEX', lateUtc, 'UTC')).toBe('NEX-work-items-2027-03-14.csv')
+    expect(exportFileName('NEX', lateUtc, 'Asia/Kolkata')).toBe('NEX-work-items-2027-03-15.csv')
+    expect(exportFileName('NEX', lateUtc, null)).toBe('NEX-work-items-2027-03-14.csv')
   })
 })
