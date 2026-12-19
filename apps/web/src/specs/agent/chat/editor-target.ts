@@ -24,14 +24,23 @@ export interface HeadingDoc {
   descendants(f: (node: { type: { name: string }; textContent: string }, pos: number) => boolean | void): void
 }
 
-/** The slug of the last heading that starts at or before `pos`, or null (none, or none with a slug). */
+/**
+ * The slug of the last heading that starts at or before `pos` and that a citation leads to, or null (none, or none with
+ * a slug). A citation's `#<slug>` goes to the first heading with that slug (`cited-heading.ts`), so under a heading whose
+ * slug an earlier one has (each requirement's "Acceptance Criteria" after the first) it is the nearest heading above
+ * that is the first with its slug, such as the requirement's own (AGT-1: the answer cites the passage selected).
+ */
 export function headingSlugBefore(doc: HeadingDoc, pos: number): string | null {
+  const seen = new Set<string>()
   let slug: string | null = null
   doc.descendants((node, at) => {
     if (at > pos) return false
     if (node.type.name !== 'heading') return true
     const s = agentChatHeadingSlug(node.textContent)
-    if (s) slug = s
+    if (s && !seen.has(s)) {
+      seen.add(s)
+      slug = s
+    }
     return false
   })
   return slug

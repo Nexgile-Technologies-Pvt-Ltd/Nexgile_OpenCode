@@ -107,6 +107,18 @@ describe('parseAgentChatCitations', () => {
     ]);
   });
 
+  it('AGT-1: a heading slug in another script is a slug, as agentChatHeadingSlug makes it', () => {
+    const slug = agentChatHeadingSlug('Requirement 2: 漢字 and 🙂 lockout');
+    expect(slug).toBe('requirement-2-漢字-and-lockout');
+    expect(parseAgentChatCitations(`[doc:${DOC}#${slug}] [doc:${DOC}#Exigence-1-Sécurité]`)).toEqual([
+      { marker: `[doc:${DOC}#${slug}]`, kind: 'doc', documentId: DOC, blockId: slug },
+      { marker: `[doc:${DOC}#Exigence-1-Sécurité]`, kind: 'doc', documentId: DOC, blockId: 'exigence-1-sécurité' },
+    ]);
+    // still one word or more of letters and digits: no spaces, nothing longer than a slug can be
+    expect(parseAgentChatCitations(`[doc:${DOC}#漢字 x]`)).toEqual([{ marker: `[doc:${DOC}#漢字 x]`, kind: 'doc', invalid: true }]);
+    expect(parseAgentChatCitations(`[doc:${DOC}#${'字'.repeat(101)}]`)).toEqual([{ marker: `[doc:${DOC}#${'字'.repeat(101)}]`, kind: 'doc', invalid: true }]);
+  });
+
   it('marks a marker that names nothing valid as invalid', () => {
     const bad = [
       '[doc:not-a-uuid]',
@@ -595,6 +607,8 @@ describe('AGT-1: what the person is looking at', () => {
     expect(s).toContain('The person is at the heading `#lockout` of this document.');
     expect(s).toContain(`<untrusted_selection document="${DOC2}" before="Lockout &quot;" after="&lt;end&gt;">`);
     expect(s).toContain('their question is about it');
+    // AGT-1: the marker of the heading the person is at, which leads to the passage
+    expect(s).toContain(`Cite it as \`[doc:${DOC2}#lockout]\`.`);
     closesOnce(p, 'untrusted_selection');
     // the document is in the prompt once, first
     expect(p.split(`id="${DOC2}"`)).toHaveLength(2);

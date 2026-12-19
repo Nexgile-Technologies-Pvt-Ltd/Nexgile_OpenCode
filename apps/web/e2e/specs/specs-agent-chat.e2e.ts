@@ -290,7 +290,12 @@ test.describe('Ask the agent with runner containers', () => {
     const live = chat(ana).locator('[data-chat-live]')
     await expect(live).toHaveAttribute('aria-live', 'polite')
     await expect(live).toHaveText(/\.$/)
+    // going back from the question box: the page's suggested skill (AGT-3.2), the chip's × (AGT-1), then Cancel
     await chat(ana).locator('[data-chat-question]').focus()
+    await ana.keyboard.press('Shift+Tab')
+    await expect(chat(ana).locator('[data-chat-skill-suggestion]').last()).toBeFocused()
+    await ana.keyboard.press('Shift+Tab')
+    await expect(ana.locator('[data-agent-chip-remove]')).toBeFocused()
     await ana.keyboard.press('Shift+Tab')
     await expect(chat(ana).locator('[data-chat-cancel]')).toBeFocused()
     await expectNoSeriousViolations(ana)
@@ -1272,5 +1277,118 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     const ana = team.people[ANA]!.page
     await ana.reload()
     await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
+  })
+})
+
+/** Every message's text of a model request (the system prompt and each turn), to read what the prompt held. */
+function promptOf(body: unknown): string {
+  const messages = (body as { messages?: Array<{ content?: unknown }> })?.messages ?? []
+  return messages
+    .map(m => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''))
+    .join('\n')
+}
+
+test.describe("AGT-1: the drawer's context reaches the model, with runner containers", () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("on a work item the model reads the item and the answer cites it; after the chip's × the question is about nothing in particular; with a passage selected the model reads it and the answer cites its heading", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    // a cold agent workspace starts its runner container first
+    test.setTimeout(480_000)
+    const ITEM_QUESTION = "What is missing from this item's acceptance criteria?"
+    const NO_CHIP_QUESTION = 'And in general, what does a lockout need?'
+    const PASSAGE_QUESTION = 'Is this long enough?'
+    const PASSAGE = 'lock the account for 10 minutes'
+    const CRITERION = 'WHEN five sign-ins fail in a row THEN the account is locked'
+    let item = { id: '', key: '', title: 'Lock the account after five failures' }
+    let documentId = ''
+    const seen = new Map<'item' | 'none' | 'passage', unknown>()
+    const model = await scriptedModel(body => {
+      const text = lastUserText(body)
+      if (text.includes(ITEM_QUESTION)) {
+        seen.set('item', body)
+        return { content: `It says nothing about how the account is unlocked again [item:${item.key}].` }
+      }
+      if (text.includes(NO_CHIP_QUESTION)) {
+        seen.set('none', body)
+        return { content: 'A way to unlock the account, and a limit on tries.' }
+      }
+      if (text.includes(PASSAGE_QUESTION)) {
+        seen.set('passage', body)
+        return { content: `Ten minutes is a common lockout [doc:${documentId}#${BLOCK}].` }
+      }
+      return undefined
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target = await editorSpec(team, { [ANA]: 'editor' }, 'AW')
+    documentId = target.documents.requirements!
+    await seedDocument(team, documentId, REQUIREMENTS)
+    const created = await clientOf(team).call('specs.workItems.create', {
+      params: { orgId: team.orgId, projectId: target.project.id },
+      body: { title: item.title, description: { purpose: 'Slow down password guessing.', acceptance: [CRITERION] } },
+    })
+    item = { ...item, id: created.id, key: created.key }
+
+    const ana = team.people[ANA]!.page
+    await ana.setViewportSize({ width: 1440, height: 900 })
+    const drawer = ana.locator('[data-agent-drawer]')
+    const reply = drawer.locator('[data-chat-message="agent"]').last()
+    const askHere = async (text: string, answers: number) => {
+      await drawer.locator('[data-chat-question]').fill(text)
+      await drawer.locator('[data-chat-question]').press('ControlOrMeta+Enter')
+      await expect(drawer.locator('[data-chat-message="agent"]')).toHaveCount(answers)
+      await expect(reply).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    }
+
+    // a work item: the chip names it, the model reads the item in its tag, and the answer's chip leads to it
+    await ana.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
+    await ana.locator('[data-agent-drawer-toggle]').click()
+    await expect(drawer.locator('[data-agent-chip] [data-agent-chip-label]')).toHaveText(`${item.key} ${item.title}`)
+    await askHere(ITEM_QUESTION, 1)
+    const itemPrompt = promptOf(seen.get('item'))
+    expect(itemPrompt).toContain(`<untrusted_work_item id="${item.id}" key="${item.key}"`)
+    expect(itemPrompt).toContain(`- ${CRITERION}`)
+    expect(itemPrompt).toContain(`Cite it as \`[item:${item.key}]\`.`)
+    const itemChip = reply.locator('[data-citation="item"]')
+    await expect(itemChip).toHaveCount(1)
+    await expect(itemChip).toHaveText(`${item.key} ${item.title}`)
+    await expect(itemChip).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
+    await expect(reply).not.toContainText('[item:')
+    await expectNoSeriousViolations(ana)
+    const [onItem] = await chatsOf(team, ANA, target.project.id)
+    const itemAnswer = (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: onItem!.id } })).messages.at(-1) as AgentChatMessage
+    expect(itemAnswer.citations).toEqual([expect.objectContaining({ kind: 'item', key: item.key })])
+
+    // the chip's ×: the next question is about nothing in particular, and its turn holds no item
+    await drawer.locator('[data-agent-chip] [data-agent-chip-remove]').click()
+    await askHere(NO_CHIP_QUESTION, 2)
+    const noneTurn = lastUserText(seen.get('none'))
+    expect(noneTurn).toContain('This question is not about a particular page, document or item.')
+    expect(noneTurn).not.toContain('<untrusted_work_item')
+    await expect(reply.locator('[data-citation]')).toHaveCount(0)
+
+    // the editor with a passage selected: the model reads the passage under its heading; the answer's chip moves there
+    await openDocument(ana, team, target, 'requirements')
+    if (await drawer.isVisible()) await drawer.locator('[data-agent-drawer-close]').click()
+    await expect(drawer).toHaveCount(0)
+    await selectText(ana, PASSAGE)
+    await ana.locator('[data-document-toolbar] [data-document-action="agent.chat"]').click()
+    await expect(drawer.locator('[data-agent-chip]')).toHaveAttribute('data-agent-chip', 'document')
+    await expect(drawer.locator('[data-agent-chip-quote]')).toHaveText(`“${PASSAGE}”`)
+    await askHere(PASSAGE_QUESTION, (await drawer.locator('[data-chat-message="agent"]').count()) + 1)
+    const passagePrompt = promptOf(seen.get('passage'))
+    expect(passagePrompt).toMatch(new RegExp(`<untrusted_selection document="${documentId}"[^>]*>\\n${PASSAGE}\\n</untrusted_selection>`))
+    // under Requirement 2's "Acceptance Criteria", whose slug Requirement 1's has too: the requirement's heading, which a
+    // citation reaches (#acceptance-criteria would lead to Requirement 1's)
+    expect(passagePrompt).toContain(`The person is at the heading \`#${BLOCK}\` of this document.`)
+    expect(passagePrompt).toContain(`Cite it as \`[doc:${documentId}#${BLOCK}]\`.`)
+    const docChip = reply.locator('[data-citation="doc"]')
+    await expect(docChip).toHaveCount(1)
+    await expect(docChip).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}#${BLOCK}`)
+    await docChip.click()
+    await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
+    await expectNoSeriousViolations(ana)
   })
 })

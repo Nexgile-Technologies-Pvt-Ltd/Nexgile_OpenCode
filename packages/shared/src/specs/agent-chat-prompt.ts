@@ -39,7 +39,8 @@ const MARKER = /\[(doc|kb|code|item|file):([^\]\n]{1,500})\]/g;
 /** A work item's key (`WORK_ITEM_KEY_PATTERN` of the API). */
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
+/** A heading's slug as `agentChatHeadingSlug` makes it: letters and digits of any script and hyphens, at most 100 (AGT-1). */
+const SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
 const REPO_PART = /^[A-Za-z0-9_.-]{1,100}$/;
 
 /** Limits of what an answer may carry (the API's `AGENT_CHAT_LIMITS` holds the same numbers). */
@@ -169,8 +170,8 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
   if (kind === 'doc') {
     const hash = body.indexOf('#');
     const id = (hash < 0 ? body : body.slice(0, hash)).trim();
-    const block = hash < 0 ? '' : body.slice(hash + 1).trim().toLowerCase();
-    if (!UUID.test(id) || (block && !SLUG.test(block))) return invalid;
+    const block = hash < 0 ? '' : body.slice(hash + 1).trim().normalize('NFKC').toLowerCase();
+    if (!UUID.test(id) || (block && (!SLUG.test(block) || block.length > 100))) return invalid;
     return { marker, kind, documentId: id.toLowerCase(), blockId: block || null };
   }
   if (kind === 'kb') {
@@ -826,7 +827,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '## Sources',
     '',
     'Cite the source of each claim right after it, with one of these markers:',
-    '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none.',
+    '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none. A marker leads to the first heading with its slug: under a heading whose slug an earlier heading has (each requirement\'s "Acceptance Criteria" after the first), use the nearest heading above it that is the first with its slug, such as the requirement\'s own.',
   );
   const context = contextOf(input);
   if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under.');
@@ -953,7 +954,9 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
         if (context.selection.prefix) attrs.push(`before="${untrustedAttr(context.selection.prefix)}"`);
         if (context.selection.suffix) attrs.push(`after="${untrustedAttr(context.selection.suffix)}"`);
         lines.push(
-          'The person selected this passage of the document; their question is about it. Cite it with the document\'s marker and the heading above the passage.',
+          heading
+            ? `The person selected this passage of the document; their question is about it. Cite it as \`[doc:${context.document.id}#${heading}]\`.`
+            : 'The person selected this passage of the document; their question is about it. Cite it with the document\'s marker and the heading above the passage.',
           `<untrusted_selection ${attrs.join(' ')}>`,
           escapeUntrustedData(within(context.selection.exact, max)),
           '</untrusted_selection>',
