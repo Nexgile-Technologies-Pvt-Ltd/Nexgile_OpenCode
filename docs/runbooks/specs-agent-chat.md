@@ -22,7 +22,8 @@ answer ends (source `agent`; kill switch [`specs.agent_writes`](kill-switches.md
 cannot read. Changes the answer proposes become suggestions or work items only when the person presses the button.
 A question may also point the agent at up to 30 items the person can read (AGT-4: documents, headings and passages of
 them, work items, feedback, themes, knowledge files, members); the turn reads them again as the person and puts their
-text before the question, 200,000 characters in all (kill switch
+text before the question, 200,000 characters in all, and fewer when the whole message would be over the 400,000
+characters the runner takes (kill switch
 [`specs.agent_chat_references`](kill-switches.md#specsagent_chat_references)). A prompt that is too large for the
 model shows as `turn_failed`: turn the switch off for the organisation while it is looked at.
 Chats are personal: nobody else, project admins included, reads them.

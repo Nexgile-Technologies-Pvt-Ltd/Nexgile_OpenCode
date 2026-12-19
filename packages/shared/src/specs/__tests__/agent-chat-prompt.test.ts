@@ -14,6 +14,7 @@ import {
   agentChatChangeForms,
   agentChatContextLines,
   agentChatDocumentSections,
+  agentChatFitSources,
   agentChatHeadingSlug,
   agentChatHeadingSlugs,
   agentChatHeadingSection,
@@ -717,6 +718,29 @@ describe('AGT-4: what the person added to a question', () => {
     // a budget used up: the tag alone, and where to read it
     const none = joined([item], { budget: 0 });
     expect(none).toContain(`<untrusted_reference kind="work_item" id="${DOC2}" key="DEMO-7" type="feature" status="todo" priority="high" title="Ask for the code" />\nIts text is not included here: read it with get_work_item.`);
+  });
+
+  it('gives way to the runner\'s limit: the budget is lowered until the whole message fits, down to the tags alone', () => {
+    const doc: AgentChatPromptReference = { kind: 'document', document: { id: DOC, kind: 'requirements', title: 'Big', specName: null, markdown: 'B'.repeat(AGENT_CHAT_PROMPT_SOURCE_CHARS) } };
+    const rest = 'R'.repeat(300_000);
+    const budgets: number[] = [];
+    const render = (budget: number) => {
+      budgets.push(budget);
+      return `${rest}\n${agentChatReferenceLines([doc], { toolsAvailable: true, knowledgeAvailable: true, budget }).join('\n')}`;
+    };
+    const out = agentChatFitSources(render, 400_000);
+    expect(out.length).toBeLessThanOrEqual(400_000);
+    expect(out.length).toBeGreaterThan(390_000);
+    expect(budgets[0]).toBe(AGENT_CHAT_PROMPT_SOURCE_CHARS);
+    expect(out).toContain('[… the rest is not included: read it with read_spec_document]');
+    // a message that fits is made once
+    budgets.length = 0;
+    expect(agentChatFitSources(render, 600_000).length).toBeGreaterThan(500_000);
+    expect(budgets).toEqual([AGENT_CHAT_PROMPT_SOURCE_CHARS]);
+    // the rest alone is too long: no reference text at all, the tag says where to read it
+    const none = agentChatFitSources((budget) => `${'R'.repeat(399_000)}\n${agentChatReferenceLines([doc], { toolsAvailable: true, knowledgeAvailable: true, budget }).join('\n')}`, 400_000);
+    expect(none).toContain('Its text is not included here: read it with read_spec_document.');
+    expect(none).not.toContain('BBBB');
   });
 
   it('never cuts a character in half', () => {

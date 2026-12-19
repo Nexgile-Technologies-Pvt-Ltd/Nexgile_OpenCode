@@ -949,6 +949,22 @@ export function agentChatReferenceLines(
   return lines;
 }
 
+/**
+ * AGT-4 follow-up: a turn's message whose references' text is within `max` characters (the runner's limit,
+ * `SPEC_AGENT_CHAT_PROMPT_MAX_CHARS`). `render` makes the message with a budget for the references' text; when the
+ * message is too long, the budget is lowered by what is too much (and a margin for the tags and notes that a cut adds)
+ * and the message made again, down to no text at all. The rest of the prompt (documents, history) has caps of its own.
+ */
+export function agentChatFitSources(render: (budget: number) => string, max: number, budget: number = AGENT_CHAT_PROMPT_SOURCE_CHARS): string {
+  let current = Math.max(0, budget);
+  let out = render(current);
+  for (let i = 0; i < 5 && out.length > max && current > 0; i++) {
+    current = Math.max(0, current - (out.length - max) - 2_000);
+    out = render(current);
+  }
+  return out;
+}
+
 /** AGT-4: what an earlier question pointed at, as its chips name them (a new session gets their names, not their text). */
 export interface AgentChatReferenceLabel {
   /** `document`, `passage`, `work_item`, `feedback_item`, `feedback_theme`, `knowledge_file` or `member`. */

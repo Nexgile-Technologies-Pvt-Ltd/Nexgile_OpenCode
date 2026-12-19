@@ -847,8 +847,9 @@ the same as a chat that is not there, to project members, admins and other organ
   before the question inside `<untrusted_reference>` tags (`agentChatReferenceLines`): a document's text or its
   heading's section, a passage, a work item's description, a feedback item's text (never its submitter), a theme with
   its newest items, a knowledge file's text, a member's name and role; their texts 200,000 characters in all
-  (`AGENT_CHAT_PROMPT_SOURCE_CHARS`; the shorter kept whole, the longer cut evenly, saying which tool reads the rest);
-  one the person may no longer read is left out and counted. A new session's conversation names an earlier question's
+  (`AGENT_CHAT_PROMPT_SOURCE_CHARS`; the shorter kept whole, the longer cut evenly, saying which tool reads the rest),
+  and fewer when a message would be over the runner's `SPEC_AGENT_CHAT_PROMPT_MAX_CHARS` (`agentChatFitSources`: the
+  references' text gives way, down to their tags alone); one the person may no longer read is left out and counted. A new session's conversation names an earlier question's
   references, without their text. Kill switch `specs.agent_chat_references`: off, a question with references answers 403
   `feature_disabled` and a turn leaves them out. They are in the person's export, and go with the chat.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock

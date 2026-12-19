@@ -19,7 +19,8 @@
  * item; a session that holds the chat is told what the person looks at only when it changed. AGT-4: a question's
  * references are read again as the person when the turn starts and go before the question inside their
  * `<untrusted_reference>` tags (one they may no longer read is left out and counted); a new session gets an earlier
- * question's references by name; the kill switch `specs.agent_chat_references` leaves them out.
+ * question's references by name; the kill switch `specs.agent_chat_references` leaves them out; each message stays within
+ * what the runner takes, the references' text giving way.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -27,7 +28,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
-import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -73,7 +74,7 @@ const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
 const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
-const turnDeps: { graceMs: number } = { graceMs: 30_000 }
+const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
 const following: Array<{ workspaceId: string; repositoryIds: string[] }> = []
@@ -198,6 +199,9 @@ beforeAll(async () => {
     get graceMs() {
       return turnDeps.graceMs
     },
+    get promptMaxChars() {
+      return turnDeps.promptMaxChars
+    },
   }
   const turns = agentChatTurns(deps)
   envApp = api
@@ -234,6 +238,7 @@ beforeEach(() => {
   flags.writes = false
   flags.references = true
   turnDeps.graceMs = 30_000
+  turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
 })
 
@@ -982,6 +987,67 @@ describe('AGT-4: what a question points the agent at', () => {
     flags.references = false
     const off = await asked(chatId, 'Once more?')
     expect(off.prompt).not.toContain('untrusted_reference')
+  })
+
+  test("each of the turn's messages stays within what the runner takes: the references' text gives way, the rest is kept", async () => {
+    const line = 'The system SHALL keep every line. '
+    // the document the person looks at (just under the documents' budget) and another one the question points at
+    const looked = `# Requirements Document: Looked at\n\n## Requirements\n\n${line.repeat(3_200)}\n`
+    const other = `# Requirements Document: Other\n\n## Requirements\n\n${'The other system SHALL wait. '.repeat(13_000)}\n`
+    const specIds: string[] = []
+    const ids = { looked: '', other: '' }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const actor = { userId: P.owner.userId, source: 'person' as const }
+        for (const [key, name, markdown] of [['looked', 'Looked at', looked], ['other', 'Aaa other', other]] as const) {
+          const made = await createSpec(tx, sctx, actor, projectId, { name, type: 'feature', markdown: { requirements: markdown } })
+          specIds.push(made.spec.id)
+          ids[key] = made.documents.find((d) => d.kind === 'requirements')!.id
+        }
+      },
+      { userId: P.owner.userId },
+    )
+    const otherLines = (prompt: string) => prompt.split('The other system SHALL wait.').length - 1
+    const lookedLines = (prompt: string) => prompt.split(line.trim()).length - 1
+    try {
+      const references = [{ kind: 'document', id: ids.other }, { kind: 'workItem', id: R.itemId }]
+      // within the runner's own limit the reference keeps its 200,000 characters (the budget cut it, not the fit)
+      const roomy = await asked(await newChat(P.editor, { context: { documentId: ids.looked } }), 'Is all of it covered?', { references })
+      const full = otherLines(roomy.prompt)
+      expect(full).toBeGreaterThan(6_800)
+      for (const prompt of [roomy.prompt, roomy.promptWithoutTools, roomy.followUp]) expect(prompt.length).toBeLessThanOrEqual(SPEC_AGENT_CHAT_PROMPT_MAX_CHARS)
+
+      // a lower limit (as when the rest of the message is long): the reference's text gives way until each message fits
+      const limit = roomy.prompt.length - 100_000
+      turnDeps.promptMaxChars = limit
+      const tight = await asked(await newChat(P.editor, { context: { documentId: ids.looked } }), 'Is all of it covered?', { references })
+      for (const prompt of [tight.prompt, tight.promptWithoutTools, tight.followUp]) {
+        expect(prompt.length).toBeLessThanOrEqual(limit)
+        expect(prompt).toContain(`<untrusted_reference kind="document" id="${ids.other}"`)
+        // the agent without tools is not pointed at a tool it does not have
+        expect(prompt).toContain(prompt === tight.promptWithoutTools ? '[… the rest is not included]' : '[… the rest is not included: read it with read_spec_document]')
+        expect(prompt).toContain(`<untrusted_reference kind="work_item" id="${R.itemId}"`)
+        expect(prompt).toContain('After five wrong codes.')
+        expect(prompt.endsWith('## The question\n\nIs all of it covered?\n')).toBe(true)
+      }
+      // close to the limit, not far under it
+      expect(tight.prompt.length).toBeGreaterThan(limit - 10_000)
+      expect(otherLines(tight.prompt)).toBeLessThan(full - 2_500)
+      // the document the person looks at keeps all of its text
+      expect(lookedLines(tight.prompt)).toBe(3_200)
+      expect(lookedLines(tight.promptWithoutTools)).toBe(3_200)
+
+      // a limit the rest alone is over: no reference text at all, each tag says where to read it
+      turnDeps.promptMaxChars = 1_000
+      const none = await asked(await newChat(P.editor, { context: { documentId: ids.looked } }), 'Is all of it covered?', { references })
+      expect(otherLines(none.prompt)).toBe(0)
+      expect(none.prompt).toContain(`<untrusted_reference kind="document" id="${ids.other}"`)
+      expect(none.prompt).toContain('Its text is not included here: read it with read_spec_document.')
+      expect(none.prompt.endsWith('## The question\n\nIs all of it covered?\n')).toBe(true)
+    } finally {
+      for (const id of specIds) await w.t.admin`update specs set deleted_at = now() where id = ${id}`
+    }
   })
 })
 

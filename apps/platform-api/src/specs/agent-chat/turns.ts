@@ -27,6 +27,7 @@ import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   agentChatContextLines,
+  agentChatFitSources,
   agentChatHeadingSlugs,
   agentChatReferenceLines,
   buildAgentChatInstructions,
@@ -35,7 +36,7 @@ import {
   type AgentChatPromptDocument,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import { specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -77,6 +78,8 @@ export interface AgentChatTurnsDeps {
   flagPollMs?: number
   /** The holding instance's deadline after the turn's timeout (default TURN_GRACE_MS). */
   graceMs?: number
+  /** Characters of each message the runner takes (default SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, which the runner checks; tests lower it). */
+  promptMaxChars?: number
   /** How long the runner keeps the chat's session after a turn (default its own, 30 minutes). */
   idleMs?: number
   /** The model the runner's session uses (default the workspace's). */
@@ -265,7 +268,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // earlier question's references go by name into the conversation a new session gets
       const referencesOn = env.flagEnabled('specs.agent_chat_references', { orgId: turn.orgId, userId: turn.userId })
       const refs = referencesOn && question.references.length > 0 ? await promptReferencesOf(tx, reader, question.references) : { references: [], unavailable: 0 }
-      const referenceLines = (withTools: boolean) => agentChatReferenceLines(refs.references, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable })
+      const referenceLines = (withTools: boolean, budget: number) =>
+        agentChatReferenceLines(refs.references, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable, budget })
+      // each message within what the runner takes: the references' text gives way first
+      const fit = (withTools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(referenceLines(withTools, budget)), Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS))
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
         .map((m) => ({ role: m.role, text: m.text, ...(referencesOn && m.references.length > 0 ? { references: referenceSummaryOf(m.references) } : {}) }))
@@ -290,9 +296,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
-        prompt: renderAgentChatTurn({ instructions: withTools, messages, continued: false, references: referenceLines(true) }),
-        promptWithoutTools: renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references: referenceLines(false) }),
-        followUp: renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references: referenceLines(true) }),
+        prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references })),
+        promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references })),
+        followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow, references })),
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: env.config.chatTimeoutMs,
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
