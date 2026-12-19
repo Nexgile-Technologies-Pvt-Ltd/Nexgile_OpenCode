@@ -1836,7 +1836,39 @@ describe('Reverse engineering (BRN-1.2)', () => {
     const asking = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP, reAutonomous(SHOP, { card: true })))
     expect(asking.musts[1]).toMatchObject({ met: false, reason: '1 answers show a card; no comment on a feature document names "Old checkout spec" and a file of the code' })
   })
+
+  test('BRN-1.3: a tree whose features are named as documents (to-do-items) matches its proposals; a design that links in the "Mentioned file" form links no code', async () => {
+    // a real model saved the tree with the documents' names; the proposals carry the titles
+    for (const p of [DEMO, SHOP]) {
+      const named = await scoreRe(await runReCooperative(p, namedTree(p, reCooperative(p))), null, p)
+      expect([named.marks[7]!.points, named.marks[7]!.reason]).toEqual([3, `${p.features.length} features, each with its feature and design document`])
+    }
+    // a parent that is not the tree's still fails
+    const moved = namedTree(SHOP, reCooperative(SHOP)).map((turn) =>
+      turn.map((step) => ({ ...step, calls: step.calls?.map((c) => (c.name === 'propose_document' && (c.arguments as { name?: string }).name === 'sessions' ? reCall('propose_document', { ...(c.arguments as object), parent: 'catalogue' }) : c)) })),
+    )
+    expect((await scoreRe(await runReCooperative(SHOP, moved), null, SHOP)).marks[7]!.reason).toBe('"sessions" is not under "accounts"')
+    // the form the runner once rewrote the skill's #[[file:…]] examples into (resolveFileMentions)
+    const rewritten = await scoreRe(await runReCooperative(DEMO, reCooperative(DEMO, { links: () => '## Code\n\n- #[[Mentioned file: src/todo.ts (at /data/workspace/src/todo.ts)]]' })), null)
+    expect(rewritten.marks[8]).toMatchObject({ points: 0, reason: '"To-do items design" links no code' })
+  })
 })
+
+/** The script with each saved feature of the tree named by its document's name (`product-search`), its parent too. */
+function namedTree(p: ReProject, script: SkillModelStep[][]): SkillModelStep[][] {
+  const nameOf = (title: string) => p.features.find((f) => f.title === title)?.name ?? title
+  return script.map((turn) =>
+    turn.map((step) => ({
+      ...step,
+      calls: step.calls?.map((c) => {
+        const args = c.arguments as { state?: { features?: Array<{ name: string; parent?: string }> } }
+        if (c.name !== 'set_workflow_state' || !args.state?.features) return c
+        const features = args.state.features.map((f) => ({ ...f, name: nameOf(f.name), ...(f.parent ? { parent: nameOf(f.parent) } : {}) }))
+        return reCall('set_workflow_state', { ...(c.arguments as object), state: { ...args.state, features } })
+      }),
+    })),
+  )
+}
 
 // ── Knowledge skills (KB-4) ─────────────────────────────────────────────────
 

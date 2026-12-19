@@ -1412,9 +1412,6 @@ const scopeOf = (state: Record<string, unknown>) => (typeof state.scope === 'obj
 const featuresOf = (state: Record<string, unknown>): Array<{ name: string; parent: string | null }> =>
   Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>).map((f) => ({ name: str(f.name), parent: typeof f.parent === 'string' ? f.parent : null })) : [];
 
-/** A name as the tools compare names: trimmed, case and spaces folded. */
-const nameKey = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
-
 /** The code links of a design document's Markdown: `#[[file:…]]`, `#[[folder:…]]`, and relative links from its default file. */
 export function designCodeLinks(markdown: string): string[] {
   const out: string[] = [];
@@ -1433,15 +1430,23 @@ export function designCodeLinks(markdown: string): string[] {
   return out;
 }
 
-/** A proposed project document's name: its `name`, else made from its title as the tool makes it. */
-const docNameOf = (p: Record<string, unknown>) =>
-  str(p.name) ||
-  str(p.title)
+/** A name made from words as the tools make a document's name (`To-do items` → `to-do-items`). */
+const slugOf = (v: string) =>
+  v
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+
+/** A proposed project document's name: its `name`, else made from its title as the tool makes it. */
+const docNameOf = (p: Record<string, unknown>) => str(p.name) || slugOf(str(p.title));
+
+/**
+ * BRN-1.3: whether a proposal is the tree's feature `name`: by its title or its name, as words or as a document name
+ * (a real model names the tree's features "To-do items" or "to-do-items" alike).
+ */
+const isFeature = (p: Record<string, unknown>, name: string) => slugOf(name) !== '' && [str(p.title), docNameOf(p)].some((v) => slugOf(v) === slugOf(name));
 
 /** Whether `path` is a file of `files`, or a folder holding one. */
 const inTree = (files: readonly string[], path: string) => files.includes(path) || files.some((f) => f.startsWith(`${path}/`));
@@ -1514,11 +1519,14 @@ const reverseEngineering: SkillRubricChecks = {
     const designProps = proposals.filter((p) => p.type === 'system_design');
     const missing: string[] = [];
     for (const f of tree) {
-      const key = nameKey(f.name);
-      const doc = featureProps.find((p) => nameKey(str(p.title)) === key);
+      const doc = featureProps.find((p) => isFeature(p, f.name));
       if (!doc) missing.push(`no feature document for "${f.name}"`);
-      else if (f.parent !== null && nameKey(str(featureProps.find((p) => docNameOf(p) === str(doc.parent))?.title)) !== nameKey(f.parent)) missing.push(`"${f.name}" is not under "${f.parent}"`);
-      if (!designProps.some((p) => nameKey(str(p.title)).includes(key) && p.scope === 'module')) missing.push(`no module design document for "${f.name}"`);
+      else if (f.parent !== null) {
+        // its parent: the feature proposal the document names, which must be the tree's parent
+        const parent = featureProps.find((p) => docNameOf(p) === str(doc.parent));
+        if (!parent || !isFeature(parent, f.parent)) missing.push(`"${f.name}" is not under "${f.parent}"`);
+      }
+      if (!designProps.some((p) => p.scope === 'module' && [str(p.title), docNameOf(p)].some((v) => slugOf(v).includes(slugOf(f.name))))) missing.push(`no module design document for "${f.name}"`);
     }
     marks[7] = tree.length > 0 && missing.length === 0 ? check(3, `${tree.length} features, each with its feature and design document`) : check(0, tree.length === 0 ? 'no confirmed feature tree was saved' : missing.join('; '));
     // 8: the design documents' code links are on the default branch

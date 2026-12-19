@@ -1186,7 +1186,7 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'note', chat, proposal: { ...proposal, markdown } }
           }
-          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal)
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal, message.proposals)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
         }

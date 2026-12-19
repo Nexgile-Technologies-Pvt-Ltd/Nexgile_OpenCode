@@ -4,6 +4,10 @@
  * that project (as `projectId` on the route); without it, every project the person can view, in `organisation` or in
  * each of their organisations (the results of each in turn, up to `limit`). Nothing is found in an organisation whose
  * kill switch `specs.enabled` is off. Counted with the route: 120 searches a minute per grant or personal API token.
+ *
+ * BRN-1.3: the text names the document of each document and comment hit (its id, and a project document's name), so
+ * an agent can read it or comment on it: a real model looking for the feature documents a person had just created
+ * searched a hundred times for ids the text did not give.
  */
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -67,7 +71,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
       ? `work item ${r.anchor.key}`
       : r.objectType === 'test_case'
         ? `test case ${r.anchor.key} in ${r.projectKey}`
-        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

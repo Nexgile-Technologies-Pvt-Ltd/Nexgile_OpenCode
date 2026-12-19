@@ -259,9 +259,17 @@ function firstDocumentKind(proposal: DocumentProposal): SpecDocKind {
 
 /**
  * A `document` proposal's spec or project document, created as the person in the caller's transaction (with the
- * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change.
+ * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change. `answer` is every
+ * proposal of the same answer (for a feature's children created before it).
  */
-export async function createProposedDocument(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
+export async function createProposedDocument(
+  tx: OrgTx,
+  s: ProposalServices,
+  person: SpecsChangeActor,
+  projectId: string,
+  proposal: DocumentProposal,
+  answer: readonly AgentChatProposal[] = [],
+): Promise<NonNullable<AgentChatApplied['created']>> {
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
     const kind = firstDocumentKind(proposal)
@@ -295,14 +303,31 @@ export async function createProposedDocument(tx: OrgTx, s: ProposalServices, per
     const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
       select id from spec_documents
       where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null`
-    try {
-      if (parent) await moveFeature(tx, s.specs, person, doc.id, { parentId: parent.id })
-    } catch (err) {
-      // a parent already at the deepest level: the new feature stays at the top
-      if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+    if (parent) await placeUnder(tx, s, person, doc.id, parent.id)
+  }
+  if (proposal.documentType === 'feature') {
+    // BRN-1.3: the answer's features proposed under this one and created before it move under it now, when they are
+    // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
+    const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
+    const ids = early.map((p) => p.applied!.created!.id)
+    if (ids.length > 0) {
+      const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
+        select id from spec_documents
+        where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
+      const top = new Set(orphans.map((o) => o.id))
+      for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, doc.id)
     }
   }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** Moves a feature under `parentId` at the end of its children; a parent already at the deepest level leaves it where it is. */
+async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, featureId: string, parentId: string): Promise<void> {
+  try {
+    await moveFeature(tx, s.specs, person, featureId, { parentId })
+  } catch (err) {
+    if (!(err instanceof ApiError && err.code === 'tree_invalid')) throw err
+  }
 }
 
 /** A `document` proposal's knowledge note: its own transactions (PLT-17's server upload). 409 `name_taken` for a name in use. */

@@ -153,7 +153,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5 (#684) | Not yet |
 | Are the requirements done? | GRN-8 (#691) | Not yet |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 1 |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2 (#708) adds resuming | Yes, version 2 (BRN-1.3, #707) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Not yet |
 | Import from Jira or old documents | BRN-6 (#717) | Not yet |
@@ -878,10 +878,13 @@ and nightly with a real model scored by a rubric.
   (`apps/web/e2e/specs/skills-real/<name>.ts`), the fixture is built on the local stack, an Editor asks on the skill's
   page (or the scenario's document) with a real model, and a scripted person answers each card by the scenario's
   rules; a rubric's second run asks again in a new chat (after the run's note is applied, with every card skipped, with
-  nothing changed, or with another question), and a review's clean run asks on a document with nothing to report.
-  The checks score their criteria, the same model judges the
-  rest, and the score is printed with `[ssk-3.2]`, one line per criterion, and attached to the test with the run. The test fails when the run misses a **Must** or the pass mark. It needs runner
-  containers and a model key, which the shell gives and nothing writes down:
+  nothing changed, or with another question; Reverse engineering's in a second fixture project, with "continue" until
+  the run is done), and a review's clean run asks on a document with nothing to report. A scenario that reads the code
+  index first asks a plain question and waits until the project's agent workspace has indexed the repository. The
+  checks score their criteria, the same model judges the rest, and the score is printed with `[ssk-3.2]`, one line per
+  criterion, with the run's numbers (model requests, tokens, the cost at list prices, `NEXGILE_E2E_MODEL_PRICES` for
+  others, and the time), and attached to the test with the run. The test fails when the run misses a **Must** or the
+  pass mark. It needs runner containers and a model key, which the shell gives and nothing writes down:
 
 ```bash
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach

@@ -43,13 +43,14 @@ afterEach(() => {
 });
 
 describe('BaseAgent.chat in a verbatim session (AGT-4)', () => {
-  it('without the mark, the markers are resolved as mentions of the working folder (the person typing in a workspace chat)', async () => {
+  it('without the mark, the markers are resolved as mentions of the working folder (the person typing in a workspace chat); a code link is not a mention (BRN-1.3)', async () => {
     const agent = makeAgent();
     await drain(agent.chat(PROMPT.split('\n').slice(0, 2).join('\n')));
     const sent = agent.chatCalls[0]!.message;
     expect(sent).toContain(`[Mentioned file: ${ATTACHMENT} (at `);
-    expect(sent).toContain('#[[Mentioned file: invoice.ts (at ');
     expect(sent).not.toContain(`[file:${ATTACHMENT}]`);
+    expect(sent).toContain('A code link is written #[[file:src/billing/invoice.ts]] or #[[folder:src/billing]].');
+    expect(sent).not.toContain('#[[Mentioned');
   });
 
   it('with the mark, the message reaches the model as written: its file, folder, spec and skill markers are kept, and nothing fails', async () => {

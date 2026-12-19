@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -130,7 +130,9 @@ beforeAll(async () => {
   // WI-2's too
   P.plan = await w.signIn(`agc-plan-${Date.now().toString(36)}@a.test`)
   P.plan2 = await w.signIn(`agc-plan2-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2]) await addMember(w, A, p, 'editor')
+  // BRN-1.3's placement test asks as an Editor of its own too
+  P.features = await w.signIn(`agc-features-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -151,7 +153,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -1227,6 +1229,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const made = await apply(P.editor, chatId, messageId, 'p1')
     expect([made.status, made.body.proposal.applied.suggestionIds.length, made.body.proposal.applied.skipped]).toEqual([200, 2, 0])
     expect(await parentOf(checkout)).toEqual({ kind: 'feature', parent: null })
+    // BRN-1.3: the one pressed early moved under it when it was created
+    expect(await parentOf(payment)).toEqual({ kind: 'feature', parent: checkout })
     // its parent there now: under it
     expect((await apply(P.editor, chatId, messageId, 'p3')).status).toBe(200)
     expect(await parentOf(refunds)).toEqual({ kind: 'feature', parent: checkout })
@@ -1299,6 +1303,66 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const again = await phasesNamed(build)
     expect(again).toHaveLength(1)
     expect(again[0]!.id).not.toBe(phase!.id)
+  })
+
+  test('BRN-1.3: the answer\'s features created before their parent move under it, in the answer\'s order, when it is created; not one moved or deleted since, one of another answer, or one too deep', async () => {
+    const tag = Date.now().toString(36)
+    const [shop, cart, search, moved, gone, other, lone] = ['shop', 'cart', 'search', 'moved', 'gone', 'other', 'lone'].map((n) => `${n}-${tag}`) as [string, string, string, string, string, string, string]
+    const chain = Array.from({ length: FEATURE_TREE_MAX_DEPTH }, (_, i) => `chain${i + 1}-${tag}`)
+    const kid = `kid-${tag}`
+    const { chatId, messageId } = await proposed(P.features, [
+      documentProposal({ documentType: 'feature', title: 'Cart', name: cart, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Search', name: search, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Moved', name: moved, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Gone', name: gone, parent: shop }),
+      documentProposal({ documentType: 'feature', title: 'Other', name: other }),
+      documentProposal({ documentType: 'feature', title: 'Shop', name: shop }),
+      documentProposal({ documentType: 'feature', title: 'Kid', name: kid, parent: chain.at(-1)! }),
+      ...chain.map((name, i) => documentProposal({ documentType: 'feature', title: `Chain ${i + 1}`, name, ...(i > 0 ? { parent: chain[i - 1] } : {}) })),
+    ])
+    const another = await proposed(P.features, [documentProposal({ documentType: 'feature', title: 'Lone', name: lone, parent: shop })])
+    const rows = async () =>
+      (await w.t.admin`select d.name, p.name as parent, d.deleted_at is not null as deleted from spec_documents d left join spec_documents p on p.id = d.parent_id
+                       where d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.name like ${`%-${tag}`} order by d.parent_id nulls first, d.position`) as Array<{ name: string; parent: string | null; deleted: boolean }>
+    const parentOf = async (name: string) => (await rows()).find((r) => r.name === name)?.parent
+
+    // children first (search before cart), one of another answer, and the unrelated feature
+    for (const p of ['p2', 'p1', 'p3', 'p4', 'p5']) expect((await apply(P.features, chatId, messageId, p)).status).toBe(200)
+    expect((await apply(P.features, another.chatId, another.messageId, 'p1')).status).toBe(200)
+    // the person moved one under another feature and deleted one before the parent was created
+    await w.t.admin`update spec_documents set parent_id = (select id from spec_documents where project_id = ${projectId} and spec_id is null and name = ${other}) where project_id = ${projectId} and spec_id is null and name = ${moved}`
+    await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and spec_id is null and name = ${gone}`
+    for (const name of [cart, search, lone]) expect(await parentOf(name)).toBeNull()
+
+    const made = await apply(P.features, chatId, messageId, 'p6')
+    expect([made.status, made.body.proposal.applied.created.name]).toEqual([200, shop])
+    // under it in the answer's order (cart, then search); the moved one stays where the person put it, the deleted one
+    // is not brought back, and the one of the other answer stays at the top
+    expect((await rows()).filter((r) => r.parent === shop).map((r) => r.name)).toEqual([cart, search])
+    expect(await parentOf(moved)).toBe(other)
+    expect((await rows()).find((r) => r.name === gone)).toEqual({ name: gone, parent: null, deleted: true })
+    expect(await parentOf(lone)).toBeNull()
+    // each move is in the project's history as a move
+    const moves = (await w.t.admin`select count(*)::int as n from spec_activity where project_id = ${projectId} and verb = 'specs.project_document.moved' and object_id = any(select id::text from spec_documents where project_id = ${projectId} and name = any(${`{${cart},${search}}`}::text[]))`) as Array<{ n: number }>
+    expect(moves[0]!.n).toBe(2)
+
+    // a child pressed before a parent at the deepest level: the parent is made, the child stays at the top
+    expect((await apply(P.features, chatId, messageId, 'p7')).status).toBe(200)
+    for (let i = 0; i < chain.length; i++) expect((await apply(P.features, chatId, messageId, `p${8 + i}`)).status).toBe(200)
+    expect(await parentOf(chain.at(-1)!)).toBe(chain.at(-2)!)
+    expect(await parentOf(kid)).toBeNull()
+
+    // pressed at once (two tabs): the answer's lock puts one after the other, and the child ends under its parent either way
+    const pairs = [0, 1, 2].map((round) => [`till${round}-${tag}`, `pay${round}-${tag}`] as const)
+    const pairsAnswer = await proposed(
+      P.features,
+      pairs.flatMap(([till, pay]) => [documentProposal({ documentType: 'feature', title: 'Pay', name: pay, parent: till }), documentProposal({ documentType: 'feature', title: 'Till', name: till })]),
+    )
+    for (const [round, [till, pay]] of pairs.entries()) {
+      const both = await Promise.all([apply(P.features, pairsAnswer.chatId, pairsAnswer.messageId, `p${2 * round + 1}`), apply(P.features, pairsAnswer.chatId, pairsAnswer.messageId, `p${2 * round + 2}`)])
+      expect(both.map((r) => r.status)).toEqual([200, 200])
+      expect(await parentOf(pay)).toBe(till)
+    }
   })
 
   test('a knowledge note is made with the text as it is; a name taken since is 409 name_taken and the proposal can be pressed again', async () => {

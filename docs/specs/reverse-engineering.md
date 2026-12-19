@@ -5,10 +5,36 @@ steering documents, then a feature tree with a feature document and a design doc
 **Ask the agent** when you choose the **Reverse engineering** skill in the question box
 ([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
-This page has the check before it starts and where its progress is kept (BRN-1.1), how it works with you and what it
-writes (BRN-1.2), and its cost. The skill's text is
+This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it
+works with you and what it writes (BRN-1.2), its cost, and how it is tested (BRN-1.3). The skill's text is
 [`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
 own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
+
+## A run, step by step
+
+1. **Connect the code.** A project admin connects the product's repository under **Settings**, **Repositories**. The
+   project's agent workspace checks it out at the next chat answer and indexes it: on a small repository this takes a
+   minute or two. Any question to the agent starts it.
+2. **Ask.** On the project's **Agent** page, type "/" in the question box, choose **Reverse engineering**, and ask, for
+   example "Write this project's documents from its code." (**Get started** sends you here when you say the product
+   exists.) Add "autonomously" to skip the cards.
+3. **Choose how to work**, then **confirm the scope** and **the feature tree** on their cards (cooperative), or let it
+   settle them (autonomous). Nothing is written before both are settled.
+4. **Review what it wrote.** The answer ends with its suggestions on the product, tech and structure documents and a
+   **Create** button on each proposed document: a feature document and a design document per feature. Press
+   **Create** on each, in any order (a feature created before its parent moves under it when the parent is created),
+   then accept or reject the suggestions in each document as you would anyone's.
+5. **Say "continue"** when the answer says there is more (more features than one answer holds, or comments that waited
+   for the documents to exist), with the skill chosen again or in the same chat. The run is done when the answer says
+   so.
+
+Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
+the platform refuses the run's tools, and the agent says so and saves nothing.
+
+While an operator has turned guided workflows off for the organisation (kill switch `specs.agent_workflows`), the
+skill still runs, with the usual caps, but its progress is not saved: the agent says so, and a new chat cannot carry the
+run on. Progress saved before is kept for when they are on again. While the question cards are off
+(`specs.agent_questions`), the agent asks the mode, the scope and the tree as a numbered list in its answer instead.
 
 ## Before you start
 
@@ -79,9 +105,12 @@ document or approves anything.
   show; what they do not say is a question, not a guess.
 - **One feature document per feature** of the confirmed tree, as a proposal (`propose_document` of type `feature`,
   [mcp.md](mcp.md#propose_document)), with the parent the tree gives it. Its sections: Overview, Terminology,
-  Requirements (one behaviour of the code a line), Behaviour and rules, Out of scope. Press **Create** on the parents
-  first: a feature whose parent is not in the project yet is created at the top of the tree, and you move it under its
-  parent on the **Features** page.
+  Requirements (one behaviour of the code a line), Behaviour and rules, Out of scope. A created feature document holds
+  its title, and its sections arrive as the agent's suggestions for you to accept. Its place in the tree: under its
+  parent when the parent is in the project; created before its parent, it starts at the top and moves under the parent
+  when you create the parent from the same answer (unless you have moved it yourself meanwhile, or the parent is at
+  the tree's deepest level). A parent proposed in an earlier answer and not created leaves it at the top: move it on
+  the **Features** page.
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
@@ -90,14 +119,12 @@ document or approves anything.
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
   and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
-  the agent keeps the difference in the run's note and comments in a later answer.
+  the agent keeps the difference in the run's note and comments in a later answer, after "continue". It finds the
+  document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)), and
+  quotes a passage only when the document holds it: accept its sections first for a comment on a passage.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.
-
-The skill is tested with a scripted model in `bun test` on two fixture projects (`brownfield-demo` with the
-`specs-demo` repository, and `brownfield-shop` with `shop-demo`, three areas and an "Old checkout spec"), scored by its
-rubric ([skills.md](skills.md#testing-built-in-skills)).
 
 ## Cost and limits
 
@@ -118,3 +145,37 @@ An answer that reaches its cap ends with the usual message ("The answer stopped 
 took too long and was stopped."), and the saved progress keeps the last step that finished, so you can carry on in a
 new question. Operators see the caps an answer had in the log line `specs.agent_chat.turn_started` (`max_cost_usd`,
 `workflow_caps`) and in the runbook [specs-agent-chat.md](../runbooks/specs-agent-chat.md).
+
+What a run costs depends on the model and the code. The scope's estimate (0.02 USD a file, at least 2 USD) is a
+ceiling for the budget, not a price. Measured on 19 December 2026 with DeepSeek (`deepseek-chat`), the nightly test's
+two runs together (cooperative on the one-file `specs-demo`, then autonomous on the six-file shop with "continue") took
+about 100 to 170 model requests, 7 to 15 million prompt tokens of which 97% were read from the provider's cache, and
+35,000 to 60,000 tokens of reply: about 0.16 to 0.23 USD at DeepSeek's peak list price, in 5 to 8 minutes. Each turn
+rereads the conversation, so most of the prompt is cached; a model or provider without a prompt cache costs many
+times more.
+
+## How it is tested
+
+- **The skill and its rubric**, with a scripted model in `bun test` on two fixture projects: `brownfield-demo` (the
+  `specs-demo` repository) and `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec")
+  ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
+- **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
+  model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
+  cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform
+  refuses before both are confirmed, the suggestions and proposals, the design's code links `ok` once the sections are
+  accepted, the workflow caps on the run's turns and not on a plain question, a Viewer refused, guided workflows
+  turned off and on again for the organisation; the autonomous run on
+  the shop with no card, a question as a comment, a turn stopped at its cost limit keeping the saved step, and
+  "continue" commenting on the checkout feature with the old spec and the code.
+- **Nightly, with a real model** (`specs-skills-real.nightly.e2e.ts`, scenario `skills-real/reverse-engineering.ts`):
+  the rubric's scenario on both fixtures, scored by the rubric's checks and a judge model, printing the score, the
+  model requests and tokens, the cost at list prices and the time:
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g reverse-engineering
+  ```
+
+  `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
+  estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
+  (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).

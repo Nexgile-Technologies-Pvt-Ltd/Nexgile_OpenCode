@@ -200,9 +200,11 @@ filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
 `objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
 and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
-app's address). 120 searches a minute per sign-in, shared with the REST route. Nothing is found in an organisation
-whose kill switch `specs.enabled` is off. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`,
-`rate_limited`, `timeout` (a search slower than 3 s).
+app's address). The text lists each result on a line with the id of its document (and a project document's name)
+for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
+sign-in, shared with the REST route. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
+Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
+than 3 s).
 
 ### `search_knowledge`
 

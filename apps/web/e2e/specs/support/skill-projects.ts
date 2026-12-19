@@ -18,6 +18,7 @@
  */
 import { loadSkillFixture, type SkillFixture } from '../../../../platform-api/test/skill-harness/fixtures.ts'
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
+import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
 
@@ -105,4 +106,23 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   const listed = (await client.call('specs.skills.list', { params })).items
   const skills = Object.fromEntries(listed.map((s) => [s.name, { id: s.id, source: s.source }]))
   return { fixture, projectId: project.id, key: project.key, repository: repository?.fullName ?? null, documentIds, noteIds, skills }
+}
+
+/**
+ * BRN-1.3: waits until the project's agent workspace (made by the project's first question to the agent) has indexed
+ * every connected repository. The workspace is read with the stack's own login (the API does not name a project's).
+ */
+export async function untilIndexed(team: SpecsTeam, projectId: string, timeout = 300_000): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const out = JSON.parse((await systemSql([`select agent_workspace_id as id from spec_projects where id = ${literal(projectId)}`])).trim().split('\n').at(-1)!) as Array<Array<{ id: string | null }>>
+        const workspaceId = out[0]?.[0]?.id
+        if (!workspaceId) return 'no agent workspace yet'
+        const index = await clientOf(team).call('workspaces.codeIndex.get', { params: { orgId: team.orgId, workspaceId } })
+        return index.repositories.length > 0 && index.repositories.every((r) => r.state === 'ready') ? 'ready' : index.repositories.map((r) => `${r.fullName}: ${r.state}`).join(', ') || 'no repository'
+      },
+      { message: "the project's agent workspace indexed its repositories", timeout, intervals: [3_000] },
+    )
+    .toBe('ready')
 }
