@@ -199,7 +199,7 @@ async function setCriteria(tx: OrgTx, caseId: string, criteria: ReadonlyArray<{ 
 }
 
 /** The keys of a case's work items and the refs of its criteria now (the history's before). */
-async function linksNow(tx: OrgTx, caseId: string): Promise<{ workItems: string[]; criteria: string[] }> {
+export async function linksNow(tx: OrgTx, caseId: string): Promise<{ workItems: string[]; criteria: string[] }> {
   const items = await tx.named('tests.links_items')<{ key: string }>`
     select p.key || '-' || w.number as key from test_case_work_items cw
     join work_items w on w.org_id = cw.org_id and w.id = cw.work_item_id join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
@@ -242,8 +242,24 @@ async function notifyAssigned(tx: OrgTx, env: TestsEnv, actor: TestsActor, row: 
 
 // ---- create ----
 
-export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: CreateTestCaseBody): Promise<CaseRow> {
-  checkFields({ title: body.title, description: body.description, preconditions: body.preconditions, steps: body.steps })
+/** A step with no action or no expected result: only TST-7's regression case of a bug without an execution has one, Draft. */
+const blankStepAt = (steps: ReadonlyArray<{ action: string; expected: string }>): { index: number; part: 'action' | 'expected' } | null => {
+  for (const [index, step] of steps.entries()) {
+    if (!step.action.trim()) return { index, part: 'action' }
+    if (!step.expected.trim()) return { index, part: 'expected' }
+  }
+  return null
+}
+
+/**
+ * TST-1's create. `opts.blankSteps` (TST-7's Create regression test only) lets a Draft case keep a step without its
+ * action or expected result for the person to fill in; such a case cannot be made Active until they are filled in.
+ */
+export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: CreateTestCaseBody, opts: { blankSteps?: boolean } = {}): Promise<CaseRow> {
+  const blankOk = opts.blankSteps === true && (body.status ?? 'draft') === 'draft'
+  // a blank part passes the check as a placeholder: its length and characters are still checked
+  const checked = blankOk ? body.steps.map((s) => ({ action: s.action.trim() ? s.action : '-', expected: s.expected.trim() ? s.expected : '-' })) : body.steps
+  checkFields({ title: body.title, description: body.description, preconditions: body.preconditions, steps: checked })
   // one create at a time per project: the count below stays exact under the counter's lock
   await tx.named('tests.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
   const max = env.limits?.casesPerProject ?? TEST_LIMITS.casesPerProject
@@ -310,6 +326,9 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   const steps = body.steps?.map((s) => ({ action: s.action.trim(), expected: s.expected.trim() }))
   if (steps && JSON.stringify(steps) !== JSON.stringify(row.steps.map((s) => ({ action: s.action, expected: s.expected })))) changes.push({ field: 'steps', old: row.steps, new: steps })
   if (body.status !== undefined && body.status !== row.status) changes.push({ field: 'status', old: row.status, new: body.status })
+  // TST-7: a regression case made with an empty step is Active only once every step has its action and expected result
+  const blank = body.status === 'active' ? blankStepAt(steps ?? row.steps) : null
+  if (blank) throw invalid(`steps.${blank.index}.${blank.part}`, 'step_incomplete', { caseId: row.id })
   if (body.defaultAssigneeId !== undefined && body.defaultAssigneeId !== row.defaultAssigneeId) {
     if (body.defaultAssigneeId) await checkAssignee(tx, row.projectId, body.defaultAssigneeId, 'body.defaultAssigneeId')
     changes.push({ field: 'defaultAssignee', old: row.defaultAssigneeId, new: body.defaultAssigneeId })

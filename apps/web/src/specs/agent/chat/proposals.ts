@@ -4,9 +4,9 @@
  * a delete is applied only after the person confirmed in a dialog naming the item (`needsConfirm`). TST-2's Draft test
  * cases are created only by a person who may create test cases (`mayApply`).
  */
-import { AGENT_CHAT_CONFIRMED_KINDS, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
+import { designDocPath, featurePath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -18,6 +18,7 @@ const DOCUMENT_TYPE_KEYS: Record<AgentChatDocumentType, string> = {
   steering: 'specs.agent.chat.proposal.documentType.steering',
   system_design: 'specs.agent.chat.proposal.documentType.system_design',
   note: 'specs.agent.chat.proposal.documentType.note',
+  feature: 'specs.agent.chat.proposal.documentType.feature',
 }
 
 /** The words of each kind of item a rename, move or delete names. */
@@ -79,8 +80,15 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
     }
     case 'delete':
       return t('specs.agent.chat.proposal.delete', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label })
-    case 'test_cases':
-      return p.specTitle ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle }) : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
+    case 'test_cases': {
+      // TST-7: a change of a case that covers it already, and the bug the cases guard against
+      const what = p.update
+        ? t('specs.agent.chat.proposal.testCaseUpdate', { key: testCaseKey(p.update.number), title: p.update.title })
+        : p.specTitle
+          ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle })
+          : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
+      return p.bug ? `${what} · ${t('specs.agent.chat.proposal.forBug', { bug: testBugKey(p.bug.number) })}` : what
+    }
   }
 }
 
@@ -100,7 +108,7 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
     case 'delete':
       return t('specs.agent.chat.proposal.deleteButton')
     case 'test_cases':
-      return t('specs.agent.chat.proposal.createDrafts')
+      return t(p.update ? 'specs.agent.chat.proposal.updateCase' : 'specs.agent.chat.proposal.createDrafts')
   }
 }
 
@@ -126,8 +134,11 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return t('specs.agent.chat.proposal.moved')
     case 'delete':
       return t('specs.agent.chat.proposal.deleted')
-    case 'test_cases':
-      return t('specs.agent.chat.proposal.draftsCreated', { keys: (applied.testCases ?? []).map((c) => testCaseKey(c.number)).join(', ') })
+    case 'test_cases': {
+      const keys = (applied.testCases ?? []).map((c) => testCaseKey(c.number)).join(', ')
+      const done = p.update ? t('specs.agent.chat.proposal.caseUpdated', { key: keys || testCaseKey(p.update.number) }) : t('specs.agent.chat.proposal.draftsCreated', { keys })
+      return p.bug ? `${done} ${t('specs.agent.chat.proposal.linkedToBug', { bug: testBugKey(p.bug.number) })}` : done
+    }
   }
 }
 
@@ -160,6 +171,9 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
       return knowledgePath(place.orgSlug, place.projectKey)
+    // GRN-1.2: a living feature document opens in the Features tab
+    case 'feature':
+      return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null
   }
 }
 

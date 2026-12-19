@@ -14,7 +14,8 @@
  * - `chatMarkdown`: the chat as one Markdown file: its title, the project, then each message in order with its time
  *   (in the time zone the person asked for, UTC otherwise), a question's files and items by name, an answer's citations
  *   as links into the app (`PLATFORM_PUBLIC_URL` and the web app's paths, apps/web/src/specs/paths.ts), its proposals,
- *   and a Questions card's questions.
+ *   and a Questions card's questions. AGT-9: a steer comes before the answer that read it, and a message that waits or
+ *   could not start says so.
  *
  * None of these writes an audit row: they change only the person's own view of their own chats (and a title, which is
  * the start of a question: chat text is never audited). None is behind the kill switch `specs.agent_chat`.
@@ -25,7 +26,7 @@ import { ApiError } from '../../http/errors.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
 import { referenceJson } from './references.ts'
 import { refuseUnofferedModel } from './models.ts'
-import { ownChat, readChat, readMessages, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { ownChat, readChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 export interface ChatHistoryEnv {
   db: Db
@@ -303,10 +304,15 @@ export function chatMarkdown(chat: AgentChatRow, messages: readonly AgentChatMes
   if (chat.automationName) out.push(`- Started by the automation: ${linkText(chat.automationName)}`)
   out.push(`- Downloaded: ${when(opts.now)}`)
   out.push(`- Messages: ${messages.length}`, '')
-  for (const m of messages) {
+  // AGT-9: a steer comes right before the answer that read it
+  for (const m of steersBeforeTheirAnswers(messages)) {
     out.push('---', '')
     if (m.role === 'person') {
-      out.push(`## You · ${when(m.createdAt)}`, '')
+      // AGT-9: a message sent while an answer streamed is dated when it was sent
+      out.push(`## You · ${when(m.queuedAt ?? m.createdAt)}`, '')
+      if (m.steeredInto) out.push('_Sent while the agent answered; the answer below read it._', '')
+      else if (m.status === 'queued' || m.status === 'steering') out.push('_Waiting for the answer before it to end when this file was made._', '')
+      else if (m.status === 'failed') out.push(`_Could not start after the answer before it${m.errorCode ? ` (${m.errorCode})` : ''}._`, '')
       if (m.text.trim()) out.push(m.text, '')
       if (m.references.length > 0) out.push(`Items: ${m.references.map((r) => linkText(referenceText(referenceJson(r)))).join('; ')}`, '')
       if (m.attachments.length > 0) out.push(`Files: ${m.attachments.map((a) => `${linkText(a.name)} (${size(a.sizeBytes)})`).join('; ')}`, '')

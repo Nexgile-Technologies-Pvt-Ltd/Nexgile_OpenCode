@@ -43,6 +43,7 @@ import { EXPORTS } from '../specs/work-items/view-routes.ts'
 import { agentRunAnswer, startTestAgentRun, stopTestAgentRun, type AgentRunRouteDeps } from './agent-run.ts'
 import { allowedTestsActions, testBugResource, testCaseResource, testExecutionResource, testRunResource, testsProjectResource } from './authz.ts'
 import { bugJson, listBugEvents, listBugs, readBug, type BugRow } from './bug-store.ts'
+import { createRegressionCase } from './regression.ts'
 import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
 import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
@@ -193,6 +194,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
     config: deps.config.specsTestAgent,
     flagEnabled: (key, who) => deps.flags.isEnabled(key, who),
     env: testsEnv(deps, ctx),
+    nexgileEnv: deps.config.env,
   })
   return {
     'specs.testCases.list': {
@@ -649,6 +651,21 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const row = await locatedBug(ctx, tx, params.bugId)
         const mayCreate = body.create === true && (await mayWriteWorkItems(tx, ctx.principal, row.projectId))
         return bugAnswer(ctx, tx, await linkBugWorkItem(tx, testsEnv(deps, ctx), testsActorOf(ctx), row.id, body, mayCreate))
+      },
+    },
+
+    // TST-7: Create regression test, a Draft case made from the bug and linked to it
+    'specs.testBugs.regressionCase': {
+      authz: writeBugAuthz,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        await locatedBug(ctx, tx, params.bugId)
+        // the bug's row is locked: two presses at once count against the 50 cases a bug one after the other
+        const bug = await readBug(tx, params.bugId, { forUpdate: true })
+        if (!bug) throw new ApiError('not_found')
+        return answer(ctx, tx, await createRegressionCase(tx, testsEnv(deps, ctx), testsActorOf(ctx), bug))
       },
     },
 

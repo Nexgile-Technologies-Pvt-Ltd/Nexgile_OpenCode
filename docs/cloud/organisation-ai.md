@@ -161,6 +161,55 @@ when; "None reported" otherwise. Below 768 px it shows under the connection's na
 - **Who sees it.** `lastError` (`{ code, at, workspaceId, workspaceName }`) is in the connection for owners and admins,
   null for editors and viewers, whose page has no such column.
 
+## Nexgile's model
+
+ACC-5 (#636, [ADR 0018](../adr/0018-hosted-default-model.md)): a new organisation can draft and ask the Specs agent
+before anyone adds a shared connection, on a model Nexgile pays for: Anthropic's API with a key the platform holds.
+It is **off for every organisation until the owner sets its prices**.
+
+- **Offered** when platform-api has the platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`) and the rollout flag
+  `specs.hosted_model` is on for the organisation (off by default; an operator allows one organisation with `bun run
+  admin flags set specs.hosted_model --allow-org <slug>`, [the runbook](../runbooks/kill-switches.md#specshosted_model)).
+  While it is not offered, nothing changes anywhere: the routes below answer `offered: false`, Settings > AI shows no
+  switch, and ACC-2's setup card asks for a connection as before.
+- **In use** when offered, not turned off by an owner, the policy names no default shared connection (or one that
+  was deleted), and its **Allowed models** match at least one of Nexgile's models (the runner gets only those; when
+  they match none, Settings > AI says so and the setup card asks for a connection). The organisation's own default
+  connection always wins: once an admin sets one, the agent uses it.
+  Readiness ([agent-jobs.md](../specs/agent-jobs.md#when-the-agent-cannot-start)) is then ready, and **Draft** and
+  **Ask the agent** run on it.
+- **Only the Specs agent uses it.** The runner of a Specs agent workspace (`workspaces.kind = 'specs_agent'`) gets it
+  in its AI settings as the connection `org-platform-default` ("Nexgile's model"); a job or a chat turn on it names that
+  connection, and no other workspace, nor a person's own workspace, ever gets it. The slug `platform-default` is
+  reserved: a shared connection cannot take it (400 `validation_failed`, `web.settings.ai.slugReserved`).
+- **A chat's own model wins** (AGT-7): a chat whose person chose a model of a shared connection answers on that
+  connection, within the organisation's own limits; when that model is no longer offered, the chat falls back to
+  Nexgile's model and its caps.
+- **The key stays with the platform.** No answer to a person, log line or audit row holds it; the runner's key proxy
+  keeps it out of the agent's processes (RUN-20). The runner meters its turns as `connectionKind: platform`, so the
+  cost appears on the usage page (PLT-11) like any other.
+- **Its own caps.** A job stops at 1 USD as every job does; an organisation's jobs and turns on Nexgile's model stop at
+  5 USD a day (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`, never above the agent's 25 USD a day) and at its plan's monthly
+  AI cost (`ai.cost_estimate_microusd.monthly`): both answer 402 `quota_exceeded`.
+- **Owners can turn it off** in Settings > AI (**Nexgile's model**, a switch only owners can use; admins and the
+  others see whether it is in use). Off, the setup card of ACC-2 comes back, with a line that an owner turned Nexgile's
+  model off. A running agent workspace learns of any change (the switch, the flag, the key or the models) at its next
+  heartbeat.
+
+| Route | Action | |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/ai-hosted-model` | `org.read` | `{ hostedModel: { offered, enabled, inUse, modelsAllowed, canChange, provider, models, dailyCostUsd } }`; `canChange` only for owners |
+| `PUT /api/v1/orgs/:orgId/ai-hosted-model` | `billing.manage` (owners) | `{ enabled }` → the same answer; 404 `not_found` while it is not offered |
+
+The settings of platform-api (none of them in the repository; [secrets-and-keys.md](secrets-and-keys.md)):
+
+| Variable | |
+|---|---|
+| `PLATFORM_HOSTED_MODEL_API_KEY` | Anthropic API key the platform holds; unset, Nexgile's model is never offered |
+| `PLATFORM_HOSTED_MODEL_MODELS` | Comma-separated models, the first the default; default `claude-opus-5-5`, at most 10 |
+| `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | An organisation's daily cap on it; default 5, never above `SPECS_AGENT_ORG_DAILY_COST_USD` (the lower one holds) |
+| `PLATFORM_HOSTED_MODEL_FAKE_URL` | Development and tests only: the fake model (`infra/dev/fake-llm.ts`) instead of Anthropic; refused elsewhere |
+
 ## Limits
 
 | Limit | Value | Answer |
@@ -171,6 +220,8 @@ when; "None reported" otherwise. Below 768 px it shows under the connection's na
 | Chosen workspaces of a connection | 500 | 400 `validation_failed` |
 | Reads a person | 120 a minute | 429 `rate_limited` |
 | Writes a person | 30 a minute | 429 `rate_limited` |
+| Nexgile's model, an organisation's agent cost a day | 5 USD (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`) | 402 `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'` |
+| Nexgile's model, the plan's AI cost a month | the plan's `ai.cost_estimate_microusd.monthly` | 402 `quota_exceeded` with `details.limitKey: 'ai.cost_estimate_microusd.monthly'` |
 | The runner's fetches | 120 an hour a runner instance | 429 `rate_limited` |
 
 [limits.md](limits.md) lists them with every other limit.
@@ -245,8 +296,9 @@ details):
 | `ai_connection.updated` | slug, the fields that changed, scope, number of workspaces |
 | `ai_connection.key_rotated` | slug |
 | `ai_connection.deleted` | slug |
-| `ai_connection.delivered` | runner instance, version, connection ids, count (actor: the runner) |
+| `ai_connection.delivered` | runner instance, version, connection ids, count, `hosted_model` when Nexgile's model was in it (actor: the runner) |
 | `ai_policy.updated` | the policies that changed and their new values |
+| `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 
 No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
@@ -254,7 +306,9 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-and `org_ai_settings` (the version) belong to the organisation: row-level security keeps each organisation's rows its
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model) and `org_ai_settings` (the version, and
+`hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
+belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,
 their workspaces and the policy ([`docs/privacy/data-inventory.md`](../privacy/data-inventory.md)). The provider sees a
 workspace's requests as coming from the organisation's account.

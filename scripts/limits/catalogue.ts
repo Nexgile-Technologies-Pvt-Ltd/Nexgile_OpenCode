@@ -60,6 +60,7 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
+import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -169,6 +170,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.read', 'AGT-5'],
   ['specs.agentChats.export', 'AGT-5'],
   ['specs.agentModels.list', 'AGT-7'],
+  ['specs.agentChats.removeQueued', 'AGT-9'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -205,6 +207,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.addBuiltin', 'SSK-3.1'],
   ['specs.skills.updateBuiltin', 'SSK-3.1'],
   ['specs.skills.keepBuiltin', 'SSK-3.1'],
+  ['specs.skills.publish', 'SSK-4'],
+  ['specs.skills.libraryList', 'SSK-4'],
+  ['specs.skills.addFromLibrary', 'SSK-4'],
+  ['specs.skills.updateFromLibrary', 'SSK-4'],
+  ['specs.skills.mergeLibrary', 'SSK-4'],
+  ['specs.skills.keepLibrary', 'SSK-4'],
   ['specs.skills.ratings', 'EDT-8'],
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
@@ -1165,7 +1173,10 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: "An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way", key: 'answer', limit: withVariable(usd(a.chatWorkflowMaxCostUsd), 'SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'), window: '—', over: "the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'] },
     { what: 'An Ask the agent answer that runs a workflow skill', key: 'answer', limit: withVariable(duration(Math.max(a.chatWorkflowTimeoutMs, a.chatTimeoutMs) / 1000), 'SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'), window: '—', over: "the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'] },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
-    { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress`', owner: 'SAG-09' },
+    { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead)', owner: 'SAG-09' },
+    // AGT-9: messages sent while an answer streams (Queue, Steer)
+    { what: 'Messages that wait in an Ask the agent chat while its answer streams (queued, or a steer not taken yet)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.queuedPerChat), window: 'at once', over: '422 `limit_reached` (`details.limit`: `queued_messages`, `details.max`)', owner: 'AGT-9' },
+    { what: 'A steer the running answer did not take', key: 'message', limit: `${num(STEER_WAIT_MS / 1000)} s`, window: '—', over: 'it waits as a queued message does and is asked after the answer (the job `agent_chat.start_queued` makes sure)', owner: 'AGT-9' },
     { what: 'Ask the agent answer streams open', key: 'person, per instance', limit: num(CHAT_STREAMS_PER_PERSON), window: 'at once', over: '429 `rate_limited` (`details.limit`: `agent_chat_streams`)', owner: 'SAG-09' },
     { what: 'Messages of an Ask the agent chat (questions and answers)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.messagesPerChat), window: '—', over: '409 `chat_full`: start a new chat', owner: 'SAG-09' },
     { what: "Documents an Ask the agent chat's changes list, and one decision on them goes through", key: 'chat', limit: num(AGENT_CHAT_LIMITS.changedDocuments), window: '—', over: 'the first changed are listed (`truncated: true`) and decided; 400 `validation_failed` for more `documentIds`', owner: 'EDT-1' },

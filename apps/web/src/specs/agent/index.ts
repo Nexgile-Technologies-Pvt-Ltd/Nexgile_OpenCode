@@ -22,6 +22,8 @@
 import { createElement } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
+import { sessionStore } from '../../shell/session'
+import { wordingOfSpace } from '../../shell/space-wording'
 import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
@@ -116,9 +118,11 @@ function draftTestCases(ctx: SpecDocumentContext): void {
   // Escape pressed while the spec is read keeps the drawer closed
   const watch = watchDrawerClose()
   const open = (request: string) => void draftTestCasesWithAgent({ orgId: ctx.orgId, projectId: ctx.projectId, request, from, watch }).finally(() => watch.stop())
+  // Outside the page's SpaceWording, so the request is worded for the document's space here
+  const wording = () => wordingOfSpace(sessionStore.snapshot().session?.memberships, ctx.orgId)
   platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId: ctx.specId } }).then(
-    (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })),
-    () => open(i18n.t('specs.tests.draft.requestHere')),
+    (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug, ...wording() })),
+    () => open(i18n.t('specs.tests.draft.requestHere', wording())),
   )
 }
 

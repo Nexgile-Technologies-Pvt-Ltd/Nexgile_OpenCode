@@ -23,9 +23,23 @@
  * requirements (or bug report), a system design document is a design, a note is knowledge, work items are work items,
  * a new title is of the kind it names (a design document, a work item), and drafted test cases are test cases. A move
  * or a deletion writes no content.
+ *
+ * TST-7: `propose_test_cases` with `update` proposes a change of one existing case of the project (by key or id, live)
+ * instead of new ones, at the version it has now; with `bug`, the cases (new or updated) are linked to that bug of the
+ * project when the person applies the proposal.
  */
 import type { OrgTx } from '@nexgile/db'
-import { checkTestCaseFields, knowledgeNameProblem, PROJECT_DOC_NAME_PATTERN, WORK_ITEM_LIMITS, type AgentChatProposal, type AgentChatProposedTestCase } from '@nexgile/platform-client'
+import {
+  checkTestCaseFields,
+  knowledgeNameProblem,
+  PROJECT_DOC_NAME_PATTERN,
+  TEST_BUG_KEY_PATTERN,
+  TEST_CASE_KEY_PATTERN,
+  TEST_LIMITS,
+  WORK_ITEM_LIMITS,
+  type AgentChatProposal,
+  type AgentChatProposedTestCase,
+} from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
@@ -40,7 +54,8 @@ import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
-import { criteriaTextOf } from '../../testing/store.ts'
+import { readBug } from '../../testing/bug-store.ts'
+import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -89,7 +104,7 @@ async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, pla
   const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
   return {
     result: { proposal: { id: made.id, kind: made.kind } },
-    text: `Proposed a ${KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.${extra}`,
+    text: `Proposed a ${made.kind === 'test_cases' && made.update ? `change of TC-${made.update.number}` : KIND_WORDS[made.kind]} as ${made.id}: the person sees it under your answer and decides.${confirm} Nothing has changed yet.${extra}`,
   }
 }
 
@@ -141,6 +156,8 @@ const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
   note: 'knowledge.write',
   product: null,
   steering: null,
+  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own
+  feature: null,
 }
 
 export const proposeDocumentTool = defineSpecsTool('propose_document', async (deps, input, ctx) => {
@@ -176,9 +193,12 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     }
     const name = input.name ?? docNameOf(input.title)
     if (!name) throw new McpToolFailure('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
+    // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
+    const feature = input.type === 'feature'
     const taken = await tx.named('mcp.propose.doc_name')`
-      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}`
-    if (taken.length > 0) throw new McpToolFailure('invalid_input', `name: the project has a document named "${name}". Choose another name.`)
+      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
+        and (${!feature} or kind = 'feature')`
+    if (taken.length > 0) throw new McpToolFailure('invalid_input', feature ? `name: the project has a feature named "${name}". Choose another name.` : `name: the project has a document named "${name}". Choose another name.`)
     return { ...base, documentType: input.type, name, specType: null, flow: null, scope: input.type === 'system_design' ? (input.scope ?? 'overview') : null }
   }
 })
@@ -391,6 +411,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
   }
   if (input.spec === undefined && cases.some((c) => c.criteria.length > 0)) throw new McpToolFailure('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
+  if (input.update !== undefined && cases.length !== 1) throw new McpToolFailure('invalid_input', `update: give exactly one case, the new title, steps and fields of ${input.update.toUpperCase()}; propose new cases in another proposal.`)
   return propose(
     deps,
     ctx,
@@ -398,10 +419,14 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     place,
     async (tx) => {
       if (!(await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.read'))) throw notInProject('The project of this chat')
+      // TST-7: the case it updates (as it is now) and the bug the cases guard against, of this project
+      const target = input.update !== undefined ? await proposedCase(tx, place.projectId, input.update) : null
+      const bug = input.bug !== undefined ? await proposedBug(tx, place.projectId, input.bug) : null
+      const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}) }
       // SSK-2.2: test cases are drafted once the team's rules for test cases are read in this answer
       if (input.spec === undefined) {
         await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
-        return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases }
+        return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, cases, ...extra }
       }
       const spec = await findSpec(tx, place.projectId, input.spec)
       if (!spec) throw notInProject(`The spec ${input.spec}`)
@@ -416,14 +441,49 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
         throw new McpToolFailure('invalid_input', `criteria: ${unknown.slice(0, 20).join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${spec.slug} (${listed}). Correct them and propose again: nothing was proposed.`)
       }
       await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
-      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases }
+      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases, ...extra }
     },
-    async (tx) =>
-      (await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write'))
+    async (tx) => {
+      const may = await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write')
+      if (input.update !== undefined) {
+        return may
+          ? ' When they press Update case, the case is changed (its history keeps the old version) and no case is created.'
+          : " Their role in this project does not let them change test cases, so they cannot press Update case: tell them so, and that a project Editor, Admin or Owner can.";
+      }
+      return may
         ? ' When they press Create drafts, the cases are made as Draft.'
-        : " Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases.",
+        : " Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases."
+    },
   )
 })
+
+/** TST-7: the live case of the project `ref` names (`TC-12` or an id), as it is now; `not_found` otherwise. */
+async function proposedCase(tx: OrgTx, projectId: string, ref: string): Promise<{ caseId: string; number: number; version: number; title: string }> {
+  const key = ref.toUpperCase()
+  let id: string | null = ref
+  if (TEST_CASE_KEY_PATTERN.test(key)) {
+    const [row] = await tx.named('mcp.propose.case_by_number')<{ id: string }>`
+      select id from test_cases where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${Number(key.slice(3))} and deleted_at is null`
+    id = row?.id ?? null
+  }
+  const row = id ? await readCase(tx, id) : null
+  if (!row || row.projectId !== projectId) throw notInProject(`The test case ${ref} (search with list_test_cases)`)
+  return { caseId: row.id, number: row.number, version: row.version, title: [...row.title].slice(0, TEST_LIMITS.titleChars).join('') }
+}
+
+/** TST-7: the live bug of the project `ref` names (`BUG-3` or an id); `not_found` otherwise. */
+async function proposedBug(tx: OrgTx, projectId: string, ref: string): Promise<{ id: string; number: number }> {
+  const key = ref.toUpperCase()
+  let id: string | null = ref
+  if (TEST_BUG_KEY_PATTERN.test(key)) {
+    const [row] = await tx.named('mcp.propose.bug_by_number')<{ id: string }>`
+      select id from test_bugs where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${Number(key.slice(4))} and deleted_at is null`
+    id = row?.id ?? null
+  }
+  const row = id ? await readBug(tx, id) : null
+  if (!row || row.projectId !== projectId) throw notInProject(`The bug ${ref}`)
+  return { id: row.id, number: row.number }
+}
 
 /** What TST-1's field rules mean, in words the agent passes on. */
 const CASE_RULE_WORDS: Record<ReturnType<typeof checkTestCaseFields>[number]['rule'], (max?: number) => string> = {

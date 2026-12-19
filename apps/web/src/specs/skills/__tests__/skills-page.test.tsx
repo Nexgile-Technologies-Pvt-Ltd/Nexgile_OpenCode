@@ -10,7 +10,7 @@ import { SKILL_CATEGORIES as MODEL_CATEGORIES, SKILL_ISSUES as MODEL_ISSUES, SKI
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, uploadRows } from '../SkillDialogs'
 import { SkillLists, type SkillListsProps } from '../SkillsPage'
-import { checkNewSkill, newSkillBody, planUpload, rulesInOrder, rulesToWrite, sameRules, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
+import { checkNewSkill, isLibraryCopy, libraryCopyProblem, newSkillBody, planUpload, publishProblem, rulesInOrder, rulesToWrite, sameRules, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
 
 let n = 0
 function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
@@ -27,6 +27,7 @@ function skill(name: string, over: Partial<SkillSummary> = {}): SkillSummary {
     protected: false,
     sourceVersion: null,
     newerVersion: null,
+    library: null,
     rules: [],
     revision: 1,
     sizeBytes: 400,
@@ -197,6 +198,72 @@ describe('the Skills tab', () => {
     expect(render(createElement(SkillLists, props({ state: { status: 'ready', items: [skill('b')], error: null }, onAddBuiltin: () => {}, mayCreate: false, mayEdit: false })))).not.toContain('data-add-builtin-open=')
     const full = Array.from({ length: 200 }, (_, i) => skill(`full-${i}`))
     expect(render(createElement(SkillLists, props({ state: { status: 'ready', items: full, error: null }, onAddBuiltin: () => {} })))).toMatch(/<button[^>]*disabled=""[^>]*data-add-builtin-open=""/)
+  })
+
+  test('SSK-4: a copy of a library skill has its Library badge and a link to the library page; a newer version offers Update from source, Merge with mine and Keep mine', () => {
+    const skillId = '01a2273d-97a2-7000-9e62-0000000000b1'
+    const items = [
+      skill('api-errors', { category: 'design', title: 'API errors', source: `library/${skillId}`, sourceVersion: 1, newerVersion: 3, library: { skillId, name: 'api-errors', state: 'active' } }),
+      skill('plan', { category: 'work_items', title: 'Plan', source: 'builtin/plan', sourceVersion: 1, newerVersion: 2 }),
+    ]
+    const handlers = { onUpdate: () => {}, onKeep: () => {}, onMerge: () => {}, onPublish: () => {}, libraryOn: true }
+    const markup = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, ...handlers })))
+    const copy = /<li[^>]*data-skill="api-errors"[\s\S]*?<\/li>/.exec(markup)![0]
+    expect(copy).toContain('data-skill-library=')
+    expect(copy).not.toContain('data-skill-builtin=')
+    expect(copy).toContain(`title="${en('specs.skills.page.libraryHint')}"`)
+    expect(copy).toContain(`href="/o/acme-dev/specs/skills-library/${skillId}"`)
+    expect(textOf(copy)).toContain(en('specs.skills.page.libraryLink', { name: 'api-errors' }))
+    expect(textOf(copy)).toContain(en('specs.skills.page.newerLibraryVersion', { version: 3 }))
+    expect(copy).toContain(`aria-label="${en('specs.skills.page.updateFromSourceOf', { title: 'API errors' })}"`)
+    expect(copy).toContain(`aria-label="${en('specs.skills.page.mergeWithMineOf', { title: 'API errors' }).replaceAll("'", '&#x27;')}"`)
+    expect(copy).toContain('data-skill-keep=')
+    expect(copy).toContain(`aria-label="${en('specs.skills.page.publishOf', { title: 'API errors' })}"`)
+    // a built-in copy has no Merge with mine, and its own words
+    const plan = /<li[^>]*data-skill="plan"[\s\S]*?<\/li>/.exec(markup)![0]
+    expect(plan).not.toContain('data-skill-merge=')
+    expect(textOf(plan)).toContain(en('specs.skills.page.update'))
+    expect(textOf(plan)).not.toContain(en('specs.skills.page.updateFromSource'))
+    // a deprecated library skill says so
+    const deprecated = render(createElement(SkillLists, props({ state: { status: 'ready', items: [skill('x', { source: `library/${skillId}`, sourceVersion: 1, library: { skillId, name: 'x', state: 'deprecated' } })], error: null }, ...handlers })))
+    expect(textOf(deprecated)).toContain(en('specs.skills.page.libraryDeprecated'))
+    expect(isLibraryCopy({ source: `library/${skillId}` })).toBe(true)
+    expect(isLibraryCopy({ source: 'builtin/plan' })).toBe(false)
+    expect(isLibraryCopy({ source: null })).toBe(false)
+  })
+
+  test('SSK-4: Publish and Add from library while the library is on, for people who may edit and create; a Viewer reads the notice only', () => {
+    const skillId = '01a2273d-97a2-7000-9e62-0000000000b1'
+    const items = [skill('api-errors', { source: `library/${skillId}`, sourceVersion: 1, newerVersion: 2, library: { skillId, name: 'api-errors', state: 'active' } })]
+    const handlers = { onUpdate: () => {}, onKeep: () => {}, onMerge: () => {}, onPublish: () => {}, onAddFromLibrary: () => {} }
+    const on = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, ...handlers, libraryOn: true })))
+    expect(on).toContain('data-publish-skill=')
+    expect(on).toContain('data-add-library-open=')
+    expect(textOf(on)).toContain(en('specs.skills.page.addFromLibrary'))
+    const off = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, ...handlers, libraryOn: false })))
+    expect(off).not.toContain('data-publish-skill=')
+    expect(off).not.toContain('data-add-library-open=')
+    const viewer = render(createElement(SkillLists, props({ state: { status: 'ready', items, error: null }, ...handlers, libraryOn: true, mayCreate: false, mayEdit: false })))
+    expect(viewer).toContain('data-skill-newer="2"')
+    for (const attr of ['data-publish-skill=', 'data-add-library-open=', 'data-skill-merge=', 'data-skill-update=', 'data-skill-keep=']) expect(viewer).not.toContain(attr)
+  })
+
+  test('SSK-4: the sentences of a refused publish and of a library copy\'s actions', () => {
+    const err = (status: number, code: PlatformErrorCode, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'x', ...(details ? { details } : {}) })
+    expect(publishProblem(err(422, 'skill_front_matter_invalid', { issues: ['description_required'] })).key).toBe('specs.skills.errors.publishFrontMatter')
+    expect(publishProblem(err(409, 'name_taken', { name: 'notes', target: 'coding_agent' }))).toEqual({ key: 'specs.skills.errors.publishNameTakenCoding', values: { name: 'notes' } })
+    expect(publishProblem(err(409, 'name_taken', { name: 'notes', target: 'specs_agent' })).key).toBe('specs.skills.errors.publishNameTakenSpecs')
+    expect(publishProblem(err(422, 'bundle_invalid', { rule: 'secret', file: 'SKILL.md' })).key).toBe('specs.skills.errors.publishSecret')
+    expect(publishProblem(err(422, 'bundle_invalid', { rule: 'too_large' })).key).toBe('specs.skillsLibrary.errors.bundleTooLarge')
+    expect(publishProblem(err(422, 'scan_blocked')).key).toBe('specs.skillsLibrary.errors.scanBlocked')
+    expect(publishProblem(err(403, 'feature_disabled', { flag: 'specs.skills_library' })).key).toBe('specs.skillsLibrary.errors.disabled')
+    expect(libraryCopyProblem(err(409, 'skill_present')).key).toBe('specs.skills.errors.presentLibrary')
+    expect(libraryCopyProblem(err(409, 'skill_up_to_date')).key).toBe('specs.skills.errors.upToDateLibrary')
+    expect(libraryCopyProblem(err(409, 'conflict', { reason: 'base_missing' })).key).toBe('specs.skills.errors.baseMissing')
+    expect(libraryCopyProblem(err(403, 'feature_disabled', { flag: 'specs.agent_drafting' })).key).toBe('specs.skills.errors.agentSuggestionsOff')
+    expect(libraryCopyProblem(err(403, 'feature_disabled', { flag: 'specs.skills_library' })).key).toBe('specs.skills.errors.libraryOff')
+    expect(libraryCopyProblem(err(409, 'stale_revision')).key).toBe('specs.skills.errors.changed')
+    for (const key of ['specs.skills.errors.publishFrontMatter', 'specs.skills.errors.publishNameTakenCoding', 'specs.skills.errors.publishSecret', 'specs.skills.errors.presentLibrary', 'specs.skills.errors.baseMissing', 'specs.skills.errors.agentSuggestionsOff', 'specs.skills.errors.libraryOff']) expect(en(key)).not.toBe(key)
   })
 
   test('at 200 skills New skill and Upload are disabled and the page says why', () => {

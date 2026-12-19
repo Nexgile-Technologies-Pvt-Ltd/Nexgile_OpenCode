@@ -72,6 +72,7 @@ import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { storeWatches } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
+import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-model.ts'
 import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
@@ -150,6 +151,8 @@ export interface RunnerControlOptions {
   notifier?: Notifier
   /** PLT-11's sink of `usage.ai_tokens` (with the default sinks). */
   usageSink?: RunnerEventSink
+  /** ACC-5: Nexgile's own model; a Specs agent workspace's heartbeat raises the AI settings version when it changed. */
+  hostedModel?: HostedModelGate
   now: () => number
   /** `settings.heartbeatSeconds` (default 30; tests make it shorter). */
   heartbeatSeconds?: number
@@ -393,6 +396,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
+        // ACC-5: a Specs agent workspace learns that Nexgile's own model came, went or changed (a new version)
+        if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)
         // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
         const aiVersion = await aiSettingsVersion(tx)
         return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion }

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type ProjectHome, type ProjectHomePrompt } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -139,7 +140,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
             data-home-question=""
           />
           <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`} data-home-question-hint="">
-            {tooLong ? t('specs.project.ask.tooLong', { chars: chars.toLocaleString(locale), max: AGENT_CHAT_LIMITS.messageChars.toLocaleString(locale) }) : t('specs.project.ask.hint')}
+            {tooLong ? t('specs.project.ask.tooLong', { chars: formatNumber(chars, { locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale }) }) : t('specs.project.ask.hint')}
           </p>
         </div>
         <PrimaryButton type="submit" disabled={asking || !text.trim()} className="self-start sm:mb-6" data-home-send="">

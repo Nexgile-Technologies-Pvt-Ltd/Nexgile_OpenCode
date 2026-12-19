@@ -66,6 +66,11 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
   'specs.skill.builtin_kept': 'specs.project.activity.skillBuiltinKept',
+  // SSK-4: sharing a skill through the Skills Library
+  'specs.skill.published': 'specs.project.activity.skillPublished',
+  'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
+  'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
+  'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',

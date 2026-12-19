@@ -4,9 +4,9 @@
  * name, refused before any request when it is not `.md` or `.txt`, too large, or has no usable name). SSK-2.2: the words
  * of the kinds of writing a skill's `rules` tie it to.
  */
-import { MAX_SKILLS_PER_PROJECT, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName } from '@nexgile/platform-client'
+import { LIBRARY_SKILL_SOURCE_PREFIX, MAX_SKILLS_PER_PROJECT, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName, type SkillSummary } from '@nexgile/platform-client'
 import { isSkillUploadFileName, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
-import { codeOf, detailString } from '../../shell/errors'
+import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** The i18n keys of each category's name and one line on what it is for. */
@@ -138,4 +138,41 @@ export function skillProblem(error: unknown): SpecsProblem {
     if (limit === 'document_bytes') return { key: 'specs.skills.errors.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
   }
   return problem
+}
+
+/** SSK-4: a copy of a skill of the Skills Library (its source `library/<id>`), or the skill that was published as one. */
+export function isLibraryCopy(skill: Pick<SkillSummary, 'source'>): boolean {
+  return skill.source?.startsWith(LIBRARY_SKILL_SOURCE_PREFIX) ?? false
+}
+
+/**
+ * SSK-4: the sentence of a refused **Publish to library**: front matter to fix first, a name a skill of the other kind
+ * holds, the library's own refusals (a rule of its bundles, the scan, turned off), else the Skills tab's sentences.
+ */
+export function publishProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.publishFrontMatter' }
+  if (code === 'name_taken') {
+    const name = detailString(error, 'name') ?? ''
+    return { key: detailString(error, 'target') === 'specs_agent' ? 'specs.skills.errors.publishNameTakenSpecs' : 'specs.skills.errors.publishNameTakenCoding', values: { name } }
+  }
+  if (code === 'bundle_invalid') {
+    // one file of text: a secret in it, or the text too large for the library, is what can break a rule
+    const rule = detailString(error, 'rule')
+    return { key: rule === 'secret' ? 'specs.skills.errors.publishSecret' : rule === 'too_large' ? 'specs.skillsLibrary.errors.bundleTooLarge' : 'specs.skillsLibrary.errors.bundleInvalid' }
+  }
+  if (code === 'scan_blocked') return { key: 'specs.skillsLibrary.errors.scanBlocked' }
+  if (code === 'feature_disabled') return { key: 'specs.skillsLibrary.errors.disabled' }
+  return skillProblem(error)
+}
+
+/** SSK-4: the sentence of a refused Add from library, Update from source, Merge with mine or Keep mine. */
+export function libraryCopyProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'skill_present') return { key: 'specs.skills.errors.presentLibrary' }
+  if (code === 'skill_up_to_date') return { key: 'specs.skills.errors.upToDateLibrary' }
+  if (code === 'conflict' && reasonOf(error) === 'base_missing') return { key: 'specs.skills.errors.baseMissing' }
+  if (code === 'conflict' && reasonOf(error) === 'bundle_mismatch') return { key: 'specs.skills.errors.bundleMismatch', retryable: false }
+  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.agent_drafting' ? 'specs.skills.errors.agentSuggestionsOff' : 'specs.skills.errors.libraryOff' }
+  return skillProblem(error)
 }

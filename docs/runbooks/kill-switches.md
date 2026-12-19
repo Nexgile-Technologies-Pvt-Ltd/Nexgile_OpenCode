@@ -377,6 +377,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_web_search --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
+### specs.agent_chat_queue
+
+- **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
+  that derail answers, or a runner that keeps refusing steers.
+- **What people see**: while an answer is written, the question box shows **Ask**, turned off, as before AGT-9; a send
+  with Queue or Steer answers 403 `feature_disabled` ("Queue and Steer are turned off for now."). Messages already
+  waiting are not asked: when the answer ends they show "Not asked: Ask the agent, or Queue and Steer, were turned
+  off." and can be removed. **Keeps working**: asking once the answer ended, the answer being written, Cancel, the
+  chat's history and its steers already taken.
+- **Command and back on**: `kill specs.agent_chat_queue` (or `set specs.agent_chat_queue --deny-org <slug>` for one
+  organisation), then `set specs.agent_chat_queue --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#queued-and-steered-messages).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
@@ -541,8 +554,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: publishing (from the desktop and from a cloud workspace) and installing answer 403
   `feature_disabled`; what desktop apps (`GET /api/v1/orgs/:orgId/me/library-skills`) and cloud runners
   (`GET /internal/v1/runner/library-skills`) load is an empty list with revision `disabled`, so each removes its library
-  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). **Keeps working**: the library's pages, versions and scan reports, review,
-  deprecation, For everyone and uninstalling.
+  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). In spec projects (SSK-4),
+  Publish to organisation, Add from library, Update from source and Merge with mine answer 403 `feature_disabled` and the
+  Skills tab offers no newer library version; the projects' copies stay as they are. **Keeps working**: the library's
+  pages, versions and scan reports, review, deprecation, For everyone, uninstalling, and Keep mine.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
 
@@ -578,6 +593,27 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
   comes back, and a person starts the executions that stayed Untested again. Runbook:
   [../specs/tests.md](../specs/tests.md).
+
+### specs.hosted_model
+
+Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for
+every organisation until the owner sets its prices. It offers the model only where platform-api also has the
+platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag changes nothing.
+
+- **To offer it**: to one organisation, `set specs.hosted_model --allow-org <slug>`; to everyone,
+  `set specs.hosted_model --enabled true --percent 100`. An organisation with no default shared connection then drafts
+  and chats on Nexgile's model, within 5 USD a day (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`) and its plan's monthly AI
+  cost; its owners can turn it off in Settings > AI.
+- **When to take it away**: the platform's key leaks or is misused, the provider fails or bills more than expected,
+  or the model answers what it should not. `kill specs.hosted_model` (or `--remove-allow-org <slug>` for one
+  organisation). To stop it at once everywhere, also remove the key from the secret store and restart platform-api.
+- **What people see**: organisations with a default shared connection see nothing change. The others see the setup
+  card of ACC-2 again (Draft and Ask the agent are offered once an admin adds a connection), and a new job or turn is
+  refused with `agent_not_ready`. Runners drop the connection at their next heartbeat, so a job or turn still running
+  on it may end with an error. Settings > AI no longer shows the switch for Nexgile's model. **Keeps working**:
+  everything on a shared connection; usage already recorded stays on the usage page.
+- **Back on**: `set specs.hosted_model --enabled true` (with the earlier `--percent` or allow-list). Runbook:
+  [../cloud/organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model).
 
 ### cloud.uploads, cloud.email
 

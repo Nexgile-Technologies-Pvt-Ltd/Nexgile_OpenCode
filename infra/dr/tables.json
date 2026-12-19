@@ -401,6 +401,9 @@
   "test_agent_runs": {
     "optional": true
   },
+  "test_bug_cases": {
+    "optional": true
+  },
   "test_bug_events": {
     "optional": true
   },

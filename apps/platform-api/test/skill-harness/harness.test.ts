@@ -32,7 +32,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-hello', 'greenfield-invites', 'greenfield-lockout', 'greenfield-pantry', 'greenfield-start'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)

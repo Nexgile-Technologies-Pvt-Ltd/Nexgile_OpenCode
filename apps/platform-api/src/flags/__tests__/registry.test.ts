@@ -25,8 +25,11 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('the starting set of step 4: every flag a kill switch but cloud.beta_allowlist, which defaults off and expires', () => {
-    expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([['cloud.beta_allowlist', false, '2027-05-29']])
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist)', () => {
+    expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
+      ['cloud.beta_allowlist', false, '2027-05-29'],
+      ['specs.hosted_model', false, '2027-06-17'],
+    ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })
 
@@ -74,6 +77,12 @@ describe('the registry', () => {
       'specs.feedback.addAttachment': 'cloud.uploads',
       // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
       'specs.agentChats.createAttachment': 'cloud.uploads',
+      // SSK-4: a project's library routes are behind the library's kill switch (Keep mine is not)
+      'specs.skills.publish': 'specs.skills_library',
+      'specs.skills.libraryList': 'specs.skills_library',
+      'specs.skills.addFromLibrary': 'specs.skills_library',
+      'specs.skills.updateFromLibrary': 'specs.skills_library',
+      'specs.skills.mergeLibrary': 'specs.skills_library',
       // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
       'specs.automations.create': 'specs.automations',
       'specs.automations.enable': 'specs.automations',
@@ -127,6 +136,8 @@ describe('the registry', () => {
       'specs.testBugs.comments': 'specs.tests',
       'specs.testBugs.comment': 'specs.tests',
       'specs.testBugs.attachments': 'specs.tests',
+      // TST-7: Create regression test
+      'specs.testBugs.regressionCase': 'specs.tests',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

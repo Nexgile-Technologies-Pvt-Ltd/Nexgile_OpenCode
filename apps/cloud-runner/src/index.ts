@@ -69,7 +69,7 @@ import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsM
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -903,6 +903,7 @@ const portRouter = createRunnerPortRouter({ inboundSockets: () => devServerSocke
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
+  environment: cfg.environment,
   browser: cfg.browser,
   ...(process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS !== undefined ? { allowedDomains: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS } : {}),
   ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
@@ -1254,6 +1255,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       const connection = slug ? getLlmConnection(slug) : null
       return connection ? (isPiProvider(connection.providerType) ? 'pi' : 'claude') : 'unknown'
     }
+    // ACC-5: a turn on Nexgile's own model is the platform's usage
+    usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     await sessionManager.initialize()
     runnerState.sessionManagerReady = true
   },
@@ -1498,6 +1501,7 @@ function createUsage() {
   const holder = {
     kick: undefined as (() => void) | undefined,
     backendOf: undefined as ((sessionId: string) => string) | undefined,
+    connectionKindOf: undefined as ((sessionId: string) => 'byok' | 'platform') | undefined,
     meter: undefined as unknown as UsageMeter,
     senderNotingServer: <T extends object>(server: T): T => server,
   }
@@ -1510,6 +1514,7 @@ function createUsage() {
     registry: metrics,
     tracer: operator?.tracer ?? null,
     backendOf: sessionId => holder.backendOf?.(sessionId) ?? 'unknown',
+    connectionKindOf: sessionId => holder.connectionKindOf?.(sessionId) ?? 'byok',
     ledger: turnLedger,
     ...(usageKillAt ? { killAt: usageKillAt, kill: () => process.kill(process.pid, 'SIGKILL') } : {}),
   })

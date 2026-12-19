@@ -48,6 +48,7 @@
  * GET    /api/v1/orgs/:orgId/test-bugs/:bugId/comments                     specs.testBugs.comments   tests.read
  * POST   /api/v1/orgs/:orgId/test-bugs/:bugId/comments                     specs.testBugs.comment    tests.comment
  * GET    /api/v1/orgs/:orgId/test-bugs/:bugId/attachments                  specs.testBugs.attachments tests.read
+ * POST   /api/v1/orgs/:orgId/test-bugs/:bugId/regression-case              specs.testBugs.regressionCase tests.write (TST-7)
  *
  * A bug needs a description (422 `invalid_test_bug`, rule `required`). `PATCH …/test-executions/:executionId` with
  * `fileBug` records the result and files its bug in one change. Linking a work item moves an Unresolved bug to
@@ -387,6 +388,20 @@ export const TestCaseSummary = z.strictObject({
 })
 export type TestCaseSummary = z.infer<typeof TestCaseSummary>
 
+/**
+ * TST-7: a bug a case guards against (the case was made from it, or the agent proposed it for it); `deleted` when the
+ * bug was deleted since. Its title as it shows now.
+ */
+export const TestCaseBug = z.strictObject({
+  id: Id,
+  key: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/),
+  title: z.string().max(TEST_LIMITS.titleChars * 4),
+  // TEST_BUG_STATUSES, which this file declares further down
+  status: z.enum(['unresolved', 'planned', 'declined', 'resolved']),
+  deleted: z.boolean(),
+})
+export type TestCaseBug = z.infer<typeof TestCaseBug>
+
 /** A case with what its page shows. */
 export const TestCase = TestCaseSummary.extend({
   description: z.string().max(TEST_LIMITS.descriptionChars * 4),
@@ -398,6 +413,8 @@ export const TestCase = TestCaseSummary.extend({
   /** For source `mcp`, the MCP client's name; for a case Ask the agent drafted (TST-2), `agent-chat:<chat id>`; null otherwise. */
   sourceRef: z.string().max(300).nullable(),
   createdBy: TestPerson.nullable(),
+  /** TST-7: the bugs it guards against, newest link first (at most 100). */
+  bugs: z.array(TestCaseBug).max(100),
 })
 export type TestCase = z.infer<typeof TestCase>
 
@@ -550,6 +567,10 @@ export const TEST_BUG_LIMITS = {
   queryChars: 200,
   /** Bugs one Ask the agent turn may file with `file_bug` (the agent's own bound; the project's limit holds too). */
   agentBugsPerTurn: 10,
+  /** TST-7: test cases that guard one bug (Create regression test, or a proposal the agent made for it). */
+  casesPerBug: 50,
+  /** TST-7: bugs a case's page lists (the newest links first). */
+  bugsListedPerCase: 100,
 } as const
 
 /** A bug's key: `BUG-<number>`, per project. */
@@ -781,6 +802,8 @@ export const TestExecutionSummary = z.strictObject({
   tester: TestPerson.nullable(),
   result: z.enum(TEST_RESULTS),
   hasComment: z.boolean(),
+  /** Who recorded the result: a person on the page, the test agent (TST-4: the run page marks it "Agent"), an MCP client or the API; null while Untested. */
+  recordedSource: z.enum(TEST_RESULT_SOURCES).nullable(),
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
   version: z.number().int().min(1),
@@ -795,7 +818,6 @@ export const TestExecution = TestExecutionSummary.extend({
   caseSteps: z.array(TestStepView).max(TEST_LIMITS.stepsPerCase),
   comment: z.string().max(TEST_RUN_LIMITS.commentChars * 4),
   recordedBy: TestPerson.nullable(),
-  recordedSource: z.enum(TEST_RESULT_SOURCES).nullable(),
 })
 export type TestExecution = z.infer<typeof TestExecution>
 
@@ -938,10 +960,28 @@ export const TestBugSummary = z.strictObject({
 })
 export type TestBugSummary = z.infer<typeof TestBugSummary>
 
+/** How a case came to guard a bug: made from it (Create regression test), or by an Ask the agent proposal for it. */
+export const TEST_BUG_CASE_ORIGINS = ['created', 'agent'] as const
+export type TestBugCaseOrigin = (typeof TEST_BUG_CASE_ORIGINS)[number]
+
+/** TST-7: a test case that guards against a bug coming back; `deleted` when the case was deleted since. */
+export const TestBugCase = z.strictObject({
+  id: Id,
+  key: z.string().regex(TEST_CASE_KEY_PATTERN),
+  title: z.string().max(TEST_LIMITS.titleChars * 4),
+  status: z.enum(TEST_CASE_STATUSES),
+  origin: z.enum(TEST_BUG_CASE_ORIGINS),
+  deleted: z.boolean(),
+  linkedAt: Timestamp,
+})
+export type TestBugCase = z.infer<typeof TestBugCase>
+
 export const TestBug = TestBugSummary.extend({
   description: z.string().max(TEST_BUG_LIMITS.descriptionChars * 4),
   declinedReason: z.string().max(TEST_BUG_LIMITS.declinedReasonChars * 4),
   workItems: z.array(TestBugWorkItem).max(TEST_BUG_LIMITS.workItemsPerBug),
+  /** TST-7: the test cases that guard against it, in the order they were linked. */
+  regressionCases: z.array(TestBugCase).max(TEST_BUG_LIMITS.casesPerBug),
   /** The execution's evidence files the bug was filed with that are still there (the same files, not copies). */
   evidence: AttachmentList.shape.items,
   sourceRef: z.string().max(300).nullable(),
@@ -1447,6 +1487,24 @@ export const SPECS_TESTS_ROUTES = {
     params: BugParams,
     body: LinkTestBugWorkItemBody,
     response: TestBugAnswer,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['specs:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  /**
+   * TST-7: **Create regression test**: a Draft case prefilled from the bug (a title ending "stays fixed" for the person
+   * to rewrite; the preconditions and steps of the case copy of the execution it was found in, the last step expecting
+   * what the bug's description says was expected; one empty step without an execution), linked to the bug and to the
+   * criteria of the case it was found in. Answers the new case.
+   */
+  'specs.testBugs.regressionCase': defineRoute({
+    id: 'specs.testBugs.regressionCase',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/test-bugs/:bugId/regression-case',
+    params: BugParams,
+    response: TestCaseAnswer,
     status: 201,
     auth: 'session_or_token',
     scopes: ['specs:write'],

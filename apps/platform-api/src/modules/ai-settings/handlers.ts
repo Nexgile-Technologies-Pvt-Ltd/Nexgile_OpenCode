@@ -9,6 +9,8 @@
  * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId      ai.connections.delete     secret.org.manage   30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-policy                         ai.policy.get             org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-policy                         ai.policy.put             org.update          30 a minute per person
+ * GET    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.get        org.read           120 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.put        billing.manage      30 a minute per person
  * GET    /internal/v1/runner/ai-settings                       runner.aiSettings         runner session     120 an hour per runner instance
  *
  * Members see every connection without key data (`keyLast4: null`); owners and admins (`secret.org.manage`) see the
@@ -29,6 +31,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { runnerMeta, runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
+import { hostedModelGate } from './hosted-model.ts'
 import { createAiSettingsMetrics } from './metrics.ts'
 import { AiSettingsService, type AiSettingsActor } from './service.ts'
 
@@ -37,7 +40,7 @@ type Routes = typeof ROUTES
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
-const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated) in the transaction of the change'
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_hosted_model.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -62,9 +65,11 @@ export function aiSettingsHandlers(
   'ai.connections.delete': HandlerDef<Routes['ai.connections.delete']>
   'ai.policy.get': HandlerDef<Routes['ai.policy.get']>
   'ai.policy.put': HandlerDef<Routes['ai.policy.put']>
+  'ai.hostedModel.get': HandlerDef<Routes['ai.hostedModel.get']>
+  'ai.hostedModel.put': HandlerDef<Routes['ai.hostedModel.put']>
   'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
 } {
-  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env })
+  const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps) })
   const metrics = createAiSettingsMetrics(deps.metrics.registry)
 
   return {
@@ -133,6 +138,26 @@ export function aiSettingsHandlers(
         return { policy: await service.putPolicy(orgScope(ctx).tx, actorOf(ctx), body) }
       },
     },
+    // ACC-5: Nexgile's own model (hosted-model.ts). Every member reads it; owners (billing.manage) turn it on or off.
+    'ai.hostedModel.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        const scope = orgScope(ctx)
+        return { hostedModel: await service.getHostedModel(scope.tx, roleAllows(scope.role, 'billing.manage')) }
+      },
+    },
+    'ai.hostedModel.put': {
+      authz: { action: 'billing.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return { hostedModel: await service.putHostedModel(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
     'runner.aiSettings': {
       authz: runnerRoute,
       rateLimit: RUNNER_FETCHES,
@@ -151,7 +176,7 @@ export function aiSettingsHandlers(
               if (ws.length === 0) throw new ApiError('not_found')
               const out = await service.forRunner(tx, p.workspaceId)
               // An answer without a connection hands out no key: nothing to record.
-              if (out.connectionIds.length === 0) return out.answer
+              if (out.connectionIds.length === 0 && !out.hostedModel) return out.answer
               const first = await tx.named('ai_settings.runner_delivery')<{ version: string }>`
                 insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
                 values (${tx.orgId}, ${p.runnerInstanceId}, 'ai_settings', ${String(out.answer.version)}, ${at})
@@ -165,7 +190,13 @@ export function aiSettingsHandlers(
                     actor: { type: 'runner', id: p.runnerInstanceId },
                     target: { type: 'workspace', id: p.workspaceId },
                     outcome: 'success',
-                    details: { runner_instance_id: p.runnerInstanceId, version: out.answer.version, connection_ids: out.connectionIds.slice(0, 50), count: out.connectionIds.length },
+                    details: {
+                      runner_instance_id: p.runnerInstanceId,
+                      version: out.answer.version,
+                      connection_ids: out.connectionIds.slice(0, 50),
+                      count: out.connectionIds.length,
+                      ...(out.hostedModel ? { hosted_model: true } : {}),
+                    },
                     ip: meta.clientIp,
                     userAgent: meta.userAgent,
                     requestId: meta.requestId,

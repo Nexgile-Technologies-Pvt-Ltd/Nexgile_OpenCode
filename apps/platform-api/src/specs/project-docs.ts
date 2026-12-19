@@ -268,6 +268,11 @@ export interface CreateFeatureDocInput {
   kind: 'feature'
   name: string
   title: string
+  /**
+   * GRN-1.2: start with the title only, without the feature sections' lines of guidance: an agent's proposal brings the
+   * sections as suggestions, so the document holds each once. Not a field of the create route.
+   */
+  titleOnly?: boolean
 }
 
 export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput | CreateSkillDocInput | CreateFeatureDocInput
@@ -292,7 +297,7 @@ function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: st
   // DOC-3: a decision's day, and a category's starting text
   if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}) })
   if (input.kind === 'skill') return skillMarkdownOf(input)
-  if (input.kind === 'feature') return newFeatureMarkdown(input.title)
+  if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
   return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
 }
 

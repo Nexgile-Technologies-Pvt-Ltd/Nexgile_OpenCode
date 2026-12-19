@@ -18,7 +18,7 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BROWSER_SWITCHED_OFF, BrowserMetrics, NO_GATEWAY_MESSAGE } from '@nexgile/browser-host'
-import { GATEWAY_START_ALLOW_LIST } from '../egress-allow-list.ts'
+import { DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST } from '../egress-allow-list.ts'
 import {
   BROWSER_PORTS, BROWSER_TOOL_FEATURE, CHROMIUM_WRAPPER, chromiumExecutable, createHeadlessBrowserHost, directAllowList,
   REFUSAL_KEPT_MS, runnerSideRefusal, startRunnerBrowserNetwork, type RunnerBrowserHost, type RunnerBrowserNetwork,
@@ -178,6 +178,22 @@ describe('what the runner refuses before any gateway', () => {
   it('reaches web ports only', () => {
     expect(BROWSER_PORTS).toEqual([80, 443])
   })
+
+  // TST-4.3: the test agent opens a fixture web app the local stack's fake model front serves on 4120
+  it("passes the stack's own ports of host.docker.internal in development only, as the gateway does", () => {
+    for (const port of DEV_HOST_PORTS) expect(runnerSideRefusal(new URL(`http://host.docker.internal:${port}/_dev/sites/site-0123abcd/`), { development: true }), String(port)).toBeNull()
+    expect(runnerSideRefusal(new URL('http://HOST.DOCKER.INTERNAL:4120/'), { development: true })).toBeNull()
+    for (const url of ['http://host.docker.internal:4120/', 'http://host.docker.internal:4100/']) {
+      expect(runnerSideRefusal(new URL(url))).toMatchObject({ allowed: false, reason: 'port' })
+      expect(runnerSideRefusal(new URL(url), { development: false })).toMatchObject({ allowed: false, reason: 'port' })
+    }
+    // another port, another host, a local name or address: refused as before
+    expect(runnerSideRefusal(new URL('http://host.docker.internal:5442/'), { development: true })).toMatchObject({ allowed: false, reason: 'port' })
+    expect(runnerSideRefusal(new URL('http://shop.test:4120/'), { development: true })).toMatchObject({ allowed: false, reason: 'port' })
+    expect(runnerSideRefusal(new URL('http://host.docker.internal.evil.test:4120/'), { development: true })).toMatchObject({ allowed: false, reason: 'port' })
+    expect(runnerSideRefusal(new URL('http://127.0.0.1:4120/'), { development: true })).toMatchObject({ allowed: false, reason: 'private_address' })
+    expect(runnerSideRefusal(new URL('http://localhost:4120/'), { development: true })).toMatchObject({ allowed: false, reason: 'private_address' })
+  })
 })
 
 describe('the direct mode\'s allow-list', () => {
@@ -252,6 +268,22 @@ describe('the browser proxy and the gateway', () => {
     expect(page.status).toBe(200)
     expect(page.body).toContain('Fixture shop')
     expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://shop.test/products?id=7', auth: null }])
+  })
+
+  it("in development, passes the stack's host.docker.internal:4120 on to the gateway (TST-4.3's fixture site); elsewhere refuses it first", async () => {
+    const dev = await started({ runnerMode: 'dev', environment: 'development', browser: gatewayConfig(gateway.port), metrics: new BrowserMetrics() })
+    expect(dev.network.check(new URL('http://host.docker.internal:4120/_dev/sites/site-0123abcd/'))).toEqual({ allowed: true })
+    const page = await get(dev, 'http://host.docker.internal:4120/_dev/sites/site-0123abcd/', credentialOf(dev))
+    expect(page.status).toBe(200)
+    expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://host.docker.internal:4120/_dev/sites/site-0123abcd/', auth: null }])
+    expect(dev.network.check(new URL('http://host.docker.internal:5442/'))).toMatchObject({ allowed: false, reason: 'port' })
+    gateway.seen.length = 0
+    for (const environment of ['test', 'staging', 'production'] as const) {
+      const other = await started({ runnerMode: 'dev', environment, browser: gatewayConfig(gateway.port), metrics: new BrowserMetrics() })
+      expect(other.network.check(new URL('http://host.docker.internal:4120/'))).toMatchObject({ allowed: false, reason: 'port' })
+      expect((await get(other, 'http://host.docker.internal:4120/', credentialOf(other))).status).not.toBe(200)
+    }
+    expect(gateway.seen).toEqual([])
   })
 
   it('refuses at the proxy what the runner refuses, before the gateway', async () => {

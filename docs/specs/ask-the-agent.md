@@ -46,6 +46,41 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - Screen readers hear the answer one whole sentence at a time (a polite live region), then that it ended or why not.
   While an answer is written, Tab reaches **Cancel**.
 
+## Asking while the agent answers
+
+Long answers (a review of a whole spec, reverse engineering) take minutes. While one is written, the question box stays
+open (AGT-9), and its button becomes two:
+
+- **Queue** (the default: Ctrl+Enter, Cmd+Enter on a Mac) keeps your message until the answer ends, then
+  asks it as a question of its own. It may carry items, files and a skill, like any question. It shows at the end of
+  the chat, greyed with a dashed border, with **Waiting for the answer** and **Remove**.
+- **Steer** sends your text into the answer being written: the agent reads it before its next step and goes on from
+  where it is, without starting again. The message shows above that answer with **Added while the agent answered**.
+  Steer takes text only: with items, files or a skill in the box it is turned off, and the box says why. When the
+  answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
+  one is (**Waiting: the answer could not take it, so it is asked after.**).
+
+- **At most 3 messages wait** in a chat. With 3 waiting, **Queue** is turned off and the box says "3 messages are
+  waiting. Remove one to queue another."; the server refuses a fourth too.
+- **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
+  message that was already asked can no longer be removed ("This message no longer waits: it was asked, or
+  removed.").
+- **In order.** When the answer ends (done, failed, canceled with **Cancel**, or stopped at a limit), the first waiting
+  message is asked at once, the next one when its answer ends, and so on. Closing the drawer or the page does not
+  stop this: the server asks them.
+- **When one cannot be asked** (the chat is full, today's answers or the organisation's agent cost ran out, Ask the
+  agent was turned off), it stays in the chat with **Not asked:** and the reason, and the next one is tried. Remove
+  takes it away.
+- Your 60 answers a day are checked when you queue, the messages already waiting counted in, so the box refuses at
+  once rather than later; a steer is part of the answer it went into and counts nothing.
+- In the Markdown download a steer sits above the answer that read it, and a message still waiting or not asked says
+  so. A copy shared on a work item leaves out the messages that wait or were not asked.
+- Screen readers hear "Queued: it is asked after the answer." or "Added to the answer being written." (a polite live
+  region). After Queue, Steer or Remove the focus stays in the question box.
+- Operators can turn Queue and Steer off (the `specs.agent_chat_queue` switch): the box then shows **Ask** only, turned
+  off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
+  can be removed.
+
 ## Your chat history
 
 The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
@@ -112,7 +147,7 @@ the question box's **Model**, beside **Ask**:
   minutes and is revoked when the answer ends. The token reads (`specs:read`) and, while the agent may suggest and
   comment (below), writes suggestions and comments for this answer only (`specs:write`).
 - **What you are looking at comes first.** A chat is started on something of the project (AGT-1): a document (with the
-  heading you are at), a work item, a feedback item, a theme, a knowledge file, or one of the project's lists (specs,
+  heading you are at), a work item, a feedback item, a theme, a knowledge file, a bug, or one of the project's lists (specs,
   work items, feedback, and so on). Each question can carry its own, since you move between pages during a chat, and a
   question asked about a passage you selected in a document carries that passage. The agent reads it first, before the
   rest of the project:
@@ -124,6 +159,7 @@ the question box's **Model**, beside **Ask**:
   | A feedback item | its number, status, title, theme and text; never who sent it |
   | A theme | its title, status and description, and the titles of its newest 20 feedback items with their count |
   | A knowledge file | its text (as much as fits), while knowledge files are on for you |
+  | A bug of the Tests tab | its key, status and title, its description, the run and case it was found in, and the cases that guard against it already (TST-7), while Tests are on and you may read them |
   | A list page | only which page it is; the agent reads what the page lists with its tools when the question needs it |
 
   The platform checks that you may read it, when you ask and again when the agent starts answering: something of
@@ -248,11 +284,14 @@ When the agent thinks something should change, the answer carries a proposal wit
 With the `specs.agent_writes` switch on, the agent also proposes through its tools (AGT-2.2), in the chat's project
 only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
 
-- **A new document** (a spec, a product, steering or system design document, or a knowledge note): **Create** makes it
-  as you, with its usual starter text, and the agent's text arrives in it as **Spec agent** suggestions, one per
-  top-level section, that you accept or reject like any other. A spec gets the text in its first document (the design
-  of a design-first spec, the bug report of a bugfix spec, else the requirements). A knowledge note is made with the
-  text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
+- **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
+  note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
+  suggestions, one per top-level section, that you accept or reject like any other. A spec gets the text in its first
+  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
+  with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
+  placeholders beside them; the spec's other documents start as usual. A feature document (GRN-1.2) starts with its
+  title only too; it goes last at the top of the Features tab, and its name must differ from the project's other
+  features' only. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later.
 - **A new title** for a spec, a project document or a work item: **Rename**.
 - **A move** of a work item under another, or to the top level: **Move…**. Documents get parents later.
@@ -457,12 +496,13 @@ The rules:
 |---|---|
 | A question | 4,000 characters (the box counts them and refuses more) |
 | Messages of one chat, questions and answers | 200; then start a new chat |
-| Answers at a time | one per chat; ask again once it ends or is canceled |
+| Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes, then it stops with "The answer took too long and was stopped." |
 | An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started or Reverse engineering skill and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
+| On Nexgile's model (ACC-5) | where Nexgile offers its own model and the organisation has no default shared connection, questions of a chat with no model of its own (AGT-7) run on it, within its own day limit (5 USD by default, shared with agent drafting on it) and the plan's monthly AI cost ([agent-jobs.md](agent-jobs.md#when-the-agent-cannot-start), [organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model)) |
 | Streams open | 5 answer streams per person at once |
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |

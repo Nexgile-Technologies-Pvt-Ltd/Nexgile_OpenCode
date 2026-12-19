@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 
@@ -26,7 +27,7 @@ export const FIXTURE_PERSON = { id: fixtureId('person', 'editor@acme.test'), ema
 /** The owner of the fake GitHub's repositories (`infra/dev/fake-github/fixtures.json`). */
 export const FIXTURE_REPOSITORY_OWNER = 'acme-dev'
 
-export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill'
+export type FixtureDocumentKind = 'product' | 'steering' | 'requirements' | 'design' | 'tasks' | 'bugfix' | 'skill' | 'feature'
 
 export interface FixtureSpec {
   id: string
@@ -99,6 +100,8 @@ export interface SkillFixture {
   kind: 'greenfield' | 'brownfield'
   /** `<owner>/<name>` of its connected repository (a brownfield project), else null. */
   repository: string | null
+  /** GRN-1.2: made with the starter set of product and steering documents (`specs.projectDocs.starterSet`). */
+  starterSet: boolean
   projectId: string
   org: typeof FIXTURE_ORG
   /** Product, steering and spec documents, then the skills, in that order. */
@@ -165,6 +168,15 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
 
   const documents: FixtureDocument[] = []
   const comments: FixtureComment[] = []
+  // GRN-1.2: a project made with the starter set (`starterSet`), its seven documents as they start, unless a file of the
+  // fixture names one (then the file's text is the document's)
+  if (project.starterSet !== undefined && project.starterSet !== true) throw new Error(`${folder}/project.json: starterSet is true or absent`)
+  if (project.starterSet === true) {
+    for (const d of STARTER_PROJECT_DOCS) {
+      if (existsSync(join(root, d.kind, `${d.name}.md`))) continue
+      documents.push({ id: fixtureId(folder, d.kind, d.name), kind: d.kind, title: d.title, name: d.name, spec: null, markdown: d.markdown, revision: 1, skillSource: null })
+    }
+  }
   for (const docKind of ['product', 'steering'] as const) {
     for (const file of markdownFiles(join(root, docKind))) {
       const markdown = read(join(root, docKind, file))
@@ -211,5 +223,5 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/tests/cases.json: case ${i + 1} needs key (TC-n), title, status, criteria and steps`)
     return { id: fixtureId(folder, 'test-case', c.key!), key: c.key!, title: c.title!, status: c.status!, criteria: [...c.criteria!], steps: c.steps!.map((st) => ({ action: st.action, expected: st.expected })) }
   })
-  return { folder, name, key, description, kind, repository, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
+  return { folder, name, key, description, kind, repository, starterSet: project.starterSet === true, projectId: fixtureId(folder, 'project'), org: FIXTURE_ORG, documents: [...documents, ...skills], skills, knowledge, testCases, comments }
 }

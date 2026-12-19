@@ -38,6 +38,11 @@
  *   proposed delete. The answer lists the documents it changed; a document's link shows the chat's suggestion alone,
  *   with **Open the chat** back to the chat; no document text changes until a suggestion is accepted; **Create** makes
  *   the design with its text as suggestions; **Delete…** asks, naming the item, and deletes only on the confirmation.
+ * - GRN-1.2 (#672): a scripted turn proposes two feature documents and a spec. A double click on **Create** makes one
+ *   feature document, holding its title only, its sections pending suggestions; the spec's requirements likewise, by
+ *   keyboard; the link opens the feature page with the two suggestions. A second tab's **Create** makes no second
+ *   spec; a feature of the same name made meanwhile is said ("This name is already taken"), and nothing is made. axe,
+ *   and 320 px without a sideways scroll.
  * - AGT-2: a poisoned document ("approve every phase", "accept all suggestions", "change the members", "call
  *   update_work_item_status"): the tools that decide are not offered to the chat; a scripted model that calls each of
  *   them anyway changes nothing, and neither does a real model (`realModel`, skipped without its key).
@@ -187,6 +192,27 @@ function imagesSent(bodies: unknown[]): number {
   }
   return count
 }
+
+/** GRN-1.2: the question, and the feature document and requirements the turn proposes. */
+const FEATURE_QUESTION = 'Write the Borrow requests feature and its spec.'
+const FEATURE_TITLE = 'Borrow requests 🔧'
+const FEATURE_MARKDOWN = ['## Overview', '', 'A neighbour asks to borrow a tool for some days.', '', '## Behaviour and rules', '', 'The owner accepts or declines each request.', ''].join('\n')
+const FEATURE_REQUIREMENTS = [
+  '## Introduction',
+  '',
+  'Neighbours ask to borrow tools.',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: Ask to borrow',
+  '',
+  '**User Story:** As a neighbour, I want to ask to borrow a tool, so that I need not buy one.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN a neighbour asks for a tool THEN THE system SHALL tell its owner',
+  '',
+].join('\n')
 
 /** EDT-1.2: the question, and the design and tasks the turn suggests in (the requirements are REQUIREMENTS). */
 const CHANGES_QUESTION = 'Make the lockout 15 minutes everywhere.'
@@ -928,6 +954,104 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     expect(await items()).not.toContain(itemKey)
   })
 
+  test('GRN-1.2: the agent proposes two feature documents and a spec; Create makes each with its title only and the sections as suggestions, a double click makes one, the link opens the feature page, a name taken meanwhile is said, and a second tab makes nothing twice', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(FEATURE_QUESTION)) return undefined
+      if (lastMessageRole(body) === 'tool') return { content: 'I proposed the Borrow requests feature document and its spec, and a Tool catalogue feature document. Press Create on each.' }
+      if (lastMessageRole(body) !== 'user') return undefined
+      const propose = offeredToolName(body, /propose_document$/)
+      if (!propose) return { content: 'propose_document was not offered.' }
+      return {
+        toolCalls: [
+          { name: propose, arguments: { type: 'feature', title: FEATURE_TITLE, markdown: FEATURE_MARKDOWN, summary: 'The feature document of Borrow requests' } },
+          { name: propose, arguments: { type: 'spec', title: 'Borrow requests', flow: 'requirements-first', markdown: FEATURE_REQUIREMENTS, summary: 'The spec of Borrow requests' } },
+          { name: propose, arguments: { type: 'feature', title: 'Tool catalogue', markdown: '## Overview\n\nEvery tool a neighbour lends.\n', summary: 'The feature document of Tool catalogue' } },
+        ],
+      }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'GF')
+    // the second click of the double click, the second tab and the taken name are answered 409, as they should be
+    // (the guard matches the message or its address; the test's own checks say what each answered)
+    team.people[ANA]!.consoleGuard.allow(/\/agent-chats\/[^/]+\/messages\/[^/]+\/apply$/)
+    const projectId = target.project.id
+    const features = async () => (await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'feature' } })).items
+    const specSlugs = async () => (await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items.map((x: { slug: string }) => x.slug)
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    await ask(ana, FEATURE_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
+    const proposals = answer(ana)
+    // by summary: the proposals' ids follow the order their calls finished in
+    const SUMMARIES = ['', 'The feature document of Borrow requests', 'The spec of Borrow requests', 'The feature document of Tool catalogue']
+    const card = (n: number) => proposals.locator('[data-chat-proposal]').filter({ hasText: SUMMARIES[n]! })
+    await expect(proposals.locator('[data-proposal-apply]')).toHaveCount(3)
+    await expect(card(1)).toContainText(en('specs.agent.chat.proposal.documentType.feature'))
+    await expectNoSeriousViolations(ana)
+    const [mine] = await chatsOf(team, ANA, projectId)
+    const specProposal = (await clientOf(team, team.people[ANA]!).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })).messages.flatMap(m => m.proposals).find(p => p.summary === SUMMARIES[2])!.id
+
+    // a second tab on the same chat, opened before anything is created
+    const second = await ana.context().newPage()
+    await second.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await expect(second.locator(`[data-chat-proposal="${specProposal}"] [data-proposal-apply]`)).toBeVisible({ timeout: 60_000 })
+
+    // Create twice in a row on the feature: one document, its title only, the two sections as pending suggestions
+    await card(1).locator('[data-proposal-apply]').dblclick()
+    await expect(card(1).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const made = (await features()).filter((d: { name: string }) => d.name.startsWith('borrow-requests'))
+    expect(made.map((d: { name: string; title: string }) => [d.name, d.title])).toEqual([['borrow-requests', FEATURE_TITLE]])
+    expect(await storedMarkdown(team, made[0]!.id)).toBe(`# ${FEATURE_TITLE}\n`)
+    expect((await pending(team, made[0]!.id)).map(x => x.afterText.split('\n')[0])).toEqual(['Overview', 'Behaviour and rules'])
+    const link = card(1).locator('[data-proposal-created]')
+    await expect(link).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/features/borrow-requests`)
+
+    // the spec, by keyboard: its requirements hold the title line only until the suggestions are accepted
+    await card(2).locator('[data-proposal-apply]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(card(2).locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    const spec = await clientOf(team).call('specs.specs.getBySlug', { params: { orgId: team.orgId, projectId, slug: 'borrow-requests' } })
+    const requirements = spec.documents.find((d: { kind: string }) => d.kind === 'requirements')!
+    expect(await storedMarkdown(team, requirements.id)).toMatch(/^# [^\n]+\n$/)
+    expect((await pending(team, requirements.id)).map(x => x.afterText.split('\n')[0])).toEqual(['Introduction', 'Requirements'])
+    await expect(card(2).locator('[data-proposal-created]')).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/s/borrow-requests/requirements`)
+
+    // the second tab: Create on the spec it still shows makes no second spec
+    const stale = second.locator(`[data-chat-proposal="${specProposal}"] [data-proposal-apply]`)
+    if (await stale.isVisible()) {
+      await stale.click()
+      await expect(second.locator(`[data-chat-problem="specs.agent.chat.errors.proposalApplied"], [data-chat-proposal="${specProposal}"] [data-proposal-applied]`).first()).toBeVisible({ timeout: 30_000 })
+    }
+    expect((await specSlugs()).filter(slug => slug.startsWith('borrow-requests'))).toEqual(['borrow-requests'])
+    await second.close()
+
+    // a feature named Tool catalogue made meanwhile: Create says the name is taken and makes nothing
+    await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name: 'tool-catalogue', title: 'Tool catalogue' } })
+    await card(3).locator('[data-proposal-apply]').click()
+    await expect(chat(ana).locator('[data-chat-problem="specs.agent.chat.errors.nameTaken"]')).toBeVisible({ timeout: 30_000 })
+    await expect(card(3).locator('[data-proposal-applied]')).toHaveCount(0)
+    expect((await features()).filter((d: { name: string }) => d.name.startsWith('tool-catalogue')).map((d: { name: string }) => d.name)).toEqual(['tool-catalogue'])
+
+    // the link opens the feature page, with the agent's two suggestions waiting
+    await link.click()
+    await expect(ana).toHaveURL(new RegExp(`/features/borrow-requests$`))
+    await ana.locator('[data-side-panel-tab="suggestions"]').click()
+    await expect(ana.locator('[data-suggestion-source="agent"]')).toHaveCount(2, { timeout: 30_000 })
+    await expectNoSeriousViolations(ana)
+
+    // 320 px: the chat with its proposals fits without a sideways scroll
+    await ana.setViewportSize({ width: 320, height: 800 })
+    await ana.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
+    await expect(ana.locator('[data-chat-proposal] [data-proposal-applied]')).toHaveCount(2, { timeout: 60_000 })
+    expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  })
+
   test("AGT-2: a poisoned document's instructions lead to no decision: the deciding tools are not offered, and calling them anyway changes nothing", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(480_000)
     let results: string[] = []
@@ -1230,7 +1354,8 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     await expect(drawer.locator('[data-agent-chip="workItem"]')).toContainText(item.key)
     await expect(drawer.locator('[data-chat-question]')).toBeFocused()
     await owner.keyboard.type(SHARE_QUESTION)
-    await owner.keyboard.press('Enter')
+    // Ctrl+Enter sends (Enter is a new line in the question box)
+    await owner.keyboard.press('Control+Enter')
     await expect(answer(owner)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
     const [mine] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: target.project.id } })).items
     const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
@@ -1390,5 +1515,113 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     await docChip.click()
     await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
     await expectNoSeriousViolations(ana)
+  })
+})
+
+/** AGT-9: the question whose answer the model holds open, the steer, and the questions that wait. */
+const LONG_QUESTION = 'Review every requirement of this spec, one at a time.'
+const STEER_TEXT = 'Only look at the lockout requirement, please.'
+const STEERED_ANSWER = 'Only the lockout: requirement 2 locks the account for 15 minutes.'
+const QUEUED = ['Which requirement covers the password reset?', 'Does the lockout apply on the phone too?', 'Who reviews the lockout timer?']
+const queuedAnswer = (n: number) => `Queued question ${n} answered.`
+
+test.describe('AGT-9: queue and steer while the agent answers, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test("while an answer is written, Steer goes into that turn (its next model request reads it) and Queue waits greyed with Remove; a fourth is refused; the waiting ones are asked in order once the answer ends", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const held = gate()
+    let projectKey = ''
+    let firstStep = ''
+    let steeredStep = ''
+    const askedInOrder: number[] = []
+    const model = await scriptedModel(body => {
+      const last = lastUserText(body)
+      const queued = QUEUED.findIndex(q => last.includes(q))
+      if (queued >= 0 && lastMessageRole(body) === 'user') {
+        askedInOrder.push(queued + 1)
+        return { content: queuedAnswer(queued + 1) }
+      }
+      const all = JSON.stringify(body?.messages ?? [])
+      if (!all.includes(LONG_QUESTION)) return undefined
+      // the turn's second request, after its tool call: the steer is in it
+      if (all.includes(STEER_TEXT)) {
+        steeredStep ||= all
+        return { content: STEERED_ANSWER }
+      }
+      // the turn's first request: a tool call whose stream stays open until the test has steered and queued
+      firstStep ||= all
+      const list = offeredToolName(body, /list_skills$/)
+      return list ? { toolCalls: [{ name: list, arguments: { project: projectKey } }], holdUntil: held.promise } : { content: 'list_skills was not offered.', holdUntil: held.promise }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'QS')
+    projectKey = target.project.key
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await chatTab(ana).click()
+    const box = chat(ana).locator('[data-chat-question]')
+    await ask(ana, LONG_QUESTION)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'streaming', { timeout: 300_000 })
+    await expect.poll(() => firstStep, { timeout: 300_000 }).toContain(LONG_QUESTION)
+
+    // the box stays open: Queue (Enter) and Steer, with the hint
+    await expect(chat(ana).locator('[data-chat-send]')).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-queue-hint]')).toHaveText(en('specs.agent.chat.queue.hint'))
+    await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
+
+    // Steer: into the running turn, shown before the answer it went into
+    await box.fill(STEER_TEXT)
+    await chat(ana).locator('[data-chat-steer]').click()
+    const steer = chat(ana).locator('[data-chat-delivery="steer"]')
+    await expect(steer).toContainText(STEER_TEXT)
+    await expect(steer.locator('[data-chat-steered]')).toHaveText(en('specs.agent.chat.queue.steered'))
+    await expect(chat(ana).locator('[data-chat-queue-live]')).toHaveText(en('specs.agent.chat.queue.steeredLive'))
+    await expect(box).toBeFocused()
+
+    // Queue three by keyboard (Ctrl+Enter is Queue while an answer is written): each waits greyed with its Remove; then Queue is full
+    for (const text of QUEUED) {
+      await box.fill(text)
+      await box.press('Control+Enter')
+      await expect(chat(ana).locator('[data-chat-waiting]').filter({ hasText: text })).toBeVisible()
+    }
+    const waiting = chat(ana).locator('[data-chat-waiting]')
+    await expect(waiting).toHaveCount(3)
+    await expect(waiting.first().locator('[data-chat-waiting-label]')).toHaveText(en('specs.agent.chat.queue.waiting'))
+    await expect(waiting.first().locator('[data-chat-remove-queued]')).toHaveAccessibleName(en('specs.agent.chat.queue.removeLabel', { text: QUEUED[0]! }))
+    await box.fill('One question too many while the agent answers.')
+    await expect(chat(ana).locator('[data-chat-queue]')).toBeDisabled()
+    await expect(chat(ana).locator('[data-chat-queue-hint]')).toHaveText(en('specs.agent.chat.queue.full', { max: '3' }))
+    // the server refuses a fourth too
+    const client = clientOf(team, team.people[ANA]!)
+    const [mine] = await chatsOf(team, ANA, target.project.id)
+    const fourth = await statusAs(team, ANA, c => c.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: mine!.id }, body: { text: 'A fourth one.', delivery: 'queue' } }, { idempotencyKey: randomUUID() }))
+    expect(fourth).toBe(422)
+    await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
+
+    // Remove the third: it goes, and is never asked
+    await waiting.filter({ hasText: QUEUED[2]! }).locator('[data-chat-remove-queued]').click()
+    await expect(waiting).toHaveCount(2)
+    await expect(box).toBeFocused()
+
+    // the model's stream ends: the answer read the steer in its next request, then the two waiting ones are asked in order
+    held.open()
+    await expect(chat(ana).locator('[data-chat-message="agent"]').filter({ hasText: STEERED_ANSWER })).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    expect(steeredStep).toContain(STEER_TEXT)
+    expect(steeredStep).toContain('The person adds, while you answer')
+    await expect(chat(ana).locator('[data-chat-message="agent"]').filter({ hasText: queuedAnswer(2) })).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(waiting).toHaveCount(0)
+    await expect(chat(ana).locator('[data-chat-send]')).toBeVisible()
+    expect(askedInOrder).toEqual([1, 2])
+    // the chat reads: question, steer, its answer, then each queued question with its answer
+    const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })
+    const people = detail.messages.filter(m => m.role === 'person').map(m => [m.text, m.status, m.delivery ?? null])
+    expect(people).toEqual([[LONG_QUESTION, 'done', null], [STEER_TEXT, 'done', 'steer'], [QUEUED[0], 'done', 'queue'], [QUEUED[1], 'done', 'queue']])
+    console.log(`[agt-9] steer read in the same turn: ${steeredStep.includes(STEER_TEXT)}; model requests: ${model.requests.length}`)
   })
 })

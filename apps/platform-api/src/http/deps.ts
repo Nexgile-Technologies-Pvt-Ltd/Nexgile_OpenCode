@@ -8,6 +8,7 @@ import { createAuditSink, type AuditSink } from '../audit/sink.ts'
 import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
 import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
+import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
@@ -322,7 +323,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }) }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),

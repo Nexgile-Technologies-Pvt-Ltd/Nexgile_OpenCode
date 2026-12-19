@@ -3,7 +3,8 @@
  * `targetType="test_case"`): the files (at most 20), each a link that downloads it with its size and who attached it;
  * **Attach file** and **Delete** for people who may change the item (`workItem.write`) or the case (`tests.write`).
  * An execution's evidence (TST-3.3, `targetType="test_execution"`) is the same list with MP4 and WebM videos too, at
- * most 10 files; its **Add result** form uses `useItemAttachments` with its own drop zone and paste. A bug's files
+ * most 10 files, whose videos play and images show in place (`preview`, TST-4.3: the test agent's recordings); its
+ * **Add result** form uses `useItemAttachments` with its own drop zone and paste. A bug's files
  * (TST-5.2, `targetType="test_bug"`) are at most 20.
  *
  * Each picked file is uploaded with `uploadAttachment` (images, PDFs and text files up to 10 MB); its row says how far
@@ -12,7 +13,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, type AttachmentSummary } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
@@ -40,6 +41,11 @@ export interface ItemAttachmentsViewProps {
   max?: number
   /** The section's heading (an i18n key; "Attachments" unless given). */
   headingKey?: string
+  /**
+   * Videos play and images show in the list (an execution's evidence, TST-4.3: the test agent's recording): **Play** or
+   * **Show** under the file's name opens it in place. Off unless given.
+   */
+  preview?: boolean
   onPick(files: File[]): void
   onRetryUpload(id: string): void
   onRemoveUpload(id: string): void
@@ -47,10 +53,39 @@ export interface ItemAttachmentsViewProps {
   onReload(): void
 }
 
+/** What `preview` opens of an attachment in place: a video, an image, or nothing. */
+export function previewKind(a: Pick<AttachmentSummary, 'contentType' | 'status'>): 'video' | 'image' | null {
+  if (a.status !== 'ready') return null
+  if (isAttachmentVideoType(a.contentType)) return 'video'
+  return /^image\/(png|jpeg|gif|webp)$/.test(a.contentType) ? 'image' : null
+}
+
+/** A video or image of the list, opened in place. */
+function AttachmentPreview({ attachment, kind }: { attachment: AttachmentSummary; kind: 'video' | 'image' }) {
+  const { t } = useTranslation()
+  const [failed, setFailed] = useState(false)
+  if (failed) return <p role="alert" className="basis-full text-label-sm text-destructive" data-item-attachment-preview-failed="">{t('specs.workItems.attachments.previewFailed')}</p>
+  return kind === 'video' ? (
+    <video
+      className="max-h-96 w-full basis-full rounded border border-border bg-foreground/[0.06]"
+      src={attachment.url}
+      controls
+      preload="metadata"
+      playsInline
+      aria-label={attachment.name}
+      onError={() => setFailed(true)}
+      data-item-attachment-video=""
+    />
+  ) : (
+    <img className="max-h-96 max-w-full basis-full rounded border border-border object-contain" src={attachment.url} alt={attachment.name} onError={() => setFailed(true)} data-item-attachment-image="" />
+  )
+}
+
 export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   const { t } = useTranslation()
   const headingId = useId()
   const input = useRef<HTMLInputElement>(null)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const items = props.items ?? []
   const full = props.max !== undefined && items.length + props.uploads.filter((u) => u.state.phase !== 'failed').length >= props.max
   return (
@@ -77,11 +112,31 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
               </a>
               <span className="text-foreground/70">{formatAttachmentBytes(a.sizeBytes)}</span>
               {a.createdByName && <span className="text-foreground/70">{t('specs.workItems.attachments.by', { name: a.createdByName })}</span>}
+              {props.preview && previewKind(a) && (
+                <button
+                  type="button"
+                  className="text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-expanded={opened.has(a.id)}
+                  aria-label={t(previewKind(a) === 'video' ? (opened.has(a.id) ? 'specs.workItems.attachments.hideVideoOf' : 'specs.workItems.attachments.playOf') : opened.has(a.id) ? 'specs.workItems.attachments.hideImageOf' : 'specs.workItems.attachments.showOf', { name: a.name })}
+                  onClick={() =>
+                    setOpened((current) => {
+                      const next = new Set(current)
+                      if (next.has(a.id)) next.delete(a.id)
+                      else next.add(a.id)
+                      return next
+                    })
+                  }
+                  data-item-attachment-preview={previewKind(a) ?? ''}
+                >
+                  {t(previewKind(a) === 'video' ? (opened.has(a.id) ? 'specs.workItems.attachments.hideVideo' : 'specs.workItems.attachments.play') : opened.has(a.id) ? 'specs.workItems.attachments.hideImage' : 'specs.workItems.attachments.show')}
+                </button>
+              )}
               {props.canWrite && (
                 <SecondaryButton className="ml-auto h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => props.onDelete(a)} aria-label={t('specs.workItems.attachments.deleteOne', { name: a.name })} data-item-attachment-delete="">
                   {t('specs.workItems.attachments.delete')}
                 </SecondaryButton>
               )}
+              {props.preview && opened.has(a.id) && previewKind(a) && <AttachmentPreview attachment={a} kind={previewKind(a)!} />}
             </li>
           ))}
           {props.uploads.map((u) => (

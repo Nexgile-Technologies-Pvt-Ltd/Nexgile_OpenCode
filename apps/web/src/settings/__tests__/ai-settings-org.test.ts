@@ -254,6 +254,9 @@ describe('the bodies the page sends', () => {
     expect(long).toHaveLength(40)
     expect(slugFromName('a'.repeat(60), [long])).toBe(`${'a'.repeat(38)}-2`)
     expect(workspaceSlugOf('acme-openai')).toBe('org-acme-openai')
+    // ACC-5: the slug of Nexgile's own model is never offered for a connection
+    expect(slugFromName('Platform default', [])).toBe('platform-default-2')
+    expect(slugFromName('Platform default', ['platform-default-2'])).toBe('platform-default-3')
   })
 
   test('Edit: only what changed, with the version the page read; nothing when nothing changed; never a key', () => {

@@ -74,6 +74,8 @@ import {
 } from '@nexgile/platform-client'
 import { isHostAllowed, normalizeDomainPattern } from '@nexgile/shared/sandbox/settings'
 import { buildTestExecutionPrompt } from '@nexgile/shared/specs/test-execution-prompt'
+import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { RUN_TESTS_SOURCE } from '@nexgile/spec-model/skills/run-tests'
 import {
   SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
   specTestExecutionResultOf,
@@ -83,18 +85,21 @@ import {
   type SpecTestExecutionResult,
   type SpecTestExecutionStart,
 } from '@nexgile/shared/specs/test-execution-runner'
-import type { SpecsTestAgentConfig } from '../config.ts'
+import type { NexgileEnv, SpecsTestAgentConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { testAgentSourceRef } from '../mcp/test-turn.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { endpointHostsFor } from '../modules/ai-settings/validate.ts'
 import { egressAllowList } from '../modules/runners/env.ts'
+import { developmentModelHosts } from '../modules/runners/providers/docker-egress-wiring.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { shippedSkillOf } from '../specs/builtin-skills.ts'
 import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
@@ -283,6 +288,18 @@ export interface AgentRunRouteDeps {
   config: SpecsTestAgentConfig
   flagEnabled: TestAgentEnv['flagEnabled']
   env: TestsEnv
+  /** platform-api's `NEXGILE_ENV`: in development the stack's own test sites pass the port rule (`developmentTestHosts`). */
+  nexgileEnv: NexgileEnv
+}
+
+/**
+ * The local stack's own sites the runner's browser reaches on a port other than 80 and 443, as `host:port`: in
+ * development only, the stack's model hosts (`host.docker.internal:4120`, the fake model's front, which also serves a
+ * test's fixture web app at `/_dev/sites/<id>/`). RUN-09's gateway and the runner's browser let the same through in
+ * development only, when the workspace's list names that `host:port`. Everywhere else: none.
+ */
+export function developmentTestHosts(env: NexgileEnv): string[] {
+  return env === 'development' ? developmentModelHosts(endpointHostsFor(env) ?? []) : []
 }
 
 const invalidRun = (field: string, rule: string, message: string, extra: Record<string, unknown> = {}) => new ApiError('invalid_agent_run', message, { details: { field, rule, ...extra } })
@@ -297,7 +314,7 @@ const IN_TX = createJobQueue(
 )
 
 /** The environment's address after the checks of the file comment (422 `invalid_agent_run`, field `environmentUrl`). */
-export function checkEnvironmentUrl(value: string): URL {
+export function checkEnvironmentUrl(value: string, env: NexgileEnv = 'production'): URL {
   const text = value.trim()
   let url: URL
   try {
@@ -308,7 +325,9 @@ export function checkEnvironmentUrl(value: string): URL {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw invalidRun('environmentUrl', 'url', 'The address must start with https:// or http://.')
   if (url.username || url.password) throw invalidRun('environmentUrl', 'userinfo', 'Leave the user name and password out of the address: give the agent test accounts instead.')
   if (text.length > TEST_AGENT_LIMITS.environmentUrlChars) throw invalidRun('environmentUrl', 'max_chars', `The address is longer than ${TEST_AGENT_LIMITS.environmentUrlChars} characters.`, { max: TEST_AGENT_LIMITS.environmentUrlChars })
-  if (url.port && url.port !== '80' && url.port !== '443') throw invalidRun('environmentUrl', 'port', 'The agent\'s browser reaches web ports 80 and 443 only.')
+  if (url.port && url.port !== '80' && url.port !== '443' && !developmentTestHosts(env).includes(`${url.hostname.toLowerCase()}:${url.port}`)) {
+    throw invalidRun('environmentUrl', 'port', 'The agent\'s browser reaches web ports 80 and 443 only.')
+  }
   if (!url.hostname) throw invalidRun('environmentUrl', 'url', 'Enter the test environment\'s address, starting with https:// or http://.')
   return url
 }
@@ -368,7 +387,7 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   if (!run) throw new ApiError('not_found')
   if (run.status !== 'in_progress') throw new ApiError('run_not_in_progress', 'Start the test run before the agent runs its cases.', { details: { status: run.status } })
   if (!run.name.trim()) throw invalidRun('run', 'no_name', 'Give the test run a name first.')
-  const url = checkEnvironmentUrl(body.environmentUrl)
+  const url = checkEnvironmentUrl(body.environmentUrl, deps.nexgileEnv)
   const browserEnvironment = body.browserEnvironment?.trim() || null
   if (browserEnvironment !== null && !TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN.test(browserEnvironment)) {
     throw invalidRun('browserEnvironment', 'name', 'Pick an environment of the project\'s .nexgile/browser.json: a letter, then up to 31 letters, digits, - or _.')
@@ -531,6 +550,8 @@ interface Turn {
   repositoryIds: string[]
   workspaceRepositoryIds: string[]
   maxCostUsd: number
+  /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
+  skill: string
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: AgentRunRow } | ({ kind: 'go' } & Turn)
@@ -599,6 +620,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       const [names] = await tx.named('tests.agent_run_names')<{ orgSlug: string; projectKey: string }>`
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
       const facts = await projectRunnerFacts(tx, row.projectId)
+      const skill = await runTestsInstructions(tx, row.projectId)
       return {
         kind: 'go',
         row,
@@ -611,6 +633,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
         maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
+        skill,
       }
     },
     { name: 'tests.agent_run.execution' },
@@ -618,6 +641,20 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
   if (one.kind === 'ended') return logEnded(env, one.row)
   if (one.kind !== 'go') return
   await runTurn(env, ctx, one)
+}
+
+/**
+ * The **Run tests** skill's instructions for a turn (TST-4.3): the project's copy of `builtin/run-tests` (its team's own
+ * rules, as an Editor changed them), else the text this release ships (a project made before the skill shipped, or
+ * one whose copy was deleted: the rules of running a case never go away). Its front matter is left out.
+ */
+export async function runTestsInstructions(tx: OrgTx, projectId: string): Promise<string> {
+  const [copy] = await tx.named('tests.agent_run_skill')<{ markdown: string }>`
+    select markdown from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and skill_source = ${RUN_TESTS_SOURCE} and deleted_at is null
+    order by created_at, id limit 1`
+  const own = copy ? skillInstructionsOf(copy.markdown) : ''
+  return own || skillInstructionsOf(shippedSkillOf(RUN_TESTS_SOURCE)?.markdown ?? '')
 }
 
 /** Ends the agent run `runner_unavailable` on the last attempt (or a refusal), else fails the PLT-02 job to be tried again. */
@@ -711,6 +748,7 @@ export function turnRequest(env: Pick<TestAgentEnv, 'config' | 'mcpUrl' | 'idleM
     notes: turn.row.notes,
     fileBugs: true,
     minutes: Math.round(env.config.executionTimeoutMs / 60_000),
+    skill: turn.skill,
   })
   return {
     runId: turn.row.id,

@@ -13,13 +13,17 @@
  *   result and moves to the tester's next Untested execution.
  * - Bugs (TST-5.2): **+ Bug** in the header files a bug found in the run, and the **Bugs** view (`?view=bugs`, with its
  *   search and filters by status, assignee and reporter in the address) lists the run's bugs in place of the executions.
+ * - Run with agent (TST-4.3, kill switch `specs.tests_agent`): **Run with agent** in the header for people who may write
+ *   tests (turned off with its reason while the run is not In progress, has no name, or the agent runs cases of the
+ *   project), its dialog (`RunWithAgent.tsx`), and the agent's progress in the header with **Stop**, read again every
+ *   few seconds while it runs. Its results are marked **Agent** in the table and the execution panel.
  *
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
+import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -32,16 +36,18 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useFlag } from '../../shell/flags'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
+import { AGENT_RUN_POLL_MS, agentButtonState, agentRunLive, agentRunProblem, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
 import { testsRights, type TestsRights } from './model'
-import { FIELD, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
+import { AgentMark, FIELD, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
   countedResults,
   executionFiltersOf,
@@ -56,6 +62,7 @@ import {
   runPageSearch,
   type ExecutionFilters,
 } from './runs-model'
+import { AgentRunPanel, RunWithAgentDialog } from './RunWithAgent'
 import { WRITER_ROLES } from './TestCasesPage'
 import { takeJustCreated } from './TestRunsPage'
 
@@ -202,6 +209,11 @@ export interface TestRunViewProps {
   onView?(view: RunView): void
   /** **+ Bug**, for people who may write tests. */
   onNewBug?(): void
+  /** **Run with agent** (TST-4.3): whether it shows, and why it is turned off. */
+  agentButton?: AgentButtonState
+  onAgent?(): void
+  /** The agent's progress in the header, with **Stop** (TST-4.3). */
+  agentPanel?: ReactNode
   onAction(action: RunAction): void
   onFilters(next: ExecutionFilters): void
   onOpen(executionId: string): void
@@ -211,6 +223,35 @@ export interface TestRunViewProps {
   onToggleAll(on: boolean): void
   onFold(group: string, folded: boolean): void
   onAssign(testerId: string | null): void
+}
+
+/**
+ * **Run with agent**: turned off with its reason as the button's tooltip and description (it stays focusable, so the
+ * reason is read out and shown on hover alike).
+ */
+function RunWithAgentButton({ state, onOpen }: { state: AgentButtonState; onOpen(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!state.show) return null
+  const why = state.disabledKey ? t(state.disabledKey) : null
+  return (
+    <>
+      <SecondaryButton
+        aria-disabled={why ? true : undefined}
+        aria-describedby={why ? `${id}-why` : undefined}
+        title={why ?? undefined}
+        className={why ? 'cursor-not-allowed opacity-60 hover:bg-background' : ''}
+        onClick={() => {
+          if (!why) onOpen()
+        }}
+        data-run-agent={why ? 'off' : 'on'}
+        data-run-agent-why={state.disabledKey ?? ''}
+      >
+        {t('specs.tests.agent.open')}
+      </SecondaryButton>
+      {why && <span id={`${id}-why`} className="sr-only">{why}</span>}
+    </>
+  )
 }
 
 function ExecutionFiltersBar({ filters, people, onFilters }: Pick<TestRunViewProps, 'filters' | 'people' | 'onFilters'>) {
@@ -313,7 +354,12 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
                 )}
               </td>
               <td className="py-2 pr-3">{e.tester ? <span className="break-words" {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/60">{t('specs.tests.run.noTester')}</span>}</td>
-              <td className="py-2 pr-3"><ResultBadge result={e.result} /></td>
+              <td className="py-2 pr-3">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <ResultBadge result={e.result} />
+                  {e.result !== 'untested' && e.recordedSource === 'agent' && <AgentMark />}
+                </span>
+              </td>
               <td className="whitespace-nowrap py-2" title={e.finishedAt ?? undefined}>{e.finishedAt ? relativeTime(e.finishedAt, now, i18n.language) ?? '' : ''}</td>
             </tr>
           ))}
@@ -366,11 +412,13 @@ export function TestRunView(props: TestRunViewProps) {
             )}
           </dl>
           <div className="flex flex-wrap items-start gap-2">
+            {props.agentButton && props.onAgent && <RunWithAgentButton state={props.agentButton} onOpen={props.onAgent} />}
             {props.onNewBug && rights.write && <SecondaryButton onClick={props.onNewBug} data-run-new-bug="">{t('specs.tests.bugs.new.open')}</SecondaryButton>}
             <RunActionsBar actions={runActions(answer, rights)} busy={props.busy} onAction={props.onAction} />
           </div>
         </div>
         <RunCounts counts={run.counts} />
+        {props.agentPanel}
       </section>
       <div aria-live="polite" data-run-notice="">
         {props.notice}
@@ -463,6 +511,7 @@ type Flash =
   | { kind: 'saved'; added: number; skipped: SkippedTestCase[] }
   | { kind: 'started' }
   | { kind: 'bugFiled'; key: string }
+  | { kind: 'agentStarted'; count: number }
 
 /** "Filed BUG-3." with a link to the bug's page. */
 function FiledBug({ orgSlug, projectKey, bugKey }: { orgSlug: string; projectKey: string; bugKey: string }) {
@@ -503,6 +552,7 @@ function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgS
     )
   }
   if (flash.kind === 'ended') return <Notice tone="info"><span data-run-ended-notice="">{t('specs.tests.run.endedNotice')}</span></Notice>
+  if (flash.kind === 'agentStarted') return <Notice tone="info"><span data-run-agent-started={flash.count}>{t('specs.tests.agent.startedNotice', { count: flash.count })}</span></Notice>
   if (flash.kind === 'started') return <Notice tone="info"><span data-run-started-notice="">{t('specs.tests.run.startedNotice')}</span></Notice>
   if (flash.kind === 'assigned') return <Notice tone="info"><span data-run-assigned={flash.count}>{t('specs.tests.run.assigned', { count: flash.count })}</span></Notice>
   return (
@@ -539,6 +589,13 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [now, setNow] = useState(() => Date.now())
   const read = useRef(0)
   const alive = useRef(true)
+  // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
+  const agentOn = useFlag('specs.tests_agent', org.orgId)
+  const [agent, setAgent] = useState<AgentRead>('loading')
+  const [agentDialog, setAgentDialog] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [agentProblem, setAgentProblem] = useState<AgentRunProblem | null>(null)
+  const agentReads = useRef(0)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
@@ -600,6 +657,29 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     void loadRun()
   }, [loadRun])
 
+  const loadAgent = useCallback(async () => {
+    if (!agentOn) return
+    const n = ++agentReads.current
+    try {
+      const next = await client.call('specs.testRuns.agentRunGet', { params: { orgId: org.orgId, runId } })
+      if (alive.current && n === agentReads.current) setAgent(next)
+    } catch {
+      // a failed read keeps what the page shows; before the first answer the button says why it is off
+      if (alive.current && n === agentReads.current) setAgent((current) => (typeof current === 'object' ? current : 'failed'))
+    }
+  }, [agentOn, client, org.orgId, runId])
+
+  useEffect(() => {
+    void loadAgent()
+  }, [loadAgent])
+
+  const agentLive = typeof agent === 'object' && agentRunLive(agent.agentRun)
+  useEffect(() => {
+    if (!agentLive) return
+    const timer = setInterval(() => void loadAgent(), AGENT_RUN_POLL_MS)
+    return () => clearInterval(timer)
+  }, [agentLive, loadAgent])
+
   // the address follows the filters (no history entry) and the open execution (a history entry, so Back closes it)
   useEffect(() => {
     if (view !== 'executions') return
@@ -639,10 +719,41 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     setOpen(id)
   }
 
-  const refresh = () => {
+  const refreshResults = () => {
     void loadRun()
     if (view === 'bugs') bugs.reload()
     else void loadList(filters)
+  }
+  const refresh = () => {
+    refreshResults()
+    void loadAgent()
+  }
+
+  // each result the agent records, and its end, show in the counts and the table without waiting for the event stream
+  const agentMark = typeof agent === 'object' && agent.agentRun ? `${agent.agentRun.id}:${agent.agentRun.status}:${agent.agentRun.done}` : null
+  const seenAgent = useRef<string | null>(null)
+  useEffect(() => {
+    const before = seenAgent.current
+    seenAgent.current = agentMark
+    if (before !== null && agentMark !== before && !busy && !dialog && !filingBug) refreshResults()
+    // only a change of the agent run reads the results again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentMark])
+
+  async function stopAgent() {
+    if (stopping) return
+    setStopping(true)
+    setAgentProblem(null)
+    try {
+      const next = await client.call('specs.testRuns.agentRunStop', { params: { orgId: org.orgId, runId } })
+      if (alive.current) setAgent(next)
+    } catch (error) {
+      if (!alive.current) return
+      setAgentProblem(agentRunProblem(error))
+      void loadAgent()
+    } finally {
+      if (alive.current) setStopping(false)
+    }
   }
 
   /** Executions or Bugs: a history entry, so Back shows the other view again. */
@@ -793,6 +904,25 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           }
           view={view}
           onView={switchView}
+          agentButton={agentButtonState(answer.run, agent, testsRights(answer.allowed), agentOn)}
+          onAgent={() => {
+            setFlash(null)
+            setProblem(null)
+            setAgentProblem(null)
+            setAgentDialog(true)
+          }}
+          agentPanel={
+            agentOn && typeof agent === 'object' && agent.agentRun ? (
+              <AgentRunPanel
+                answer={agent}
+                orgSlug={org.slug}
+                keyOf={(id) => list.items.find((e) => e.id === id)?.caseKey ?? null}
+                stopping={stopping}
+                problem={agentProblem}
+                onStop={() => void stopAgent()}
+              />
+            ) : null
+          }
           onNewBug={() => {
             setFlash(null)
             setFilingBug(true)
@@ -864,6 +994,22 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             setFilingBug(false)
             setFlash({ kind: 'bugFiled', key: created.bug.key })
             if (view === 'bugs') bugs.reload()
+          }}
+        />
+      )}
+      {answer && agentDialog && (
+        <RunWithAgentDialog
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          runId={runId}
+          client={client}
+          mayManage={answer.mayManage}
+          onClose={() => setAgentDialog(false)}
+          onStarted={(started: TestAgentRunAnswer) => {
+            setAgentDialog(false)
+            setAgent(started)
+            setFlash({ kind: 'agentStarted', count: started.agentRun?.executionIds.length ?? 0 })
+            refreshResults()
           }}
         />
       )}

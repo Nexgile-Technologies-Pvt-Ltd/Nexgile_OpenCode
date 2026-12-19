@@ -1446,6 +1446,39 @@ async function aLibrarySkill(ctx: TwoOrgContext): Promise<{ skillId: string; ids
   return { skillId: out.skill.id, ids: [out.skill.id, name, out.version.sha256] }
 }
 
+/**
+ * SSK-4: a Specs agent skill of A's Skills Library (version 1, pending) published from A's project, and that project's
+ * copy of it (a skill whose source is the library skill): what B's calls of the project's library routes name.
+ */
+async function aLibraryCopy(ctx: TwoOrgContext): Promise<{ skillId: string; projectId: string; copyId: string; ids: string[] }> {
+  const s = await aSkill(ctx)
+  const owner = ctx.members.A.owner
+  const name = `a-secret-specs-skill-${++n}`
+  const tar = packLibraryBundle(name, [{ path: 'SKILL.md', bytes: new TextEncoder().encode(`---\nname: ${name}\ndescription: A secret Specs skill of A\n---\nOnly A knows this.\n`) }])
+  const deps = ctx.world.deps
+  const env: LibraryEnv = {
+    db: ctx.world.t.db,
+    objects: deps.objects,
+    audit: deps.auditSink,
+    metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
+    log: deps.logger,
+  }
+  const actor = { userId: owner.userId, reviewer: true, auditActor: { type: 'user' as const, id: owner.userId }, meta: { requestId: null, ip: null, userAgent: null } }
+  const out = await publishVersion(env, actor, { orgId: A(ctx), tar, from: { kind: 'specs_project', specsProjectId: s.projectId, source: 'project' }, target: 'specs_agent' })
+  await ctx.world.t.admin`update spec_documents set skill_source = ${`library/${out.skill.id}`}, skill_source_version = 1 where id = ${s.id}`
+  return { skillId: out.skill.id, projectId: s.projectId, copyId: s.id, ids: [...s.ids, out.skill.id, name, out.version.sha256] }
+}
+
+/** A fixture of a route that names A's project and A's Specs agent library skill, or the project's copy of it. */
+function libraryCopyFixture(make: (c: { skillId: string; projectId: string; copyId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aLibraryCopy(ctx)
+      return { input: make(c, A(ctx)), ids: c.ids, mixed: make(c, B(ctx)) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's library skill in its path. */
 function librarySkillFixture(make: (skillId: string, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -1827,6 +1860,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       ids: [],
     }),
   },
+  // ACC-5: Nexgile's own model (an intruder can neither read nor turn another organisation's)
+  'ai.hostedModel.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.hostedModel.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
 
   'workspaces.create': {
     setup: async (ctx) => {
@@ -2148,6 +2184,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),
   'specs.skills.updateBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { revision: 1 } })),
   'specs.skills.keepBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { version: 1 } })),
+  // SSK-4: publishing A's skill, the Specs agent skills of A's library, adding one to A's project, and Update, Merge and
+  // Keep mine of A's copy
+  'specs.skills.publish': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
+  'specs.skills.libraryList': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId } })),
+  'specs.skills.addFromLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId }, body: { skillId: c.skillId } })),
+  'specs.skills.updateFromLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId, documentId: c.copyId }, body: { revision: 1 } })),
+  'specs.skills.mergeLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId, documentId: c.copyId }, body: { version: 2 } })),
+  'specs.skills.keepLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId, documentId: c.copyId }, body: { version: 2 } })),
   // DOC-1: A's spec's features and A's feature's changes; B setting A's feature on A's spec
   'specs.features.ofSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId } })),
   'specs.features.setForSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId }, body: { documentIds: [f.id] } })),
@@ -2200,6 +2244,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.send': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { text: 'Which requirement covers the lockout timer?' } })),
   'specs.agentChats.cancel': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.delete': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  // AGT-9: another organisation's chat (and its message) is not found for Remove from the queue
+  'specs.agentChats.removeQueued': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId } })),
   // AGT-5: another organisation's chat is not found for Rename, Pin, Archive, the read mark and the download
   'specs.agentChats.update': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { title: 'Taken over', pinned: true } })),
   'specs.agentChats.read': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
@@ -2396,6 +2442,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testBugs.delete': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.linkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { create: true } })),
   'specs.testBugs.unlinkWorkItem': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId, workItemId: b.workItemId } })),
+  'specs.testBugs.regressionCase': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.history': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.comments': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId } })),
   'specs.testBugs.comment': testBugFixture((b, ctx) => ({ params: { orgId: A(ctx), bugId: b.bugId }, body: { body: 'Written by B' } })),

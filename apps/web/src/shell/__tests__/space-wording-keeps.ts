@@ -180,6 +180,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.workItems.desktop.signInDescription': 'desktop',
 
   // Specs: what a role below owner is told, a mention of someone else, and a view shared with other members
+  'specs.agent.chat.proposal.testCaseUpdateNotAllowed': 'team',
   'specs.automations.editor.readOnly': 'team',
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
@@ -190,6 +191,21 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.views.deleteShared': 'team',
   'specs.views.share': 'team',
   'specs.views.shareHint': 'team',
+
+  // Specs, 19 December: what a role below owner is told (templates, the writing standard, statuses, test cases, web
+  // search, unsharing a chat someone else shared), sharing a document with another member, and the Skills Library of
+  // new organisations
+  'specs.agent.chat.proposal.testCasesNotAllowed': 'team',
+  'specs.connectAgent.skill.library': 'organisations',
+  'specs.project.templates.readOnly': 'team',
+  'specs.project.templates.readOnlyOrg': 'team',
+  'specs.project.writingStandard.readOnly': 'team',
+  'specs.shares.dialog.description': 'team',
+  'specs.shares.dialog.orgViewer': 'team',
+  'specs.workItems.sharedChats.errors.forbidden': 'team',
+  'specs.workItems.statuses.readOnly': 'team',
+  'web.settings.ai.webSearch.offReadOnly': 'team',
+  'web.settings.ai.webSearch.onReadOnly': 'team',
 
   // Emails a personal space never gets: an invitation, a new member, its own deletion, single sign-on
   'web.notifications.email.invitation.received.body': 'organisations',

@@ -28,6 +28,14 @@
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
  *   in their next message, in the same session.
+ * - AGT-9: `specs:agentChatCancel` (workspaceId, chatId, messageId?) stops only the turn of that answer when it names
+ *   one (a stop that comes late never ends the chat's next turn).
+ * - AGT-9: `specs:agentChatSteer` (workspaceId, SpecAgentChatSteer) → `{ steered }` gives a message the person sent
+ *   while the answer streams to the running turn's session (the engine's `steer`). The engine delivers it into the
+ *   turn, or, when the turn cannot take it now, reads it in the same session right after; either way the answer ends
+ *   when the session is idle, and when it read one that way, the answer is the final text of each part. `steered` is
+ *   false (nothing sent) when no turn of that answer runs here, it is ending, it asked its questions, or the session
+ *   was idle by the time the message reached it (that turn is stopped at once: the platform keeps the message waiting).
  *
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
@@ -39,6 +47,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   checkSpecAgentChatRequest,
+  checkSpecAgentChatSteer,
   isSpecAgentChatAskTool,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
@@ -48,11 +57,12 @@ import {
   type SpecAgentChatEvent,
   type SpecAgentChatRequest,
   type SpecAgentChatStart,
+  type SpecAgentChatSteered,
   type SpecAgentChatUsage,
 } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import type { ISessionManager } from '../session-manager-interface'
+import type { ISessionManager, MessageAdmission } from '../session-manager-interface'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -61,6 +71,7 @@ export { probeSpecsMcp, type McpProbe }
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.AGENT_CHAT_SEND,
   RPC_CHANNELS.specs.AGENT_CHAT_CANCEL,
+  RPC_CHANNELS.specs.AGENT_CHAT_STEER,
 ] as const
 
 /** How often the running session's cost is read. */
@@ -91,6 +102,8 @@ interface RunningTurn {
   messageId: string
   start: SpecAgentChatStart
   stop(reason: Exclude<SpecAgentChatError, 'turn_failed'>): Promise<void>
+  /** AGT-9: gives a message to the turn's session; false when the turn can no longer take it (nothing stays sent). */
+  steer(text: string): Promise<boolean>
 }
 
 interface KeptChat {
@@ -310,6 +323,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     // GRN-2: all of it, for an answer that ends with a Questions card (stopped then, so the session gives no final text)
     let written = ''
     let asked = false
+    // AGT-9: the main agent's final text of each part of the turn, and the steers the session read after a part
+    const finals: string[] = []
+    let readAfter = 0
+    let ended = false
     const flush = () => {
       if (!pending) return
       const text = pending
@@ -332,6 +349,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
+      } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
+        finals.push(e.text)
       }
     })
     const flushTimer = setInterval(flush, deltaMs)
@@ -356,7 +375,25 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not end session ${sessionId} after its questions: ${errName(err)}`)
       }
     }
-    kept.running = { messageId: req.messageId, start, stop }
+    /** AGT-9: the person's message, into the running turn (or read right after it, in the same answer). */
+    const steer = async (text: string): Promise<boolean> => {
+      if (ended || stopReason || asked || sessions.getSessionSnapshot(sessionId)?.isProcessing !== true) return false
+      let outcome: MessageAdmission | null = null
+      await sessions.sendMessage(sessionId, text, undefined, undefined, undefined, undefined, undefined, (_id, admitted) => {
+        outcome = admitted
+      })
+      const took = outcome as MessageAdmission | null
+      if (took === 'started') {
+        // the turn ended meanwhile: this message must not become an answer nobody waits for
+        log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} steer came after its turn; stopped`)
+        await sessions.cancelProcessing(sessionId, true).catch(() => {})
+        return false
+      }
+      if (took === 'queued') readAfter++
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} steer ${took === 'steered' ? 'delivered into the turn' : took === 'queued' ? 'read after this part' : 'not taken'}`)
+      return took === 'steered' || took === 'queued'
+    }
+    kept.running = { messageId: req.messageId, start, stop, steer }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
     const poll = setInterval(() => {
@@ -375,6 +412,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } catch (err) {
         failure = err
       } finally {
+        ended = true
         clearInterval(poll)
         clearTimeout(deadline)
         clearInterval(flushTimer)
@@ -393,8 +431,9 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       let failed = false
-      // GRN-2: an answer that asked is the text written before its card, however the session ended after it
-      const answer = asked ? written : reply
+      // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
+      // whose session read a steer after a part of it is each part's final text
+      const answer = asked ? written : readAfter > 0 && finals.length > 1 ? finals.join('\n\n') : reply
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
       else if (answer === undefined || (!asked && failure !== undefined)) {
         failed = true
@@ -422,17 +461,29 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     return start
   }
 
-  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown): Promise<{ stopped: boolean }> => {
+  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_STEER, async (_ctx, workspaceId: string, raw: unknown): Promise<SpecAgentChatSteered> => {
+    if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
+    const req = checkSpecAgentChatSteer(raw)
+    const running = chats.get(req.chatId)?.running
+    if (!running || running.messageId !== req.messageId) return { steered: false }
+    return { steered: await running.steer(req.text) }
+  })
+
+  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown, messageId?: unknown): Promise<{ stopped: boolean }> => {
     if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof chatId !== 'string' || chatId.length > 100) throw new TypeError('chatId must be a string')
+    if (messageId !== undefined && (typeof messageId !== 'string' || messageId.length > 100)) throw new TypeError('messageId must be a string')
     const id = chatId.toLowerCase()
+    // AGT-9: a stop that names its answer leaves the chat's next turn alone (a message that waited starts at once)
+    const only = typeof messageId === 'string' ? messageId.toLowerCase() : null
     const running = chats.get(id)?.running
     if (running) {
+      if (only !== null && running.messageId !== only) return { stopped: false }
       await running.stop('canceled')
       log.info(`SPECS_AGENT_CHAT: chat ${id} canceled`)
       return { stopped: true }
     }
-    if (starting.has(id)) {
+    if (starting.has(id) && (only === null || starting.get(id)?.messageId === only)) {
       canceledWhileStarting.add(id)
       log.info(`SPECS_AGENT_CHAT: chat ${id} canceled before its turn`)
       return { stopped: true }

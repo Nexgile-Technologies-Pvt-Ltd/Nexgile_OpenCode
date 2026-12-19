@@ -64,6 +64,7 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
       labels: c.labels.map((l) => l.name),
       workItems: c.workItems.map((w) => ({ key: w.key, title: w.title, status: w.status })),
       criteria: c.criteria.map((x) => ({ ref: x.ref, text: x.text })),
+      bugs: c.bugs.filter((b) => !b.deleted).map((b) => ({ key: b.key, title: b.title, status: b.status })),
       version: c.version,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
@@ -76,5 +77,6 @@ export const getTestCaseTool = defineSpecsTool('get_test_case', async (deps, inp
   parts.push(`## Steps\n\n${c.steps.map((s, i) => `${i + 1}. ${s.action}\n   Expected: ${s.expected}`).join('\n')}`)
   if (c.criteria.length > 0) parts.push(`## Acceptance criteria\n\n${c.criteria.map((x) => `- ${x.ref}${x.text ? `: ${x.text}` : ''}`).join('\n')}`)
   if (c.workItems.length > 0) parts.push(`## Work items\n\n${c.workItems.map((w) => `- ${w.key} ${w.title} (${w.status})`).join('\n')}`)
+  if (result.case.bugs.length > 0) parts.push(`## Guards against bugs\n\n${result.case.bugs.map((b) => `- ${b.key} ${b.title} (${b.status})`).join('\n')}`)
   return { result, text: parts.join('\n\n') }
 })

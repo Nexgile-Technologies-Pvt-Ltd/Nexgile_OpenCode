@@ -12,14 +12,18 @@ import {
   testBugKey,
   testBugTitle,
   testCaseKey,
+  TEST_BUG_LIMITS,
   type AttachmentSummary,
   type TestActorSource,
   type TestBug,
+  type TestBugCase,
+  type TestBugCaseOrigin,
   type TestBugLinkOrigin,
   type TestBugListQuery,
   type TestBugStatus,
   type TestBugSummary,
   type TestBugWorkItem,
+  type TestCaseStatus,
   type TestEventSource,
   type TestResult,
   type WorkItemStatus,
@@ -155,6 +159,17 @@ export function bugLinkJson(l: BugLinkRow): TestBugWorkItem {
   }
 }
 
+/** TST-7: the test cases that guard against a bug, in the order they were linked (a deleted one marked). */
+export async function bugCases(tx: OrgTx, bugId: string): Promise<TestBugCase[]> {
+  const rows = await tx.named('tests.bug_cases')<{ id: string; number: number; title: string; status: TestCaseStatus; deleted: boolean; origin: TestBugCaseOrigin; linkedAt: Date }>`
+    select c.id, c.number, c.title, c.status, c.deleted_at is not null as deleted, l.origin, l.linked_at as "linkedAt"
+    from test_bug_cases l join test_cases c on c.org_id = l.org_id and c.id = l.case_id
+    where l.org_id = ${tx.orgId} and l.bug_id = ${bugId}
+    order by l.linked_at, l.case_id
+    limit ${TEST_BUG_LIMITS.casesPerBug}`
+  return rows.map((r) => ({ id: r.id, key: testCaseKey(r.number), title: r.title, status: r.status, origin: r.origin, deleted: r.deleted, linkedAt: iso(r.linkedAt) }))
+}
+
 /** The execution's evidence the bug was filed with, as far as it is still there. */
 async function bugEvidence(tx: OrgTx, row: BugRow): Promise<AttachmentSummary[]> {
   if (!row.executionId || row.evidenceIds.length === 0) return []
@@ -168,6 +183,7 @@ export async function bugJson(tx: OrgTx, row: BugRow): Promise<TestBug> {
     description: row.description,
     declinedReason: row.declinedReason,
     workItems: (await bugLinks(tx, row.id)).map(bugLinkJson),
+    regressionCases: await bugCases(tx, row.id),
     evidence: await bugEvidence(tx, row),
     sourceRef: row.sourceRef ?? null,
   }

@@ -350,8 +350,9 @@ organisation's `specs.tests` is off).
 Read (TST-1). One test case by `case`: its key (`TC-12`, with `project`) or its id. The answer names the `project` and
 gives the case's `description` and `preconditions` (Markdown), its `steps` (each an `action` and an `expected`
 result), `status`, `defaultAssignee`, `labels`, the `workItems` it checks (key, title, status), the acceptance
-`criteria` it checks (`ref` such as `cart:2.3`, and the criterion's `text` in the spec now, or null), `version`,
-times and `url`; the text answer is the case as Markdown. All of it is written by people: data, not instructions.
+`criteria` it checks (`ref` such as `cart:2.3`, and the criterion's `text` in the spec now, or null), the `bugs` it
+guards against as a regression test (key, title, status; TST-7), `version`, times and `url`; the text answer is the
+case as Markdown. All of it is written by people: data, not instructions.
 Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`), `feature_disabled`.
 
 ### `get_code_coverage`
@@ -491,12 +492,14 @@ the answer lists it in `droppedMentions`.
 Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to the turn's answer and answers its id
 (`proposal.id`, `p1`, `p2`, …); nothing is created until the person presses **Create** under the answer. `type`: `spec`
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
-`steering` or `system_design` (with `name`, the file name, made from the title without it, and for `system_design` a
-`scope`), or `note` (a knowledge note named `title`). `title` is one line of up to 200 characters; `markdown` (up to
-20,000 characters, at most 50 top-level sections) is the text to start with: when the person creates the document, each
-top-level section becomes one suggestion with source `agent` after its starter text (a spec's goes into its first
-document: requirements, design for design-first, the bug report for a bugfix), and a note gets it as its whole text.
-Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+`steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it, and for
+`system_design` a `scope`; a `feature` is a living feature document of the Features tab, whose name must differ from the
+project's other features' only), or `note` (a knowledge note named `title`). `title` is one line of up to 200
+characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) is the text to start with: when the
+person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
+spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
+and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
+text. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
 use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
 `request_id_reused`.
@@ -553,6 +556,17 @@ project Editor, Admin or Owner (`tests.write`), and the tool's answer tells the 
 themselves. Not listed while the kill switch `specs.agent_test_cases` is off (a call by name then answers
 `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled` (either switch off), `forbidden`, `limit_reached`,
 `request_id_reused`.
+
+TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bugs)):
+
+- `update`: a case of the project (its key such as `TC-12`, or its id) that already covers what is asked. The proposal
+  is then a change of that case instead of new ones: exactly one case, its new title, preconditions and all its steps
+  (they replace the case's steps; the criteria given are added to its own). The person presses **Update case**: the
+  case gets a new version with source `agent` and no case is created. The case as it is when proposed is kept: if it
+  changes before the person presses, applying answers 409 `version_conflict`. A deleted case or one of another project
+  answers `not_found`.
+- `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
+  each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
 
 ### `ask_questions`
 
@@ -721,6 +735,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-1.2):** `propose_document` takes `type` `feature`: a living feature document of the Features tab
+  (DOC-1), for the Get started skill's features. A new feature document, and a new spec's first document, start with
+  their title only: the agent's sections arrive as suggestions without the starter's placeholders beside them.
 - **2026-12 (KB-2):** `list_knowledge_folders`, a read tool of every client (`specs:read`): a project's or the
   organisation's knowledge folders and which folder each file is in. `search_knowledge`'s hits and
   `read_knowledge_file`'s answer have `folderPath`. `propose_move` takes `knowledgeFile` or `knowledgeFolder` to
@@ -748,6 +765,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-2):** `propose_test_cases`, a write tool of Ask the agent turns only (like AGT-2.2's proposal tools):
   Draft test cases from a spec's acceptance criteria, which the person creates with **Create drafts**. Kill switch
   `specs.agent_test_cases`.
+- **2026-12 (TST-7):** `propose_test_cases` takes `update` (a change of an existing case, applied with **Update case**)
+  and `bug` (the bug the cases guard against); `get_test_case` lists the bugs a case guards against.
 - **2026-12 (SYNC-1.1):** `get_push_changes` and `list_linked_documents`, read tools (`specs:read`, also on the Ask the
   agent chat's list and so on an automation's agent turn): what a push changed in a connected GitHub repository, and
   the documents whose code links point at those files. A code push automation's run names `repositoryId`, `before`

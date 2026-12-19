@@ -20,6 +20,8 @@
  *   in the menu next to **Save result** for Blocked, Skipped and Invalid). Its description follows the comment until it
  *   is edited. A recorded execution other than Pass has **Log bug** (also once the run is completed), and the panel lists
  *   the execution's bugs. Both need `tests.write`.
+ * - Run with agent (TST-4.3): a result the test agent recorded is marked **Agent** ("by the agent for <who started it>"),
+ *   and its recording plays in the evidence (**Play**; a GIF or screenshot: **Show**).
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,7 +39,7 @@ import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } f
 import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { faultOf, testsRights } from './model'
-import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
+import { AgentMark, AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 import { COMMENTED_RESULTS, RESULT_KEYS, resultFaults } from './runs-model'
 
 type People = readonly { userId: string; displayName: string | null }[]
@@ -285,9 +287,10 @@ export function ExecutionView(props: ExecutionViewProps) {
         <dt className="font-medium text-foreground/70">{t('specs.tests.execution.result')}</dt>
         <dd className="flex flex-wrap items-center gap-2" data-execution-result-line="">
           <ResultBadge result={e.result} />
+          {recorded && e.recordedSource === 'agent' && <AgentMark />}
           {recorded && e.recordedBy && (
             <span className="text-foreground/70">
-              {t('specs.tests.execution.recordedBy', { name: e.recordedBy.name ?? t('specs.tests.assignee.former'), when: relativeTime(e.finishedAt ?? '', props.now, locale) ?? '' })}
+              {t(e.recordedSource === 'agent' ? 'specs.tests.execution.recordedByAgent' : 'specs.tests.execution.recordedBy', { name: e.recordedBy.name ?? t('specs.tests.assignee.former'), when: relativeTime(e.finishedAt ?? '', props.now, locale) ?? '' })}
             </span>
           )}
         </dd>
@@ -619,7 +622,7 @@ export function ExecutionPanel({
             />
           ) : null
         }
-        evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" />}
+        evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" preview />}
         onClose={onClose}
         onPass={() => void send({ result: 'pass' })}
         onOpenForm={openForm}

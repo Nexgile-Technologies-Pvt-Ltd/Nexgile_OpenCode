@@ -172,6 +172,7 @@ describe('bun run db:migrate', () => {
       'subprocessor_notices',
       'subprocessor_subscribers',
       'test_agent_runs',
+      'test_bug_cases',
       'test_bug_events',
       'test_bug_work_items',
       'test_bugs',

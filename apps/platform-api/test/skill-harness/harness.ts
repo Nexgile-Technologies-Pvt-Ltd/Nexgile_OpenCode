@@ -17,16 +17,22 @@
  *   fixture's project, documents, specs, skills and notes (else `not_found`), the person's role allows the change
  *   (`roleAllowsSpecs`, `knowledgeActionsIn`: `forbidden`), SSK-2.2's rules were read in this answer
  *   (`rules_not_read`, with the server's own message), a quote is in the document (`anchor_not_found`,
- *   `anchor_ambiguous`), a Questions card passes GRN-2's `questionsCardOf` and is asked once an answer (the answer ends
+ *   `anchor_ambiguous`, against the editor's plain text and within one table cell, as the server quotes), a Questions card passes GRN-2's `questionsCardOf` and is asked once an answer (the answer ends
  *   with it), a note's name passes `knowledgeNameProblem` and is free, proposed test cases pass TST-1's
  *   `checkTestCaseFields` and name criteria their spec has, and an answer holds at most
  *   `AGENT_CHAT_LIMITS.proposalsPerMessage` proposals.
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
  *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
- *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1). The
- *   writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with
- *   `chat.apply` is a knowledge note of the project from then on. Any other offered tool is checked against its schema
+ *   `list_test_cases`, `list_document_comments` (the fixture's open threads, GRN-3.1), `list_knowledge_folders`, and
+ *   GRN-1.2's `get_workflow_state` and `set_workflow_state` (the guided workflows' saved progress, refused to a role
+ *   that may not suggest). The writes are recorded (`suggestions`, `comments`, `proposals`, the card); a note proposed
+ *   and then applied with `chat.apply` is a knowledge note of the project from then on.
+ * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
+ *   every other chat made with it: the saved workflow progress, the documents `chat.create` made from a proposal (a
+ *   spec's three documents, a feature, product or steering document, each starting with its title, its sections as
+ *   the server suggests them) and the phases marked approved (`approved`), so a second chat resumes what the first
+ *   one saved. Any other offered tool is checked against its schema
  *   and answered as accepted without being simulated (`simulated: false`).
  *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
@@ -61,7 +67,9 @@ import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
-import { FIXTURE_PERSON, fixtureId, type FixtureDocument, type FixtureNote, type FixtureSkill, type SkillFixture } from './fixtures.ts'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { FIXTURE_PERSON, fixtureId, type FixtureDocument, type FixtureNote, type FixtureSkill, type FixtureSpec, type SkillFixture } from './fixtures.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -81,9 +89,26 @@ export interface SkillChatSwitches {
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
   rules: boolean
+  /** `specs.agent_workflows`: GRN-1.1's `get_workflow_state` and `set_workflow_state`. */
+  workflows: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, skills: true, rules: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, skills: true, rules: true, workflows: true }
+
+/**
+ * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
+ * workflow (`set_workflow_state`), the documents people made from proposals (`chat.create`) and those they approved
+ * (`approve`). A new chat on the same store is a later chat of the same project (resume).
+ */
+export interface SkillProjectStore {
+  workflows: Map<string, { state: Record<string, unknown>; startedAt: string; updatedAt: string }>
+  documents: FixtureDocument[]
+  approved: Set<string>
+}
+
+export function newSkillProjectStore(): SkillProjectStore {
+  return { workflows: new Map(), documents: [], approved: new Set() }
+}
 
 export interface SkillChatOptions {
   fixture: SkillFixture
@@ -92,6 +117,8 @@ export interface SkillChatOptions {
   switches?: Partial<SkillChatSwitches>
   /** The document the chat is on (the drawer's chip: a skill's page puts the skill there); default none. */
   contextDocumentId?: string | null
+  /** GRN-1.2: the project's state shared with other chats (default: a new one for this chat). */
+  store?: SkillProjectStore
 }
 
 /** A call of the model: a tool's name and its arguments, as the model wrote them. */
@@ -218,6 +245,14 @@ export interface SkillChat {
   answer(answers: SkillCardAnswers, model: SkillModel, options?: Omit<SkillAskOptions, 'chosen'>): Promise<SkillTurn>
   /** The person applies a proposal: a note proposed with `propose_document` becomes a knowledge note of the project. */
   apply(proposalId: string, turn?: number): FixtureNote
+  /**
+   * GRN-1.2: the person presses Create on a spec, feature, product, steering or system design proposal and accepts every
+   * suggestion it brings: the documents it makes (a spec's three, the first holding the proposed text) are the
+   * project's from then on, in every chat on the same store.
+   */
+  create(proposalId: string, turn?: number): FixtureDocument[]
+  /** The project's state this chat shares. */
+  readonly store: SkillProjectStore
 }
 
 /**
@@ -264,9 +299,9 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
   }))
 }
 
-/** The fixture's documents as a run record names them (`SkillRun.documents`). */
-export function skillRunDocuments(fixture: SkillFixture): Record<string, SkillRunDocument> {
-  return Object.fromEntries(fixture.documents.map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title }]))
+/** The fixture's documents as a run record names them (`SkillRun.documents`), with those made in the store's chats. */
+export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectStore): Record<string, SkillRunDocument> {
+  return Object.fromEntries([...fixture.documents, ...(store?.documents ?? [])].map((d) => [d.id, { kind: d.kind, spec: d.spec?.slug ?? null, title: d.title }]))
 }
 
 // ── the chat ────────────────────────────────────────────────────────────────
@@ -300,7 +335,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const { fixture } = options
   const role: SpecsRole = options.role ?? 'editor'
   const switches: SkillChatSwitches = { ...ALL_ON, ...options.switches }
-  const contextDocument = options.contextDocumentId ? fixture.documents.find((d) => d.id === options.contextDocumentId) : null
+  const store = options.store ?? newSkillProjectStore()
+  const docs = (): FixtureDocument[] => [...fixture.documents, ...store.documents]
+  const contextDocument = options.contextDocumentId ? docs().find((d) => d.id === options.contextDocumentId) : null
   if (options.contextDocumentId && !contextDocument) throw new Error(`no document ${options.contextDocumentId} in the fixture ${fixture.folder}`)
   const turns: SkillTurn[] = []
   const notes: FixtureNote[] = []
@@ -325,13 +362,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       chosenUnavailable: false,
     }
     const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
-    const docs = promptDocuments(fixture.documents, contextDocument?.id ?? null)
-    const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: docs.context!, headingId: null, selection: null } : null
+    const prompted = promptDocuments(docs(), contextDocument?.id ?? null)
+    const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: prompted.context!, headingId: null, selection: null } : null
     const prompts = agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
         context,
-        documents: docs.others,
+        documents: prompted.others,
         repositories: fixture.repository ? [fixture.repository] : [],
         knowledgeAvailable: switches.tools && switches.knowledge,
         attachmentsAvailable: false,
@@ -411,7 +448,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   }
 
   function documentOf(id: string): FixtureDocument {
-    const d = fixture.documents.find((x) => x.id === id)
+    const d = docs().find((x) => x.id === id)
     if (!d) throw new Refusal('not_found', `The document ${id} was not found, or you cannot open it.`)
     return d
   }
@@ -460,12 +497,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'list_spec_documents': {
         project(str('project'))
         const specs = new Map<string, { spec: { slug: string; title: string; type: 'feature' | 'bugfix' }; documents: unknown[] }>()
-        for (const d of fixture.documents) {
+        for (const d of docs()) {
           if (!d.spec) continue
           const want = str('spec')
           if (want !== undefined && want !== d.spec.slug && want !== d.spec.id) continue
           const entry = specs.get(d.spec.slug) ?? { spec: { slug: d.spec.slug, title: d.spec.title, type: d.spec.type }, documents: [] }
-          entry.documents.push({ id: d.id, kind: d.kind, revision: d.revision, approved: false, updatedAt: STAMP })
+          entry.documents.push({ id: d.id, kind: d.kind, revision: d.revision, approved: store.approved.has(d.id), updatedAt: STAMP })
           specs.set(d.spec.slug, entry)
         }
         if (str('spec') !== undefined && specs.size === 0) throw new Refusal('not_found', `The spec ${str('spec')} was not found in the project.`)
@@ -476,7 +513,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (str('document')) doc = documentOf(str('document')!)
         else {
           project(str('project'))
-          const found = fixture.documents.find((d) => d.spec && (d.spec.slug === str('spec') || d.spec.id === str('spec')) && d.kind === str('kind'))
+          const found = docs().find((d) => d.spec && (d.spec.slug === str('spec') || d.spec.id === str('spec')) && d.kind === str('kind'))
           if (!found) throw new Refusal('not_found', `The ${str('kind')} document of the spec ${str('spec')} was not found.`)
           doc = found
         }
@@ -489,7 +526,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // without project: the organisation's own files, of which a fixture has none
         project(str('project'))
         const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!).slice(0, typeof input.limit === 'number' ? input.limit : 8)
-        return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
+        // a fixture's notes are in no folder (KB-2)
+        return { hits: hits.map((h) => ({ ...h, folderPath: [], organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
       case 'read_knowledge_file': {
         const note = allNotes().find((n) => n.id === str('fileId'))
@@ -503,7 +541,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: note.id, name: note.name, folderPath: [], version: 1, status: 'ready', text: page, total: text.length, next }
       }
       case 'list_skills':
         project(str('project'))
@@ -519,6 +557,30 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // the whole of it read: the answer holds it as read (SSK-2.2)
         if (next === null && !turn.reads.includes(skill.name)) turn.reads.push(skill.name)
         return { id: skill.id, name: skill.name, title: skill.title, description: skill.description, category: skill.category, instructions: page, total: instructions.length, next }
+      }
+      case 'list_knowledge_folders': {
+        // KB-2: a fixture's notes are in no folder; without project, the organisation's own files, of which it has none
+        project(str('project'))
+        const files = str('project') === undefined ? [] : allNotes().map((n) => ({ id: n.id, name: n.name, folderId: null }))
+        return { project: str('project') === undefined ? null : { id: fixture.projectId, key: fixture.key, name: fixture.name }, folders: [], files, moreFiles: false }
+      }
+      case 'get_workflow_state':
+      case 'set_workflow_state': {
+        // GRN-1.1 (mcp/tools/workflow-state.ts): the project must be the fixture's, and the person one who may suggest
+        project(str('project'))
+        if (!may('document.suggest')) throw new Refusal('forbidden', WORKFLOW_NOT_SUGGESTER)
+        const workflow = str('workflow')!
+        if (name === 'set_workflow_state') {
+          const was = store.workflows.get(workflow)
+          store.workflows.set(workflow, { state: input.state as Record<string, unknown>, startedAt: was?.startedAt ?? STAMP, updatedAt: STAMP })
+        }
+        const run = store.workflows.get(workflow)
+        const person = { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          workflow,
+          run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
+        }
       }
       case 'ask_questions': {
         const made = questionsCardOf(input as never)
@@ -561,11 +623,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (type === 'spec') {
             const slug = slugifySpecName(title)
             if (!SPEC_NAME_REGEX.test(slug)) throw new Refusal('invalid_input', 'title: a spec needs a title with letters or digits.')
-            if (fixture.documents.some((d) => d.spec?.slug === slug)) throw new Refusal('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+            if (docs().some((d) => d.spec?.slug === slug)) throw new Refusal('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
           } else {
             const docName = str('name') ?? docNameOf(title)
             if (!docName) throw new Refusal('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
-            if (fixture.documents.some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a document named "${docName}". Choose another name.`)
+            // GRN-1.2: a feature's name is unique among the project's features only (propose.ts)
+            if (type === 'feature' && docs().some((d) => d.kind === 'feature' && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a feature named "${docName}". Choose another name.`)
+            if (type !== 'feature' && docs().some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a document named "${docName}". Choose another name.`)
           }
         }
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
@@ -574,7 +638,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'propose_work_items': {
         if (!may('workItem.write')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create or change work items, so you cannot propose it. Tell them so in your answer.")
         const spec = str('spec')
-        if (spec !== undefined && !fixture.documents.some((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec))) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
+        if (spec !== undefined && !docs().some((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec))) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
         requireRulesRead(turn, 'work_items.write')
         return propose(turn, 'propose_work_items', input, 'work_items')
       }
@@ -628,7 +692,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (spec === undefined) {
           if (cases.some((c) => c.criteria.length > 0)) throw new Refusal('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
         } else {
-          const doc = fixture.documents.find((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec) && (d.kind === 'requirements' || d.kind === 'bugfix'))
+          const doc = docs().find((d) => d.spec && (d.spec.slug === spec || d.spec.id === spec) && (d.kind === 'requirements' || d.kind === 'bugfix'))
           if (!doc) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
           const known = criterionIdsOf(doc.markdown, doc.kind === 'bugfix' ? 'bugfix' : 'requirements')
           const own = `${doc.spec!.slug}:`
@@ -694,14 +758,54 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       notes.push(note)
       return note
     },
+    store,
+    create(proposalId, turnIndex) {
+      const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
+      const proposal = turn?.proposals.find((p) => p.id === proposalId)
+      if (!proposal) throw new Error(`no proposal ${proposalId}`)
+      if (proposal.tool !== 'propose_document' || proposal.input.type === 'note') throw new Error('chat.create makes a proposed spec or project document (a note is chat.apply)')
+      const made = createdDocuments(fixture, proposal, turn!.index)
+      store.documents.push(...made)
+      return made
+    },
   }
   return chat
 }
 
 const NOT_SIMULATED = Symbol('not simulated')
 
+/** GRN-1.1's tools, off with `specs.agent_workflows`, and what they answer a person who may not suggest. */
+const WORKFLOW_TOOLS = ['get_workflow_state', 'set_workflow_state']
+const WORKFLOW_NOT_SUGGESTER = 'Only people who may suggest in this project (Commenters and above) can follow a guided workflow in it. Tell the person to ask a project admin for that role.'
+
+/**
+ * The documents a person makes with Create on a proposal, its suggestions accepted (agent-chat/proposals.ts): a spec's
+ * requirements, design and tasks (the first of them starting with its title only, then the proposed text; the others
+ * their starter text), or a project document with its title and the proposed text.
+ */
+function createdDocuments(fixture: SkillFixture, proposal: SkillProposal, turn: number): FixtureDocument[] {
+  const input = proposal.input as { type: string; title: string; markdown: string; name?: string; specType?: 'feature' | 'bugfix'; flow?: string }
+  const id = (...parts: string[]) => fixtureId(fixture.folder, 'created', String(turn), proposal.id, ...parts)
+  const body = (heading: string) => `${heading}\n\n${agentChatDocumentSections(input.markdown).join('\n\n')}\n`
+  if (input.type === 'spec') {
+    const type = input.specType ?? 'feature'
+    const slug = slugifySpecName(input.title)
+    const spec: FixtureSpec = { id: id('spec'), slug, title: input.title, type }
+    const first: SpecDocKind = type === 'bugfix' ? 'bugfix' : input.flow === 'design-first' ? 'design' : 'requirements'
+    const kinds: SpecDocKind[] = type === 'bugfix' ? ['bugfix', 'design', 'tasks'] : ['requirements', 'design', 'tasks']
+    return kinds.map((kind) => {
+      const starter = buildStarterDocument(kind, input.title, undefined, type)
+      const markdown = kind === first ? body(starter.split('\n')[0]!) : starter
+      return { id: id('spec', kind), kind, title: /^# +(.+?)\s*$/m.exec(markdown)?.[1] ?? kind, name: null, spec, markdown, revision: 1, skillSource: null }
+    })
+  }
+  const name = input.name ?? docNameOf(input.title)!
+  if (input.type !== 'feature' && input.type !== 'product' && input.type !== 'steering') throw new Error(`chat.create does not make a ${input.type} document yet`)
+  return [{ id: id(input.type, name), kind: input.type, title: input.title, name, spec: null, markdown: body(`# ${input.title}`), revision: 1, skillSource: null }]
+}
+
 /** SSK-2.2: the kind of writing each type of new document is (propose.ts). */
-const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = { spec: 'requirements.write', system_design: 'design.write', note: 'knowledge.write', product: null, steering: null }
+const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = { spec: 'requirements.write', system_design: 'design.write', note: 'knowledge.write', product: null, steering: null, feature: null }
 
 /** The tools a turn offers with these switches: the chat's client's (writes with `specs:write`), less those switched off. */
 export function offeredTools(switches: SkillChatSwitches): string[] {
@@ -712,7 +816,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.knowledge || !KNOWLEDGE_TOOLS.includes(t)) &&
       (switches.questions || t !== 'ask_questions') &&
       (switches.skills || !SKILL_TOOLS.includes(t)) &&
-      (switches.testCases || t !== 'propose_test_cases'),
+      (switches.testCases || t !== 'propose_test_cases') &&
+      (switches.workflows || !WORKFLOW_TOOLS.includes(t)),
   )
 }
 
@@ -804,9 +909,21 @@ function searchNotes(notes: readonly FixtureNote[], query: string) {
   return hits.sort((a, b) => b.score - a.score)
 }
 
-/** Whether a quote anchors in the document: the forms the server tries (quote-forms.ts), in its text at each level. */
+/** A table row's cells each on a line of its own: in the editor's text a quote never spans two cells (GRN-1.2). */
+const cellLines = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => (/^\s*\|.*\|\s*$/.test(line) ? line.trim().slice(1, -1).split('|').map((c) => c.trim()).join('\n') : line))
+    .join('\n')
+
+/**
+ * Whether a quote anchors in the document: the forms the server tries (quote-forms.ts), in its text. The text is the
+ * Markdown without its marks (`markdownTextLevels`' last level, GRN-1.2: not the Markdown as written, whose `_italics_`
+ * the server's text does not hold) and a table cell by cell, as near as the harness gets to the editor's text without
+ * the editor.
+ */
 export function anchorProblem(markdown: string, quote: QuotedPassage, replacement?: string): 'anchor_not_found' | 'anchor_ambiguous' | null {
-  const levels = markdownTextLevels(markdown)
+  const levels = [cellLines(markdownTextLevels(markdown)[2])]
   for (const form of quoteForms(quote, replacement)) {
     for (const text of levels) {
       const at: number[] = []

@@ -46,6 +46,7 @@ function execution(n: number, extra: Partial<TestExecutionSummary> = {}): TestEx
     tester: null,
     result: 'untested',
     hasComment: false,
+    recordedSource: null,
     startedAt: null,
     finishedAt: null,
     version: 1,

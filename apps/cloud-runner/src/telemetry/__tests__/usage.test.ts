@@ -100,6 +100,23 @@ describe('usage.ai_tokens', () => {
     expect(ids[2]).toBe(uuidV5(`${epoch}:a:150:15:0:0`, USAGE_EVENT_NAMESPACE))
   })
 
+  it('ACC-5: a turn on Nexgile\'s own model is platform usage, every other turn byok; an unknown session is byok', () => {
+    const kinds = new Map<string, 'byok' | 'platform'>([['hosted', 'platform'], ['shared', 'byok']])
+    const { make, queued } = setup()
+    const meter = make({ connectionKindOf: sessionId => kinds.get(sessionId) ?? 'byok' })
+    meter.start()
+    meter.onTurnUsage(turn('hosted', { input: 100 }, 10, 0.1, 'claude-opus-5-5'))
+    meter.onTurnUsage(turn('shared', { input: 100 }, 10, 0.1))
+    meter.onTurnUsage(turn('gone', { input: 100 }, 10, 0.1))
+    const byKind = queued.filter(e => e.type === 'usage.ai_tokens').map(e => [e.sessionId, (e.data as { connectionKind: string; model: string }).connectionKind, (e.data as { model: string }).model])
+    expect(byKind).toEqual([
+      ['hosted', 'platform', 'claude-opus-5-5'],
+      ['shared', 'byok', 'deepseek-chat'],
+      ['gone', 'byok', 'deepseek-chat'],
+    ])
+    for (const e of queued) expect(runnerEventRejection(e)).toBeNull()
+  })
+
   it('a platform caller\'s or an automation\'s turn has no userId; a refused message puts the previous sender back', () => {
     const { meter, queued } = setup()
     meter.noteSender('s1', null)

@@ -42,6 +42,12 @@
  *   run; skipped without its key) the skill's rubric (`draft-test-cases.rubric.md`) is scored on its fixture project:
  *   the automatic part (`draftRunChecks`) must meet every Must and reach the pass mark less the judged points. Prints
  *   one `[tst-2]` line.
+ * - Regression tests from bugs (TST-7): on a bug filed from a Fail, **Create regression test** (double clicked: one
+ *   case) opens a Draft case with the run's steps and the bug's expected behaviour last, titled "… stays fixed", that
+ *   lists the bug under **Guards against bugs**; the bug lists the case. **Find covering case** (by keyboard) opens the
+ *   drawer on a new chat with the request, the skill and the bug as the chip; nothing is sent; Escape gives the focus
+ *   back. A bug of no run gives one empty step, and making that case Active says to fill it in first. A Viewer sees
+ *   the list without the buttons; 320 px; axe.
  */
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
@@ -1124,6 +1130,107 @@ test('TST-2.2: a spec deleted after Draft from requirements listed it is said so
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
 /** The organisation's shared AI connection to the scripted model, for every workspace and the default one. */
+// ── TST-7: regression tests from bugs ───────────────────────────────────────
+
+test("TST-7: Create regression test makes one Draft case from the bug's run and opens it; Find covering case opens the agent with the request, the skill and the bug; an empty step blocks Active; a Viewer sees the list only; 320 px; axe", async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  // the drawer shows its question box only with an AI connection it can use; nothing is sent here
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  await shareConnection(team, model)
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'RG')
+  const key = target.project.key
+  const asEditor = clientOf(team, team.people[EDITOR]!)
+  const params = { orgId: team.orgId, projectId: target.project.id }
+  const tc = (
+    await asEditor.call('specs.testCases.create', {
+      params,
+      body: { title: 'Dark mode sticks', preconditions: 'Signed in as an Editor', steps: [{ action: 'Pick dark mode', expected: 'The page is dark' }, { action: 'Reload the page', expected: 'The page reloads' }], status: 'active' },
+    })
+  ).testCase
+  const run = await asEditor.call('specs.testRuns.create', { params, body: { name: 'Release 3', caseIds: [tc.id], testerId: userIdOf(team, EDITOR) } })
+  await asEditor.call('specs.testRuns.start', { params: { orgId: team.orgId, runId: run.run.id } })
+  const [execution] = (await asEditor.call('specs.testRuns.executions', { params: { orgId: team.orgId, runId: run.run.id }, query: { limit: 100, groupBy: 'none' } })).items
+  const recorded = await asEditor.call('specs.testExecutions.update', {
+    params: { orgId: team.orgId, executionId: execution!.id },
+    body: { version: execution!.version, result: 'fail', comment: 'It went light', fileBug: { title: 'Dark mode is lost after a reload.', description: 'Reload in dark mode.\n\nExpected: the page stays dark 🌙' } },
+  })
+  expect(recorded.filedBug?.key).toBe('BUG-1')
+  const editor = team.people[EDITOR]!.page
+  let creates = 0
+  let sends = 0
+  editor.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (r.method() === 'POST' && /\/regression-case$/.test(path)) creates++
+    if (r.method() === 'POST' && /\/agent-chats(\/[^/]+\/messages)?$/.test(path)) sends++
+  })
+
+  // none yet; Create regression test, double clicked: one case, opened
+  await editor.goto(bugUrl(team, key, 1))
+  const section = editor.locator('[data-bug-regression]')
+  await expect(section).toHaveAttribute('data-bug-regression', '0')
+  await expect(section.locator('[data-bug-regression-none]')).toHaveText(en('specs.tests.bugs.regression.none'))
+  await expect(section).toContainText(en('specs.tests.bugs.regression.createHint', { key: 'TC-1' }))
+  await expectNoSeriousViolations(editor)
+  await section.locator('[data-bug-regression-create]').dblclick()
+  await expect(editor.locator('[data-test-case="TC-2"]')).toBeVisible({ timeout: 15_000 })
+  expect(creates).toBe(1)
+  const made = (await listed(team, target)).find((c) => c.key === 'TC-2')!
+  const full = await caseOf(team, made.id)
+  expect([full.title, full.status, full.preconditions, full.steps.map((x) => x.expected)]).toEqual(['Dark mode is lost after a reload stays fixed', 'draft', 'Signed in as an Editor', ['The page is dark', 'the page stays dark 🌙']])
+  await expect(editor.locator('[data-case-bug="BUG-1"]')).toContainText('Dark mode is lost after a reload.')
+  await expectNoSeriousViolations(editor)
+  // back to the bug through its link: the case is listed, made from it
+  await editor.locator('[data-case-bug="BUG-1"] a').click()
+  await expect(section.locator('[data-bug-regression-case="TC-2"]')).toContainText(en('specs.tests.bugs.regression.made'))
+
+  // Find covering case, by keyboard: the drawer on a new chat with the request, the skill and the bug; nothing is sent
+  const find = section.locator('[data-bug-regression-find]')
+  await find.focus()
+  await editor.keyboard.press('Enter')
+  await expect(drawer(editor)).toBeVisible()
+  await expect(box(editor)).toHaveValue(en('specs.tests.bugs.regression.findRequest', { key: 'BUG-1', title: 'Dark mode is lost after a reload.' }))
+  await expect(box(editor)).toBeFocused()
+  await expect(drawer(editor).locator('[data-chat-skill="draft-test-cases"]')).toBeVisible()
+  await expect(drawer(editor).locator('[data-agent-chip]')).toContainText('BUG-1')
+  await expect(drawer(editor).locator('[data-chat-message]')).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
+  await editor.keyboard.press('Escape')
+  await expect(drawer(editor)).toHaveCount(0)
+  await expect(find).toBeFocused()
+  expect(sends, 'nothing was sent').toBe(0)
+
+  // a bug of no run: one empty step to fill in; Active says so and keeps the case Draft
+  await asEditor.call('specs.testBugs.create', { params, body: { description: 'Dark mode resets on the settings page' } })
+  await editor.goto(bugUrl(team, key, 2))
+  await expect(section).toContainText(en('specs.tests.bugs.regression.createHintBlank'))
+  await section.locator('[data-bug-regression-create]').click()
+  await expect(editor.locator('[data-test-case="TC-3"]')).toBeVisible({ timeout: 15_000 })
+  // the refused change answers 422, which the browser logs
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+$/)
+  await editor.locator('[data-case-field="status"]').selectOption('active')
+  await expect(editor.getByText(en('specs.tests.errors.stepIncomplete'))).toBeVisible()
+  const blank = await caseOf(team, (await listed(team, target)).find((c) => c.key === 'TC-3')!.id)
+  expect([blank.status, blank.steps.map((x) => [x.action, x.expected])]).toEqual(['draft', [['', '']]])
+
+  // a Viewer reads the list without the buttons
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(bugUrl(team, key, 1))
+  await expect(viewer.locator('[data-bug-regression-case="TC-2"]')).toBeVisible()
+  await expect(viewer.locator('[data-bug-regression-create]')).toHaveCount(0)
+  await expect(viewer.locator('[data-bug-regression-find]')).toHaveCount(0)
+
+  // 320 px: nothing scrolls sideways
+  await editor.setViewportSize({ width: 320, height: 720 })
+  await editor.goto(bugUrl(team, key, 1))
+  await expect(section.locator('[data-bug-regression-create]')).toBeVisible()
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(editor)
+})
+
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
   const client = clientOf(team)
   await client.call('ai.connections.create', {

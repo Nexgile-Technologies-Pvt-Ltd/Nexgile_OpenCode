@@ -15,6 +15,7 @@
  * agent turns count in `agentSpendToday` and take the same lock (specs/agent-chat/limits.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import type { QuotaService } from '../../modules/usage/quotas.ts'
 
 export const HOUR_MS = 3_600_000
 export const DAY_MS = 86_400_000
@@ -129,4 +130,24 @@ export async function activeRunningJobs(tx: OrgTx): Promise<number> {
   const rows = await tx.named('specs.agent_jobs.running_count')<{ n: number }>`
     select count(*)::int as n from agent_jobs where org_id = ${tx.orgId} and status in ('dispatched', 'running')`
   return rows[0]?.n ?? 0
+}
+
+/**
+ * ACC-5: what an organisation's agent work may cost in a UTC day: `SPECS_AGENT_ORG_DAILY_COST_USD`, or on Nexgile's
+ * own model the lower `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` (ADR 0018).
+ */
+export function dailyCostLimitUsd(env: { config: { orgDailyCostUsd: number }; hostedModel?: { config: { dailyCostUsd: number } | null } }, onHostedModel: boolean): number {
+  const hosted = onHostedModel ? env.hostedModel?.config?.dailyCostUsd : undefined
+  return hosted === undefined ? env.config.orgDailyCostUsd : Math.min(hosted, env.config.orgDailyCostUsd)
+}
+
+/**
+ * ACC-5: on Nexgile's own model, the plan's monthly cost of platform usage (`ai.cost_estimate_microusd.monthly`, which
+ * counts `connectionKind = platform`) must leave room for the job's or answer's cap: else 402 `quota_exceeded` with that
+ * limit key (PLT-11's refusal). No limit on the plan (the default until prices exist): nothing is refused.
+ */
+export async function refusePastHostedPlanCap(env: { quotas?: Pick<QuotaService, 'check' | 'refusal'> }, tx: OrgTx, capUsd: number, requestId: string | null): Promise<void> {
+  if (!env.quotas) return
+  const q = await env.quotas.check(tx, 'ai.cost_estimate_microusd.monthly', { adding: Math.round(capUsd * 1e6) })
+  if (!q.allowed) throw await env.quotas.refusal(tx, 'ai.cost_estimate_microusd.monthly', q, { requestId })
 }

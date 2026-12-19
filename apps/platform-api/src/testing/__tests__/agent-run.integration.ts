@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { TEST_EXECUTION_DEFAULT_RULES } from '@nexgile/shared/specs/test-execution-prompt'
 import type { SpecTestExecutionEvidence, SpecTestExecutionRequest } from '@nexgile/shared/specs/test-execution-runner'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
@@ -640,6 +641,40 @@ describe('a run of three executions, one turn each', () => {
     // the run's results: two by the agent, one Blocked by the platform as the agent
     const events = (await w.t.admin`select source from test_execution_events where execution_id in ${w.t.admin(executions.map((e) => e.id))} and field = 'result'`) as Array<{ source: string }>
     expect(events.map((e) => e.source)).toEqual(['agent', 'agent', 'agent'])
+  })
+
+  test("TST-4.3: each turn carries the project's own Run tests skill; edited, the team's text; deleted, the shipped text", async () => {
+    const copy = async () =>
+      ((await w.t.admin`select id, markdown from spec_documents where project_id = ${main.id} and skill_source = 'builtin/run-tests' and deleted_at is null`) as Array<{ id: string; markdown: string }>)[0]
+    // the project got its copy when it was made, as every built-in skill
+    const own = await copy()
+    expect(own?.markdown).toContain('# Run tests')
+    plan = () => ({ record: { result: 'pass' }, files: [screenshot()], finish: { kind: 'done' } })
+    const first = await aRun(1)
+    const a1 = await started(P.editor, first.run.id)
+    await drive()
+    const shipped = requests.find((r) => r.runId === a1.id)!.prompt
+    expect(shipped).toContain('<skill name="run-tests">\n# Run tests')
+    // its front matter stays out: the skill's instructions only
+    expect(shipped).not.toContain('category: tests')
+    expect(shipped).not.toContain(TEST_EXECUTION_DEFAULT_RULES[0]!)
+
+    // an Editor's edit of the copy is what the next run's turns read
+    await w.t.admin`update spec_documents set markdown = ${own!.markdown.replace('# Run tests', '# Run tests\n\nTST43-TEAM-RULE: use the 1280 px window.')} where id = ${own!.id}`
+    const second = await aRun(1)
+    const a2 = await started(P.editor, second.run.id)
+    await drive()
+    expect(requests.find((r) => r.runId === a2.id)!.prompt).toContain('TST43-TEAM-RULE: use the 1280 px window.')
+
+    // a deleted copy: the shipped text, never no rules
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${own!.id}`
+    const third = await aRun(1)
+    const a3 = await started(P.editor, third.run.id)
+    await drive()
+    const after = requests.find((r) => r.runId === a3.id)!.prompt
+    expect(after).not.toContain('TST43-TEAM-RULE')
+    expect(after).toContain('<skill name="run-tests">\n# Run tests')
+    await w.t.admin`update spec_documents set deleted_at = null, markdown = ${own!.markdown} where id = ${own!.id}`
   })
 
   test('an execution recorded by a person meanwhile is passed over without a turn', async () => {

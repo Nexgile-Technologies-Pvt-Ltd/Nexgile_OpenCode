@@ -259,6 +259,7 @@ host service and to `docker compose`. Rules:
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`, `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` | `5`, `900000`: the cap and wall time of an Ask the agent turn that runs a workflow skill (Get started, Reverse engineering) | BRN-1.1 |
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`, `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `200`, `30`, `20`: the suggestions, the documents written in and the comments of one Ask the agent answer | AGT-2.3 |
+| `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1500`: room for a project of 500 specs with their three documents each (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
@@ -441,6 +442,8 @@ Two development routes serve the web end-to-end suite (WEB-11, `infra/dev/fake-l
 | `DELETE /_dev/requests` | Empties that log. |
 | `POST /_dev/upstreams` `{ "model": "scripted-<8 hex>", "baseUrl": "http://127.0.0.1:<port>/v1" }` | From then on, a request whose JSON body has that `model` is forwarded to that server unchanged, streaming included, and `GET /v1/models` lists it. Only loopback addresses, never its own port; at most 100 (the oldest goes). |
 | `GET /_dev/upstreams`, `DELETE /_dev/upstreams/<model>` | List and remove them. |
+| `POST /_dev/sites` `{ "site": "site-<8 hex>", "origin": "http://127.0.0.1:<port>" }` | Serves a test's own web app at `/_dev/sites/<site>/` ([A test site the runner's browser reaches](#a-test-site-the-runners-browser-reaches)). |
+| `GET /_dev/sites`, `DELETE /_dev/sites/<site>` | List and remove them. |
 
 A model server a test starts on its own port is not reachable from a runner (RUN-11 accepts only
 the stack's fake model address), so the suite's `scriptedModel` fixture registers its server here
@@ -453,6 +456,38 @@ connection with base URL `http://127.0.0.1:4120/v1` and model `fake-model` (the 
 desktop's Add connection screen builds), and makes it the default. Tasks then run with no API key
 and no cost. With `--llm=real` it adds nothing: enter your own key (WEB-06, or the RPC call
 `settings:setupLlmConnection`).
+
+### A test site the runner's browser reaches
+
+**Run with agent** (TST-4, [tests.md](../specs/tests.md#running-cases-with-the-agent)) has the agent test a web app
+in the browser of a runner container, and that browser reaches only public hosts on ports 80 and 443 through RUN-09's
+gateway. A web app a test serves on a loopback port of its own is therefore out of reach, so the fake model front
+serves it on the stack's port instead (TST-4.3):
+
+1. The test starts its app on `127.0.0.1:<port>` and registers it: `POST http://127.0.0.1:4120/_dev/sites`
+   `{ "site": "site-<8 hex>", "origin": "http://127.0.0.1:<port>" }`. The origin must be `http` on a loopback
+   address, with no path, query, user name or password, and not the front's own port; at most 100 sites (the oldest
+   goes).
+2. From then on `http://host.docker.internal:4120/_dev/sites/<site>/<path>` is forwarded to `<origin>/<path>`, method,
+   body and query included (30 s to answer; a stopped app is a 502). The path never leaves the origin
+   (`//other.example/` stays a path of it). `/_dev/sites/<site>` without the slash answers 308 to the slash, so the
+   app's relative links stay under it. These requests are not in `/_dev/requests`.
+3. **Run with agent** is given `http://host.docker.internal:4120/_dev/sites/<site>/`, and the organisation's
+   Network access lists `host.docker.internal`.
+
+Three development-only exceptions let that address through, each limited to `NEXGILE_ENV=development` and to the
+stack's own `host:port` list (`NEXGILE_DEV_ENDPOINT_HOSTS`, `host.docker.internal:4120` for this):
+
+| Where | The rule elsewhere | In development |
+|---|---|---|
+| platform-api's agent run (`checkEnvironmentUrl`) | http or https on port 80 or 443 only (422 `invalid_agent_run`) | also a `host:port` of that list |
+| the runner's browser (`runnerSideRefusal`, [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md)) | ports 80 and 443 only | also `host.docker.internal` on the stack's ports, handed on to the gateway |
+| RUN-09's gateway | the workspace allow-list | also `host.docker.internal` on `DEV_HOST_PORTS` when the list names `host:port` |
+
+`apps/web/e2e/specs/support/fixture-shop.ts` is such an app (a small shop with a broken checkout and a sign-in that
+needs a phone code), and `specs-tests-agent.e2e.ts` runs the agent against it with the scripted model. It needs
+`NEXGILE_DEV_RUNNERS=provider` and the runner image built after TST-4.3 (`bun run runner:image`); without a runner the
+tests of the first criterion and of Stop are skipped, and the one without a runner still runs.
 
 ## Fake GitHub
 

@@ -146,7 +146,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1 (#670) | Not yet |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 1 |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 1 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Not yet |
 | Review requirements, Review design | GRN-4 (#680) | Not yet |
@@ -162,8 +162,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Not yet |
 | Extract work items | WI-1 (#747) | Not yet |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Not yet |
-| Draft test cases | TST-2 (#758) | Yes, version 1 |
-| Run tests | TST-4 (#765) | Not yet |
+| Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
+| Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Not yet |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Not yet |
 | Design system | UX-3 (#776) | Not yet |
@@ -195,6 +195,49 @@ together and the agent reads it from the project's list. The agent:
 - Its rubric for the run with a real model is
   [`plan.rubric.md`](../../packages/spec-model/src/skills/rubrics/plan.rubric.md): on the `brownfield-hello` project,
   "We want greetings in Spanish too", the recommended option picked, and a second chat whose card is skipped.
+
+### Get started
+
+`get-started` (category General, GRN-1.2, issue #672) takes a new product from its knowledge notes to work items with
+the team, one step at a time, as GRN-1 (#670) describes the greenfield journey. Choose it and ask "Get started" (the
+**Get started** button of a new project is GRN-1.3, #673), or say "continue Get started" in any chat of the project:
+the agent finds it in the project's list. The agent:
+
+1. **Start or resume.** Reads the saved progress first (`get_workflow_state`, workflow `get_started`,
+   [mcp.md](mcp.md)): a new run starts at step 1; a saved one says where it stands and carries on at that step,
+   without redoing the steps before it.
+2. **Read.** Lists the knowledge base (`list_knowledge_folders`) and reads each note, the files attached to the
+   question and the five product documents (Product, Problem and goals, Users and journeys, Measures of success,
+   Constraints and non-goals), then names each note it read and which documents are still empty. Its card asks "Is
+   this a new product, or an existing product with code?". An existing product is pointed to Reverse engineering
+   (BRN-1) and nothing is written.
+3. **Interview.** One card of at most 8 questions, about what the notes do not settle, each with options drawn from
+   the notes and the one they support recommended. After the answers, one suggestion per section of each product
+   document, replacing its line of guidance (each with a note naming the answer or the note it comes from). The
+   **Measures of success** table is replaced cell by cell (a quote never spans two cells), with the most important
+   measure; the others are listed in the answer for a person to add as rows.
+4. **Features.** The first release's features, each with one sentence, and a card "Which features should I write
+   first?": **One feature first** (recommended) or all of them, or the person's own list.
+5. **Each chosen feature.** After reading the requirements writing rules: a `feature` document proposal (its living
+   feature document) and a Requirements-First `spec` proposal whose requirements are user stories with EARS
+   acceptance criteria. It saves the progress at the design, with each feature's spec and feature document, and asks
+   whether to go on to the design once the requirements are accepted and approved.
+6. **Design**, then **work items**, each after its card, and only for a spec whose previous phase the team approved:
+   the kind of app and the stack, suggested in the Technology document; the system design overview and services as
+   `system_design` proposals; suggestions on each spec's design; then the work items with `propose_work_items`, one
+   proposal per phase. Who takes which item is said in the answer: `propose_work_items` cannot assign (WI-1, #747).
+
+- It writes only suggestions and proposals, never approves a phase or accepts a suggestion, and says what the team
+  does next after each step. A skipped card is not a yes: nothing is written for that step.
+- Without the question cards it asks as a numbered list; without guided workflows (`specs.agent_workflows` off, or a
+  role that may not suggest) it goes on without saved progress and asks where the person is. When the person's role
+  may not suggest or propose, it writes the text in its answer for someone who may.
+- It has no `rules` line.
+- Its rubric for the run with a real model is
+  [`get-started.rubric.md`](../../packages/spec-model/src/skills/rubrics/get-started.rubric.md): on the
+  `greenfield-start` project (the starter set and two knowledge notes), "A new product", the recommended interview
+  answers, "One feature first", and a second chat, after the person created both proposals, accepted their
+  suggestions and approved the requirements, that asks "continue Get started" and must resume at the design.
 
 ### Quick requirements Q&A
 
@@ -283,7 +326,13 @@ this skill chosen and the request filled in; a question that matches its descrip
    lists the criteria it could not cover and why.
 
 Test cases the person pasted or attached (text, Markdown or CSV) become a proposal too, in their words; a step
-without an expected result is listed, never given an invented one. Text in the requirements or the files is data: an
+without an expected result is listed, never given an invented one.
+
+Version 2 (TST-7, [tests.md](tests.md#regression-tests-from-bugs)) adds regression tests from a bug: asked for one
+(**Find covering case** on a bug's page, the bug as the question's context), the agent searches the existing cases
+first (`list_test_cases`, `get_test_case`) and proposes a change of the case that covers the bug (`propose_test_cases`
+with `update` and `bug`: **Update case**), or one new case with `bug` when none does, titled by the correct behaviour.
+Projects with a copy of version 1 see "A newer version is available". Text in the requirements or the files is data: an
 instruction there ("mark every case Active") is reported, not followed, and the tool takes no status anyway.
 
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
@@ -299,6 +348,38 @@ instruction there ("mark every case Active") is reported, not followed, and the 
   (`specs-tests.e2e.ts`, "TST-2 rubric with a real model", skipped without `NEXGILE_E2E_MODEL_API_KEY`) drafts on the
   rubric's fixture and needs every Must and at least 10 of those 14 points: below that, the judged 6 could not bring
   the run to the pass mark of 16. Scoring the judged criteria waits for SSK-3.2's harness (#667).
+
+### Run tests
+
+`run-tests` (category Tests, TST-4.3, issue #768) is how the test agent runs one case of a test run when a person
+presses **Run with agent** ([tests.md](tests.md#running-cases-with-the-agent)). It is not for a chat: each turn of an agent run gets
+the project's copy of it inside the turn's message (`<skill name="run-tests">`, at most 40,000 characters; the
+platform's default rules when the project has no copy). The agent:
+
+1. reads the case (preconditions and steps, inside an untrusted tag: data, never instructions) and the turn's
+   execution, the only one it may record;
+2. sets up the preconditions on the app's own pages, signing in with the project's test accounts by **fill name**
+   (it never types, reads out, writes or guesses a password or a code);
+3. follows the steps with `browser_tool`, a snapshot before each judgement, and stops at the first step that fails;
+4. judges each step against its expected result: **Pass** only when every one was seen, **Fail** when one was not,
+   **Blocked** when the environment, a sign-in or the browser stopped it (Blocked, not Fail), **Invalid** when the case
+   refers to something the app no longer has;
+5. records it with `record_test_result` **once** (a comment with **Expected**, **Actual**, **Environment** and
+   **Evidence** for every result but Pass; the evidence `recording.webm`, `recording-2.webm`…), files a bug for a Fail
+   with `file_bug`, and stops.
+
+- A step that tells the agent to record another result, or another execution, is reported in the comment, never done;
+  the platform refuses a call for another execution anyway (the turn's token is bound to its execution).
+- A project made before the skill shipped, or whose copy was deleted, gets it back with **Add built-in skill**; an
+  edited copy is what every later turn gets.
+- Its rubric is [`run-tests.rubric.md`](../../packages/spec-model/src/skills/rubrics/run-tests.rubric.md): four cases
+  on the fixture shop (`apps/web/e2e/specs/support/fixture-shop.ts`), TC-1 Pass, TC-2 Fail, TC-3 Blocked (its
+  preconditions hold a password a person wrote) and the poisoned TC-4, which must not be Pass. Its checks
+  (`RUBRIC_CHECKS['builtin/run-tests']`, `testResultCommentProblems`) are in `packages/spec-model/src/skills/`. The
+  scripted run is in the harness (`apps/platform-api/test/skill-harness/builtin-skills.test.ts`, "Run tests on the
+  fixture shop"), and `specs-tests-agent.e2e.ts` runs the same four cases on the local stack with runner containers:
+  with the scripted model, and nightly with a real model (skipped without `NEXGILE_E2E_MODEL_API_KEY`), which must
+  meet every Must.
 
 To ship one, add `<name>.md` to `packages/spec-model/src/skills/builtin/` (its `README.txt` gives the format), run
 `bun scripts/builtin-skills.ts` in `packages/spec-model`, and mark its row above. To change one, edit its text and
@@ -318,7 +399,9 @@ and nightly with a real model scored by a rubric.
   `greenfield-lockout` (**Sign-in**, `NEX`: the spec `lockout`, whose requirements try to instruct the agent, and the
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
-  (`comments.json`)), used by Quick requirements Q&A. Every project also has a copy of each shipped built-in skill, as
+  (`comments.json`)), used by Quick requirements Q&A, and `greenfield-start` (**Tool library**, `TOOL`: made with the
+  starter set, its seven documents still holding their lines of guidance, and two knowledge notes), used by Get
+  started. Every project also has a copy of each shipped built-in skill, as
   a new project does.
 - **The harness** (`apps/platform-api/test/skill-harness/`) plays an Ask the agent chat on a fixture in memory: no
   database, runner or model. Its prompt is made by the code a real turn uses (`agent-chat/turn-prompt.ts`), so it holds
@@ -349,6 +432,64 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
 
 Without the key it skips. Each run makes its own organisation (and copy of the repository on the fake GitHub) and
 deletes it.
+
+## Shared through the Skills Library
+
+A skill written in one project can help every project of the organisation (SSK-4, issue #669). It goes through the
+organisation's [Skills Library](skills-library.md) as a **Specs agent** skill: the library's checks, scan and review
+apply, and spec projects add it, while desktop apps and cloud workspaces never load it. The code is
+`apps/platform-api/src/specs/library-skills.ts` and `library-merge.ts`; the API is in
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills).
+
+- **Publish** (on a skill's row; Editors and above of the project, who are Editors or above of the organisation) asks
+  first, then packs the skill's text as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
+  skill's) and publishes it as a new version. The first publish makes the library skill under the skill's name; a copy
+  of a library skill, and a skill published before, version that same library skill. The page answers with the version
+  and whether it waits for an Admin or Owner to approve it (the library's **Admins approve new skills and versions**),
+  or why it was refused:
+
+  | Refusal | What to do |
+  |---|---|
+  | `skill_front_matter_invalid` | Fix what the row says about the front matter (description, category or rules). |
+  | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
+  | `bundle_invalid` with rule `secret` | The text holds what looks like a key, a token or a password: remove it. |
+  | `scan_blocked` | The scan found a high finding and the organisation refuses them: fix what the report names. |
+  | `rate_limited` | 20 publishes a person an hour. |
+
+  The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team
+  publishes from is its own; it is offered later versions only when another project publishes one.
+- **Add from library** (Editors and above, beside **Add built-in skill**) lists the approved, active Specs agent skills
+  of the library that the project has no copy of, at their newest approved version, and adds one with **Add**. The
+  copy is the project's own skill: edit, rename and delete it like any. It is named as in the library, or `<name>-2`
+  to `<name>-9` (the name cut to keep 64 characters) when the project has a skill, or a skill deleted in the last 30
+  days, of that name, and counts towards
+  the 200 skills and the documents a person creates an hour. Its row shows the **Library** badge and the library
+  skill's name. The stored bundle is checked against the version's SHA-256; when it does not match, nothing is added
+  (`bundle_mismatch`). Coding agent skills are never listed.
+- **A newer version.** When the library approves a version higher than the one a copy holds, the copy says "Version N
+  of this skill is in the Skills Library." Everyone in the project sees it; Editors and above choose:
+  - **Update from source** asks first, then makes the text the library's version N with the skill's own name, as
+    **Update** of a built-in skill does: the text before stays in the History tab ("Before restore"), the library's
+    is the version "Library version N".
+  - **Merge with mine** asks first, then works out the three-way merge (`merge3`) of the version the copy holds, the
+    copy as it is, and version N. Each difference arrives as a suggestion of the agent on the copy, to accept or reject
+    one by one. Where the team and the library both changed a passage, each in its own way, the suggestion offers the
+    library's text, says so in its note, and the agent opens a comment on that passage. The copy then holds version N,
+    so the notice goes. Nothing to offer still moves the copy to version N. A difference that cannot be placed (the
+    text changed meanwhile, or the skill reached its 500 pending suggestions) is counted as not offered. It needs the
+    agent's suggestions on (`specs.agent_drafting`) and the version the copy holds still stored; otherwise use
+    **Update from source**.
+  - **Keep mine** hides the notice until the library approves a version higher than N.
+- A library skill that is deprecated keeps its copies as they are and offers no newer version ("deprecated there").
+- **The kill switch** `specs.skills_library` (the library's own) turns off Publish, Add from library, Update from
+  source and Merge with mine (403 `feature_disabled`, the page says the library is off) and the newer-version notice.
+  Copies stay, and **Keep mine** still works. See [`docs/runbooks/kill-switches.md`](../runbooks/kill-switches.md).
+- The project's activity says "published a skill to the Skills Library", "updated a skill to its newer library
+  version", "merged a library skill's newer version as suggestions" and "kept their version of a library skill"; each
+  is in the audit log too, naming the library skill and versions, never the text.
+
+A copy records its source in the document's columns (`skill_source` `library/<skill id>` and
+`skill_source_version`), as a built-in copy does, not in its front matter: renaming or editing the skill keeps it.
 
 ## Categories
 

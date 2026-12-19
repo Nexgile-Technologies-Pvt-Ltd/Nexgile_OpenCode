@@ -316,6 +316,25 @@
  * move proposals read, add 2,871 bytes minified and 447 gzip (measured on AGT-7: 388,137 and 91,146 before them,
  * 391,008 and 91,593 with them): 391,623 and 91,722 on Linux with them after AGT-8 and GRN-3.1, past 380 KB by 2,503
  * bytes. The budget is now 383 KB minified; 90 KB gzip holds.
+ *
+ * TST-7 (2026-12-19): regression tests from bugs (the `specs.testBugs.regressionCase` route, `TestCaseBug` and a case's
+ * `bugs`, `TestBugCase` and a bug's `regressionCases`, the two limits, the `test_cases` proposal's `update` and `bug`
+ * and the `testBug` chat context), which the bug page's Regression tests section, the case page's Guards against
+ * section and the chat's Update case card use, add 1,082 bytes minified and 157 gzip (392,499 and 91,938 on Linux
+ * before them, with KB-2 and ACC-5, already past 383 KB by 307 bytes; 393,581 and 92,095 with them). The budget is now
+ * 385 KB minified; 90 KB gzip holds, with 65 bytes left.
+ * SSK-4 (2026-12-19): the six routes of a spec project's skills and the Skills Library (publish, the library's Specs
+ * agent skills, add, update, merge and keep), their schemas, a skill's `library` and the library's `target`, which the
+ * Skills tab and the Skills Library page read, add 2,286 bytes minified and 548 gzip (393,581 and 92,095 on Linux
+ * before them, with TST-7; 395,867 and 92,643 with them), past 385 KB by 1,627 bytes and 90 KB gzip by 483. The
+ * budget is now 387 KB minified and 91 KB gzip.
+ *
+ * AGT-9 (2026-12-19): a message sent while the agent answers (the send body's `delivery`, a message's `delivery`,
+ * `steeredInto` and `queuedAt`, the `queued` status, the answer's `delivered`, the `limit_reached` code, the
+ * `specs.agentChats.removeQueued` route, the `not_queued` error and the `specs.agent_chat_queue` flag), which the
+ * question box's Queue and Steer and the waiting messages use, add 984 bytes minified and 228 gzip (395,867 and 92,643
+ * on Linux before them, with SSK-4; 396,851 and 92,871 with them), past 387 KB by 563 bytes. The budget is now 388 KB
+ * minified; 91 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -331,7 +350,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 383 * 1024, gzipBytes: 90 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 388 * 1024, gzipBytes: 91 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

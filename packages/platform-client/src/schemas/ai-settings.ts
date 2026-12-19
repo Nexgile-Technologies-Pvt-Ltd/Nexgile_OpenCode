@@ -10,6 +10,8 @@
  * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.delete     secret.org.manage
  * GET    /api/v1/orgs/:orgId/ai-policy                     ai.policy.get             org.read
  * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
+ * GET    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.get        org.read
+ * PUT    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.put        billing.manage (owners)
  *
  * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`) and the
  * last error a workspace reported for the connection (`lastError`); other members see `null` there, and the name,
@@ -45,6 +47,12 @@ export const AI_CONNECTION_WORKSPACES_MAX = 500
 export const AI_CONNECTION_SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/
 /** What a workspace's runner puts before an organisation connection's slug (workspaces cannot use it themselves). */
 export const ORG_CONNECTION_SLUG_PREFIX = 'org-'
+/**
+ * ACC-5: the slug of Nexgile's own model (`docs/adr/0018-hosted-default-model.md`), `org-platform-default` in a Specs
+ * agent workspace. An organisation's own connections cannot take it (400 `validation_failed`,
+ * `web.settings.ai.slugReserved`).
+ */
+export const HOSTED_CONNECTION_SLUG = 'platform-default'
 
 /** The engine's provider types (`LlmProviderType` of `@nexgile/shared`). */
 export const AI_PROVIDER_TYPES = ['anthropic', 'pi', 'pi_compat'] as const
@@ -207,6 +215,33 @@ export const AiVersionConflictDetails = z.object({ reason: z.literal('version_co
 
 export const AiConnectionParams = z.strictObject({ orgId: Id, connectionId: Id })
 
+/**
+ * ACC-5: Nexgile's own model for the Specs agent (`docs/adr/0018-hosted-default-model.md`). `offered`: the platform has
+ * a key and the rollout flag `specs.hosted_model` is on for the organisation (otherwise nothing else is shown);
+ * `enabled`: its owners have not turned it off (on by default); `inUse`: the agent works on it now, because it is
+ * offered, enabled and the AI policy names no default shared connection (the organisation's own default always wins).
+ * `canChange`: the person is an owner. `models` are those the platform offers (the first is the default) and
+ * `dailyCostUsd` the most an organisation's agent work may cost in a UTC day on it. Never a key or an address.
+ */
+export const AiHostedModel = z.strictObject({
+  offered: z.boolean(),
+  enabled: z.boolean(),
+  inUse: z.boolean(),
+  /** False when the organisation's allowed models leave out every model of Nexgile's (then it is not in use). */
+  modelsAllowed: z.boolean(),
+  canChange: z.boolean(),
+  provider: z.literal('anthropic'),
+  models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX),
+  dailyCostUsd: z.number().min(0),
+})
+export type AiHostedModel = z.infer<typeof AiHostedModel>
+
+export const AiHostedModelAnswer = z.strictObject({ hostedModel: AiHostedModel })
+
+/** `PUT …/ai-hosted-model`: an owner turns Nexgile's model on or off for the organisation. */
+export const PutAiHostedModelBody = z.strictObject({ enabled: z.boolean() })
+export type PutAiHostedModelBody = z.input<typeof PutAiHostedModelBody>
+
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
 export const AI_SETTINGS_ROUTES = {
@@ -277,6 +312,25 @@ export const AI_SETTINGS_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     body: PutAiPolicyBody,
     response: AiPolicyAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.hostedModel.get': defineRoute({
+    id: 'ai.hostedModel.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/ai-hosted-model',
+    params: z.strictObject({ orgId: Id }),
+    response: AiHostedModelAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.hostedModel.put': defineRoute({
+    id: 'ai.hostedModel.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/ai-hosted-model',
+    params: z.strictObject({ orgId: Id }),
+    body: PutAiHostedModelBody,
+    response: AiHostedModelAnswer,
     auth: 'session',
     scope: 'org',
   }),

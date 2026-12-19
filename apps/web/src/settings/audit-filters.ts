@@ -58,6 +58,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'browser_project_file',
   'ai_connection',
   'ai_policy',
+  'ai_hosted_model',
   'code_index',
   'mcp',
   'feedback',

@@ -8,10 +8,13 @@
  *
  * Every member reads the list (`skills.library.list`); a member sees pending and rejected versions only of their own
  * publishing, Admins and Owners all of them (the server's rule).
+ *
+ * SSK-4: a second filter says whose skills are listed: coding agents' (the default; desktop apps and cloud workspaces
+ * load them) or the Specs agent's (published from spec projects' Skills tabs, which add them from there), `?for=specs`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LibraryScanLevel, LibrarySettings, LibrarySkill, OrgRole, PlatformClient } from '@nexgile/platform-client'
+import type { LibraryScanLevel, LibrarySettings, LibrarySkill, LibrarySkillTarget, OrgRole, PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -21,7 +24,7 @@ import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { librarySkillPath, specsHomePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { FILTER_KEYS, isLibraryFilter, LIBRARY_FILTERS, libraryProblem, listQuery, loosens, mayLoosen, mayReview, SCAN_LEVEL_KEYS, type LibraryFilter } from './model'
+import { FILTER_KEYS, isLibraryFilter, isLibraryTarget, LIBRARY_FILTERS, LIBRARY_TARGETS, libraryProblem, listQuery, loosens, mayLoosen, mayReview, SCAN_LEVEL_KEYS, TARGET_KEYS, type LibraryFilter } from './model'
 
 export type LibraryClient = Pick<PlatformClient, 'call'>
 
@@ -72,6 +75,9 @@ export interface SkillsLibraryViewProps {
   orgName: string
   filter: LibraryFilter
   words: string
+  /** SSK-4: whose skills are listed (coding agents' when not given). */
+  target?: LibrarySkillTarget
+  onTarget?(target: LibrarySkillTarget): void
   /** null while the list loads. */
   skills: readonly LibrarySkill[] | null
   problem: SpecsProblem | null
@@ -83,7 +89,7 @@ export interface SkillsLibraryViewProps {
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SkillsLibraryView({ orgSlug, orgName, filter, words, skills, problem, onFilter, onWords, onRetry, settings }: SkillsLibraryViewProps) {
+export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'coding_agent', onTarget, skills, problem, onFilter, onWords, onRetry, settings }: SkillsLibraryViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const heading = usePageHeadingFocus()
@@ -112,6 +118,22 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, skills, pro
             data-library-search=""
           />
         </div>
+        {onTarget && (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-target`} className="text-label-sm font-medium">{t('specs.skillsLibrary.target.label')}</label>
+            <select
+              id={`${id}-target`}
+              value={target}
+              onChange={(event) => isLibraryTarget(event.target.value) && onTarget(event.target.value)}
+              className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-library-target=""
+            >
+              {LIBRARY_TARGETS.map((value) => (
+                <option key={value} value={value}>{t(TARGET_KEYS[value])}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.skillsLibrary.filter.label')}</label>
           <select
@@ -128,13 +150,20 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, skills, pro
         </div>
       </div>
 
+      {target === 'specs_agent' && <p className="text-label-sm text-foreground/70" data-library-target-note="">{t('specs.skillsLibrary.target.specsAgentNote')}</p>}
       {problem ? (
         <SpecsProblemNotice problem={problem} onRetry={onRetry} />
       ) : skills === null ? (
         <SkeletonRows rows={3} label={t('specs.skillsLibrary.loading')} />
       ) : skills.length === 0 ? (
         <p role="status" className="text-label-sm text-foreground/70" data-library-empty={searched ? 'search' : 'none'}>
-          {searched ? t('specs.skillsLibrary.emptySearch', { query: searched }) : filter === 'deprecated' ? t('specs.skillsLibrary.emptyDeprecated') : t('specs.skillsLibrary.empty', { org: orgName })}
+          {searched
+            ? t('specs.skillsLibrary.emptySearch', { query: searched })
+            : filter === 'deprecated'
+              ? t('specs.skillsLibrary.emptyDeprecated')
+              : target === 'specs_agent'
+                ? t('specs.skillsLibrary.emptySpecsAgent')
+                : t('specs.skillsLibrary.empty', { org: orgName })}
         </p>
       ) : (
         <>
@@ -287,16 +316,18 @@ function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string
   return <LibrarySettingsForm settings={settings} role={role} saving={saving} problem={problem} saved={saved} locale={locale} onSave={(next) => void save(next)} />
 }
 
-/** `?q=` and `?state=` keep the person's search in the address. */
-function readSearch(): { filter: LibraryFilter; words: string } {
+/** `?q=`, `?state=` and `?for=specs` keep the person's search in the address. */
+function readSearch(): { filter: LibraryFilter; words: string; target: LibrarySkillTarget } {
   const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search)
   const state = params.get('state')
-  return { filter: isLibraryFilter(state) ? state : 'active', words: (params.get('q') ?? '').slice(0, 100) }
+  return { filter: isLibraryFilter(state) ? state : 'active', words: (params.get('q') ?? '').slice(0, 100), target: params.get('for') === 'specs' ? 'specs_agent' : 'coding_agent' }
 }
 
-function writeSearch(filter: LibraryFilter, words: string): void {
+function writeSearch(filter: LibraryFilter, words: string, target: LibrarySkillTarget): void {
   if (typeof history === 'undefined') return
   const url = new URL(location.href)
+  if (target === 'specs_agent') url.searchParams.set('for', 'specs')
+  else url.searchParams.delete('for')
   if (filter === 'active') url.searchParams.delete('state')
   else url.searchParams.set('state', filter)
   if (words.trim()) url.searchParams.set('q', words.trim())
@@ -313,11 +344,11 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const asked = useRef(0)
 
-  const load = useCallback(async (filter: LibraryFilter, words: string) => {
+  const load = useCallback(async (filter: LibraryFilter, words: string, target: LibrarySkillTarget) => {
     const round = ++asked.current
     setProblem(null)
     try {
-      const answer = await client.call('skills.library.list', { params: { orgId: org.orgId }, query: listQuery(filter, words) })
+      const answer = await client.call('skills.library.list', { params: { orgId: org.orgId }, query: listQuery(filter, words, target) })
       if (round === asked.current) setSkills(answer.skills)
     } catch (error) {
       if (round === asked.current) setProblem(libraryProblem(error))
@@ -326,13 +357,15 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
 
   // The filter at once; the words once typing pauses
   useEffect(() => {
-    const timer = setTimeout(() => void load(search.filter, search.words), search.words ? SEARCH_DEBOUNCE_MS : 0)
+    const timer = setTimeout(() => void load(search.filter, search.words, search.target), search.words ? SEARCH_DEBOUNCE_MS : 0)
     return () => clearTimeout(timer)
-  }, [load, search.filter, search.words])
+  }, [load, search.filter, search.words, search.target])
 
-  const change = (next: { filter: LibraryFilter; words: string }) => {
+  const change = (next: { filter: LibraryFilter; words: string; target: LibrarySkillTarget }) => {
+    // another kind of skills: the old list is not shown under the new filter while it loads
+    if (next.target !== search.target) setSkills(null)
     setSearch(next)
-    writeSearch(next.filter, next.words)
+    writeSearch(next.filter, next.words, next.target)
   }
 
   return (
@@ -341,11 +374,13 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
       orgName={org.name}
       filter={search.filter}
       words={search.words}
+      target={search.target}
+      onTarget={(target) => change({ ...search, target })}
       skills={skills}
       problem={problem}
-      onFilter={(filter) => change({ filter, words: search.words })}
-      onWords={(words) => change({ filter: search.filter, words })}
-      onRetry={() => void load(search.filter, search.words)}
+      onFilter={(filter) => change({ ...search, filter })}
+      onWords={(words) => change({ ...search, words })}
+      onRetry={() => void load(search.filter, search.words, search.target)}
       settings={mayReview(org.role) ? <LibrarySettingsSection orgId={org.orgId} role={org.role} client={client} locale={i18n.language || 'en'} /> : undefined}
     />
   )

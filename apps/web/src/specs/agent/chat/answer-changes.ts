@@ -8,15 +8,15 @@
  */
 import type { AgentChatTurnChange } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, knowledgeNotePath, projectDocPath, skillPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
+import { designDocPath, featurePath, knowledgeNotePath, projectDocPath, skillPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
 /**
  * The document's page, or null when it cannot be told (a spec without its slug, a project document without its name):
- * a spec's document, a system design (`/design/`), a skill (`/skills/`), a knowledge note (`/knowledge/<id>`) or another
- * project document (`/product/`).
+ * a spec's document, a system design (`/design/`), a skill (`/skills/`), a feature (`/features/`), a knowledge note
+ * (`/knowledge/<id>`) or another project document (`/product/`).
  * The Agent changes box's links use it too (`changedDocumentHref`).
  */
 export function documentPath(change: Pick<AgentChatTurnChange, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: ChatPlace): string | null {
@@ -28,6 +28,8 @@ export function documentPath(change: Pick<AgentChatTurnChange, 'documentId' | 's
   if (!change.name) return null
   if (change.kind === 'system_design') return designDocPath(place.orgSlug, place.projectKey, change.name)
   if (change.kind === 'skill') return skillPath(place.orgSlug, place.projectKey, change.name)
+  // GRN-1.2: a feature document (DOC-1) is in the Features tab, not the Product area
+  if (change.kind === 'feature') return featurePath(place.orgSlug, place.projectKey, change.name)
   return projectDocPath(place.orgSlug, place.projectKey, change.name)
 }
 

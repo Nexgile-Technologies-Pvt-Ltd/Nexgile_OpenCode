@@ -22,6 +22,7 @@ import {
   formatPercent,
   formatRelative,
   listFormat,
+  lowerCase,
   numberFormat,
   relativeTimeFormat,
 } from '../format'
@@ -185,6 +186,12 @@ describe('the formatters', () => {
 
   it('throw on a time zone Intl refuses, as Intl does', () => {
     expect(() => formatDate(AT, { locale: 'en', timeZone: 'Mars/Olympus_Mons' })).toThrow(RangeError)
+  })
+
+  it('lower text as the language writes it, and a language the browser refuses as its default', () => {
+    expect(lowerCase('İSTANBUL', 'tr')).toBe('istanbul')
+    expect(lowerCase('ÉCOLE Ünïcode')).toBe('école ünïcode')
+    expect(lowerCase('ABC', 'not a language!')).toBe('abc')
   })
 
   it('are the only ones under apps/web/src: no other file makes an Intl formatter or calls toLocale…', () => {

@@ -17,6 +17,7 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
+import { lowerCase } from '../../format'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
@@ -40,7 +41,7 @@ export const specKey = (featureId: string, specId: string): string => `s:${featu
 const moreKey = (featureId: string): string => `m:${featureId}`
 
 /** Text as the filter compares it: NFKC, lower case. */
-export const fold = (text: string, locale?: string): string => text.normalize('NFKC').toLocaleLowerCase(locale)
+export const fold = (text: string, locale?: string): string => lowerCase(text.normalize('NFKC'), locale)
 
 export function titleMatches(title: string, filter: string, locale?: string): boolean {
   const wanted = fold(filter.trim(), locale)

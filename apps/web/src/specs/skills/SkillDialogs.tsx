@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type BuiltinSkillSummary, type CreateProjectDocBody, type ProjectDocumentSummary, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
+import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, type BuiltinSkillSummary, type CreateProjectDocBody, type LibrarySkillOffer, type MergeLibrarySkillResult, type ProjectDocumentSummary, type PublishSkillResult, type SkillCategoryName, type SkillSummary, type UpdateProjectDocBody } from '@nexgile/platform-client'
 import { skillFilePath } from '@nexgile/spec-model/skills'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -26,7 +26,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { checkNewSkill, newSkillBody, planUpload, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
+import { checkNewSkill, isLibraryCopy, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
 
 /** Files one upload takes (the API lets one person create 30 documents an hour). */
 export const UPLOAD_MAX_FILES = 20
@@ -601,7 +601,8 @@ export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdd
  * SSK-3.1: **Update** a copy of a built-in skill to the version Nexgile ships, after this question: its text is
  * replaced (with the skill's own name), the text before stays in its history. A change meanwhile (409
  * `stale_revision`) is said and `onStale` reads the list again: the page passes the skill as read, so a second press
- * updates over the new revision.
+ * updates over the new revision. SSK-4: for a copy of a Skills Library skill it is **Update from source**, to the
+ * library's newest approved version.
  */
 export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onClose, onUpdated, onStale }: SkillDialogBase & { skill: SkillSummary; onUpdated(skill: SkillSummary | null): void; onStale?(): void }) {
   const { t } = useTranslation()
@@ -610,17 +611,21 @@ export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onCl
   const open = useOpen()
   // the version the question names, kept while the list is read again
   const [version] = useState(skill.newerVersion ?? 0)
+  const library = isLibraryCopy(skill)
 
   async function update() {
     if (busy) return
     setBusy(true)
     setProblem(null)
     try {
-      const updated = await client.call('specs.skills.updateBuiltin', { params: { orgId, projectId, documentId: skill.id }, body: { revision: skill.revision } })
+      const params = { orgId, projectId, documentId: skill.id }
+      const updated = library
+        ? await client.call('specs.skills.updateFromLibrary', { params, body: { revision: skill.revision } })
+        : await client.call('specs.skills.updateBuiltin', { params, body: { revision: skill.revision } })
       if (open.current) onUpdated(updated)
     } catch (error) {
       if (!open.current) return
-      const found = skillProblem(error)
+      const found = library ? libraryCopyProblem(error) : skillProblem(error)
       // deleted meanwhile, or updated from another tab: nothing is left to do here
       if (found.gone || codeOf(error) === 'skill_up_to_date') {
         onUpdated(null)
@@ -634,9 +639,9 @@ export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onCl
 
   return (
     <SettingsDialog
-      name="update-builtin-skill"
-      title={t('specs.skills.page.updateTitle', { title: skill.title, version })}
-      description={<span>{t('specs.skills.page.updateBody', { version })}</span>}
+      name={library ? 'update-library-skill' : 'update-builtin-skill'}
+      title={library ? t('specs.skills.page.updateLibraryTitle', { title: skill.title, version }) : t('specs.skills.page.updateTitle', { title: skill.title, version })}
+      description={<span>{library ? t('specs.skills.page.updateLibraryBody', { version }) : t('specs.skills.page.updateBody', { version })}</span>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void update()}
@@ -644,7 +649,7 @@ export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onCl
         <>
           <SecondaryButton onClick={onClose} disabled={busy} autoFocus>{t('specs.project.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-update-builtin-confirm="">
-            {t('specs.skills.page.updateConfirm')}
+            {library ? t('specs.skills.page.updateFromSource') : t('specs.skills.page.updateConfirm')}
           </PrimaryButton>
         </>
       }
@@ -653,6 +658,236 @@ export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onCl
         <span className="font-mono" {...nameProps(skillFilePath(skill.name), 120)} />
       </p>
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void update() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}
+
+/**
+ * SSK-4: **Publish to library**: the skill's text, after this question, becomes a version of a Specs agent skill of the
+ * Skills Library (the library skill it is a copy of, else one of its name). The answer says whether the version waits
+ * for an Admin's review, and links to the library's page of the skill.
+ */
+export function PublishSkillDialog({ orgId, projectId, client, skill, libraryHref, onClose, onPublished }: SkillDialogBase & { skill: SkillSummary; libraryHref(skillId: string): string; onPublished(result: PublishSkillResult): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [done, setDone] = useState<PublishSkillResult | null>(null)
+  const open = useOpen()
+  // a copy versions its library skill under the library's name; the team's own skill is published under its name
+  const name = skill.library?.name ?? skill.name
+
+  async function publish() {
+    if (busy || done) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const result = await client.call('specs.skills.publish', { params: { orgId, projectId, documentId: skill.id } })
+      if (!open.current) return
+      setDone(result)
+      onPublished(result)
+    } catch (error) {
+      if (open.current) setProblem(publishProblem(error))
+    } finally {
+      if (open.current) setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="publish-skill"
+      title={t('specs.skills.page.publishTitle', { title: skill.title })}
+      description={<span>{t('specs.skills.page.publishBody', { name })}</span>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void publish()}
+      actions={
+        done ? (
+          <PrimaryButton onClick={onClose} autoFocus data-publish-skill-close="">{t('specs.skills.page.addBuiltinClose')}</PrimaryButton>
+        ) : (
+          <>
+            <SecondaryButton onClick={onClose} disabled={busy} autoFocus>{t('specs.project.cancel')}</SecondaryButton>
+            <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-publish-skill-confirm="">
+              {t('specs.skills.page.publishConfirm')}
+            </PrimaryButton>
+          </>
+        )
+      }
+    >
+      <p className="text-label-sm text-foreground/70">
+        <span className="font-mono" {...nameProps(skillFilePath(skill.name), 120)} />
+      </p>
+      {done && (
+        <div className="flex flex-col gap-1" role="status" data-publish-skill-done={done.version.review}>
+          <p className="text-label-sm">
+            {done.version.review === 'approved'
+              ? t('specs.skills.page.publishedApproved', { version: done.version.version, name: done.librarySkill.name })
+              : t('specs.skills.page.publishedPending', { version: done.version.version, name: done.librarySkill.name })}
+          </p>
+          <ShellLink href={libraryHref(done.librarySkill.id)} className="w-fit text-label-sm underline underline-offset-2" data-publish-skill-library="">
+            {t('specs.skills.page.publishOpen')}
+          </ShellLink>
+        </div>
+      )}
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void publish() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}
+
+/** SSK-4: **Add from library**: the approved Specs agent skills of the Skills Library the project has no copy of. */
+export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, onClose, onAdded }: SkillDialogBase & { libraryHref: string; onAdded(skill: SkillSummary): void }) {
+  const { t } = useTranslation()
+  const [items, setItems] = useState<LibrarySkillOffer[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [added, setAdded] = useState<string | null>(null)
+  const open = useOpen()
+
+  async function load() {
+    setLoadProblem(null)
+    try {
+      const list = await client.call('specs.skills.libraryList', { params: { orgId, projectId } })
+      if (open.current) setItems(list.items)
+    } catch (error) {
+      if (open.current) setLoadProblem(libraryCopyProblem(error))
+    }
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function add(item: LibrarySkillOffer) {
+    if (busy !== null) return
+    setBusy(item.skillId)
+    setProblem(null)
+    setAdded(null)
+    try {
+      const skill = await client.call('specs.skills.addFromLibrary', { params: { orgId, projectId }, body: { skillId: item.skillId } })
+      if (!open.current) return
+      setItems((prev) => (prev ?? []).filter((i) => i.skillId !== item.skillId))
+      setAdded(skill.name)
+      onAdded(skill)
+    } catch (error) {
+      if (!open.current) return
+      // added meanwhile, or no longer approved or active: it is not offered any more
+      if (codeOf(error) === 'skill_present' || codeOf(error) === 'not_found') setItems((prev) => (prev ?? []).filter((i) => i.skillId !== item.skillId))
+      setProblem(codeOf(error) === 'not_found' ? { key: 'specs.skills.errors.libraryGone' } : libraryCopyProblem(error))
+    } finally {
+      if (open.current) setBusy(null)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="add-library-skill"
+      title={t('specs.skills.page.addLibraryTitle')}
+      description={<span>{t('specs.skills.page.addLibraryIntro')}</span>}
+      busy={busy !== null}
+      onClose={onClose}
+      actions={<SecondaryButton onClick={onClose} autoFocus>{t('specs.skills.page.addBuiltinClose')}</SecondaryButton>}
+    >
+      {loadProblem !== null && <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />}
+      {items === null && loadProblem === null && <p className="text-label-sm text-foreground/70" role="status">{t('specs.skills.page.loading')}</p>}
+      {items !== null && items.length === 0 && (
+        <p className="text-label-sm text-foreground/70" data-library-offers-none="">
+          {t('specs.skills.page.addLibraryNone')}{' '}
+          <ShellLink href={libraryHref} className="underline underline-offset-2">{t('specs.skills.page.addLibraryBrowse')}</ShellLink>
+        </p>
+      )}
+      {items !== null && items.length > 0 && (
+        <ul className="flex flex-col gap-2" data-library-offers="">
+          {items.map((item) => (
+            <li key={item.skillId} className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between" data-library-offer={item.name}>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="break-all font-mono font-medium">{item.name}</span>
+                <span className="text-label-sm text-foreground/70">{t('specs.skills.page.addLibraryVersion', { version: item.version })}</span>
+                {item.description ? <p className="line-clamp-3 break-words text-label-sm">{item.description}</p> : <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>}
+              </div>
+              <SecondaryButton onClick={() => void add(item)} disabled={busy !== null} aria-disabled={busy !== null} aria-label={t('specs.skills.page.addLibraryOf', { name: item.name })} data-library-offer-add="">
+                {t('specs.skills.page.addBuiltinAdd')}
+              </SecondaryButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+/**
+ * SSK-4: **Merge with mine**: after this question, what the Skills Library changed since the version the copy holds is
+ * offered as the agent's suggestions on the skill (a passage both changed with a comment too). The answer counts them
+ * and links to the skill, where they are accepted or rejected.
+ */
+export function MergeLibrarySkillDialog({ orgId, projectId, client, skill, skillHref, onClose, onMerged }: SkillDialogBase & { skill: SkillSummary; skillHref: string; onMerged(result: MergeLibrarySkillResult | null): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [done, setDone] = useState<MergeLibrarySkillResult | null>(null)
+  const open = useOpen()
+  const [version] = useState(skill.newerVersion ?? 0)
+
+  async function merge() {
+    if (busy || done) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const result = await client.call('specs.skills.mergeLibrary', { params: { orgId, projectId, documentId: skill.id }, body: { version } })
+      if (!open.current) return
+      setDone(result)
+      onMerged(result)
+    } catch (error) {
+      if (!open.current) return
+      const found = libraryCopyProblem(error)
+      // deleted meanwhile, or merged or updated from another tab: the list read again says how it is
+      if (found.gone || codeOf(error) === 'skill_up_to_date') {
+        onMerged(null)
+        return
+      }
+      setProblem(found)
+    } finally {
+      if (open.current) setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="merge-library-skill"
+      title={t('specs.skills.page.mergeTitle', { title: skill.title, version })}
+      description={<span>{t('specs.skills.page.mergeBody')}</span>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void merge()}
+      actions={
+        done ? (
+          <PrimaryButton onClick={onClose} autoFocus data-merge-skill-close="">{t('specs.skills.page.addBuiltinClose')}</PrimaryButton>
+        ) : (
+          <>
+            <SecondaryButton onClick={onClose} disabled={busy} autoFocus>{t('specs.project.cancel')}</SecondaryButton>
+            <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-merge-skill-confirm="">
+              {t('specs.skills.page.mergeConfirm')}
+            </PrimaryButton>
+          </>
+        )
+      }
+    >
+      {done && (
+        <div className="flex flex-col gap-1" role="status" data-merge-skill-done={done.suggestions}>
+          <p className="text-label-sm">
+            {done.suggestions === 0 ? t('specs.skills.page.mergedNothing', { version: done.version }) : t('specs.skills.page.merged', { version: done.version, suggestions: done.suggestions, conflicts: done.conflicts })}
+          </p>
+          {done.skipped > 0 && <p className="text-label-sm text-foreground/70" data-merge-skill-skipped={done.skipped}>{t('specs.skills.page.mergeSkipped', { skipped: done.skipped })}</p>}
+          {done.suggestions > 0 && (
+            <ShellLink href={skillHref} className="w-fit text-label-sm underline underline-offset-2" data-merge-skill-review="">
+              {t('specs.skills.page.mergeReview')}
+            </ShellLink>
+          )}
+        </div>
+      )}
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void merge() : undefined} retrying={busy} />
     </SettingsDialog>
   )
 }

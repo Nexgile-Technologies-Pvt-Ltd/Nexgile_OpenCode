@@ -598,6 +598,26 @@ The base tables:
   folder a file is in, with a foreign key added `not valid` and then validated (`on delete set null (folder_id)`) and
   an index. Depth (5), the count of a place (500) and cycles are checked by platform-api under the organisation's
   knowledge lock. Expand only.
+- `0138_test_bug_cases.sql` (TST-7) adds `test_bug_cases` on the tenant convention: the test cases that guard
+  against a bug coming back ([docs/specs/tests.md](../specs/tests.md#regression-tests-from-bugs)), one row per bug
+  and case, `origin` `created` (**Create regression test** on the bug's page) or `agent` (an Ask the agent proposal
+  that named the bug, applied), with `linked_by` (set to null when the person is deleted) and `linked_at`. It goes
+  with the bug, the case and the project; a soft-deleted bug or case keeps its row. An index on `(org_id, case_id)`
+  lists the bugs a case guards. Expand only.
+- `0139_library_skill_targets.sql` (SSK-4) adds `library_skills.target` (`coding_agent`, the default and every skill
+  before, or `specs_agent`): who a Skills Library skill is for. A `specs_agent` skill is a spec project's skill that
+  other projects add as a copy ([docs/specs/skills.md](../specs/skills.md#shared-through-the-skills-library)); desktop
+  apps and workspaces never load it. The unique key on `(org_id, name)` stays, so a name is the organisation's once
+  whatever the target. The check is added `not valid` and validated afterwards. Expand only.
+- `0140_agent_chat_queue.sql` (AGT-9) lets a person's Ask the agent message wait for the answer that streams:
+  `spec_agent_chat_messages.delivery` (`queue` or `steer`, only on a person's message, with `queued_at`), `steered_into`
+  (the answer whose turn read a steer; only on a `done` steer) and `queued_at` (when it was sent; `created_at` becomes
+  when its turn started, so the chat stays in order). A person's message may now be `queued`, `steering` or `failed`
+  (with a delivery only); an answer's four statuses are unchanged (the unnamed check that tied a person's message to
+  `done` is replaced by `spec_agent_chat_messages_person_check` and `_agent_status_check`, which allow more). The
+  partial index `spec_agent_chat_messages_waiting_idx` finds a chat's waiting messages, oldest first. Checks are added
+  `not valid` and validated afterwards. Expand only: the release before it reads a waiting message as an unknown
+  status, so during the deploy only a chat with one waiting answers 500 to that release.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

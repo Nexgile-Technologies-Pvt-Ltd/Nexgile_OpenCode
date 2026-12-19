@@ -79,7 +79,7 @@ used by its members (WEB-17's organisation connections).
 
 | Provider | Ids | Terms (link and section) | Own key | Organisation key | Conditions | Date | Reviewer |
 |---|---|---|---|---|---|---|---|
-| Anthropic | `anthropic` | [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) | pending review | pending review | | | |
+| Anthropic | `anthropic` | [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) | pending review | pending review | Nexgile's own key for the Specs agent (ACC-5, [ADR 0018](adr/0018-hosted-default-model.md)) needs its own review before `specs.hosted_model` is turned on for any organisation | | |
 | OpenAI | `openai`, `openai-eu`, `openai-us` | [Services Agreement](https://openai.com/policies/services-agreement/); [Service terms](https://openai.com/policies/service-terms/) | pending review | pending review | | | |
 | Google AI Studio | `google` | [Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms) | pending review | pending review | | | |
 | OpenRouter | `openrouter` | [Terms of Service](https://openrouter.ai/terms) | pending review | pending review | | | |

@@ -8,7 +8,7 @@
  * cases that are not Active), 409 `run_completed` and `run_not_in_progress`, and the run's limit of 500 cases.
  *
  * Bugs (TST-5.2) add 422 `invalid_test_bug` (as a case's) and their limits: bugs of a project, work items of a bug and
- * comments of a bug.
+ * comments of a bug; TST-7 the cases that guard against a bug.
  */
 import { codeOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -33,6 +33,7 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   bugs_per_project: 'specs.tests.bugs.errors.bugsPerProject',
   work_items_per_bug: 'specs.tests.bugs.errors.workItemsPerBug',
   comments_per_bug: 'specs.tests.bugs.errors.commentsPerBug',
+  cases_per_bug: 'specs.tests.bugs.errors.casesPerBug',
 }
 
 const COMMENT_KEYS: Readonly<Record<string, string>> = {

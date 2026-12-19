@@ -4,7 +4,7 @@
  *
  * POST   /api/v1/orgs/:orgId/skills?source=…                                    skills.library.publish            the tar (desktop)
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/skills/publish             skills.library.publishFromWorkspace
- * GET    /api/v1/orgs/:orgId/skills?state&query                                 skills.library.list
+ * GET    /api/v1/orgs/:orgId/skills?state&query&target                          skills.library.list
  * GET    /api/v1/orgs/:orgId/skills/:skillId                                    skills.library.get
  * PATCH  /api/v1/orgs/:orgId/skills/:skillId                                    skills.library.update             { forEveryone }
  * GET    /api/v1/orgs/:orgId/skills/:skillId/versions/:version/bundle           skills.library.bundle             302
@@ -18,6 +18,12 @@
  * POST   /api/v1/orgs/:orgId/me/skills/:skillId/install                         skills.library.meInstall
  * DELETE /api/v1/orgs/:orgId/me/skills/:skillId/install                         skills.library.meUninstall
  * GET    /api/v1/orgs/:orgId/me/library-skills                                  skills.library.mine               what a desktop app loads
+ *
+ * SSK-4: a library skill is for coding agents (`coding_agent`, what desktop apps and cloud workspaces load) or for the
+ * Specs agent (`specs_agent`, published from a spec project's skill and added to other projects as a copy: never
+ * loaded by a desktop app or a workspace, never installed, never For everyone). The list answers one kind
+ * (`target`, coding agents when absent, as desktop apps ask); a name is the organisation's once, whatever the kind
+ * (409 `name_taken` with `details.target` for a publish under a name the other kind holds).
  *
  * Publishing from the desktop, installing for yourself and the reads take a `/api` token with `skills:write` or
  * `skills:read` (PLT-14 API tokens, or the desktop's HND-06 grant); review and the settings are sessions only.
@@ -52,7 +58,9 @@ export const LIBRARY_WORKSPACE_SOURCES = ['workspace', 'project'] as const
  * platform-api publishes into each new organisation's library (CAG-2's `nexgile-work-item`, source `global`, with no
  * person: `publishedBy` and `reviewedBy` are null).
  */
-export const LIBRARY_PUBLISHED_FROM_KINDS = ['cloud_workspace', 'desktop', 'nexgile'] as const
+export const LIBRARY_PUBLISHED_FROM_KINDS = ['cloud_workspace', 'desktop', 'nexgile', 'specs_project'] as const
+/** SSK-4: who a skill is for: coding agents (desktop apps and cloud workspaces load it) or the Specs agent of spec projects. */
+export const LIBRARY_SKILL_TARGETS = ['coding_agent', 'specs_agent'] as const
 /** The rules of a 422 `bundle_invalid` (`details.rule`). */
 export const LIBRARY_BUNDLE_RULES = ['tar', 'symlink', 'file_type', 'path', 'skill_md', 'name_mismatch', 'too_many_files', 'too_large', 'secret'] as const
 /** Most findings a stored scan report keeps (the counts cover all of them). */
@@ -63,6 +71,7 @@ export type LibraryReviewState = (typeof LIBRARY_REVIEW_STATES)[number]
 export type LibraryScanLevel = (typeof LIBRARY_SCAN_LEVELS)[number]
 export type LibraryPublishSource = (typeof LIBRARY_PUBLISH_SOURCES)[number]
 export type LibraryBundleRuleName = (typeof LIBRARY_BUNDLE_RULES)[number]
+export type LibrarySkillTarget = (typeof LIBRARY_SKILL_TARGETS)[number]
 
 const SkillName = z.string().min(1).max(64).regex(LIBRARY_SKILL_NAME)
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
@@ -99,6 +108,8 @@ export const LibraryPublishedFrom = z.strictObject({
   workspaceId: Id.optional(),
   /** The base name of the project folder a cloud workspace's project skill came from (never a whole path). */
   project: z.string().max(200).optional(),
+  /** SSK-4: the spec project a Specs-agent skill was published from (kind `specs_project`). */
+  specsProjectId: Id.optional(),
   source: z.enum(LIBRARY_PUBLISH_SOURCES),
 })
 export type LibraryPublishedFrom = z.infer<typeof LibraryPublishedFrom>
@@ -145,6 +156,8 @@ export type LibraryWorkspaceInstall = z.infer<typeof LibraryWorkspaceInstall>
 
 export const LibrarySkillDetail = z.strictObject({
   skill: LibrarySkill,
+  /** SSK-4: who the skill is for (a Specs-agent skill has no installs and is never For everyone). */
+  target: z.enum(LIBRARY_SKILL_TARGETS),
   /** Newest first, at most 100. */
   versions: z.array(LibrarySkillVersion).max(100),
   installs: z.strictObject({ workspaces: z.array(LibraryWorkspaceInstall).max(1000), people: Count }),
@@ -153,6 +166,8 @@ export type LibrarySkillDetail = z.infer<typeof LibrarySkillDetail>
 
 export const LibrarySkillsQuery = z.strictObject({
   state: z.enum(LIBRARY_SKILL_STATES).optional(),
+  /** SSK-4: the skills of one kind; coding agents' when absent (what desktop apps list). */
+  target: z.enum(LIBRARY_SKILL_TARGETS).optional(),
   /** Part of a name or description. */
   query: z.string().trim().max(100).optional(),
 })

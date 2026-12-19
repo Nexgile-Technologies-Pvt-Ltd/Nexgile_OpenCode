@@ -14,6 +14,11 @@
  *   item is Done the API resolves the bug and says in the discussion that a retest is needed; the page shows it when the
  *   project's event stream says something changed.
  * - Admins and owners delete the bug after a confirmation (a soft delete: its history stays).
+ * - TST-7: **Regression tests** lists the cases that guard against the bug. **Create regression test** makes a Draft
+ *   case prefilled from the bug and opens it (its title to rewrite); **Find covering case** opens the agent drawer with a
+ *   request to search the existing cases and propose a change of one that covers the bug, with the skill **Draft test
+ *   cases** (shown while drafting test cases with the agent is on). The page is the drawer's context: the agent reads
+ *   the bug first. Both for people who may write tests.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +41,7 @@ import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -43,13 +49,15 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
+import { useAgentContext } from '../agent/chat/drawer-state'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
 import { BugStatusBadge } from './bug-parts'
 import { BUG_STATUS_KEYS, bugFaults, bugHistoryLine, fieldMax } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
+import { draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { faultOf, mentionOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
-import { AREA, FIELD, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
+import { AREA, CaseStatusBadge, FIELD, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
@@ -92,6 +100,13 @@ export interface TestBugViewProps {
   onUnlink(workItemId: string, key: string): void
   onComment(body: string): Promise<boolean>
   onDelete(): void
+  /** TST-7: Create regression test is being sent. */
+  regressionBusy?: boolean
+  regressionProblem?: TestsProblem | null
+  /** TST-7: Find covering case shows (drafting test cases with the agent is on). */
+  findCoveringShown?: boolean
+  onCreateRegression?(): void
+  onFindCovering?(from: HTMLElement): void
 }
 
 /**
@@ -282,6 +297,7 @@ export function TestBugView(props: TestBugViewProps) {
   const caseNumber = bug.case ? Number(/^TC-(\d+)$/.exec(bug.case.key)?.[1] ?? 0) : 0
   const sourceWord = (source: TestBugEvent['source'], ref: string | null) => t(SOURCE_KEYS[source], { client: ref ?? 'MCP' })
   const fromExecution = bug.execution !== null || bug.evidence.length > 0
+  const regressionFull = bug.regressionCases.length >= TEST_BUG_LIMITS.casesPerBug
 
   return (
     <article className="flex flex-col gap-6" data-test-bug={bug.key} data-bug-version={bug.version} data-bug-current-status={bug.status} aria-busy={saving}>
@@ -498,6 +514,47 @@ export function TestBugView(props: TestBugViewProps) {
         )}
       </section>
 
+      <section aria-labelledby={id('regression-h')} className="flex flex-col gap-2" data-bug-regression={bug.regressionCases.length}>
+        <h2 id={id('regression-h')} className="text-label-lg font-semibold">{t('specs.tests.bugs.regression.heading')}</h2>
+        {bug.regressionCases.length === 0 ? (
+          <p className="text-label-sm text-foreground/70" data-bug-regression-none="">{t('specs.tests.bugs.regression.none')}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {bug.regressionCases.map((c) => {
+              const n = Number(/^TC-(\d+)$/.exec(c.key)?.[1] ?? 0)
+              return (
+                <li key={c.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-bug-regression-case={c.key} data-bug-regression-origin={c.origin}>
+                  {c.deleted || n === 0 ? <span className="font-mono line-through">{c.key}</span> : <ShellLink href={testCasePath(orgSlug, projectKey, n)} className="font-mono underline-offset-2 hover:underline">{c.key}</ShellLink>}
+                  <span className="min-w-0 flex-1 break-words" {...nameProps(c.title, 200)} />
+                  {c.deleted ? <span className="text-foreground/70" data-bug-regression-deleted="">{t('specs.tests.bugs.itemDeleted')}</span> : <CaseStatusBadge status={c.status} />}
+                  <span className="text-foreground/70">{c.origin === 'created' ? t('specs.tests.bugs.regression.made') : t('specs.tests.bugs.regression.byAgent')}</span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {edit && (
+          <div className="flex flex-col gap-3 rounded-md border border-border p-3" data-bug-regression-actions="">
+            <div className="flex flex-col items-start gap-1">
+              <PrimaryButton onClick={() => props.onCreateRegression?.()} disabled={props.regressionBusy || regressionFull} aria-describedby={id('regression-create-hint')} data-bug-regression-create="">
+                {props.regressionBusy ? t('specs.tests.bugs.creatingItem') : t('specs.tests.bugs.regression.create')}
+              </PrimaryButton>
+              <p id={id('regression-create-hint')} className="text-label-sm text-foreground/70">{bug.execution ? t('specs.tests.bugs.regression.createHint', { key: bug.case?.key ?? '' }) : t('specs.tests.bugs.regression.createHintBlank')}</p>
+            </div>
+            {props.findCoveringShown && (
+              <div className="flex flex-col items-start gap-1">
+                <SecondaryButton onClick={(event) => props.onFindCovering?.(event.currentTarget)} disabled={regressionFull} aria-describedby={id('regression-find-hint')} data-bug-regression-find="">
+                  {t('specs.tests.bugs.regression.find')}
+                </SecondaryButton>
+                <p id={id('regression-find-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.regression.findHint')}</p>
+              </div>
+            )}
+            {regressionFull && <p className="text-label-sm text-foreground/70" data-bug-regression-full="">{t('specs.tests.bugs.errors.casesPerBug', { max: TEST_BUG_LIMITS.casesPerBug })}</p>}
+            <TestsProblemNotice problem={props.regressionProblem ?? null} />
+          </div>
+        )}
+      </section>
+
       <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-bug-discussion="">
         <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.tests.page.discussion')}</h2>
         {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noComments')}</p>}
@@ -611,6 +668,10 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const [commentBusy, setCommentBusy] = useState(false)
   const [commentProblem, setCommentProblem] = useState<TestsProblem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [regressionBusy, setRegressionBusy] = useState(false)
+  const [regressionProblem, setRegressionProblem] = useState<TestsProblem | null>(null)
+  // TST-7: Find covering case, while Ask the agent, its writes, the Tests tab and drafting test cases are on
+  const findOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
   const bugId = state.answer?.bug.id ?? null
   const key = `BUG-${number}`
   const [events, eventList] = usePagedList<TestBugEvent>(`test-bug-events:${org.orgId}:${bugId ?? key}`, (cursor) =>
@@ -624,6 +685,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   )
   const alive = useRef(true)
   const linking = useRef(false)
+  const regressing = useRef(false)
   const commentSending = useRef(false)
   useEffect(() => {
     alive.current = true
@@ -753,8 +815,28 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     }
   }
 
+  /** TST-7: Create regression test makes the Draft case and opens it; one case for a double press. */
+  const createRegression = async () => {
+    if (!bugId || regressing.current) return
+    regressing.current = true
+    setRegressionBusy(true)
+    setRegressionProblem(null)
+    setFlash(null)
+    try {
+      const made = await client.call('specs.testBugs.regressionCase', { params: { orgId: org.orgId, bugId } })
+      navigateShell(testCasePath(org.slug, project.key, made.testCase.number))
+    } catch (error) {
+      if (alive.current) failed(error, setRegressionProblem)
+    } finally {
+      regressing.current = false
+      if (alive.current) setRegressionBusy(false)
+    }
+  }
+
   const answer = state.answer
   const bug = answer?.bug ?? null
+  // the agent reads the bug first (AGT-1's context)
+  useAgentContext(bug ? { context: { kind: 'testBug', bugId: bug.id }, label: `${bug.key} ${bug.displayTitle || bug.key}` } : null)
   const loadProblem = state.status === 'error' ? testsProblem(state.error) : null
   if (state.status === 'notFound') return <NotFoundPage />
   const title = bug ? (
@@ -840,6 +922,14 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
             }
           }}
           onDelete={() => setDeleting(true)}
+          regressionBusy={regressionBusy}
+          regressionProblem={regressionProblem}
+          findCoveringShown={findOn}
+          onCreateRegression={() => void createRegression()}
+          onFindCovering={(from) => {
+            const request = t('specs.tests.bugs.regression.findRequest', { key: bug.key, title: requestTitle(bug.displayTitle || bug.key) })
+            void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, from })
+          }}
         />
       )}
       {bug && deleting && (

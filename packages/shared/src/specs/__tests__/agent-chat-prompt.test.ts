@@ -18,6 +18,7 @@ import {
   AGENT_CHAT_TOOLS_UNREACHABLE_NOTE,
   agentChatAllotChars,
   agentChatChangeForms,
+  markdownTextLevels,
   agentChatContextLines,
   agentChatDocumentSections,
   agentChatFitSources,
@@ -169,6 +170,18 @@ describe('agentChatChangeForms', () => {
       { find: 'WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes', replace: 'WHEN five sign-ins fail THEN the system SHALL lock for **15** minutes' },
       { find: 'WHEN five sign-ins fail THEN the system SHALL lock for 10 minutes', replace: 'WHEN five sign-ins fail THEN the system SHALL lock for 15 minutes' },
     ]);
+  });
+
+  it('GRN-1.2: takes italics off too, but not underscores or stars inside words or between spaces', () => {
+    const text = (find: string) => markdownTextLevels(find)[2];
+    expect(text('_What the product does, and the problem it solves._')).toBe('What the product does, and the problem it solves.');
+    expect(text('| _Name a measure._ | _Its value now._ |')).toBe('| Name a measure. | Its value now. |');
+    expect(text('A *very* plain **bold** and _quiet_ line')).toBe('A very plain bold and quiet line');
+    expect(text('Call `get_workflow_state` with snake_case_names')).toBe('Call get_workflow_state with snake_case_names');
+    expect(text('2 * 3 * 4 and a_b_c and _ alone _')).toBe('2 * 3 * 4 and a_b_c and _ alone _');
+    expect(text('_two\nlines_')).toBe('_two\nlines_');
+    expect(text('日本語の_強調_')).toBe('日本語の_強調_');
+    expect(text('(_in brackets_) 🚀 _emoji 🔧_')).toBe('(in brackets) 🚀 emoji 🔧');
   });
 
   it('knows headings, bullets, task boxes, quotes and numbered items with a parenthesis, on every line', () => {
@@ -576,6 +589,22 @@ describe('AGT-1: what the person is looking at', () => {
     const empty = buildAgentChatInstructions(input({ kind: 'theme', theme: { id: THEME, number: 3, title: 'Speed', status: 'open', description: null, itemCount: 0, items: [] } }));
     expect(empty).toContain('(no description)');
     expect(empty).toContain('No feedback is in this theme yet.');
+  });
+
+  it('TST-7: a bug of the Tests tab: its description inside its tag, where it was found, and the cases that guard it', () => {
+    const bug = { id: FEEDBACK, key: 'BUG-3', title: 'Dark "mode" <resets>', status: 'unresolved', caseKey: 'TC-12', runName: 'Release 3', result: 'fail', description: `It goes light. ${INJECT}`, regressionCases: [] as string[] };
+    const p = buildAgentChatInstructions(input({ kind: 'testBug', bug }));
+    const s = section(p, '## The bug the person is looking at');
+    expect(s).toContain(`<untrusted_test_bug id="${FEEDBACK}" key="BUG-3" status="unresolved" title="Dark &quot;mode&quot; &lt;resets&gt;" case="TC-12" run="Release 3" result="fail">`);
+    expect(s).toContain('It goes light.');
+    expect(s).toContain('It was found running the test case TC-12: read it with get_test_case.');
+    expect(s).toContain('No test case guards against it yet.');
+    closesOnce(p, 'untrusted_test_bug');
+    const guarded = buildAgentChatInstructions(input({ kind: 'testBug', bug: { ...bug, caseKey: null, runName: null, result: null, regressionCases: ['TC-4', 'TC-9'] } }));
+    const g = section(guarded, '## The bug the person is looking at');
+    expect(g).toContain(`<untrusted_test_bug id="${FEEDBACK}" key="BUG-3" status="unresolved" title="Dark &quot;mode&quot; &lt;resets&gt;">`);
+    expect(g).not.toContain('It was found running');
+    expect(g).toContain('Test cases that guard against it already: TC-4, TC-9.');
   });
 
   it('a knowledge file: its text inside its tag, cut at the limit, and how to cite it even without the knowledge tools', () => {

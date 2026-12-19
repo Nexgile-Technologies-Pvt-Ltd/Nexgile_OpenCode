@@ -10,7 +10,8 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { WRITING_RULES } from '@nexgile/spec-model/skills/writing-rules'
 import { ApiError } from '../../http/errors.ts'
 import { skillMarkdownOf, type ProjectDocRow } from '../project-docs.ts'
-import { useCatalogueForTests } from '../builtin-skills.ts'
+import { copyNames, useCatalogueForTests } from '../builtin-skills.ts'
+import type { LibraryCopyInfo } from '../library-skills.ts'
 import { skillSummary } from '../skills.ts'
 
 describe('one list everywhere', () => {
@@ -70,6 +71,7 @@ describe('the summary of a skill', () => {
       protected: false,
       sourceVersion: null,
       newerVersion: null,
+      library: null,
       revision: 3,
       sizeBytes: Buffer.byteLength(md),
       createdAt: at.toISOString(),
@@ -128,6 +130,28 @@ describe('the summary of a skill', () => {
       useCatalogueForTests(null)
     }
   })
+
+  test('SSK-4: a copy of a library skill says its library skill and its newer approved version, unless kept, deprecated or the library is off', () => {
+    const skillId = '01a2273d-97a2-7000-9e62-918f72541c93'
+    const source = `library/${skillId}`
+    const info: LibraryCopyInfo = { skillId, name: 'api-errors', state: 'active', approvedVersion: 4 }
+    const of = (over: Partial<ProjectDocRow>, lib: { info?: LibraryCopyInfo; libraryOn?: boolean } = {}) => {
+      const s = skillSummary(row('# x\n', { skillSource: source, ...over }), { info: 'info' in lib ? lib.info : info, libraryOn: lib.libraryOn ?? true })
+      expect(SkillSummary.parse(s)).toEqual(s)
+      return [s.sourceVersion, s.newerVersion]
+    }
+    expect(skillSummary(row('# x\n', { skillSource: source, skillSourceVersion: 2 }), { info, libraryOn: true })).toMatchObject({ source, library: { skillId, name: 'api-errors', state: 'active' }, protected: false })
+    expect(of({ skillSourceVersion: 2 })).toEqual([2, 4])
+    expect(of({ skillSourceVersion: 4 })).toEqual([4, null])
+    expect(of({ skillSourceVersion: 2, skillKeptVersion: 4 })).toEqual([2, null])
+    expect(of({ skillSourceVersion: 2, skillKeptVersion: 3 })).toEqual([2, 4])
+    // the library turned off, the skill deprecated, or no approved version: no notice
+    expect(of({ skillSourceVersion: 2 }, { libraryOn: false })).toEqual([2, null])
+    expect(of({ skillSourceVersion: 2 }, { info: { ...info, state: 'deprecated' } })).toEqual([2, null])
+    expect(of({ skillSourceVersion: 2 }, { info: { ...info, approvedVersion: null } })).toEqual([2, null])
+    // the library skill is not a Specs agent skill of the organisation (or gone): no library, no notice
+    expect(skillSummary(row('# x\n', { skillSource: source, skillSourceVersion: 1 }), { info: undefined, libraryOn: true })).toMatchObject({ library: null, newerVersion: null })
+  })
 })
 
 describe('SSK-2.2: the rules of a skill', () => {
@@ -177,5 +201,16 @@ describe('the text a skill starts with', () => {
     }
     expect(err).toBeInstanceOf(ApiError)
     expect({ code: (err as ApiError).code, details: (err as ApiError).details }).toEqual({ code: 'skill_front_matter_invalid', details: { problem: 'invalid' } })
+  })
+})
+
+describe('copyNames (SSK-3.1, SSK-4)', () => {
+  test('the name, then -2 to -9; a name of 64 characters is cut before its suffix, and of the dashes it then ends with', () => {
+    expect(copyNames('plan')).toEqual(['plan', 'plan-2', 'plan-3', 'plan-4', 'plan-5', 'plan-6', 'plan-7', 'plan-8', 'plan-9'])
+    const long = 'a'.repeat(64)
+    expect(copyNames(long).slice(0, 2)).toEqual([long, `${'a'.repeat(62)}-2`])
+    const dashed = `${'a'.repeat(61)}-bc`
+    expect(copyNames(dashed)[1]).toBe(`${'a'.repeat(61)}-2`)
+    for (const name of [...copyNames(long), ...copyNames(dashed)]) expect(name).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/)
   })
 })

@@ -507,6 +507,12 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/update` `{ revision }` | `specs.skills.updateBuiltin` | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/keep` `{ version }` | `specs.skills.keepBuiltin` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM` | `specs.skills.ratings` (EDT-8) | `specs.project.manage` |
+| `POST /spec-projects/:projectId/skills/:documentId/publish` | `specs.skills.publish` (SSK-4, 201, `Idempotency-Key`) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skills/library` | `specs.skills.libraryList` (SSK-4) | `specs.document.read` |
+| `POST /spec-projects/:projectId/skills/library` `{ skillId }` | `specs.skills.addFromLibrary` (SSK-4, 201, `Idempotency-Key`) | `specs.spec.create` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/update` `{ revision }` | `specs.skills.updateFromLibrary` (SSK-4) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/merge` `{ version }` | `specs.skills.mergeLibrary` (SSK-4) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/keep` `{ version }` | `specs.skills.keepLibrary` (SSK-4) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -556,6 +562,36 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
+- **Shared through the Skills Library** (SSK-4, `src/specs/library-skills.ts`, `library-merge.ts`). A library skill
+  has a `target` (migration 0139): `coding_agent` (every skill before; desktop apps and cloud workspaces load it) or
+  `specs_agent` (a spec project's skill). A name is the organisation's once, whatever the target: a publish under a
+  name the other target holds is 409 `name_taken` (`details.target`). The library's list answers coding agents'
+  skills unless `?target=specs_agent`; `skills.library.get` answers `target`; a Specs agent skill is never installed
+  or For everyone (409 `conflict`, `specs_agent_skill`), never in `me/library-skills` or a runner's list, and its
+  changes reach no runner.
+  - `publish` packs the skill's text (front matter `name` set to the library skill's) as a one-file bundle and runs the
+    library's publish (`publishVersion`: its secret check, scan, review setting, rate limit of 20 an hour, and
+    `skills.version_published` with `from: specs_project`, `target: specs_agent`). It versions the library skill the
+    copy comes from, else the one of the skill's name. A skill that is the team's own (or a copy of that library skill)
+    then records it as its source (`skill_source` `library/<id>`) at the version made, unless another live skill of
+    the project already does. 422 `skill_front_matter_invalid` while the list shows a front matter issue. Audit
+    `specs.skill.published` (ids, version, review).
+  - `libraryList` answers the active Specs agent skills with an approved version that the project has no live copy
+    of; `addFromLibrary` copies the newest approved version (the bundle read from storage and checked against its
+    SHA-256; 404 for anything else, 409 `skill_present`, `name_taken`, `limit_reached` as `addBuiltin`) and records
+    `specs.project_document.created`.
+  - The list answers `library` (`skillId`, `name`, `state`) for a copy and its `newerVersion`: the newest approved
+    version when higher than the copy's and the kept one, while the skill is active and the library is on.
+    `updateFromLibrary` works as `updateBuiltin` (a version named "Library version N", then the restore; audit
+    `specs.skill.library_updated`); `keepLibrary` as `keepBuiltin` (audit `specs.skill.library_kept`).
+  - `mergeLibrary` merges three ways (`merge3Chunks`: the version the copy holds, the copy's text, the newer version;
+    a passage both changed takes the library's) and offers the result's differences from the copy as the agent's
+    suggestions (`source: agent`, source key `library:<id>:<version>`, by the person who pressed it). Each passage
+    both changed has a note on its suggestion and an agent comment quoting the library's text. The copy then holds the
+    newer version. 403 `feature_disabled` when the agent's suggestions are off (`specs.agent_drafting`) before any is
+    made; 409 `conflict` `base_missing` when the version the copy holds is no longer stored. Audit
+    `specs.skill.library_merged` (counts of suggestions, conflicts and differences not offered).
+  - The library's kill switch `specs.skills_library` gates all but `keepLibrary` and hides `newerVersion`.
 - **Skill rules** (SSK-2.2, `src/specs/agent-chat/skill-rules.ts`, `src/mcp/turn-rules.ts`). A skill's front matter
   may tie it to kinds of writing, `rules: [requirements.write, design.write]` (`SKILL_RULE_ACTIONS`: also
   `work_items.write`, `knowledge.write`, `tests.write`, `feedback.write`; `skillRulesOf`); a writing-rules copy
@@ -967,7 +1003,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
-| `GET /spec-projects/:projectId/agent-readiness` | `specs.agentJobs.readiness` (`{ ready, reason, canFix, connection }`, ACC-2) | `specs.project.view` |
+| `GET /spec-projects/:projectId/agent-readiness` | `specs.agentJobs.readiness` (`{ ready, reason, canFix, connection, hostedModel? }`, ACC-2; `hostedModel` `in_use` or `turned_off`, ACC-5) | `specs.project.view` |
 | `GET /agent-jobs/:jobId/status-proposals` | `specs.statusProposals.list` | `specs.project.view` |
 | `POST /status-proposals/:proposalId/accept` | `specs.statusProposals.accept` | `specs.workItem.write` |
 | `POST /status-proposals/:proposalId/reject` | `specs.statusProposals.reject` | `specs.workItem.write` |
@@ -979,16 +1015,29 @@ by the person who asked. Nothing is applied until a person accepts it.
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
   it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
   per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; a person's job also needs an AI connection
-  the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); then the row (`queued`), the
+  the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); on
+  Nexgile's own model (ACC-5, `modules/ai-settings/hosted-model.ts`) the day's cost limit is
+  `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` and the plan's `ai.cost_estimate_microusd.monthly` must have room for the job's
+  cap (402 `quota_exceeded`); then the row (`queued`), the
   `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
   `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
 - **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
-  `refused`; without an AI connection the agent can use (an automation's job) it ends `refused` / `no_ai_connection`
-  with the reason in `error_detail`, and no runner is woken; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
+  `refused`; without an AI connection the agent can use (an automation's job, or Nexgile's model turned off since the
+  request) it ends `refused` / `no_ai_connection` with the reason in `error_detail`, and no runner is woken; on
+  Nexgile's model the request names `llmConnection: org-platform-default`, the connection PLT-15's AI settings give the
+  organisation's Specs agent workspaces only; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
   marks the job `dispatched`, enqueues its watchdog, opens `specs:agentJobFinished` and calls `specs:runAgentJob`
   (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
   ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
   and the kill switch every 10 s.
+- **Nexgile's model** (ACC-5, ADR 0018, `src/modules/ai-settings/hosted-model.ts`): offered to an organisation when
+  `PLATFORM_HOSTED_MODEL_API_KEY` is set and the rollout flag `specs.hosted_model` allows it; in use there while no
+  default shared connection is set, its owners have not turned it off (`GET`/`PUT /ai-hosted-model`, `ai.hostedModel.get`
+  with `org.read`, `ai.hostedModel.put` with `billing.manage`, audited `ai_hosted_model.updated`) and its allowed models
+  let one through. Readiness is then ready with `hostedModel: 'in_use'`, jobs and Ask the agent turns name
+  `org-platform-default` (a chat on its own model of AGT-7 keeps it, and the organisation's own limits; agent-chat
+  `turnOnHostedModel`), and the heartbeat of an agent workspace raises the AI settings version when that changes
+  (`syncHostedDelivery`). Docs: [docs/cloud/organisation-ai.md](../../docs/cloud/organisation-ai.md#nexgiles-model).
 - **The Specs read tools** (KB-1.2): `draft` and `refine` get them while `specs.agent_job_tools` and `specs.mcp` are
   on for the organisation and the person who asked (the dispatch transaction reads the organisation's slug and the
   project's key for the prompt; `AgentJobBuildContext.specsTools`, `AgentJobRequestPlan.specsTools`). The request's
@@ -1174,8 +1223,9 @@ the same as a chat that is not there, to project members, admins and other organ
 | `POST /spec-projects/:projectId/agent-chats` `{ context?, model? }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; AGT-1's context (below), or `{ documentId }` as before; 404 for a target the person may not read; AGT-7's `model` `{ connection, model }` or null (below) |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
 | `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
-| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId? }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; a body of 512 KiB |
+| `POST /agent-chats/:chatId/messages` `{ text, context?, references?, attachmentIds?, skillId?, delivery? }` | `specs.agentChats.send` (202 `{ messageId, question, answer, delivered }`, `Idempotency-Key`) | 20 a minute; `context` absent: the chat's, `null`: none; AGT-4's `references` (below), 30 at most; AGT-4.2's `attachmentIds`, 20 at most; AGT-3's `skillId` (below), not with `answers`; AGT-9's `delivery` `queue` or `steer` while an answer streams (below; `delivered` `started`, `queued` or `steered`); a body of 512 KiB |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
+| `DELETE /agent-chats/:chatId/queued/:messageId` | `specs.agentChats.removeQueued` (204) | AGT-9; 60 a minute with the other chat changes; a message of the chat sent with `delivery` that waits or was not asked; 409 `not_queued` once it started; its files go back to the chat's unsent files |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
 | `PATCH /agent-chats/:chatId` `{ title?, pinned?, archived?, model? }` | `specs.agentChats.update` (`{ chat }`) | AGT-5; 60 a minute; a title of 1 to 200 characters (400); 10 pinned a person and project (422 `limit_reached`, `details.limit` `pinned_chats`); not `pinned` and `archived` both true; AGT-7's `model` (below); a body of 4 KiB |
 | `POST /agent-chats/:chatId/read` | `specs.agentChats.read` (204) | AGT-5; 120 a minute; the chat's finished answers are read |
@@ -1329,6 +1379,30 @@ the same as a chat that is not there, to project members, admins and other organ
   `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
   `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
   address or page text is logged or audited.
+- **Queue and steer** (AGT-9, queue.ts, migration `0140_agent_chat_queue.sql`): a send while an answer streams needs
+  `delivery` (409 `turn_in_progress` without it, 400 with `answers`) and the kill switch `specs.agent_chat_queue` (403
+  `feature_disabled`). In the chat's lock it checks that at most `AGENT_CHAT_LIMITS.queuedPerChat` (3) messages wait
+  (422 `limit_reached`, `details.limit` `queued_messages`), the chat's 200 messages counting the waiting ones (409
+  `chat_full`) and, for `queue`, the person's answers of the day counting the waiting ones (429 `rate_limited`); it
+  stores the message `queued` (or `steering`) with `delivery` and `queued_at`, and attaches its files and passages as a
+  question does. **Queue** answers `delivered: 'queued'`. **Steer** is text only (400 on `context`, `references`,
+  `attachmentIds` or `skillId`); after the commit it asks the turn's runner `specs:agentChatSteer`
+  (`[runnerWorkspaceId, { chatId, messageId, text }]`, no wake, 15 s): the runner hands the text
+  (`renderAgentChatSteer`) to the session that processes the chat's turn (the engine's `steer`), which reads it before
+  its next model request. Taken: the message is `done` with `steered_into` the answer (`delivered: 'steered'`; the
+  next turns and the copies show it above that answer with `AGENT_CHAT_STEER_NOTE`). Not taken (the turn was ending,
+  the runner could not be reached): it waits as a queued one does (`delivered: 'queued'`), or starts at once when the
+  answer ended meanwhile (`started`). A job `agent_chat.start_queued` 65 s later backs it up. **The next one**: the
+  transaction that ends an answer (`finishTurnIn`, done, failed, canceled, the kill switch, the watchdog) starts the
+  first waiting message in order of `queued_at` (`startQueuedIn`: the same checks as a send, then its `streaming`
+  answer and watchdog) and the holder hands it to the runner after the commit; one that cannot start (a kill switch,
+  the chat full, the day's answers or cost, the project gone) ends `failed` with `limit_reached`,
+  `feature_disabled` or `runner_unavailable` and the next is tried. An instance that shuts down, or a failed start,
+  leaves it to the job `agent_chat.start_queued`. `specs:agentChatCancel` names its answer (`[runnerWorkspaceId,
+  chatId, messageId]`), so a late stop never ends the next turn, and a send the runner refuses because the turn before
+  is still ending ("still running") is made again for up to 8 s. **Remove** deletes a waiting or not-asked message
+  (its files' `message_id` set back to null); not audited, as the chat's other changes. Waiting messages are left out
+  of `lastMessage`, `needsInput`, the prompt's conversation and shared copies; the Markdown download marks them.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's
@@ -2682,8 +2756,9 @@ records only its own execution, with source `agent`.
 | `POST /test-runs/:runId/agent-run/stop` | `specs.testRuns.agentRunStop` | `tests.write`, and the starter, the owner or `tests.manage` |
 
 Refusals: 409 `run_not_in_progress`, 422 `invalid_agent_run` (`details.field` and `rule`: the address must be http or
-https on port 80 or 443 with no user name or password; the executions Untested ones of the run the person may
-record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
+https on port 80 or 443 with no user name or password, or in development a `host:port` of the stack's own list,
+`host.docker.internal:4120`, where the fake model front serves a test's fixture web app; the executions Untested ones
+of the run the person may record), 422 `host_not_allowed` (`details.host`, `details.settingsPath`), 409 `agent_not_ready`, 409 `agent_run_active`.
 The worker's job `tests.agent_run.execution` runs one turn and waits for its result in the process
 (`specs:testExecutionFinished`; the agent run read every 2 s for Stop, the kill switch every 10 s), stores the turn's
 evidence as `test_execution` attachments, records Blocked a turn that ended without a result (time limit, cost limit,
@@ -2710,6 +2785,7 @@ comments in `test_comments` with target `test_bug`, files as SPC-17 attachments 
 | `GET /test-bugs/:bugId/comments` | `specs.testBugs.comments` | `tests.read` |
 | `POST /test-bugs/:bugId/comments` | `specs.testBugs.comment` (201, `Idempotency-Key`) | `tests.comment` |
 | `GET /test-bugs/:bugId/attachments` | `specs.testBugs.attachments` | `tests.read` |
+| `POST /test-bugs/:bugId/regression-case` | `specs.testBugs.regressionCase` (201, `Idempotency-Key`; answers the case) | `tests.write` |
 
 **Report & file bug** is `fileBug` on `specs.testExecutions.update` (`recordResult`): the result and the bug in one
 transaction, the answer's `filedBug` naming the bug. Limits (`TEST_BUG_LIMITS`): 20,000 live bugs a project
@@ -2723,6 +2799,17 @@ Resolution: `startTestBugs` (main.ts) subscribes `tests.bug-resolution` to the p
 `settleBugsOfItem` resolves each Unresolved or Planned bug whose live linked items (not canceled, not deleted) are all
 Done, with source `automation` and a comment that a retest is needed; a Declined bug is never changed. It skips an
 organisation while `specs.tests` is off for it.
+
+Regression tests (TST-7, [docs/specs/tests.md](../../docs/specs/tests.md#regression-tests-from-bugs)):
+`testing/regression.ts` makes **Create regression test**'s Draft case (`createRegressionCase`: TST-1's `createTestCase`
+with `blankSteps` for a bug without an execution, the execution's copy of the case's steps, the expected behaviour
+`expectedOfBug` reads from the description) and links a bug to a case (`linkBugCase`, table `test_bug_cases`,
+migration `0138_test_bug_cases.sql`, 50 cases a bug: `cases_per_bug`). A bug's answer has `regressionCases`, a case's
+`bugs`. `updateTestCase` refuses to make a case Active while a step lacks its action or expected result (rule
+`step_incomplete`). Ask the agent's `propose_test_cases` takes `update` (a change of one case, applied with
+`updateTestCase` at the version proposed) and `bug` (each case made or changed is linked when the proposal is applied,
+`agent-chat/proposals.ts`); the chat context `testBug` gives the agent the bug first (`agent-chat/context.ts`, while
+`specs.tests` is on and the person has `tests.read`).
 
 The agent files bugs with the MCP tool `file_bug` (`mcp/tools/file-bug.ts`): agent-only (the Ask the agent turn's
 token with `specs:write`), `checkTurnWrite` (the chat's project, the answer streaming, `specs.agent_writes`), the

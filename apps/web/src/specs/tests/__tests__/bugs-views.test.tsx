@@ -55,7 +55,7 @@ function summary(n: number, extra: Partial<TestBugSummary> = {}): TestBugSummary
 }
 
 function bug(extra: Partial<TestBug> = {}): TestBug {
-  return { ...summary(1), description: 'The page stays **light** after a reload', declinedReason: '', workItems: [], evidence: [], sourceRef: null, ...extra }
+  return { ...summary(1), description: 'The page stays **light** after a reload', declinedReason: '', workItems: [], evidence: [], regressionCases: [], sourceRef: null, ...extra }
 }
 
 function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugViewProps> = {}): string {
@@ -312,6 +312,73 @@ describe('the bug page', () => {
     expect(bugPage({}, { problem: { key: 'specs.project.errors.network', retryable: true } })).toContain('data-bug-retry')
     // a refused field is fixed in the field, not retried
     expect(bugPage({}, { problem: { key: 'specs.tests.errors.singleLine', faults: [{ field: 'title', key: 'specs.tests.errors.singleLine' }] } })).not.toContain('data-bug-retry')
+  })
+})
+
+describe('TST-7: regression tests on the bug page', () => {
+  const guard = (n: number, extra: Partial<TestBug['regressionCases'][number]> = {}): TestBug['regressionCases'][number] => ({
+    id: ID(700 + n),
+    key: `TC-${n}`,
+    title: `Dark mode stays ${n}`,
+    status: 'draft',
+    origin: 'created',
+    deleted: false,
+    linkedAt: '2026-12-19T11:20:00.000Z',
+    ...extra,
+  })
+
+  test("a writer gets Create regression test, with what it takes from the execution, and Find covering case when it shows; none guards it yet", () => {
+    const html = bugPage({}, { findCoveringShown: true })
+    expect(html).toContain('data-bug-regression="0"')
+    expect(html).toContain('data-bug-regression-none=""')
+    expect(html).toContain('data-bug-regression-create=""')
+    expect(html).toContain('data-bug-regression-find=""')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.tests.bugs.regression.create'))
+    expect(text).toContain(en('specs.tests.bugs.regression.createHint', { key: 'TC-1' }))
+    expect(text).toContain(en('specs.tests.bugs.regression.find'))
+    // each button is described by its hint
+    expect(html).toMatch(/aria-describedby="([^"]+)"[^>]*data-bug-regression-create=""/)
+    const hint = /aria-describedby="([^"]+)"[^>]*data-bug-regression-create=""/.exec(html)![1]!
+    expect(html).toContain(`id="${hint}"`)
+    // Find covering case only while drafting with the agent is on
+    expect(bugPage()).not.toContain('data-bug-regression-find')
+  })
+
+  test('a bug found in no run says the case starts with an empty step', () => {
+    const text = textOf(bugPage({ bug: bug({ run: null, execution: null, case: null }) }))
+    expect(text).toContain(en('specs.tests.bugs.regression.createHintBlank'))
+  })
+
+  test('the cases that guard it: each linked with its status and how it came; a deleted one struck through; names are text', () => {
+    const html = bugPage({ bug: bug({ regressionCases: [guard(4), guard(5, { origin: 'agent', status: 'active', title: '<b>Bold</b>' }), guard(6, { deleted: true })] }) })
+    expect(html).toContain('data-bug-regression="3"')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/tests/cases/4"')
+    expect(html).toContain('data-bug-regression-case="TC-5"')
+    expect(html).toContain('data-bug-regression-origin="agent"')
+    expect(html).toContain('&lt;b&gt;Bold&lt;/b&gt;')
+    expect(html).not.toContain('href="/o/acme-dev/specs/NEX/tests/cases/6"')
+    expect(html).toContain('data-bug-regression-deleted=""')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.tests.bugs.regression.made'))
+    expect(text).toContain(en('specs.tests.bugs.regression.byAgent'))
+  })
+
+  test('a viewer sees the list without the buttons; at 50 cases the buttons are off; busy and a refusal', () => {
+    const viewer = bugPage({ allowed: VIEWER, bug: bug({ regressionCases: [guard(4)] }) }, { findCoveringShown: true })
+    expect(viewer).toContain('data-bug-regression-case="TC-4"')
+    expect(viewer).not.toContain('data-bug-regression-actions')
+    expect(viewer).not.toContain('data-bug-regression-create')
+    expect(viewer).not.toContain('data-bug-regression-find')
+    const full = bugPage({ bug: bug({ regressionCases: Array.from({ length: 50 }, (_, i) => guard(i + 1)) }) }, { findCoveringShown: true })
+    expect(full).toContain('data-bug-regression-full=""')
+    expect(full).toMatch(/disabled=""[^>]*data-bug-regression-create=""/)
+    expect(full).toMatch(/disabled=""[^>]*data-bug-regression-find=""/)
+    expect(textOf(full)).toContain(en('specs.tests.bugs.errors.casesPerBug', { max: 50 }))
+    const busy = bugPage({}, { regressionBusy: true })
+    expect(busy).toMatch(/disabled=""[^>]*data-bug-regression-create=""/)
+    const refused = textOf(bugPage({}, { regressionProblem: { key: 'specs.tests.bugs.errors.casesPerBug', values: { max: 50 } } }))
+    expect(refused).toContain(en('specs.tests.bugs.errors.casesPerBug', { max: 50 }))
   })
 })
 

@@ -15,6 +15,13 @@
  * (at once; the notice comes back for the next version). **Add built-in skill** (people allowed `spec.create`) lists
  * the built-in skills the project has no copy of, including one the team deleted.
  *
+ * SSK-4: sharing through the organisation's Skills Library (while its kill switch is on). People allowed `document.edit`
+ * get **Publish** on each skill (a version of a Specs agent skill of the library, after a question); people allowed
+ * `spec.create` get **Add from library** (the library's approved Specs agent skills the project lacks). A copy, or the
+ * skill that was published, carries a "Library" badge and links to its library page; when the library has a newer
+ * approved version, people allowed `document.edit` get **Update from source**, **Merge with mine** (the differences as
+ * the agent's suggestions, after a question) and **Keep mine**.
+ *
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
@@ -30,17 +37,18 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { skillPath } from '../paths'
+import { librarySkillPath, skillPath, skillsLibraryPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SkillRatingsSection } from './SkillRatings'
-import { AddBuiltinSkillDialog, DeleteSkillDialog, NewSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
-import { SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
+import { AddBuiltinSkillDialog, AddLibrarySkillDialog, DeleteSkillDialog, MergeLibrarySkillDialog, NewSkillDialog, PublishSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
+import { isLibraryCopy, libraryCopyProblem, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
 
 /** How often an open Skills tab reads its list again when no event came. */
 export const SKILLS_REFRESH_MS = 60_000
@@ -63,6 +71,11 @@ export interface SkillListsProps {
   onAddBuiltin?(): void
   onUpdate?(skill: SkillSummary): void
   onKeep?(skill: SkillSummary): void
+  /** SSK-4: the Skills Library is on (its kill switch): Publish, Add from library and Merge with mine show. */
+  libraryOn?: boolean
+  onPublish?(skill: SkillSummary): void
+  onAddFromLibrary?(): void
+  onMerge?(skill: SkillSummary): void
   /** The skill whose Keep mine is on its way (its buttons wait). */
   keeping?: string | null
   /** What a Keep mine that failed said, by skill id. */
@@ -70,7 +83,7 @@ export interface SkillListsProps {
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, keeping = null, keepProblem = null }: SkillListsProps) {
+export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, libraryOn = false, onPublish, onAddFromLibrary, onMerge, keeping = null, keepProblem = null }: SkillListsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.skills.page.loading')} />
@@ -83,6 +96,9 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
       <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">{t('specs.skills.page.upload')}</SecondaryButton>
       {onAddBuiltin && (
         <SecondaryButton onClick={onAddBuiltin} disabled={full} aria-disabled={full} data-add-builtin-open="">{t('specs.skills.page.addBuiltin')}</SecondaryButton>
+      )}
+      {libraryOn && onAddFromLibrary && (
+        <SecondaryButton onClick={onAddFromLibrary} disabled={full} aria-disabled={full} data-add-library-open="">{t('specs.skills.page.addFromLibrary')}</SecondaryButton>
       )}
     </div>
   )
@@ -125,13 +141,26 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                           {t('specs.skills.page.writingRules')}
                         </span>
                       )}
-                      {!skill.protected && skill.source !== null && (
+                      {!skill.protected && skill.source !== null && !isLibraryCopy(skill) && (
                         <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm text-foreground/80" title={t('specs.skills.page.builtinHint')} data-skill-builtin="">
                           {t('specs.skills.page.builtin')}
                         </span>
                       )}
+                      {isLibraryCopy(skill) && (
+                        <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm text-foreground/80" title={t('specs.skills.page.libraryHint')} data-skill-library="">
+                          {t('specs.skills.page.library')}
+                        </span>
+                      )}
                     </div>
                     <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(skill.name)}</span>
+                    {skill.library !== null && (
+                      <p className="text-label-sm text-foreground/80" data-skill-library-source={skill.library.skillId} data-skill-library-state={skill.library.state}>
+                        <ShellLink href={librarySkillPath(orgSlug, skill.library.skillId)} className="underline underline-offset-2">
+                          {t('specs.skills.page.libraryLink', { name: skill.library.name })}
+                        </ShellLink>
+                        {skill.library.state === 'deprecated' && <span className="text-foreground/70"> {t('specs.skills.page.libraryDeprecated')}</span>}
+                      </p>
+                    )}
                     {skill.description ? (
                       <p className="line-clamp-3 break-words text-label-sm" data-skill-description="">{skill.description}</p>
                     ) : (
@@ -157,12 +186,22 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     )}
                     {skill.newerVersion !== null && (
                       <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-foreground/[0.03] p-2 sm:flex-row sm:items-center sm:justify-between" data-skill-newer={skill.newerVersion}>
-                        <p className="text-label-sm" role="note">{t('specs.skills.page.newerVersion', { version: skill.newerVersion })}</p>
+                        <p className="text-label-sm" role="note">{isLibraryCopy(skill) ? t('specs.skills.page.newerLibraryVersion', { version: skill.newerVersion }) : t('specs.skills.page.newerVersion', { version: skill.newerVersion })}</p>
                         {mayEdit && onUpdate && onKeep && (
                           <div className="flex shrink-0 flex-wrap gap-2">
-                            <SecondaryButton onClick={() => onUpdate(skill)} disabled={keeping === skill.id} aria-label={t('specs.skills.page.updateOf', { title: skill.title })} data-skill-update="">
-                              {t('specs.skills.page.update')}
+                            <SecondaryButton
+                              onClick={() => onUpdate(skill)}
+                              disabled={keeping === skill.id}
+                              aria-label={isLibraryCopy(skill) ? t('specs.skills.page.updateFromSourceOf', { title: skill.title }) : t('specs.skills.page.updateOf', { title: skill.title })}
+                              data-skill-update=""
+                            >
+                              {isLibraryCopy(skill) ? t('specs.skills.page.updateFromSource') : t('specs.skills.page.update')}
                             </SecondaryButton>
+                            {isLibraryCopy(skill) && onMerge && (
+                              <SecondaryButton onClick={() => onMerge(skill)} disabled={keeping === skill.id} aria-label={t('specs.skills.page.mergeWithMineOf', { title: skill.title })} data-skill-merge="">
+                                {t('specs.skills.page.mergeWithMine')}
+                              </SecondaryButton>
+                            )}
                             <SecondaryButton onClick={() => onKeep(skill)} disabled={keeping === skill.id} aria-disabled={keeping === skill.id} aria-label={t('specs.skills.page.keepMineOf', { title: skill.title })} data-skill-keep="">
                               {t('specs.skills.page.keepMine')}
                             </SecondaryButton>
@@ -173,7 +212,12 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     {keepProblem?.skillId === skill.id && <SpecsProblemNotice problem={keepProblem.problem} />}
                   </div>
                   {mayEdit && (
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      {libraryOn && onPublish && (
+                        <SecondaryButton onClick={() => onPublish(skill)} aria-label={t('specs.skills.page.publishOf', { title: skill.title })} data-publish-skill="">
+                          {t('specs.skills.page.publish')}
+                        </SecondaryButton>
+                      )}
                       <SecondaryButton onClick={() => onRename(skill)} aria-label={t('specs.skills.page.renameOf', { title: skill.title })} data-rename-skill="">
                         {t('specs.skills.page.rename')}
                       </SecondaryButton>
@@ -195,7 +239,17 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
   )
 }
 
-type Dialog = { kind: 'new' } | { kind: 'upload' } | { kind: 'rename'; skill: SkillSummary } | { kind: 'delete'; skill: SkillSummary } | { kind: 'addBuiltin' } | { kind: 'update'; skill: SkillSummary } | null
+type Dialog =
+  | { kind: 'new' }
+  | { kind: 'upload' }
+  | { kind: 'rename'; skill: SkillSummary }
+  | { kind: 'delete'; skill: SkillSummary }
+  | { kind: 'addBuiltin' }
+  | { kind: 'update'; skill: SkillSummary }
+  | { kind: 'publish'; skill: SkillSummary }
+  | { kind: 'addLibrary' }
+  | { kind: 'merge'; skill: SkillSummary }
+  | null
 
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
@@ -204,6 +258,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [keeping, setKeeping] = useState<string | null>(null)
   const [keepProblem, setKeepProblem] = useState<{ skillId: string; problem: SpecsProblem } | null>(null)
   const [said, setSaid] = useState<string | null>(null)
+  const libraryOn = useFlag('specs.skills_library', org.orgId)
   const round = useRef(0)
   const mounted = useRef(true)
 
@@ -238,11 +293,14 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
     setKeeping(skill.id)
     setKeepProblem(null)
     setSaid(null)
+    const library = isLibraryCopy(skill)
     try {
-      await client.call('specs.skills.keepBuiltin', { params: { orgId: org.orgId, projectId: project.id, documentId: skill.id }, body: { version: skill.newerVersion } })
-      if (mounted.current) setSaid(t('specs.skills.page.kept'))
+      const params = { orgId: org.orgId, projectId: project.id, documentId: skill.id }
+      if (library) await client.call('specs.skills.keepLibrary', { params, body: { version: skill.newerVersion } })
+      else await client.call('specs.skills.keepBuiltin', { params, body: { version: skill.newerVersion } })
+      if (mounted.current) setSaid(library ? t('specs.skills.page.keptLibrary') : t('specs.skills.page.kept'))
     } catch (error) {
-      const problem = skillProblem(error)
+      const problem = library ? libraryCopyProblem(error) : skillProblem(error)
       // kept or updated meanwhile (another tab, another person): the list read again says how it is
       if (mounted.current && !problem.gone && codeOf(error) !== 'skill_up_to_date') setKeepProblem({ skillId: skill.id, problem })
     } finally {
@@ -270,6 +328,10 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         onAddBuiltin={() => setDialog({ kind: 'addBuiltin' })}
         onUpdate={(skill) => setDialog({ kind: 'update', skill })}
         onKeep={(skill) => void keep(skill)}
+        libraryOn={libraryOn}
+        onPublish={(skill) => setDialog({ kind: 'publish', skill })}
+        onAddFromLibrary={() => setDialog({ kind: 'addLibrary' })}
+        onMerge={(skill) => setDialog({ kind: 'merge', skill })}
         keeping={keeping}
         keepProblem={keepProblem}
       />
@@ -298,6 +360,19 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         />
       )}
       {dialog?.kind === 'addBuiltin' && <AddBuiltinSkillDialog {...base} onAdded={() => void load(true)} />}
+      {dialog?.kind === 'addLibrary' && <AddLibrarySkillDialog {...base} libraryHref={skillsLibraryPath(org.slug)} onAdded={() => void load(true)} />}
+      {dialog?.kind === 'publish' && <PublishSkillDialog {...base} skill={dialog.skill} libraryHref={(skillId) => librarySkillPath(org.slug, skillId)} onPublished={() => void load(true)} />}
+      {dialog?.kind === 'merge' && (
+        <MergeLibrarySkillDialog
+          {...base}
+          skill={dialog.skill}
+          skillHref={skillPath(org.slug, project.key, dialog.skill.name)}
+          onMerged={(result) => {
+            if (!result) setDialog(null)
+            void load(true)
+          }}
+        />
+      )}
       {dialog?.kind === 'update' && (
         <UpdateBuiltinSkillDialog
           {...base}

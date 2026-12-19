@@ -308,6 +308,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.agent_chat_queue',
+    description:
+      'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/queue.ts (storeWaiting, startQueuedIn)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
@@ -486,13 +496,25 @@ export const FLAGS = [
   {
     key: 'specs.skills_library',
     description:
-      'The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead.',
+      "The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead. SSK-4: a spec project's Publish to organisation, its list of the library's Specs agent skills, Add from library, Update from source and Merge with mine answer 403 feature_disabled too, and the Skills tab offers no newer library version (Keep mine still works; the copies stay as they are).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-10',
-    gates: { routes: ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall'] },
-    enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list)",
+    gates: {
+      routes: [
+        'skills.library.publish',
+        'skills.library.publishFromWorkspace',
+        'skills.library.workspaceInstall',
+        'skills.library.meInstall',
+        'specs.skills.publish',
+        'specs.skills.libraryList',
+        'specs.skills.addFromLibrary',
+        'specs.skills.updateFromLibrary',
+        'specs.skills.mergeLibrary',
+      ],
+    },
+    enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
   },
   {
     key: 'specs.tests',
@@ -547,6 +569,8 @@ export const FLAGS = [
         'specs.testBugs.comments',
         'specs.testBugs.comment',
         'specs.testBugs.attachments',
+        // TST-7: Create regression test
+        'specs.testBugs.regressionCase',
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
@@ -561,6 +585,18 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.testRuns.agentRun'] },
     enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
+  },
+  {
+    key: 'specs.hosted_model',
+    description:
+      "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",
+    owner: OWNER,
+    killSwitch: false,
+    // Off for every organisation until the owner sets prices (owner decision of 2026-12-18, ADR 0018)
+    defaultOn: false,
+    created: '2026-12-19',
+    expires: '2027-06-17',
+    enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
   },
   {
     key: 'cloud.uploads',

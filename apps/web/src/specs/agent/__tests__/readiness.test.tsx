@@ -82,6 +82,18 @@ describe('the card, by reason and reader', () => {
     }
   })
 
+  test("ACC-5: an owner turned Nexgile's model off: the card says so, for every reader; not on the kill switch's card", () => {
+    for (const canFix of [true, false]) {
+      const html = card(readiness({ canFix, hostedModel: 'turned_off' }))
+      expect(html).toContain('data-agent-setup-hosted-off')
+      expect(textOf(html)).toContain(en('specs.agent.setup.hostedOff'))
+    }
+    expect(card(readiness())).not.toContain('data-agent-setup-hosted-off')
+    expect(card(readiness({ reason: 'feature_disabled', hostedModel: 'turned_off' }))).not.toContain('data-agent-setup-hosted-off')
+    // ready on it: no card at all
+    expect(needsSetup({ status: 'loaded', readiness: readiness({ ready: true, reason: null, hostedModel: 'in_use' }) })).toBe(false)
+  })
+
   test('setupCardOf: which card for which answer', () => {
     expect(setupCardOf(readiness()).kind).toBe('setUp')
     expect(setupCardOf(readiness({ reason: 'connection_not_shared' })).kind).toBe('openSettings')

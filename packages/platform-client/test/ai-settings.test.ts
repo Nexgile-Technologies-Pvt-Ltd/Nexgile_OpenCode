@@ -43,7 +43,7 @@ const connection: AiConnection = {
 const policy: PutAiPolicyBody = { expectedVersion: 0, allowedModels: ['deepseek-*'], allowedMcpServers: null, defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'deepseek' }
 
 describe('routes', () => {
-  test('seven session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route refuses idempotent replays (the body has a key)', () => {
+  test('nine session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route refuses idempotent replays (the body has a key)', () => {
     expect(Object.fromEntries(Object.values(AI_SETTINGS_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'ai.connections.list': 'GET /api/v1/orgs/:orgId/ai-connections',
       'ai.connections.create': 'POST /api/v1/orgs/:orgId/ai-connections',
@@ -52,6 +52,8 @@ describe('routes', () => {
       'ai.connections.delete': 'DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId',
       'ai.policy.get': 'GET /api/v1/orgs/:orgId/ai-policy',
       'ai.policy.put': 'PUT /api/v1/orgs/:orgId/ai-policy',
+      'ai.hostedModel.get': 'GET /api/v1/orgs/:orgId/ai-hosted-model',
+      'ai.hostedModel.put': 'PUT /api/v1/orgs/:orgId/ai-hosted-model',
     })
     for (const r of Object.values(AI_SETTINGS_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'session', 'org'])

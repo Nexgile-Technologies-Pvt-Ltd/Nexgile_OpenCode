@@ -62,6 +62,10 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
   const notes: string[] = []
   const problems: string[] = []
   const mode = env.NEXGILE_DEV_RUNNERS || 'host'
+  // ACC-5: Nexgile's own model is the fake model, at the address the runner reaches it from (a value set wins)
+  if (!env.PLATFORM_HOSTED_MODEL_FAKE_URL) {
+    env.PLATFORM_HOSTED_MODEL_FAKE_URL = `http://${mode === 'provider' ? 'host.docker.internal' : '127.0.0.1'}:${env.NEXGILE_DEV_LLM_PORT || '4120'}/v1`
+  }
   if (mode !== 'provider') {
     delete env.NEXGILE_DEV_CONTAINER_HOST
     return { env, notes, problems }

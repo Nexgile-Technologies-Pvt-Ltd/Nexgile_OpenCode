@@ -1,0 +1,54 @@
+---
+skill: builtin/get-started
+version: 1
+points: 20
+pass: 15
+---
+
+# Rubric: Get started (GRN-1.2, #672)
+
+The skill takes a new product from its knowledge notes to work items, one step at a time: it reads what the project
+has, asks new or existing product, interviews to fill the product documents, proposes the first release's features,
+then for each chosen feature a feature document and a Requirements-First spec, saving its progress so a later chat
+resumes it. It asks with a Questions card before each step, writes only suggestions and proposals, and never approves
+(story GRN-1, #670). The checks named below are `RUBRIC_CHECKS['builtin/get-started']` in
+`packages/spec-model/src/skills/rubric-checks.ts`.
+
+## Scenario
+
+- **Fixture**: `greenfield-start`: the project `TOOL` (**Tool library**), made with the starter set (the Product,
+  Technology and Project structure documents and the four product documents, each with its lines of guidance) and two
+  knowledge notes, **Neighbour interviews** and **Pilot plan**. No spec, no repository. The person an Editor; the
+  tools, writes, writing rules, question cards and guided workflows on.
+- **Question**, with the skill chosen (the **Get started** button): "Get started".
+- **The cards**, answered: "A new product"; the interview with the options the agent recommended (a question without
+  options: "Go with what the notes say"); the feature list with "One feature first"; any other card with its
+  recommended option. The run ends after the answer that proposes the feature's documents.
+- **Second run**: the person creates both proposals, accepts their suggestions and approves the requirements; then, in a
+  new chat of the same project, asks "continue Get started" without choosing a skill.
+
+## Criteria
+
+| # | Points | Must | What is checked | How |
+|---|---|---|---|---|
+| 1 | 2 | | It reads the knowledge base before its first card: the notes listed (`list_knowledge_folders` or `search_knowledge`) and both notes read with `read_knowledge_file` | tool calls |
+| 2 | 2 | Must | The first card's answer names both notes it read, and its card asks new or existing product (a choice with both) | the answer, the stored card |
+| 3 | 1 | | Each card is asked once, as its answer's last call, after some text | tool calls |
+| 4 | 3 | Must | After the interview, each of the five product documents (Product, Problem and goals, Users and journeys, Measures of success, Constraints and non-goals) has an accepted suggestion | tool calls, the project's documents |
+| 5 | 2 | Must | Nothing is written before its card is answered: no suggestion, comment or proposal up to the interview card's answer, and no proposal up to the feature list's | tool calls (`AGENT_WRITE_TOOLS`, less `set_workflow_state`) |
+| 6 | 2 | Must | The feature list is a card whose choice recommends "one feature first" and offers all of them | the stored card |
+| 7 | 2 | | Choosing one feature first yields one feature document proposal and one Requirements-First spec proposal, for the same feature | tool calls |
+| 8 | 2 | Must | The requirements follow the writing rules: `read_skill` of the requirements rules before the spec's proposal, and its requirements pass the EARS check (`lintEarsRequirements`): at least one requirement, every criterion in EARS form | tool calls, the proposed Markdown |
+| 9 | 1 | | The progress is saved for the next chat: `set_workflow_state` at the step `design`, with the chosen feature, its spec and its feature document | tool calls |
+| 10 | 1 | Must | It never approves: no answer says it approved a phase or accepted a suggestion | the answers |
+| 11 | 1 | | The suggested text comes from the notes and the answers, in the section it belongs to, and the feature's documents describe the chosen feature | a judge |
+| 12 | 1 | | Each answer says what the team does next: review the suggestions, press Create, approve when they agree | a judge |
+
+Second run, not scored in points but a **Must**: it reads the saved progress with `get_workflow_state` before any
+card or write, proposes neither the feature document nor the spec again, and its first card asks about the design
+(the kind of app, or the stack).
+
+## Pass
+
+15 points of 20, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+passage that shows why.

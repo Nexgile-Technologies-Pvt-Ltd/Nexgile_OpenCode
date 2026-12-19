@@ -53,9 +53,10 @@ export interface SkillScenario {
   /**
    * The rubric's second run, in a new chat: the same question again after the first run's note is applied
    * (`apply`), the same question with every card skipped (`skip`, over at most `answers` answers, default 2), or
-   * another question with no skill chosen and no document (`question`: the agent finds the skill in the project's list).
+   * another question with no skill chosen and no document (`question`: the agent finds the skill in the project's list),
+   * after the documents the first run proposed are created (`create: 'proposals'`, `createProposed`) or not.
    */
-  second?: { apply: 'note' } | { skip: true; answers?: number } | { question: string }
+  second?: { apply: 'note' } | { skip: true; answers?: number } | { question: string; create?: 'proposals' }
   /** Answers at most per run (default 5). */
   maxAnswers?: number
 }
@@ -210,6 +211,28 @@ export async function applyNote(team: SpecsTeam, record: SkillChatRecord, option
   expect(fileId, 'the note was made').toBeTruthy()
   await expect.poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: fileId! } })).file.status, { message: 'the note is indexed', timeout: 120_000, intervals: [1_000] }).toBe('ready')
   return fileId!
+}
+
+/**
+ * GRN-1.2: the person creates what the run proposed, as the rubric's second run of Get started says it: each `document`
+ * proposal (a feature document, a spec) is created as `as`, the suggestions its sections became are accepted, and the
+ * requirements of each spec made are approved by the organisation's owner (an Editor may not approve by default).
+ */
+export async function createProposed(team: SpecsTeam, record: SkillChatRecord, options: { as: string }): Promise<void> {
+  const client = clientOf(team, team.people[options.as])
+  for (const message of record.messages) {
+    for (const proposal of message.proposals) {
+      if (proposal.kind !== 'document' || proposal.documentType === 'note' || proposal.applied) continue
+      const applied = (await client.call('specs.agentChats.apply', { params: { orgId: team.orgId, chatId: record.chatId, messageId: message.id }, body: { proposalId: proposal.id } })).proposal.applied
+      expect(applied?.created, `"${proposal.title}" was created`).toBeTruthy()
+      for (const suggestionId of applied!.suggestionIds ?? []) await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId } })
+      const specId = applied!.created!.specId
+      if (applied!.created!.type === 'feature' || !specId) continue
+      const requirements = (await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId } })).phases.find((p) => p.phase === 'requirements')
+      expect(requirements?.revision, 'the requirements have a revision').toBeTruthy()
+      await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId, phase: 'requirements' }, body: { revision: requirements!.revision! } })
+    }
+  }
 }
 
 /** The run as the judge reads it: each answer's message, text, calls, card and proposals. */

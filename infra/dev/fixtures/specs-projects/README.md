@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Five small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those.
@@ -18,11 +18,17 @@ They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.js
   `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
   question in the introduction), what happens when the teammate signs in with another address (criterion 2.3 says
   "to decide"), and who may invite (asked only in a teammate's comment on criterion 1.1).
+- `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
+  set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
+  notes (interviews with neighbours, and a pilot plan). No spec yet.
 
 ## Layout
 
 - `project.json`: `name`, `key`, `description`, `kind` (`greenfield` or `brownfield`) and, for a brownfield project,
-  `repository` (a folder of `infra/dev/fixtures/` the fake GitHub serves).
+  `repository` (a folder of `infra/dev/fixtures/` the fake GitHub serves). `starterSet: true` makes the project with
+  the starter set of a new project's documents (`STARTER_PROJECT_DOCS`: Product, Technology, Project structure and the
+  four product documents, as **Set up product documents** makes them); a file of `product/` or `steering/` with the
+  same name replaces its starter text.
 - `product/<name>.md` and `steering/<name>.md`: the project's product and steering documents; the title is the first
   `# ` heading.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`

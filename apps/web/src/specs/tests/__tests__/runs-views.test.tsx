@@ -60,6 +60,7 @@ function summary(n: number, extra: Partial<TestExecutionSummary> = {}): TestExec
     tester: EDDIE,
     result: 'untested',
     hasComment: false,
+    recordedSource: null,
     startedAt: null,
     finishedAt: null,
     version: 1,

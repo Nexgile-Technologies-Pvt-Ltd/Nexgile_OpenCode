@@ -45,6 +45,7 @@ import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type Age
 import { chatShares, itemShare, itemShares, shareChat, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { agentModelsOf } from './models.ts'
+import { removeQueued } from './queue.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** Step 11's route rules. */
@@ -168,9 +169,22 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           ...(body.answers ? { answers: body.answers } : {}),
           attachmentIds: body.attachmentIds,
           skillId: body.skillId,
+          delivery: body.delivery,
         })
         traceProject(ctx, sent.chat.projectId)
-        return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer) }
+        return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer), delivered: sent.delivered }
+      },
+    },
+
+    // AGT-9: a message that waits for the answer, taken back (queue.ts)
+    'specs.agentChats.removeQueued': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params }) {
+        const { projectId } = await removeQueued(envOf(), params.orgId, actorOf(ctx).userId, params.chatId, params.messageId)
+        traceProject(ctx, projectId)
+        return undefined
       },
     },
 

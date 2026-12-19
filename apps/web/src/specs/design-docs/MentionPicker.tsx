@@ -26,6 +26,7 @@ import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
+import { lowerCase } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
@@ -218,7 +219,7 @@ export const MENTION_PEOPLE_MAX = MENTION_LIMITS.targetsPerKind
 
 /** The members whose name holds the query (letter case and accents aside), the ones it starts first. */
 export function matchPeople(people: readonly MentionPerson[], query: string): MentionPerson[] {
-  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}+/gu, '').toLocaleLowerCase()
+  const fold = (s: string) => lowerCase(s.normalize('NFD').replace(/\p{M}+/gu, ''))
   const q = fold(query.trim())
   if (!q) return []
   const hits = people.filter((p) => fold(p.name).includes(q))

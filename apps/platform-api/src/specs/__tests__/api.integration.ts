@@ -23,6 +23,9 @@ import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { useCatalogueForTests } from '../builtin-skills.ts'
+import { addLibrarySkill } from '../library-skills.ts'
+import { publishVersion, type LibraryEnv } from '../../skills-library/service.ts'
+import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { setSpecFeatures } from '../features.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
@@ -147,6 +150,8 @@ interface Scene {
   knowledgeDocumentId: string | null
   /** DOC-1: a feature document the spec changes, when asked for one. */
   featureId: string | null
+  /** SSK-4: the project's copy of A's Specs agent library skill, holding version 1 of 2, when asked for one. */
+  libraryCopyId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -159,7 +164,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -182,7 +187,7 @@ async function scene(
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
-      const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design' }) : null
+      const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design', description: 'Use when wording API errors.' }) : null
       const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
       const feature = opts.feature ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
       if (feature) await setSpecFeatures(tx, sctx, owner, spec.id, [feature.id])
@@ -225,6 +230,7 @@ async function scene(
         knowledgeFileId: null as string | null,
         knowledgeLinkId: null as string | null,
         knowledgeDocumentId: null as string | null,
+        libraryCopyId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -235,6 +241,7 @@ async function scene(
     const suggestion = await createSuggestion(suggestionsEnv(w.deps), by, A, made.designId, { kind: 'replace', anchor: { quote: { exact: 'First anchor' } }, text: 'Primary anchor' })
     result = { ...result, suggestionId: suggestion.id }
   }
+  if (opts.libraryCopy) result = { ...result, libraryCopyId: (await libraryCopyOf(made.projectId)).id }
   if (opts.thread) {
     // made outside the routes' rate limit, so the matrix's own calls are all it counts
     const env = commentsEnv(w.deps)
@@ -387,7 +394,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -537,6 +544,34 @@ const MATRIX: Record<string, RouteCase> = {
       const copy = await designRulesOf(s.projectId)
       return withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${copy.id}/builtin/keep`, { version: DESIGN_NEWER }))
     },
+  },
+  // SSK-4 sharing through the organisation Skills Library: publishing a fresh skill, and adding, updating, merging and
+  // keeping a copy of A's Specs agent skill on a fresh project (the rest of their cases: library-skills.integration.ts)
+  'specs.skills.publish': { action: 'document.edit', ok: 201, fresh: { skill: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}/publish`) },
+  'specs.skills.libraryList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/library`) },
+  'specs.skills.addFromLibrary': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/library`, { skillId: await specsLibrarySkill() }),
+  },
+  'specs.skills.updateFromLibrary': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: { libraryCopy: true },
+    call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${s.libraryCopyId}/library/update`, { revision: await revisionOf(s.libraryCopyId!) }),
+  },
+  'specs.skills.mergeLibrary': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: { libraryCopy: true },
+    call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${s.libraryCopyId}/library/merge`, { version: 2 }),
+  },
+  'specs.skills.keepLibrary': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: { libraryCopy: true },
+    call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/${s.libraryCopyId}/library/keep`, { version: 2 }),
   },
   // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
   'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
@@ -801,6 +836,19 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
   },
+  // KB-2: folders are read where their files are read and changed by those who change those files: a project's by its
+  // Editors and above, the organisation's by its Owners and Admins (names, levels, limits, the specs.knowledge_folders
+  // switch and the organisation's folder roles: src/knowledge/__tests__/knowledge-folders.integration.ts)
+  'specs.knowledge.org.folders.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge-folders`) },
+  'specs.knowledge.org.folders.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge-folders`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.project.folders.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge-folders`) },
+  'specs.knowledge.project.folders.create': {
+    action: 'workItem.write',
+    ok: 201,
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge-folders`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.folders.update': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'PATCH', `${org()}/knowledge-folders/${await aProjectFolder(s)}`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.folders.delete': { action: 'workItem.write', ok: 204, call: async (s, who) => api(who, 'DELETE', `${org()}/knowledge-folders/${await aProjectFolder(s)}`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
   // member lists the documents shared with them
   'specs.shares.list': { action: 'members.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/shares`) },
@@ -938,6 +986,13 @@ async function anImport(s: Scene): Promise<string> {
 }
 
 /** A completed drift check of the scene's repository whose GitHub write failed (SAG-06), as the write job leaves it; a new head each call. */
+/** KB-2: an empty folder of the scene's project, made for one call (a delete takes it away). */
+async function aProjectFolder(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_folders (id, org_id, project_id, name, created_by) values (${id}, ${A}, ${s.projectId}, ${`matrix-folder-${id}`}, ${P.owner.userId})`
+  return id
+}
+
 async function aStaleDriftCheck(s: Scene): Promise<string> {
   const id = Bun.randomUUIDv7()
   const [link] = (await w.t.admin`select git_repository_id from spec_project_repositories where id = ${s.connectionId}`) as Array<{ git_repository_id: string }>
@@ -984,6 +1039,38 @@ async function withNewerBuiltins(call: () => Promise<Answer>): Promise<Answer> {
   } finally {
     useCatalogueForTests(null)
   }
+}
+let librarySkillOnce: Promise<string> | null = null
+/**
+ * SSK-4: a Specs agent skill of A's library with two approved versions (the second adds a step), published by A's owner
+ * through the service once for the file: its id.
+ */
+function specsLibrarySkill(): Promise<string> {
+  librarySkillOnce ??= (async () => {
+    const env: LibraryEnv = {
+      db: w.t.db,
+      objects: w.deps.objects,
+      audit: w.deps.auditSink,
+      metrics: { publish: w.deps.metrics.skillsLibraryPublish, bundleBytes: w.deps.metrics.skillsLibraryBundleBytes },
+      log: w.deps.logger,
+    }
+    const actor = { userId: P.owner.userId, reviewer: true, auditActor: { type: 'user' as const, id: P.owner.userId }, meta: { requestId: null, ip: null, userAgent: null } }
+    const md = (steps: string) => `---\nname: matrix-library-skill\ndescription: "Use when wording API errors."\ncategory: design\n---\n\n# Matrix library skill\n\n${steps}\n`
+    let skillId = ''
+    for (const steps of ['Step one.', 'Step one.\n\nStep two.']) {
+      const tar = packLibraryBundle('matrix-library-skill', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(md(steps)) }])
+      skillId = (await publishVersion(env, actor, { orgId: A, tar, from: { kind: 'specs_project', source: 'project' }, target: 'specs_agent' })).skill.id
+    }
+    await w.t.admin`update library_skill_versions set review = 'approved', reviewed_at = now() where skill_id = ${skillId}`
+    return skillId
+  })()
+  return librarySkillOnce
+}
+/** SSK-4: the project's copy of {@link specsLibrarySkill} at the newest text, holding version 1 (so 2 is offered), and its revision. */
+async function libraryCopyOf(projectId: string): Promise<{ id: string; revision: number }> {
+  const doc = await addLibrarySkill({ db: w.t.db, objects: w.deps.objects, specs: sctx }, { userId: P.owner.userId, source: 'person' }, A, projectId, await specsLibrarySkill())
+  await w.t.admin`update spec_documents set skill_source_version = 1 where id = ${doc.id}`
+  return { id: doc.id, revision: doc.revision }
 }
 /** The project's copy of the design writing rules, and its revision. */
 const designRulesOf = async (projectId: string) =>
@@ -1745,6 +1832,9 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
+      // A scene's suggestion loads its document's room, which writes the Markdown, a version and the authors when it
+      // unloads 60 s later, on its own clock: on a slow machine among the refused calls. Unloaded now, they write first.
+      for (const { id } of (await w.t.admin`select id from spec_documents where org_id = ${A}`) as Array<{ id: string }>) await collab.unloadRoom(id)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)
       expect((await listA()).status).toBe(200)
 

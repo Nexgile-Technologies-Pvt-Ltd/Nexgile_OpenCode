@@ -6,6 +6,9 @@
  * the ones they published themselves, and a skill only when they see one of its versions. What desktop apps and
  * runners load (`librarySkillList`) is the newest approved version of each active skill that is for everyone or
  * installed for them.
+ *
+ * SSK-4 (migration 0139): a skill is for coding agents (`coding_agent`) or for the Specs agent (`specs_agent`). What
+ * desktop apps and runners load, and what a runner may read, is coding agents' skills only; the list answers one kind.
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
@@ -18,6 +21,7 @@ import type {
   LibrarySkill,
   LibrarySkillList,
   LibrarySkillState,
+  LibrarySkillTarget,
   LibrarySkillVersion,
   LibraryWorkspaceInstall,
 } from '@nexgile/platform-client'
@@ -110,9 +114,10 @@ const skillOf = (r: SkillRow): LibrarySkill => ({
   workspaceInstalls: r.workspace_installs,
 })
 
-/** The skills the viewer sees, by name (one skill with `skillId`). */
-export async function listSkills(tx: OrgTx, viewer: LibraryViewer, q: { state?: LibrarySkillState; query?: string; skillId?: string } = {}): Promise<LibrarySkill[]> {
+/** The skills the viewer sees, by name (one skill with `skillId`, of either kind; else coding agents' unless `target` says). */
+export async function listSkills(tx: OrgTx, viewer: LibraryViewer, q: { state?: LibrarySkillState; query?: string; skillId?: string; target?: LibrarySkillTarget } = {}): Promise<LibrarySkill[]> {
   const pattern = q.query ? likePattern(q.query) : null
+  const target = q.skillId ? (q.target ?? null) : (q.target ?? 'coding_agent')
   const rows = await tx.named('skills_library.skills')<SkillRow>`
     select s.id, s.org_id, s.name, s.description, s.state, s.for_everyone, s.created_by, s.created_at,
       max(v.version) as latest_version,
@@ -126,6 +131,7 @@ export async function listSkills(tx: OrgTx, viewer: LibraryViewer, q: { state?: 
     where s.org_id = ${tx.orgId}
       and (${q.skillId ?? null}::uuid is null or s.id = ${q.skillId ?? null}::uuid)
       and (${q.state ?? null}::text is null or s.state = ${q.state ?? null}::text)
+      and (${target}::text is null or s.target = ${target}::text)
       and (${pattern}::text is null or s.name ilike ${pattern}::text or s.description ilike ${pattern}::text)
     group by s.id
     having ${viewer.reviewer}::boolean or count(v.version) > 0
@@ -140,28 +146,45 @@ export async function findSkill(tx: OrgTx, viewer: LibraryViewer, skillId: strin
 }
 
 /** A skill's own row, locked until the transaction ends. */
-export async function lockSkill(tx: OrgTx, skillId: string): Promise<{ id: string; state: LibrarySkillState; forEveryone: boolean } | null> {
-  const rows = await tx.named('skills_library.skill_lock')<{ id: string; state: LibrarySkillState; for_everyone: boolean }>`
-    select id, state, for_everyone from library_skills where org_id = ${tx.orgId} and id = ${skillId} for update`
+export async function lockSkill(tx: OrgTx, skillId: string): Promise<{ id: string; state: LibrarySkillState; forEveryone: boolean; target: LibrarySkillTarget } | null> {
+  const rows = await tx.named('skills_library.skill_lock')<{ id: string; state: LibrarySkillState; for_everyone: boolean; target: LibrarySkillTarget }>`
+    select id, state, for_everyone, target from library_skills where org_id = ${tx.orgId} and id = ${skillId} for update`
   const r = rows[0]
-  return r ? { id: r.id, state: r.state, forEveryone: r.for_everyone } : null
+  return r ? { id: r.id, state: r.state, forEveryone: r.for_everyone, target: r.target } : null
+}
+
+/** SSK-4: who a skill is for, or null when the organisation has no skill of that id. */
+export async function targetOf(tx: OrgTx, skillId: string): Promise<LibrarySkillTarget | null> {
+  const rows = await tx.named('skills_library.skill_target')<{ target: LibrarySkillTarget }>`
+    select target from library_skills where org_id = ${tx.orgId} and id = ${skillId}`
+  return rows[0]?.target ?? null
 }
 
 /**
  * The skill of `name` with its next version number, made when it does not exist yet; its row stays locked until the
  * transaction ends, so two publishes of one name get versions 1 and 2. The description becomes the new version's.
  * `userId` is null for a skill Nexgile ships (CAG-2's seed), which no person made.
+ *
+ * SSK-4: a name is the organisation's once, whatever the target: when a skill of the other target holds it, nothing is
+ * written and the answer is `{ taken }` with that target.
  */
 export async function nextVersionOf(
   tx: OrgTx,
-  input: { name: string; description: string | null; userId: string | null },
-): Promise<{ skillId: string; version: number; created: boolean; state: LibrarySkillState; forEveryone: boolean }> {
+  input: { name: string; description: string | null; userId: string | null; target?: LibrarySkillTarget },
+): Promise<{ skillId: string; version: number; created: boolean; state: LibrarySkillState; forEveryone: boolean } | { taken: LibrarySkillTarget }> {
+  const target = input.target ?? 'coding_agent'
   const rows = await tx.named('skills_library.next_version')<{ id: string; last_version: number; created: boolean; state: LibrarySkillState; for_everyone: boolean }>`
-    insert into library_skills (id, org_id, name, description, state, created_by, last_version)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.name}, ${input.description}, 'active', ${input.userId}, 1)
+    insert into library_skills (id, org_id, name, description, state, created_by, last_version, target)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.name}, ${input.description}, 'active', ${input.userId}, 1, ${target})
     on conflict (org_id, name) do update set last_version = library_skills.last_version + 1, description = excluded.description
+      where library_skills.target = excluded.target
     returning id, last_version, (xmax = 0) as created, state, for_everyone`
-  const r = rows[0]!
+  const r = rows[0]
+  if (!r) {
+    const held = await tx.named('skills_library.name_target')<{ target: LibrarySkillTarget }>`
+      select target from library_skills where org_id = ${tx.orgId} and name = ${input.name}`
+    return { taken: held[0]?.target ?? (target === 'coding_agent' ? 'specs_agent' : 'coding_agent') }
+  }
   return { skillId: r.id, version: r.last_version, created: r.created, state: r.state, forEveryone: r.for_everyone }
 }
 
@@ -365,7 +388,7 @@ export async function librarySkillList(tx: OrgTx, target: { userId: string } | {
         where v.org_id = s.org_id and v.skill_id = s.id and v.review = 'approved'
         order by v.version desc limit 1
       ) v on true
-    where s.org_id = ${tx.orgId} and s.state = 'active'
+    where s.org_id = ${tx.orgId} and s.state = 'active' and s.target = 'coding_agent'
       and (s.for_everyone or exists (
         select 1 from library_skill_installs i
         where i.org_id = s.org_id and i.skill_id = s.id
@@ -385,7 +408,7 @@ export async function workspaceLoadableVersion(tx: OrgTx, workspaceId: string, n
     select v.object_id, v.sha256, v.size_bytes
     from library_skills s
       join library_skill_versions v on v.org_id = s.org_id and v.skill_id = s.id
-    where s.org_id = ${tx.orgId} and s.name = ${name} and s.state = 'active'
+    where s.org_id = ${tx.orgId} and s.name = ${name} and s.state = 'active' and s.target = 'coding_agent'
       and v.version = ${version} and v.review = 'approved'
       and (s.for_everyone or exists (
         select 1 from library_skill_installs i

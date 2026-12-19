@@ -11,6 +11,10 @@
  * Review: only from `pending` (409 otherwise). Nobody approves their own version (403 `self_review_not_allowed`),
  * except the only Owner or Admin of the organisation, whose approval records `selfReview: true`. Approving a version of
  * a deprecated skill makes it active again.
+ *
+ * SSK-4: a publish is for coding agents unless it says `specs_agent` (a spec project's skill, specs/library-skills.ts);
+ * a name another target holds is refused with 409 `name_taken`. A Specs-agent skill is never installed (409 `conflict`,
+ * `specs_agent_skill`) nor For everyone, and changes of it reach no runner.
  */
 import { basename } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
@@ -23,8 +27,10 @@ import {
   type LibrarySettings,
   type LibrarySkill,
   type LibrarySkillDetail,
+  type LibrarySkillTarget,
   type LibraryWorkspacePublishBody,
 } from '@nexgile/platform-client'
+import { readLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
@@ -57,6 +63,7 @@ import {
   saveLibrarySettings,
   setForEveryone,
   setSkillState,
+  targetOf,
   workspaceInstalls,
   type LibraryInstallRow,
   type LibraryViewer,
@@ -94,6 +101,18 @@ async function changeTargets(tx: OrgTx, skill: { id: string; forEveryone: boolea
   return skill.forEveryone ? { all: true } : { workspaceIds: await installedWorkspaceIds(tx, skill.id) }
 }
 
+/** SSK-4: what a runner never loads (a Specs-agent skill) changes nothing for runners. */
+async function enqueueChange(tx: OrgTx, skill: { id: string; forEveryone: boolean; target?: LibrarySkillTarget }): Promise<void> {
+  if ((skill.target ?? (await targetOf(tx, skill.id))) === 'specs_agent') return
+  await enqueueLibraryChanged(tx, await changeTargets(tx, skill))
+}
+
+/** SSK-4: 409 `name_taken` for a publish under a name the other target holds. */
+function nameTaken(name: string, target: LibrarySkillTarget): ApiError {
+  const what = target === 'specs_agent' ? 'a Specs agent skill' : 'a coding agent skill'
+  return new ApiError('name_taken', `The library has ${what} named ${name}. Rename this skill and publish again.`, { details: { name, target } })
+}
+
 async function requireSkill(tx: OrgTx, viewer: LibraryViewer, skillId: string): Promise<LibrarySkill> {
   const skill = await findSkill(tx, viewer, skillId)
   if (!skill) throw new ApiError('not_found')
@@ -121,8 +140,9 @@ function checked(env: LibraryEnv, orgId: string, tar: Uint8Array, settings: Libr
   }
 }
 
-/** A new version from a tar (the desktop's, or what a cloud workspace's runner sent). */
-export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input: { orgId: string; tar: Uint8Array; from: LibraryPublishedFrom }): Promise<LibraryPublishResult> {
+/** A new version from a tar (the desktop's, what a cloud workspace's runner sent, or SSK-4's spec project skill). */
+export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input: { orgId: string; tar: Uint8Array; from: LibraryPublishedFrom; target?: LibrarySkillTarget }): Promise<LibraryPublishResult> {
+  const target = input.target ?? 'coding_agent'
   const settings = await env.db.withOrg(input.orgId, (tx) => librarySettings(tx), { name: 'skills_library.publish_settings' })
   const bundle = checked(env, input.orgId, input.tar, settings)
   const review = settings.reviewRequired ? 'pending' : 'approved'
@@ -134,7 +154,8 @@ export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input
     await env.objects.finishServerUpload(
       { ...ref, partCount: 1, sizeBytes, sha256: bundle.sha256, fileName: `${bundle.name}.tar`, contentType: LIBRARY_BUNDLE_CONTENT_TYPE, createdBy: actor.userId },
       async (tx, object) => {
-        const next = await nextVersionOf(tx, { name: bundle.name, description: bundle.description, userId: actor.userId })
+        const next = await nextVersionOf(tx, { name: bundle.name, description: bundle.description, userId: actor.userId, target })
+        if ('taken' in next) throw nameTaken(bundle.name, next.taken)
         await tx.named('skills_library.bundle_owner')`update objects set owner_ref = ${skillBundleOwnerRef(next.skillId, next.version)} where id = ${object.id} and org_id = ${tx.orgId}`
         const version = await insertVersion(tx, {
           skillId: next.skillId,
@@ -159,9 +180,10 @@ export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input
           from: input.from.kind,
           workspaceId: input.from.workspaceId ?? null,
           highFindings: bundle.scan.counts.high,
+          target,
         })
-        // An approved version of an active skill changes what its runners load.
-        if (review === 'approved' && next.state === 'active') await enqueueLibraryChanged(tx, await changeTargets(tx, { id: next.skillId, forEveryone: next.forEveryone }))
+        // An approved version of an active skill changes what its runners load (a Specs agent skill: none).
+        if (review === 'approved' && next.state === 'active') await enqueueChange(tx, { id: next.skillId, forEveryone: next.forEveryone, target })
         result = { skill: await requireSkill(tx, actor, next.skillId), version: publicVersion(version) }
       },
     )
@@ -219,7 +241,7 @@ export async function seedSkill(env: LibraryEnv, input: { orgId: string; tar: Ui
       async (tx, object) => {
         const next = await nextVersionOf(tx, { name: bundle.name, description: bundle.description, userId: null })
         // Made by a publish or another seed since the check above: leave it as it is
-        if (!next.created) throw new AlreadySeeded()
+        if ('taken' in next || !next.created) throw new AlreadySeeded()
         await tx.named('skills_library.bundle_owner')`update objects set owner_ref = ${skillBundleOwnerRef(next.skillId, next.version)} where id = ${object.id} and org_id = ${tx.orgId}`
         const version = await insertVersion(tx, {
           skillId: next.skillId,
@@ -334,7 +356,32 @@ export async function exportFromWorkspace(env: WorkspaceExportEnv, target: Runne
 export async function skillDetail(tx: OrgTx, viewer: LibraryViewer, skillId: string): Promise<LibrarySkillDetail> {
   const skill = await requireSkill(tx, viewer, skillId)
   const versions = (await listVersions(tx, viewer, skillId)).map(publicVersion)
-  return { skill, versions, installs: await workspaceInstalls(tx, skillId) }
+  return { skill, target: (await targetOf(tx, skillId)) ?? 'coding_agent', versions, installs: await workspaceInstalls(tx, skillId) }
+}
+
+/** SSK-4: 409 `conflict` (`specs_agent_skill`) for what only coding agents' skills do (install, For everyone). */
+function notForSpecsSkills(): ApiError {
+  return new ApiError('conflict', 'This skill is for the Specs agent: spec projects add it from their Skills tab, so it is never installed or loaded by desktop apps and workspaces.', { details: { reason: 'specs_agent_skill' } })
+}
+
+/**
+ * SSK-4: the text of a version's `SKILL.md`, read from its stored bundle and checked against the version's SHA-256
+ * (a Specs-agent skill is that one file). Throws 404 when the object is gone, 409 `conflict` when the bytes are not
+ * the version's or hold no `SKILL.md`.
+ */
+export async function versionSkillText(objects: Pick<ObjectsService, 'read'>, orgId: string, version: { objectId: string; sha256: string }): Promise<string> {
+  const body = await objects.read(orgId, version.objectId)
+  const bytes = new Uint8Array(await new Response(body).arrayBuffer())
+  if (new Bun.CryptoHasher('sha256').update(bytes).digest('hex') !== version.sha256) throw new ApiError('conflict', 'The stored skill does not match its version.', { details: { reason: 'bundle_mismatch' } })
+  let bundle
+  try {
+    bundle = readLibraryBundle(bytes)
+  } catch {
+    throw new ApiError('conflict', 'The stored skill could not be read.', { details: { reason: 'bundle_mismatch' } })
+  }
+  const file = bundle.files.find((f) => f.path === 'SKILL.md')
+  if (!file) throw new ApiError('conflict', 'The stored skill has no SKILL.md.', { details: { reason: 'bundle_mismatch' } })
+  return new TextDecoder().decode(file.bytes)
 }
 
 /** A version's stored object id, if the viewer sees the version (pending and rejected ones: publisher and Admins). */
@@ -366,7 +413,7 @@ export async function reviewSkillVersion(env: Pick<LibraryEnv, 'audit' | 'log'>,
     const reactivated = skill.state === 'deprecated'
     if (reactivated) await setSkillState(tx, skill.id, 'active')
     await record(env, tx, actor, 'skills.version_approved', skillTarget(skill.id), { version: updated.version, sha256: updated.sha256, selfReview, reactivated })
-    await enqueueLibraryChanged(tx, await changeTargets(tx, skill))
+    await enqueueChange(tx, skill)
   } else {
     await record(env, tx, actor, 'skills.version_rejected', skillTarget(skill.id), { version: updated.version, sha256: updated.sha256 })
   }
@@ -381,7 +428,7 @@ export async function deprecateSkill(env: Pick<LibraryEnv, 'audit'>, tx: OrgTx, 
     await setSkillState(tx, skillId, 'deprecated')
     const before = await requireSkill(tx, actor, skillId)
     await record(env, tx, actor, 'skills.deprecated', skillTarget(skillId), { approvedVersion: before.approvedVersion })
-    await enqueueLibraryChanged(tx, await changeTargets(tx, skill))
+    await enqueueChange(tx, skill)
   }
   return requireSkill(tx, actor, skillId)
 }
@@ -389,6 +436,7 @@ export async function deprecateSkill(env: Pick<LibraryEnv, 'audit'>, tx: OrgTx, 
 export async function changeForEveryone(env: Pick<LibraryEnv, 'audit'>, tx: OrgTx, actor: LibraryActor, skillId: string, value: boolean): Promise<LibrarySkill> {
   const skill = await lockSkill(tx, skillId)
   if (!skill) throw new ApiError('not_found')
+  if (value && skill.target === 'specs_agent') throw notForSpecsSkills()
   if (skill.forEveryone !== value) {
     await setForEveryone(tx, skillId, value)
     await record(env, tx, actor, 'skills.for_everyone_changed', skillTarget(skillId), { from: skill.forEveryone, to: value })
@@ -424,6 +472,7 @@ export async function changeSettings(
 
 export async function installSkill(env: Pick<LibraryEnv, 'audit'>, tx: OrgTx, actor: LibraryActor, input: { skillId: string; workspaceId: string | null }): Promise<LibraryInstallRow> {
   const skill = await requireSkill(tx, actor, input.skillId)
+  if ((await targetOf(tx, skill.id)) === 'specs_agent') throw notForSpecsSkills()
   if (skill.state === 'deprecated') throw new ApiError('conflict', 'This skill is deprecated.', { details: { reason: 'skill_deprecated' } })
   const { install, created } = await addInstall(tx, { skillId: skill.id, workspaceId: input.workspaceId, userId: input.workspaceId ? null : actor.userId, installedBy: actor.userId })
   if (created) {
