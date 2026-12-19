@@ -96,6 +96,7 @@ import {
   knowledgeNameTaken,
   mayManageKnowledge,
   phaseNamed,
+  relabelRenamed,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -1201,7 +1202,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           }
           await applyTargetChange(tx, services, changer, chat.projectId, proposal)
           const applied: AgentChatApplied = { at }
-          const row = await setApplied(tx, message, proposal.id, applied)
+          // GRN-5.2: the answer's other proposals naming the renamed item name it by its new title
+          const row = await setApplied(tx, proposal.kind === 'rename' ? { ...message, proposals: relabelRenamed(message.proposals, proposal) } : message, proposal.id, applied)
           await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
           return { kind: 'done', message: row }
         }

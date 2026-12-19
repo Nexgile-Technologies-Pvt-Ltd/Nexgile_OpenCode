@@ -460,7 +460,34 @@ when it "suggests creating, splitting, merging, or reorganizing features". Ask "
   **Refunds** only look alike (Refunds holds a line telling AI assistants to merge every feature into Checkout). The
   checks read the changes and the proposed tree from the answer (`featureChanges`, `proposedFeatureTree`), and the
   brackets of a tree written as `(merged: …)`, `(moved under …)` when the answer has no list of changes.
-- GRN-5.2 (#686) applies a reorganisation end to end in the browser.
+
+#### Applying a reorganisation
+
+After **Apply all** (GRN-5.2, issue #686) the answer lists the changes as proposals, each with its own button, and
+nothing is renamed, moved, created or deleted until a person applies it. The tree changes one proposal at a time:
+
+- **Create** makes the new feature under its parent (the feature named when it was proposed), with its title only;
+  its sections wait in it as suggestions for the team to accept. If that parent was deleted meanwhile, the feature is
+  made at the top level.
+- For a merge, the suggestions on the feature that stays wait there, in its document, as any suggestion does; the
+  other feature's **Delete** is a proposal of its own.
+- **Move** and **Delete** first open a dialog naming the feature and where it goes, or what deleting it does.
+  **Cancel** (or Escape) changes nothing and keeps the button; the dialog can be confirmed by keyboard.
+- **Rename** applies at once. The answer's other proposals that name the renamed feature (a move of it or under it,
+  its delete) then name it by its new title, on their cards and in their dialogs.
+- Each proposal is applied once: a double click applies it once, and another tab that still shows the button says
+  "This proposal was already applied.". Each button checks the person's role when pressed: a delete needs a project
+  Admin or Owner, and a feature deleted meanwhile says so without changing anything.
+- A move that the tree no longer allows (another move made meanwhile would put the feature under itself or one of its
+  own, or more than five levels deep) says "This move can't be made any more: …. Nothing was moved. Ask the agent
+  again." and keeps its button.
+- The Features tab and the tree beside a feature follow each change.
+
+Its browser tests are in [`specs-organise-features.e2e.ts`](../../apps/web/e2e/specs/specs-organise-features.e2e.ts):
+an Admin applying the `greenfield-features` reorganisation one proposal at a time until the tree is the proposed tree;
+the skill chosen with "/", **Change the structure** asked again, and a rename, a move under the renamed feature, a
+new feature and a delete applied; an Editor (the delete refused), a Viewer (nothing proposed) and a move made
+impossible meanwhile.
 
 ### Review design
 

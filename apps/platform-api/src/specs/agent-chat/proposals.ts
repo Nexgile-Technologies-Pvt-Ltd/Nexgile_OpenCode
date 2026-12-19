@@ -71,6 +71,32 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   return made
 }
 
+/**
+ * GRN-5.2: the answer's proposals once `renamed` is applied: every other rename, move or delete that names the same
+ * item (as its target, or a move's `to`, `before` or `after`) names it by its new title, so a reorganisation's move
+ * applied after its rename asks about the feature as it is called now. A work item keeps its key before the title.
+ */
+export function relabelRenamed(proposals: readonly AgentChatProposal[], renamed: Extract<AgentChatProposal, { kind: 'rename' }>): AgentChatProposal[] {
+  const { type, id } = renamed.target
+  const title = renamed.title
+  const relabel = <T extends AgentChatTarget | null | undefined>(t: T): T => {
+    if (!t || t.type !== type || t.id !== id) return t
+    const label = type === 'work_item' ? `${t.label.split(' ')[0]} ${title}` : title
+    return { ...t, label: cutLabel(label) }
+  }
+  return proposals.map((p) => {
+    if (p.id === renamed.id) return p
+    if (p.kind === 'rename' || p.kind === 'delete') return { ...p, target: relabel(p.target) }
+    if (p.kind === 'move') {
+      const moved = { ...p, target: relabel(p.target), to: relabel(p.to) }
+      if (p.before) moved.before = relabel(p.before)
+      if (p.after) moved.after = relabel(p.after)
+      return moved
+    }
+    return p
+  })
+}
+
 // ── what a proposal names ───────────────────────────────────────────────────
 
 const cutLabel = (text: string): string => {

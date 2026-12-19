@@ -7600,6 +7600,7 @@
   "specs.agent.chat.errors.skillsOff": "Skills are turned off for now. Remove the skill with its × to ask without it.",
   "specs.agent.chat.errors.timeout": "The answer took too long and was stopped.",
   "specs.agent.chat.errors.toolsUnreachable": "The Specs tools were not reachable for this answer, so it is based only on the documents included with the question.",
+  "specs.agent.chat.errors.treeInvalid": "This move can't be made any more: the tree changed since it was proposed, and it would now put the feature or folder under itself or one of its own, or more than five levels deep. Nothing was moved. Ask the agent again.",
   "specs.agent.chat.errors.turnInProgress": "The agent is still answering. Wait for the answer or cancel it.",
   "specs.agent.chat.files.attach": "Attach files",
   "specs.agent.chat.files.progress": "Uploading {{name}}",
