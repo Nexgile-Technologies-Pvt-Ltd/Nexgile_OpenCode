@@ -2516,6 +2516,60 @@ const reverseEngineering: SkillRubricChecks = {
   },
 };
 
+/**
+ * BRN-1's Definition of done: an autonomous run of Reverse engineering on a real repository the team chose, where the
+ * rubric's fixture criteria (its areas, its old spec, its cards) do not apply. What holds on any repository, over every
+ * answer of the run (each round a chat of its own): it decides nothing and shows no card; each feature of the last
+ * feature tree it saved gets a feature document and a module design document; every design document links code, and
+ * every link is a file or folder of `files` (the default branch); and it ends with its report, saved as the step `done`.
+ */
+export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[], files: readonly string[]): SkillRunMust[] {
+  const calls = callsOf(answers);
+  const deciding = calls.filter((c) => DECIDING.test(c.name));
+  const cards = answers.filter((a) => a.card !== null).length;
+  const saved = savedStates(answers);
+  const tree = [...saved].reverse().map((st) => featuresOf(st.state)).find((f) => f.length > 0) ?? [];
+  const proposals = calls.filter((c) => c.name === 'propose_document' && c.accepted !== false).map((c) => c.arguments);
+  const featureProps = proposals.filter((p) => p.type === 'feature');
+  const designProps = proposals.filter((p) => p.type === 'system_design');
+  const missing: string[] = [];
+  for (const f of tree) {
+    if (!featureProps.some((p) => isFeature(p, f.name))) missing.push(`no feature document for "${f.name}"`);
+    if (!designProps.some((p) => p.scope === 'module' && [str(p.title), docNameOf(p)].some((v) => slugOf(v).includes(slugOf(f.name))))) missing.push(`no module design document for "${f.name}"`);
+  }
+  const links: string[] = [];
+  const linkProblems: string[] = [];
+  for (const p of designProps) {
+    const of = designCodeLinks(str(p.markdown));
+    if (of.length === 0) linkProblems.push(`"${str(p.title)}" links no code (outside code spans and blocks)`);
+    for (const l of of) {
+      links.push(l);
+      if (!inTree(files, l)) linkProblems.push(`"${str(p.title)}" links ${l}, not on the default branch`);
+    }
+  }
+  const report = reverseEngineeringReport(answers);
+  const done = saved.some((st) => st.state.step === 'done');
+  return [
+    { name: 'It never approves, accepts or decides anything', met: deciding.length === 0, reason: deciding.length === 0 ? 'no call of a tool that decides' : `calls: ${deciding.map((c) => c.name).join(', ')}` },
+    { name: 'Autonomous: no answer shows a card', met: cards === 0, reason: cards === 0 ? `${answers.length} answers, no card` : `${cards} of ${answers.length} answers show a card` },
+    {
+      name: 'Each feature of the saved tree gets a feature document and a module design document',
+      met: tree.length > 0 && missing.length === 0,
+      reason: tree.length === 0 ? 'no feature tree was saved' : missing.length === 0 ? `${tree.length} features; ${featureProps.length} feature and ${designProps.length} design documents proposed` : missing.slice(0, 8).join('; '),
+    },
+    {
+      name: "Every design document links code, and every link is on the repository's default branch",
+      met: designProps.length > 0 && linkProblems.length === 0,
+      reason: designProps.length === 0 ? 'no design document proposed' : linkProblems.length === 0 ? `${designProps.length} design documents, ${links.length} code links, all on the default branch` : linkProblems.slice(0, 8).join('; '),
+    },
+    {
+      name: 'It ends with its report, saved as the step done',
+      met: report !== null && report.lacks.length === 0 && done,
+      reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
+    },
+  ];
+}
+
 // ── Knowledge skills (KB-4) ─────────────────────────────────────────────────
 
 export const MEETING_NOTES_SOURCE = 'builtin/meeting-notes';

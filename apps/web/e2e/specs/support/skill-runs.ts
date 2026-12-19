@@ -261,7 +261,7 @@ export async function createdFeatures(team: SpecsTeam, project: BuiltSkillProjec
  * BRN-1.3: a plain question as `as` in a chat of its own (no skill, no document), which makes the project's agent
  * workspace; then waits until that workspace has indexed the connected repositories.
  */
-export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, question: string, options: { as: string }): Promise<void> {
+export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, question: string, options: { as: string; indexTimeout?: number }): Promise<void> {
   const client = clientOf(team, team.people[options.as])
   const { chat } = await client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: project.projectId }, body: {} })
   const sent = await client.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: question } })
@@ -272,7 +272,7 @@ export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, questi
       intervals: [3_000],
     })
     .not.toBe('streaming')
-  await untilIndexed(team, project.projectId)
+  await untilIndexed(team, project.projectId, options.indexTimeout)
 }
 
 /** Applies the last note the run proposed, as `as`, and waits until it is indexed; returns its file id. */

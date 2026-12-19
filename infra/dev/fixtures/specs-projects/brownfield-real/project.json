@@ -1,0 +1,7 @@
+{
+  "name": "A real repository",
+  "key": "REAL",
+  "description": "A project for a real repository the team chose (BRN-1's Definition of done): the opt-in nightly test pushes that repository's files over the hello-world repository before the agent workspace clones it; the project has only the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "hello-world"
+}

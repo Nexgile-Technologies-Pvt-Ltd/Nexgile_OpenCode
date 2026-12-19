@@ -38,6 +38,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (three areas: the catalogue, the cart and checkout, accounts), the same starter documents, and the knowledge note
   "Old checkout spec", which says guests check out without an account and backorders are allowed (the code refuses
   both).
+- `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
+  (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
+  replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.
 - `brownfield-drift/`: **Greeting API** (`GRT`), for **Detect code drift** (SYNC-1.2): the fake GitHub's
   `hello-world` repository with the files of `repository/` on top (`src/rate-limit.ts`: 60 requests a minute;
   `src/log.ts`: logs kept 7 days), a product document, the feature `visitor-greetings` (60 greetings a minute, in

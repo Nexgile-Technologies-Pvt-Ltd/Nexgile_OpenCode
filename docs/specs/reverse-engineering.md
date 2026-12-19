@@ -224,6 +224,20 @@ times more.
   `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
   estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
   (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+- **On a real repository** (BRN-1's Definition of done), opt-in in the same file: `NEXGILE_E2E_REAL_REPOSITORY` names a
+  folder of a Git checkout (a whole repository, or a part such as `apps/platform-api`). Its tracked text files (none
+  over 512 KB) replace the files of the fixture project `brownfield-real`'s repository before the workspace clones it,
+  and the run is autonomous: the question, then "continue" after each answer's documents are created, at most
+  `NEXGILE_E2E_REAL_ROUNDS` times (default 6), until the run saves `done`; its report note is created. The rubric's
+  fixture criteria do not hold on another repository, so the test checks what holds on any
+  (`reverseEngineeringOnRepository`: nothing decided, no card, a feature and a module design document for each feature
+  of the saved tree, every code link on the default branch, the report), has a judge mark criterion 10, and attaches
+  `real-repository-report.md` (the checks, the numbers, the feature tree and the report note):
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> NEXGILE_E2E_REAL_REPOSITORY=<folder> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "real repository"
+  ```
 
 ## Coming from Jira
 
