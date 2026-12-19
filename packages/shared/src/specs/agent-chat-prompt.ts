@@ -517,6 +517,11 @@ export interface AgentChatPromptInput {
    * stated with the rules when `writesAvailable`. The defaults are `AGENT_CHAT_WRITE_LIMITS`.
    */
   writeLimits?: AgentChatWriteLimits;
+  /**
+   * GRN-2: the turn may ask the person for decisions in a Questions card (`ask_questions`; a person's turn with the
+   * tools and `specs.agent_questions` on, never an automation's). Only with `toolsAvailable`.
+   */
+  questionsAvailable?: boolean;
 }
 
 /** AGT-2.3: what one answer may write through the tools (suggestions in at most `documents` documents, comments, proposals). */
@@ -542,6 +547,75 @@ export const AGENT_CHAT_TOOLS_UNREACHABLE_NOTE = 'The Specs tools were not reach
 
 export const AGENT_CHAT_PROPOSALS_SHAPE =
   '{"proposals": [{"kind": "suggestion", "documentId": "<document id>", "summary": "<one line: what the change does>", "changes": [{"find": "<exact text of the document, found once>", "replace": "<the new text; empty to delete>"}]}, {"kind": "work_items", "summary": "<one line>", "specId": "<spec id, or null for the backlog>", "items": [{"title": "<work item title>", "purpose": "<why, one or two sentences>", "type": "feature"}]}]}';
+
+/** GRN-2: what a turn that may ask (`questionsAvailable`) is told about `ask_questions`. */
+export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
+  '## When you need a decision',
+  '',
+  'When you cannot answer well without a decision only the person can make (two reasonable designs, a requirement the project does not state, a trade-off that is theirs), ask instead of guessing: call ask_questions with up to 8 short questions. Give most of them 2 to 6 options to choose from, and mark the one you recommend; ask for an answer in their own words only where options do not fit.',
+  'Write first what you found and why you ask, then call ask_questions once, as the last thing you do: your turn ends when the person sees the card. Their answers, a note or a skip come as their next message.',
+  'Do not ask what the documents, work items, knowledge or code already answer, and do not ask for permission to do what the person asked for.',
+];
+
+/** GRN-2: characters of a question that an answer quotes, so the person's message stays within its limit. */
+export const AGENT_CHAT_ANSWER_QUOTE_CHARS = 120;
+
+/** GRN-2: a question of a Questions card, as the platform stores it (platform-client's `AgentChatQuestion`). */
+export type AgentChatPromptQuestion =
+  | { id: string; kind: 'choice'; text: string; options: readonly { id: string; label: string }[]; recommended: string | null; other: boolean }
+  | { id: string; kind: 'text'; text: string };
+
+/** GRN-2: the person's answers to a card (platform-client's `AgentChatAnswers`), checked against it by the platform. */
+export interface AgentChatPromptAnswers {
+  skipped: boolean;
+  answers: readonly { questionId: string; optionId?: string | undefined; text?: string | undefined }[];
+  note?: string | undefined;
+}
+
+/**
+ * GRN-2: an answer's Questions card as the conversation so far shows it (a new session reads what it asked), after the
+ * answer's own text.
+ */
+export function renderAgentChatQuestions(questions: readonly AgentChatPromptQuestion[]): string {
+  const lines = ['[You asked these questions in a Questions card and ended your turn:]'];
+  questions.forEach((q, i) => {
+    lines.push(`${i + 1}. ${oneLine(q.text)}`);
+    if (q.kind === 'choice') {
+      for (const o of q.options) lines.push(`   - ${oneLine(o.label)}${o.id === q.recommended ? ' (you recommended this)' : ''}`);
+      if (q.other) lines.push('   - (another answer in their own words)');
+    }
+  });
+  return lines.join('\n');
+}
+
+/**
+ * GRN-2: the person's message that answers or skips a card: what the agent reads as their words. Each question is
+ * quoted (at most `AGENT_CHAT_ANSWER_QUOTE_CHARS` characters) with its answer: the option chosen (and whether the agent
+ * recommended it), the answer written in a box, or "not answered"; then the note. A skip asks the agent to go on with
+ * assumptions it names.
+ */
+export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuestion[], given: AgentChatPromptAnswers): string {
+  const note = given.note?.replace(/\r\n?/g, '\n').trim() ?? '';
+  if (given.skipped) {
+    const lines = ['I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made.'];
+    if (note) lines.push('', 'My note:', note);
+    return lines.join('\n');
+  }
+  const byId = new Map(given.answers.map((a) => [a.questionId, a]));
+  const lines = ['My answers to your questions:', ''];
+  questions.forEach((q, i) => {
+    lines.push(`${i + 1}. ${cut(oneLine(q.text), AGENT_CHAT_ANSWER_QUOTE_CHARS)}`);
+    const a = byId.get(q.id);
+    const written = a?.text?.replace(/\r\n?/g, '\n').trim() ?? '';
+    const recommended = q.kind === 'choice' ? q.recommended : null;
+    const option = q.kind === 'choice' && a?.optionId ? q.options.find((o) => o.id === a.optionId) : undefined;
+    if (option) lines.push(`   Answer: ${oneLine(option.label)}${option.id === recommended ? ' (your recommendation)' : ''}`);
+    else if (written) lines.push(`   Answer${q.kind === 'choice' ? ' (none of the options)' : ''}: ${written.replace(/\n/g, '\n   ')}`);
+    else lines.push('   Not answered.');
+  });
+  if (note) lines.push('', 'My note:', note);
+  return lines.join('\n');
+}
 
 function documentTag(d: AgentChatPromptDocument, text: string | null): string[] {
   const attrs = [`id="${untrustedAttr(d.id)}"`, `kind="${untrustedAttr(d.kind)}"`, `title="${untrustedAttr(oneLine(d.title))}"`];
@@ -599,17 +673,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       `One answer makes at most ${limits.suggestions} suggestions, in at most ${limits.documents} documents, ${limits.comments} comments and ${limits.proposals} proposals. A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do, so that the person can ask for it in a new question.`,
       `In a comment, mention only people of the project, as @[Name](user:<their id>) with an id a tool gave you, and at most ${limits.mentions}; any other mention is left as a plain name.`,
       'After you used them, say in your answer what you suggested, commented and proposed, document by document.',
-      '',
-      '## Sources',
     );
   } else {
-    lines.push(
-      '- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.',
-      '',
-      '## Sources',
-    );
+    lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
+  if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
   lines.push(
+    '',
+    '## Sources',
     '',
     'Cite the source of each claim right after it, with one of these markers:',
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none.',

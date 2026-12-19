@@ -3365,6 +3365,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "overview",
             "service",
             "module",
+            "decision",
+            "category",
           ],
           "type": "string",
         },
@@ -3850,6 +3852,88 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose a deletion",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Ask the person questions",
+    },
+    "description": "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "questions": {
+          "description": "1 to 8 questions, the most important first",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "options": {
+                "description": "2 to 6 short answers to choose from; leave out for a question the person answers in their own words",
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "maxItems": 6,
+                "minItems": 2,
+                "type": "array",
+              },
+              "other": {
+                "description": "Also offer a box for another answer (multiple choice only)",
+                "type": "boolean",
+              },
+              "question": {
+                "description": "The question, one or two sentences",
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string",
+              },
+              "recommended": {
+                "description": "The index in options of the answer you recommend, if any",
+                "maximum": 5,
+                "minimum": 0,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "question",
+            ],
+            "type": "object",
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "questions",
+      ],
+      "type": "object",
+    },
+    "name": "ask_questions",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "asked": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "asked",
+      ],
+      "type": "object",
+    },
+    "title": "Ask the person questions",
   },
   {
     "annotations": {

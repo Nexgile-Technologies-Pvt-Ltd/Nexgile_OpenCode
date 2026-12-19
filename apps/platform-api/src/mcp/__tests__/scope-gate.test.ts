@@ -111,6 +111,8 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
   test('tools/list of an allow-listed client holds only its tools, and a call of another answers forbidden', async () => {
     // Stub modules for every tool, so the test does not depend on which tools have landed.
     const modules = SPECS_MCP_TOOL_NAMES.map((name) => defineSpecsTool(name, async () => ({ result: {} as never, text: name })))
+    let questionsOn = true
+    const deps = { app: { flags: { isEnabled: (key: string) => key !== 'specs.agent_questions' || questionsOn } } } as unknown as McpToolDeps
     const listed = async (clientId: string, scopes: string[] = ['specs:read', 'specs:write'], refused = 'update_work_item_status', turn = true) => {
       const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
       const ctx: McpToolContext = {
@@ -124,7 +126,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
         scope: newCallScope(),
         ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
       }
-      registerSpecsMcpTools(server, {} as McpToolDeps, ctx, modules)
+      registerSpecsMcpTools(server, deps, ctx, modules)
       const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
       const list = (await handlers.get('tools/list')!({ method: 'tools/list', params: {} }, {})) as { tools: Array<{ name: string }> }
       const forbidden = (await handlers.get('tools/call')!({ method: 'tools/call', params: { name: refused, arguments: {} } }, {})) as {
@@ -151,5 +153,13 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     const noTurn = await listed(SPECS_AGENT_CLIENT_ID, undefined, 'propose_document', false)
     expect(noTurn.names.filter((t) => t.startsWith('propose_'))).toEqual([])
     expect(noTurn.forbidden.structuredContent?.code).toBe('forbidden')
+    // GRN-2: the Questions card is a turn's too, with a read-only token as well; not listed while its kill switch is off
+    expect(reader.names).toContain('ask_questions')
+    expect(noTurn.names).not.toContain('ask_questions')
+    questionsOn = false
+    const switchedOff = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'ask_questions')
+    expect(switchedOff.names).not.toContain('ask_questions')
+    expect(switchedOff.names.sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => t !== 'ask_questions').sort())
+    expect(switchedOff.forbidden.structuredContent?.code).toBe('forbidden')
   })
 })

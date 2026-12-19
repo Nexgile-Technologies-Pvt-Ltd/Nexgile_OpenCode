@@ -666,8 +666,8 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
 
   it('lets Explore mode call only the read tools of the job\'s source, and keeps files and commands read-only', async () => {
     // AGT-2's chat writes (suggest_spec_change, comment_on_document, add_comment) are a chat turn's, never a job's: a
-    // job proposes its whole document as suggestions the person reviews
-    const REFUSED = [...SPEC_AGENT_CHAT_WRITE_TOOLS, 'update_work_item_status', 'link_pull_request', 'submit_feedback', 'create_suggestion', 'delete_spec', 'approve_document', 'preview_delete']
+    // job proposes its whole document as suggestions the person reviews; GRN-2's Questions card is a chat's too
+    const REFUSED = [...SPEC_AGENT_CHAT_WRITE_TOOLS, 'ask_questions', 'update_work_item_status', 'link_pull_request', 'submit_feedback', 'create_suggestion', 'delete_spec', 'approve_document', 'preview_delete']
     let decisions: Record<string, boolean> = {}
     const h = harness(t => {
       setTimeout(() => {

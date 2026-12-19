@@ -22,7 +22,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -241,7 +241,7 @@ describe('specs:agentChatSend', () => {
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(13)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(14)
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -292,8 +292,8 @@ describe('specs:agentChatSend', () => {
     for (const tool of ['read_spec_document', 'list_spec_documents', 'list_work_items', 'get_work_item', 'search_knowledge', 'read_knowledge_file', 'view_knowledge_image', 'list_feedback_themes', 'list_document_comments']) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(true)
     }
-    // AGT-2: the write tools of a turn, by exact name (the token's scope and turn decide whether they work)
-    for (const tool of SPEC_AGENT_CHAT_WRITE_TOOLS) {
+    // AGT-2: the write tools of a turn, by exact name (the token's scope and turn decide whether they work); GRN-2's card
+    for (const tool of [...SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_CHAT_ASK_TOOL]) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(true)
     }
     // a poisoned document asks for these: Explore mode refuses them (and the token and HND-01 would too)
@@ -304,6 +304,8 @@ describe('specs:agentChatSend', () => {
       'xadd_comment', 'add_comment_all', 'add_comments', 'suggest_spec_change_and_accept', 'comment_on_document2',
       // AGT-2.2: only the five proposal tools, by exact name
       'propose_delete_now', 'propose_', 'propose_anything', 'xpropose_delete', 'propose_documents',
+      // GRN-2: the card by its exact name only
+      'ask_questions_now', 'xask_questions', 'ask_question', 'ask_questionsx',
     ]) {
       expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(false)
     }
@@ -423,6 +425,86 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(idleMs + 300)
     expect(h.deleted.sort()).toEqual(['s1', 's2', 's3'])
     for (const c of [costly, slow, canceled]) expect(existsSync(sourceDir(c.chatId))).toBe(false)
+  })
+
+  // GRN-2: the Questions card ends the turn
+  it('ends the turn done with the text written before a successful ask_questions, ignores what comes after, and keeps the session for the answers', async () => {
+    const id = ids()
+    const slug = specAgentChatSourceSlug(id.chatId)
+    const h = harness((t) => {
+      if (t.message !== PROMPT) return void setTimeout(() => t.finish('Thanks, using PostgreSQL.'), 5)
+      setTimeout(() => {
+        t.setUsage({ inputTokens: 500, outputTokens: 80, costUsd: 0.002 })
+        t.activity({ type: 'text_delta', text: 'Two designs fit the requirements.' })
+        t.activity({ type: 'tool_start', toolName: `mcp__${slug}__ask_questions` })
+        // a sub-agent's call of the same name is not the main agent's card
+        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false, parentToolUseId: 'task-1' })
+        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false })
+        // the model goes on before the stop lands: not part of the answer
+        t.activity({ type: 'text_delta', text: 'I will assume PostgreSQL. SECRET-AFTER-CARD' })
+      }, 5)
+      // never finishes by itself: the runner stops it
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: 3000 }))
+    const done = await h.ended(id.messageId)
+    expect(done).toMatchObject({ kind: 'done', text: 'Two designs fit the requirements.', toolsUnreachable: false, usage: { costUsd: 0.002, toolCalls: 1 } })
+    expect(h.canceled).toEqual(['s1'])
+    expect(h.events(id.messageId).filter((e) => e.kind === 'delta').map((e) => e.text).join('')).toBe('Two designs fit the requirements.')
+    expect(h.logs.join('\n')).toContain('answered with questions')
+    expect(h.logs.join('\n')).not.toContain('SECRET-AFTER-CARD')
+    // the session is kept: the person's answers are its next message
+    expect(h.deleted).toEqual([])
+    expect(specAgentChatSessions()).toMatchObject({ running: 0 })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(id.messageId2)).toMatchObject({ kind: 'done', text: 'Thanks, using PostgreSQL.' })
+    expect(h.sent).toEqual([{ id: 's1', message: PROMPT }, { id: 's1', message: FOLLOW_UP }])
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1'])
+  })
+
+  it('goes on after an ask_questions call that failed, and ends done with the card even when nothing was written before it', async () => {
+    const failedCall = ids()
+    const slug = specAgentChatSourceSlug(failedCall.chatId)
+    const h = harness((t) => {
+      setTimeout(() => {
+        if (t.message === PROMPT) {
+          // refused (the kill switch, a bad argument): the agent asks in its text and finishes as usual
+          t.activity({ type: 'tool_result', toolName: `mcp__${specAgentChatSourceSlug(failedCall.chatId)}__ask_questions`, isError: true })
+          t.activity({ type: 'text_delta', text: 'Which database?' })
+          t.finish('Which database?')
+          return
+        }
+        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false })
+      }, 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(failedCall, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(failedCall.messageId)).toMatchObject({ kind: 'done', text: 'Which database?' })
+    expect(h.canceled).toEqual([])
+    const silent = ids()
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(silent, { prompt: 'card only', idleMs: SHORT_IDLE }))
+    expect(await h.ended(silent.messageId)).toMatchObject({ kind: 'done', text: '' })
+    expect(h.canceled).toEqual(['s2'])
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('stops at the cost limit even when the agent asked: the stop wins', async () => {
+    const id = ids()
+    const slug = specAgentChatSourceSlug(id.chatId)
+    const h = harness((t) => {
+      setTimeout(() => {
+        t.setUsage({ costUsd: 0.7 })
+        t.activity({ type: 'text_delta', text: 'Expensive.' })
+        t.activity({ type: 'tool_result', toolName: `mcp__${slug}__ask_questions`, isError: false })
+      }, 5)
+    }, { pollMs: 1 })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'cost_limit' })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('knows the card by its exact name under any source', () => {
+    expect(isSpecAgentChatAskTool('mcp__specs-chat-0123456789ab__ask_questions')).toBe(true)
+    for (const name of ['ask_questions', 'mcp__x__ask_questions_now', 'mcp__x__xask_questions', 'mcp__x__ask_question', null, 42]) expect(isSpecAgentChatAskTool(name)).toBe(false)
   })
 
   it('cancels a turn still being set up: no turn runs', async () => {

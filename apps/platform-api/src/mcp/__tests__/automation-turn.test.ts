@@ -49,6 +49,14 @@ describe("an automation's turn", () => {
     expect(automationToolRefusal(turn(null), 'propose_document')).toBeNull()
   })
 
+  test("GRN-2: the Questions card is never an automation's: hidden and refused, telling the agent to comment instead", () => {
+    const reason = "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
+    expect([automationToolRefusal(turn(), 'ask_questions'), automationHidesTool(turn(), 'ask_questions')]).toEqual([reason, true])
+    expect(automationToolRefusal(turn(automation({ tools: { ask_questions: 'allow' } })), 'ask_questions')).toBe(reason)
+    expect(automationToolRefusal(turn(automation({ runStatus: 'done' })), 'ask_questions')).toBe('This automation run has ended; nothing more can be done from it.')
+    expect(automationToolRefusal(turn(null), 'ask_questions')).toBeNull()
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')

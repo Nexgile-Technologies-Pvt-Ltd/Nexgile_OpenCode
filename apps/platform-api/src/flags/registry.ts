@@ -216,6 +216,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/service.ts (the send path) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.agent_questions',
+    description:
+      'The Ask the agent Questions card (GRN-2): while off, a chat turn is not offered the Specs tool ask_questions (not listed, so a call answers forbidden), so the agent asks in its answer\'s text; cards already asked can still be answered or skipped.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-chat/turns.ts (the prompt), mcp/tools/index.ts (tools/list) and mcp/tools/ask-questions.ts (each call)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

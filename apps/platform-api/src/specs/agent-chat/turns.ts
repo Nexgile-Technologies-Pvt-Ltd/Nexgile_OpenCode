@@ -31,6 +31,7 @@ import {
   agentChatHeadingSlugs,
   agentChatReferenceLines,
   buildAgentChatInstructions,
+  renderAgentChatQuestions,
   renderAgentChatTurn,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
@@ -65,10 +66,10 @@ export interface AgentChatTurnsDeps {
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /**
-   * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt) and AGT-2's `specs.agent_writes`
-   * (the turn's token may suggest, comment and propose).
+   * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
+   * (the turn's token may suggest, comment and propose) and GRN-2's `specs.agent_questions` (the Questions card).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -235,6 +236,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
   const writes = tools && deps.toolFlag('specs.agent_writes', { orgId: turn.orgId, userId: turn.userId })
+  const questionsOn = tools && deps.toolFlag('specs.agent_questions', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
@@ -272,9 +274,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         agentChatReferenceLines(refs.references, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable, budget })
       // each message within what the runner takes: the references' text gives way first
       const fit = (withTools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(referenceLines(withTools, budget)), Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS))
+      // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
       const messages: AgentChatTurnMessage[] = all
         .filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled'))
-        .map((m) => ({ role: m.role, text: m.text, ...(referencesOn && m.references.length > 0 ? { references: referenceSummaryOf(m.references) } : {}) }))
+        .map((m) => ({
+          role: m.role,
+          text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
+          ...(referencesOn && m.references.length > 0 ? { references: referenceSummaryOf(m.references) } : {}),
+        }))
       messages.push({ role: 'person', text: question.text })
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
@@ -291,7 +298,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         proposals: AGENT_CHAT_LIMITS.proposalsPerMessage,
         mentions: AGENT_CHAT_LIMITS.mentionsPerComment,
       }
-      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits })
+      // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
+      const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: writes, writeLimits, questionsAvailable: questions })
       const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
@@ -413,8 +422,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const ttlSeconds = Math.min(900, Math.ceil(env.config.chatTimeoutMs / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
       const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
-      const bound = p.writes ? { turn: { chatId: turn.chatId, messageId: turn.messageId } } : {}
-      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), ...bound })).accessToken
+      // bound to the turn in every case: the turn's own tools (AGT-2.2's proposals, GRN-2's questions) are listed only
+      // for a token bound to a turn, and each checks that turn's answer
+      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId } })).accessToken
     }
     const request: SpecAgentChatRequest = { ...p.request, ...(token ? { mcp: { url: deps.mcpUrl, token } } : {}) }
     // The subscription is opened before the call, so no event can come before it.

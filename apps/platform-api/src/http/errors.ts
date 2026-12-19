@@ -77,6 +77,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   chat_full: 'This chat is full. Start a new chat.',
   proposal_applied: 'This proposal was applied already.',
   confirmation_required: 'Moving or deleting needs a confirmation: send confirm: true once the person confirmed.',
+  questions_closed: 'These questions were answered or skipped already, or a later message closed them.',
   too_many_items: 'A check against code reads at most 100 work items: choose fewer.',
   no_repository: 'The project has no connected repository, so there is no code to check.',
   stale: 'The work item changed since the check, or the proposal was rejected: it can no longer be accepted.',

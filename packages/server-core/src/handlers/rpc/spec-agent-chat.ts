@@ -24,6 +24,9 @@
  *   `delta` events with the text written so far (every 100 ms at most; sub-agents' text is left out, a tool call starts
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
  *   asked about, or `error`.
+ * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
+ *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
+ *   in their next message, in the same session.
  *
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
@@ -34,6 +37,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   checkSpecAgentChatRequest,
+  isSpecAgentChatAskTool,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
   SPEC_AGENT_CHAT_TOOL_PATTERNS,
@@ -294,6 +298,9 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let wrote = false
     let paragraph = false
     let toolCalls = 0
+    // GRN-2: all of it, for an answer that ends with a Questions card (stopped then, so the session gives no final text)
+    let written = ''
+    let asked = false
     const flush = () => {
       if (!pending) return
       const text = pending
@@ -301,16 +308,21 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       push({ kind: 'delta', text })
     }
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
-      const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown }
-      if (e.parentToolUseId) return
+      const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown }
+      // what the main agent does after its Questions card is not part of the answer
+      if (e.parentToolUseId || asked) return
       if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
-        if (paragraph && wrote) pending += '\n\n'
+        const text = `${paragraph && wrote ? '\n\n' : ''}${e.text}`
         paragraph = false
-        pending += e.text
+        pending += text
+        written += text
         wrote = true
       } else if (e.type === 'tool_start') {
         toolCalls++
         paragraph = true
+      } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName) && e.isError !== true) {
+        asked = true
+        void endAfterQuestions()
       }
     })
     const flushTimer = setInterval(flush, deltaMs)
@@ -323,6 +335,16 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         await sessions.cancelProcessing(sessionId, true)
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not stop session ${sessionId}: ${errName(err)}`)
+      }
+    }
+    /** GRN-2: the card is shown; the turn ends here (not a stop: the answer is done). */
+    const endAfterQuestions = async () => {
+      if (stopReason) return
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} asked its questions; the turn ends`)
+      try {
+        await sessions.cancelProcessing(sessionId, true)
+      } catch (err) {
+        log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not end session ${sessionId} after its questions: ${errName(err)}`)
       }
     }
     kept.running = { messageId: req.messageId, start, stop }
@@ -362,11 +384,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       let failed = false
+      // GRN-2: an answer that asked is the text written before its card, however the session ended after it
+      const answer = asked ? written : reply
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
-      else if (failure !== undefined || reply === undefined) {
+      else if (answer === undefined || (!asked && failure !== undefined)) {
         failed = true
         push({ kind: 'error', error: 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
-      } else if (reply.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
+      } else if (answer.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
         failed = true
         push({ kind: 'error', error: 'turn_failed', detail: 'reply_too_large', usage, toolsUnreachable })
       } else {
@@ -375,10 +399,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           const commit = await readCommit(join(req.workingDirectory as string, repository)).catch(() => null)
           if (commit) commits[repository] = commit
         }
-        push({ kind: 'done', text: reply, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}) })
+        push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}) })
       }
       log.info(
-        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${toolCalls} tool calls`,
+        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${toolCalls} tool calls`,
       )
       kept.running = null
       // a session whose turn broke is not used again; any other is kept for a follow-up

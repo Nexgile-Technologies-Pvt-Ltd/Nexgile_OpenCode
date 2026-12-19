@@ -83,6 +83,8 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   if (!a) return null
   if (a.runStatus === null) return 'This automation run is gone (the automation was deleted); nothing more can be done from it.'
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
+  // GRN-2: nobody answers questions in an automation's chat (its first message says to leave them as comments)
+  if (tool === 'ask_questions') return "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
   // AGT-2.2: a proposal waits for the person reading the answer, and nobody reads an automation's chat
   if (isChatOnlyTool(tool)) return `${tool} makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.`
   const policy = automationToolPolicy(turn, tool)

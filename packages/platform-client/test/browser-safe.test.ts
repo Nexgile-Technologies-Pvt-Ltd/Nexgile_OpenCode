@@ -180,6 +180,12 @@
  * call, add 3,728 bytes minified and 742 gzip (327,065 and 79,345 on Linux before them, with WI-4; 330,793 and 80,087
  * with them). With AGT-2.3, AGT-4.1 and TST-1.3 beside them the own code is 333,010 and 80,401, past 322 KB and 78 KB.
  * The budgets are now 326 KB and 79 KB.
+ *
+ * GRN-2: the Questions card's schemas (a question, the card, an answer, the answers, `questions`, `answers` and
+ * `needsInput` on the chat and its messages, the send body that takes answers instead of text), the `ask_questions`
+ * tool and the `questions_closed` error, which the chat's card calls, add 1,642 bytes minified and 376 gzip (333,010
+ * and 80,401 on Linux before them, with DOC-3; 334,652 and 80,777 with them), past 326 KB. The budgets are now 330 KB
+ * and 80 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -195,7 +201,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 326 * 1024, gzipBytes: 79 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 330 * 1024, gzipBytes: 80 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -17,7 +17,7 @@ import { principal } from './helpers.ts'
 
 const REPO = join(import.meta.dir, '../../../../..')
 
-/** The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools too). */
+/** The tools as listed; with `turn`, as an Ask the agent turn sees them (AGT-2.2's proposal tools and GRN-2's card too). */
 async function listedTools(turn = true): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
   const ctx: McpToolContext = {
@@ -31,7 +31,8 @@ async function listedTools(turn = true): Promise<Array<Record<string, unknown>>>
     scope: newCallScope(),
     ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
   }
-  registerSpecsMcpTools(server, {} as McpToolDeps, ctx)
+  // GRN-2: the Questions card is listed while its kill switch is on
+  registerSpecsMcpTools(server, { app: { flags: { isEnabled: () => true } } } as unknown as McpToolDeps, ctx)
   const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
   const list = (await handlers.get('tools/list')!({ method: 'tools/list', params: {} }, {})) as { tools: Array<Record<string, unknown>> }
   // as the wire carries it
@@ -45,8 +46,8 @@ describe('the tools clients see', () => {
     expect(tools).toMatchSnapshot()
   })
 
-  test('AGT-2.2: without an Ask the agent turn, the proposal tools are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'])
+  test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card) are not listed', async () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n)))
   })

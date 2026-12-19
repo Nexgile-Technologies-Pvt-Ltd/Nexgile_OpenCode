@@ -27,6 +27,7 @@ import {
   AGENT_CHAT_CONFIRMED_KINDS,
   AGENT_CHAT_LIMITS,
   WORK_ITEM_LIMITS,
+  type AgentChatAnswers,
   type AgentChatApplied,
   type AgentChatDocumentType,
   type AgentChatTargetType,
@@ -36,7 +37,14 @@ import {
   type AgentChatReference,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
-import { agentChatChangeForms, extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
+import {
+  agentChatChangeForms,
+  extractAgentChatProposals,
+  parseAgentChatCitations,
+  removeAgentChatMarkers,
+  renderAgentChatAnswers,
+  type AgentChatRawProposal,
+} from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -71,7 +79,8 @@ import {
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
-import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { checkedAnswers } from './questions.ts'
+import { lastMessage, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -209,13 +218,16 @@ export interface SentMessage {
   answer: AgentChatMessageRow
 }
 
-/**
- * AGT-1: what a question is about: absent, the chat's own context (when the person may still read it); null, none.
- * AGT-4: the items it points the agent at (references.ts).
- */
 export interface SendOptions {
+  /** AGT-1: what a question is about: absent, the chat's own context (when the person may still read it); null, none. */
   context?: AgentChatMessageContext | null | undefined
+  /** AGT-4: the items it points the agent at (references.ts). */
   references?: readonly AgentChatReference[] | undefined
+  /**
+   * GRN-2: the answers to the chat's Questions card, or its skip, instead of a question (`text` is not read): the card
+   * must be the chat's last message (else 409 `questions_closed`), and the platform writes the message from them.
+   */
+  answers?: AgentChatAnswers | undefined
 }
 
 /**
@@ -223,9 +235,11 @@ export interface SendOptions {
  * question and the answer as they are once the turn started (or ended, without a runner).
  */
 export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string, opts: SendOptions = {}): Promise<SentMessage> {
-  const question = text.replace(/\r\n?/g, '\n')
-  if (!question.trim()) throw invalid('body.text', 'must not be empty')
-  if ([...question].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
+  const typed = text.replace(/\r\n?/g, '\n')
+  if (!opts.answers) {
+    if (!typed.trim()) throw invalid('body.text', 'must not be empty')
+    if ([...typed].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
+  }
   const cap = env.config.chatMaxCostUsd
   const stored = await env.db.withOrg(
     orgId,
@@ -250,6 +264,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       }
       const references = asked.length > 0 ? await checkedReferences(tx, reader, asked) : []
       if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+      // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
+      // first one's message is the last one after it); the platform writes them as the person's words
+      let question = typed
+      let answers: AgentChatAnswers | null = null
+      if (opts.answers) {
+        const card = await lastMessage(tx, chatId)
+        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !card.questions) throw new ApiError('questions_closed')
+        answers = checkedAnswers(card.questions, opts.answers)
+        question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
+      }
       // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
       await refuseWhenNotReady(tx, chat.projectId)
       if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
@@ -275,9 +299,9 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
-                  ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${at}, ${at})`
+                  ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb, ${at}, ${at})`
         await tx.named('specs.agent_chat.insert_answer')`
           insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
           values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`
@@ -499,6 +523,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     update spec_agent_chat_messages set
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
+      questions = case when ${input.status}::text = 'done' then questions end,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
@@ -524,6 +549,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
         tools_unreachable: toolsUnreachable,
         citation_count: citations.length,
         proposal_count: proposals.length,
+        question_count: input.status === 'done' ? (message.questions?.length ?? 0) : 0,
         duration_ms: durationMs,
       },
     },

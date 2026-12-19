@@ -15,7 +15,8 @@
  * suggestion), `comment_on_document` (a comment thread) and `add_comment` (a comment in a work item's discussion). Never
  * `update_work_item_status`, `link_pull_request` or `submit_feedback`: they change items or send things without a
  * person's review. AGT-2.2 adds the five proposal tools (`propose_document`, `propose_work_items`, `propose_rename`,
- * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies.
+ * `propose_move`, `propose_delete`): they only add a proposal to the turn's answer, which the person applies. GRN-2
+ * adds `ask_questions` (read access: it changes nothing of the project, only adds a Questions card to the turn's answer).
  *
  * The proposal tools are the chat's alone (`chatOnly` in `SPECS_MCP_TOOLS`): no other client lists or calls them, and
  * the chat's client only with a token bound to a turn (tools/index.ts).
@@ -26,7 +27,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1). */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1), and GRN-2's Questions card. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -42,6 +43,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
+  'ask_questions',
 ] as const)
 
 /**

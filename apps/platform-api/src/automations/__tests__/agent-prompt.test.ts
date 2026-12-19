@@ -8,6 +8,7 @@ import { AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
 import { agentTurnEnd, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
+  AGENT_PROMPT_READ_TOOLS,
   AGENT_PROMPT_TOOLS,
   AGENT_PROMPT_WRITE_TOOLS,
   AGENT_WRITE_ACTIONS,
@@ -25,7 +26,11 @@ const action = (tools: Record<string, 'allow' | 'confirm' | 'deny'> = {}) => ({ 
 
 describe('the tools of an agent_prompt action', () => {
   test("they are the project agent's: its read tools, then its three writes, each write with the permission its MCP tool checks", () => {
-    expect(AGENT_PROMPT_TOOLS).toEqual([...SPECS_AGENT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
+    expect(AGENT_PROMPT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
+    // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer)
+    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['ask_questions'])
+    expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])
+    for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
     expect(Object.keys(AGENT_WRITE_ACTIONS).sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
     expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])

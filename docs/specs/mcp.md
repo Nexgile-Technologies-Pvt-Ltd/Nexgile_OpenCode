@@ -53,7 +53,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The five proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2) are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
-  either, and a call is refused: nobody reads an automation's chat to apply a proposal.
+  either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
+  Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
   One answer writes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one, the write
   answers `limit_reached` with `details.limit` (`suggestions_per_turn`, `documents_per_turn`, `comments_per_turn`)
   and `details.max`. A turn's writes do not count in the 60 writes an hour of a sign-in (below); its calls still
@@ -342,6 +343,20 @@ pull requests or links are linked), a comment becomes "Comment deleted". Needs t
 document or a work item: a project Admin or Owner; a comment: its author, while they may comment there). Errors:
 `forbidden`, `not_found`, `limit_reached`, `request_id_reused`.
 
+### `ask_questions`
+
+Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
+ends the turn: `questions` is 1 to 8 entries, each a `question` (one line, up to 500 characters) with `options` (2 to 6
+short answers of up to 200 characters, none repeated) or without them (the person answers in their own words, up to
+2,000 characters); `recommended` is the index of the option the agent recommends, and `other` offers a box for another
+answer. The answer is `asked` (how many questions the card shows). A turn asks once: a second call answers
+`forbidden`. The person answers some or all of the questions (and may add a note) or skips them, and the agent reads
+that as their next message ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). It needs no `specs:write`: it
+changes nothing of the project. Not listed for any other caller, for an automation's turn (nobody reads its chat; it
+leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
+person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
+`recommended` or `other` without options), `feature_disabled`.
+
 ### `submit_feedback`
 
 Write (SAG-05). Sends feedback to a `project`'s inbox (key or id, with `organisation` optional), where the team triages
@@ -409,6 +424,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (GRN-2):** `ask_questions`, a read tool (`specs:read`) of a person's Ask the agent turn only: not listed
+  for any other caller, an automation's turn, or while the kill switch `specs.agent_questions` is off, and not named in
+  the instructions (the chat's prompt names it).
 - **2026-12 (AGT-2.2):** `propose_document`, `propose_work_items`, `propose_rename`, `propose_move` and
   `propose_delete`, write tools (`specs:write`) of an Ask the agent turn only: not listed for any other caller, and not
   named in the instructions (the chat's prompt names them).

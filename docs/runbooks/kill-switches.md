@@ -261,6 +261,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   for one organisation), then `set specs.agent_chat_references --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md).
 
+### specs.agent_questions
+
+- **When**: Ask the agent's Questions card (GRN-2) misbehaves: the agent asks where it should answer, asks the same
+  thing again and again, or a card does not show and leaves chats stuck on "needs input".
+- **What people see**: a new turn is not told about the Specs tool `ask_questions`, so the agent asks its questions in
+  the answer's text, as before GRN-2; the tool is not listed, and a call answers `forbidden` while the turn goes on.
+  **Keeps working**: cards already asked (the person answers or skips them, and the agent reads the answers), and the
+  rest of the chat.
+- **Command and back on**: `kill specs.agent_questions` (or `set specs.agent_questions --deny-org <slug>` for one
+  organisation), then `set specs.agent_questions --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

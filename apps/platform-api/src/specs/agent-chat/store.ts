@@ -14,6 +14,8 @@ import type {
   AgentChatMessageRole,
   AgentChatMessageStatus,
   AgentChatProposal,
+  AgentChatAnswers,
+  AgentChatQuestions,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -37,6 +39,8 @@ export interface AgentChatRow {
   automationName: string | null
   automationRunId: string | null
   automationMessageId: string | null
+  /** GRN-2: the chat's last message is a Questions card nobody answered or skipped yet. */
+  needsInput: boolean
 }
 
 export interface AgentChatMessageRow {
@@ -59,14 +63,20 @@ export interface AgentChatMessageRow {
   context: MessageContext | null | undefined
   /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
   references: StoredReference[]
+  /** GRN-2: an answer's Questions card (null: it asked nothing). */
+  questions: AgentChatQuestions | null
+  /** GRN-2: on a person's message that answered or skipped a card, the answers as given (null on any other). */
+  answers: AgentChatAnswers | null
   createdAt: Date
   finishedAt: Date | null
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers'> & {
   context: unknown
   refs: unknown
+  questions: unknown
+  answers: unknown
   maxCostUsd: string | null
   costUsd: string | null
   citations: unknown
@@ -85,30 +95,40 @@ const messageOf = ({ refs, ...r }: RawMessage): AgentChatMessageRow => ({
   costUsd: num(r.costUsd),
   context: r.role === 'person' ? messageContextOf(r.context) : undefined,
   references: r.role === 'person' ? storedReferencesOf(refs) : [],
+  questions: Array.isArray(r.questions) && r.questions.length > 0 ? (r.questions as AgentChatQuestions) : null,
+  answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
 })
 
-/** AUTO-1: the chat's automation, its name, its run and the run's turn (a chat of `c`). */
-const automationColumns = (tx: OrgTx) =>
-  tx.fragment`c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
-    (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName"`
+/** A message's columns (of `spec_agent_chat_messages` without an alias), as `RawMessage`. */
+const messageColumns = (tx: OrgTx) =>
+  tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
+    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
+    questions, answers, created_at as "createdAt", finished_at as "finishedAt"`
+
+/**
+ * A chat's columns (of `spec_agent_chats c`), as `RawChat`: its message count, whether an answer streams, AUTO-1's
+ * automation, its name, its run and the run's turn, and GRN-2's `needsInput` (the last message is an answer that ended
+ * with a Questions card; the person's answers or skip come after it).
+ */
+const chatColumns = (tx: OrgTx) =>
+  tx.fragment`c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
+    c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
+    (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
+    exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
+    c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
+    (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
+    coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
+              where m.org_id = c.org_id and m.chat_id = c.id order by m.created_at desc, m.id desc limit 1), false) as "needsInput"`
 
 /** A chat of the transaction's organisation (deleted ones too; `lock` takes its row lock), or null. */
 export async function readChat(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.read_lock')<RawChat>`
-        select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
-               c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
-               (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
-               ${automationColumns(tx)}
+        select ${chatColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}
         for update of c`
     : await tx.named('specs.agent_chat.read')<RawChat>`
-        select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
-               c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
-               (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-               exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
-               ${automationColumns(tx)}
+        select ${chatColumns(tx)}
         from spec_agent_chats c where c.id = ${chatId} and c.org_id = ${tx.orgId}`
   return rows[0] ? chatOf(rows[0]) : null
 }
@@ -146,11 +166,7 @@ export function decodeChatCursor(cursor: string): { updatedAt: Date; id: string 
 export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ items: AgentChatRow[]; nextCursor: string | null }> {
   const after = input.cursor ? decodeChatCursor(input.cursor) : null
   const rows = await tx.named('specs.agent_chat.list')<RawChat>`
-    select c.id, c.org_id as "orgId", c.project_id as "projectId", c.user_id as "userId", c.title, c.context,
-           c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt",
-           (select count(*)::int from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id) as "messageCount",
-           exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
-           ${automationColumns(tx)}
+    select ${chatColumns(tx)}
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
       and (${input.documentId ?? null}::text is null or c.context->>'documentId' = ${input.documentId ?? null}::text)
@@ -165,9 +181,7 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
 /** The chat's messages, oldest first. */
 export async function readMessages(tx: OrgTx, chatId: string): Promise<AgentChatMessageRow[]> {
   const rows = await tx.named('specs.agent_chat.messages')<RawMessage>`
-    select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-               created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages
+    select ${messageColumns(tx)} from spec_agent_chat_messages
     where org_id = ${tx.orgId} and chat_id = ${chatId}
     order by created_at, id`
   return rows.map(messageOf)
@@ -177,13 +191,19 @@ export async function readMessages(tx: OrgTx, chatId: string): Promise<AgentChat
 export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: boolean } = {}): Promise<AgentChatMessageRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.message_lock')<RawMessage>`
-        select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-               created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} for update`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} for update`
     : await tx.named('specs.agent_chat.message')<RawMessage>`
-        select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-               created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
+  return rows[0] ? messageOf(rows[0]) : null
+}
+
+/** GRN-2: the chat's last message (the one a Questions card must be to take answers), or null. */
+export async function lastMessage(tx: OrgTx, chatId: string): Promise<AgentChatMessageRow | null> {
+  const rows = await tx.named('specs.agent_chat.last_message')<RawMessage>`
+    select ${messageColumns(tx)} from spec_agent_chat_messages
+    where org_id = ${tx.orgId} and chat_id = ${chatId}
+    order by created_at desc, id desc
+    limit 1`
   return rows[0] ? messageOf(rows[0]) : null
 }
 
@@ -191,13 +211,9 @@ export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: b
 export async function streamingMessage(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatMessageRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.streaming_lock')<RawMessage>`
-        select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-               created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming' for update`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming' for update`
     : await tx.named('specs.agent_chat.streaming')<RawMessage>`
-        select id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-               tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, context, refs,
-               created_at as "createdAt", finished_at as "finishedAt" from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming'`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming'`
   return rows[0] ? messageOf(rows[0]) : null
 }
 
@@ -220,6 +236,7 @@ export function chatJson(c: AgentChatRow): AgentChat {
     automation: c.automationId && c.automationName !== null ? { id: c.automationId, name: c.automationName, runId: c.automationRunId } : null,
     messageCount: c.messageCount,
     streaming: c.streaming,
+    needsInput: c.needsInput,
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }
@@ -239,6 +256,8 @@ export function messageJson(m: AgentChatMessageRow): AgentChatMessage {
     toolsUnreachable: m.toolsUnreachable,
     ...(m.context !== undefined ? { context: m.context } : {}),
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
+    ...(m.questions ? { questions: m.questions } : {}),
+    ...(m.answers ? { answers: m.answers } : {}),
     costUsd: m.costUsd,
     model: m.model,
     createdAt: iso(m.createdAt),

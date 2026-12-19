@@ -130,7 +130,8 @@ beforeAll(async () => {
         return { added: [], removed: [] }
       },
     },
-    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : false),
+    // GRN-2's Questions card is on: an automation's turn still neither hears of it nor lists it
+    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : key === 'specs.agent_questions'),
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -575,10 +576,20 @@ describe('a run', () => {
     const run = await started((await runNow(a.id)).id)
     const [question] = await messagesOf(run.chatId)
     expect(question!.text).not.toContain('propose_')
+    // GRN-2: nobody answers questions in an automation's chat; its first message says to comment instead
+    expect(run.turn.req.prompt).not.toContain('ask_questions')
+    expect(question!.text).toContain('Where you would ask a person a question, leave it as a comment')
     await asAgent(run.turn, async (c) => {
       const names = await toolNames(c)
       expect(names).toContain('comment_on_document')
       expect(names.filter((n) => n.startsWith('propose_'))).toEqual([])
+      expect(names).not.toContain('ask_questions')
+      const ask = await tool(c, 'ask_questions', { questions: [{ question: 'Which one?' }] })
+      expect([codeOf(ask), messageOf(ask)]).toEqual([
+        'forbidden',
+        "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer.",
+      ])
+      expect(((await w.t.admin`select questions from spec_agent_chat_messages where id = ${run.messageId}`) as Array<{ questions: unknown }>)[0]!.questions).toBeNull()
       const refused = await tool(c, 'propose_document', { type: 'note', name: 'From an automation', summary: 'Should not exist', markdown: '# Hi' })
       expect(codeOf(refused)).toBe('forbidden')
       expect(messageOf(refused)).toBe("propose_document makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.")

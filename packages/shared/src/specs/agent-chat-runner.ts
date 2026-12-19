@@ -227,11 +227,24 @@ export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
 ];
 
 /**
+ * GRN-2: the tool that shows the person a Questions card. The runner ends the turn once a call of the main agent
+ * succeeded (the answer is the text written before it); the person's answers come as the next message.
+ */
+export const SPEC_AGENT_CHAT_ASK_TOOL = 'ask_questions';
+
+/** True for the chat's `ask_questions` as the session names it (`mcp__<slug>__ask_questions`). */
+export function isSpecAgentChatAskTool(toolName: unknown): boolean {
+  return typeof toolName === 'string' && toolName.endsWith(`__${SPEC_AGENT_CHAT_ASK_TOOL}`);
+}
+
+/**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
- * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), and the write and proposal tools of AGT-2
- * by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes refuse the rest anyway.
+ * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
+ * GRN-2's `ask_questions` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
+ * refuse the rest anyway.
  */
 export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   ...SPEC_AGENT_READ_TOOL_PATTERNS,
   ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
+  `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
 ];

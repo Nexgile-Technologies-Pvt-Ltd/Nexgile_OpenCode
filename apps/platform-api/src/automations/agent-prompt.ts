@@ -22,8 +22,11 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
 /** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter((t) => !isChatOnlyTool(t)))
 
+/** The project agent's reads an automation may use: all but GRN-2's ask_questions, which waits for a person too. */
+export const AGENT_PROMPT_READ_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_READ_TOOLS.filter((t) => !isChatOnlyTool(t)))
+
 /** The tools a policy may name: the project agent's read tools, then its writes. */
-export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...SPECS_AGENT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
+export const AGENT_PROMPT_TOOLS: readonly string[] = Object.freeze([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
 
 /** The permission each write of the project agent needs (as the MCP tool checks it as the person). */
 export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object.freeze({

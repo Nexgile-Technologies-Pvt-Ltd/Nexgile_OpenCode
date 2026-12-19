@@ -508,6 +508,31 @@ const ProposeDeleteInput = z
   })
   .refine(exactlyOne(['spec', 'document', 'item', 'comment']), { message: 'give exactly one of spec, document, item and comment' })
 
+/** GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. */
+const AskedQuestion = z
+  .strictObject({
+    question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('The question, one or two sentences'),
+    options: z
+      .array(z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars))
+      .min(AGENT_CHAT_LIMITS.optionsMin)
+      .max(AGENT_CHAT_LIMITS.optionsMax)
+      .optional()
+      .describe('2 to 6 short answers to choose from; leave out for a question the person answers in their own words'),
+    recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index in options of the answer you recommend, if any'),
+    other: z.boolean().optional().describe('Also offer a box for another answer (multiple choice only)'),
+  })
+  .refine((q) => q.options !== undefined || (q.recommended === undefined && q.other === undefined), { message: 'recommended and other go with options' })
+  .refine((q) => q.recommended === undefined || (q.options !== undefined && q.recommended < q.options.length), { message: 'recommended is the index of one of the options' })
+
+const AskQuestionsInput = z.strictObject({
+  questions: z.array(AskedQuestion).min(1).max(AGENT_CHAT_LIMITS.questionsPerCard).describe('1 to 8 questions, the most important first'),
+})
+
+const AskQuestionsOutput = z.strictObject({
+  /** How many questions the card shows. */
+  asked: z.number().int().min(1).max(AGENT_CHAT_LIMITS.questionsPerCard),
+})
+
 const Name = z.string().max(200)
 const Url = z.string().max(2048)
 const ItemKey = z.string().max(16)
@@ -827,7 +852,7 @@ export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O exten
   output: O
   /** Writes that give the same result when repeated (MCP's `idempotentHint`). */
   idempotent?: boolean
-  /** AGT-2.2: listed and answered only in an Ask the agent turn (they add to the turn's answer). */
+  /** AGT-2.2: listed and answered only in an Ask the agent turn (they add to the turn's answer; GRN-2's questions too). */
   chatOnly?: boolean
 }
 
@@ -839,7 +864,7 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * Every tool of the server. SPC-14 added `search_specs`, SAG-02 `search_knowledge` and `read_knowledge_file`, SAG-05
  * `submit_feedback` and `list_feedback_themes`, KB-1 `view_knowledge_image`, AGT-2 `list_document_comments` and
  * `comment_on_document`, TST-1 `list_test_cases` and `get_test_case`, AGT-2.2 the five `propose_` tools of an Ask the
- * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`).
+ * agent turn (their modules are in platform-api's `SPECS_MCP_TOOL_MODULES`), GRN-2 the turn's `ask_questions`.
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -1032,6 +1057,15 @@ export const SPECS_MCP_TOOLS = {
       "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
     input: ProposeDeleteInput,
     output: ProposalOutput,
+  }),
+  ask_questions: tool({
+    access: 'read',
+    chatOnly: true,
+    title: 'Ask the person questions',
+    description:
+      "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
+    input: AskQuestionsInput,
+    output: AskQuestionsOutput,
   }),
   submit_feedback: tool({
     access: 'write',

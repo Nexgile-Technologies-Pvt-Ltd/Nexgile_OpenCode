@@ -1,14 +1,20 @@
 /**
  * SAG-09's schemas and routes: what a person may send, what an answer may carry (citations that lead only to http(s)
- * addresses, proposals with their ids), and the routes' shapes; EDT-1's changes of a chat across documents.
+ * addresses, proposals with their ids), and the routes' shapes; EDT-1's changes of a chat across documents; GRN-2's
+ * Questions card (the tool's input, the card as stored, the answers a person sends, the chat's `needsInput`).
  */
 import { describe, expect, test } from 'bun:test'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_DECIDE_CODES,
   AGENT_CHAT_ERROR_CODES,
   AGENT_CHAT_LIMITS,
+  AgentChat,
+  AgentChatAnswers,
   AgentChatChanges,
   AgentChatCitation,
+  AgentChatQuestion,
+  AgentChatQuestions,
   AgentChatMessage,
   AgentChatMessageReference,
   AgentChatProposal,
@@ -253,5 +259,89 @@ describe("EDT-1: a chat's changes across documents", () => {
     expect([...AGENT_CHAT_DECIDE_CODES]).toEqual(['forbidden', 'document_locked', 'not_found', 'unavailable'])
     expect(DecideAgentChatChangesResult.safeParse({ ...result, documents: [{ ...result.documents[1], code: 'quota' }] }).success).toBe(false)
     expect(DecideAgentChatChangesResult.safeParse({ ...result, documents: [{ ...result.documents[0], skipped: [{ id: ID, reason: 'because' }] }] }).success).toBe(false)
+  })
+})
+
+describe('GRN-2: the Questions card', () => {
+  const ask = (questions: unknown[]) => SPECS_MCP_TOOLS.ask_questions.input.safeParse({ questions }).success
+  const choice = (n: number, extra: Record<string, unknown> = {}) => ({ question: 'Which database?', options: Array.from({ length: n }, (_, i) => `Option ${i + 1}`), ...extra })
+
+  test('the tool takes 1 to 8 questions, each free text or 2 to 6 options with at most one recommended', () => {
+    expect(ask([{ question: 'What should the limit be?' }])).toBe(true)
+    expect(ask([choice(2), choice(6, { recommended: 5, other: true })])).toBe(true)
+    expect(ask(Array.from({ length: 8 }, () => choice(3)))).toBe(true)
+    expect(ask([])).toBe(false)
+    expect(ask(Array.from({ length: 9 }, () => choice(3)))).toBe(false)
+    expect(ask([choice(1)])).toBe(false)
+    expect(ask([choice(7)])).toBe(false)
+    // the recommendation is one of the options, and goes with options only, as does the other box
+    expect(ask([choice(3, { recommended: 3 })])).toBe(false)
+    expect(ask([choice(3, { recommended: -1 })])).toBe(false)
+    expect(ask([choice(3, { recommended: 1.5 })])).toBe(false)
+    expect(ask([{ question: 'Free?', recommended: 0 }])).toBe(false)
+    expect(ask([{ question: 'Free?', other: true }])).toBe(false)
+    expect(ask([choice(3, { recommended: [0, 1] })])).toBe(false)
+  })
+
+  test('the tool limits the lengths and takes nothing else', () => {
+    expect(ask([{ question: 'q'.repeat(AGENT_CHAT_LIMITS.questionChars) }])).toBe(true)
+    expect(ask([{ question: 'q'.repeat(AGENT_CHAT_LIMITS.questionChars + 1) }])).toBe(false)
+    expect(ask([{ question: '' }])).toBe(false)
+    expect(ask([{ question: 'Which?', options: ['o'.repeat(AGENT_CHAT_LIMITS.optionChars), 'b'] }])).toBe(true)
+    expect(ask([{ question: 'Which?', options: ['o'.repeat(AGENT_CHAT_LIMITS.optionChars + 1), 'b'] }])).toBe(false)
+    expect(ask([{ question: 'Which?', options: ['', 'b'] }])).toBe(false)
+    expect(ask([{ question: 'Which?', kind: 'choice' }])).toBe(false)
+    expect(SPECS_MCP_TOOLS.ask_questions.input.safeParse({ questions: [{ question: 'Why?' }], chatId: ID }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.ask_questions.access).toBe('read')
+    expect(SPECS_MCP_TOOLS.ask_questions.chatOnly).toBe(true)
+  })
+
+  test('a stored question: ids q1 to q8 and a to f, a choice with its recommendation and other box, or free text', () => {
+    const q: AgentChatQuestion = { id: 'q1', kind: 'choice', text: 'Which database?', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }], recommended: 'a', other: true }
+    expect(AgentChatQuestion.parse(q)).toEqual(q)
+    expect(AgentChatQuestion.parse({ id: 'q8', kind: 'text', text: 'Anything else?' })).toEqual({ id: 'q8', kind: 'text', text: 'Anything else?' })
+    for (const id of ['q0', 'q9', 'Q1', 'q10', '1']) expect(AgentChatQuestion.safeParse({ ...q, id }).success).toBe(false)
+    expect(AgentChatQuestion.safeParse({ ...q, recommended: 'g' }).success).toBe(false)
+    expect(AgentChatQuestion.safeParse({ ...q, options: [{ id: 'a', label: 'One' }] }).success).toBe(false)
+    expect(AgentChatQuestion.safeParse({ id: 'q1', kind: 'text', text: 'Why?', options: [] }).success).toBe(false)
+    expect(AgentChatQuestions.safeParse([]).success).toBe(false)
+    expect(AgentChatQuestions.safeParse(Array.from({ length: 9 }, (_, i) => ({ id: `q${(i % 8) + 1}`, kind: 'text', text: 'Why?' }))).success).toBe(false)
+  })
+
+  test('answers name the card, default to no skip and none, and limit their text and note to 2,000 code points', () => {
+    expect(AgentChatAnswers.parse({ messageId: ID })).toEqual({ messageId: ID, skipped: false, answers: [] })
+    const long = (n: number) => AgentChatAnswers.safeParse({ messageId: ID, answers: [{ questionId: 'q1', text: '😀'.repeat(n) }] }).success
+    expect(long(AGENT_CHAT_LIMITS.answerChars)).toBe(true)
+    expect(long(AGENT_CHAT_LIMITS.answerChars + 1)).toBe(false)
+    expect(AgentChatAnswers.safeParse({ messageId: ID, note: 'n'.repeat(AGENT_CHAT_LIMITS.noteChars + 1) }).success).toBe(false)
+    expect(AgentChatAnswers.safeParse({ messageId: 'x', skipped: true }).success).toBe(false)
+    expect(AgentChatAnswers.safeParse({ messageId: ID, answers: Array.from({ length: 9 }, () => ({ questionId: 'q1', optionId: 'a' })) }).success).toBe(false)
+    expect(AgentChatAnswers.safeParse({ messageId: ID, answers: [{ questionId: 'q1', optionId: 'z' }] }).success).toBe(false)
+    expect(AgentChatAnswers.safeParse({ messageId: ID, answers: [{ questionId: 'q1', userId: ID }] }).success).toBe(false)
+  })
+
+  test('a send carries either text or answers, never both and never neither', () => {
+    const send = (body: unknown) => SendAgentChatMessageBody.safeParse(body).success
+    expect(send({ answers: { messageId: ID, skipped: true } })).toBe(true)
+    expect(send({ answers: { messageId: ID, answers: [{ questionId: 'q1', optionId: 'a' }] }, context: null })).toBe(true)
+    expect(send({ text: 'Use PostgreSQL', answers: { messageId: ID, skipped: true } })).toBe(false)
+    expect(send({})).toBe(false)
+    expect(send({ context: null })).toBe(false)
+    // AGT-4's references go with a question's text, not with answers
+    expect(send({ text: 'Use these', references: [{ kind: 'workItem', id: ID }] })).toBe(true)
+    const both = SendAgentChatMessageBody.safeParse({ answers: { messageId: ID, skipped: true }, references: [{ kind: 'workItem', id: ID }] })
+    expect([both.success, both.error?.issues.map((i) => [i.path.join('.'), i.message])]).toEqual([false, [['references', 'send references with a question, not with answers']]])
+  })
+
+  test('a message carries its card or its answers, and a chat says when it needs input', () => {
+    const base = { id: ID, chatId: ID, text: 'Two designs fit.', status: 'done', errorCode: null, seq: 2, citations: [], proposals: [], toolsUnreachable: false, costUsd: 0.01, model: 'm', createdAt: AT, finishedAt: AT }
+    const card = { ...base, role: 'agent', questions: [{ id: 'q1', kind: 'text', text: 'Why?' }] }
+    expect(AgentChatMessage.parse(card)).toEqual(card as never)
+    const answered = { ...base, role: 'person', costUsd: null, model: null, answers: { messageId: ID, skipped: false, answers: [{ questionId: 'q1', text: 'Because.' }] } }
+    expect(AgentChatMessage.parse(answered)).toEqual(answered as never)
+    const chat = { id: ID, projectId: ID, title: 'T', context: null, automation: null, messageCount: 2, streaming: false, needsInput: true, createdAt: AT, updatedAt: AT }
+    expect(AgentChat.parse(chat)).toEqual(chat as never)
+    const { needsInput: _, ...without } = chat
+    expect(AgentChat.safeParse(without).success).toBe(false)
   })
 })

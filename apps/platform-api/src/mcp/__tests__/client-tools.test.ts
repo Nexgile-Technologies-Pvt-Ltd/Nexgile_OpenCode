@@ -2,7 +2,8 @@
  * AGT-2.1: the per-client tool allow-list (client-tools.ts) for the Ask the agent chat's client `nexgile-specs-agent`:
  * its read tools always, the suggestions-only write tools only with `specs:write` (a turn's token while
  * `specs.agent_writes` is on), never a tool that decides; every other client keeps every tool its scopes allow.
- * AGT-2.2 adds the five proposal tools, which only the chat's client lists and calls.
+ * AGT-2.2 adds the five proposal tools, which only the chat's client lists and calls; GRN-2 its Questions card
+ * (`ask_questions`, chat-only too, a read).
  * The server-side checks of each call (tools/list, tools/call, the scope challenge) are in scope-gate.test.ts; the
  * calls against PostgreSQL in test/mcp-agent-writes.integration.ts.
  */
@@ -18,6 +19,8 @@ const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedbac
 /** AGT-2.2: the proposal tools, the chat's alone. */
 const PROPOSE = ['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE]
+/** The chat's own tools: the proposals and GRN-2's Questions card. */
+const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions'].sort()
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
@@ -80,14 +83,22 @@ describe('the list itself', () => {
   test("the runner's patterns allow the same write tools by exact name, and every read tool of the list", () => {
     expect([...SPEC_AGENT_CHAT_WRITE_TOOLS].sort()).toEqual([...SPECS_AGENT_WRITE_TOOLS].sort())
     const allowedByRunner = (tool: string) => SPEC_AGENT_CHAT_TOOL_PATTERNS.some((p) => new RegExp(p).test(`mcp__specs-chat-x__${tool}`))
+    // GRN-2's ask_questions by its exact name too
     for (const t of [...SPECS_AGENT_READ_TOOLS.filter((t) => t !== 'whoami'), ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t)).toBe(true)
+    for (const t of ['ask_questions_all', 'xask_questions']) expect(allowedByRunner(t)).toBe(false)
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
   })
 
-  test('a client not on the list may call every tool but the chat\'s proposal tools (its scopes decide)', () => {
+  test('a client not on the list may call every tool but the chat\'s own tools (its scopes decide)', () => {
     expect(allowedToolsOf('client-1', READ_WRITE)).toBeNull()
-    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!(PROPOSE as readonly string[]).includes(t))
-    for (const t of PROPOSE) expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
-    expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual([...PROPOSE])
+    for (const t of SPECS_MCP_TOOL_NAMES) expect(clientMayCall('client-1', t, READ)).toBe(!CHAT_ONLY.includes(t))
+    for (const t of CHAT_ONLY) expect(clientMayCall('client-1', t, READ_WRITE)).toBe(false)
+    expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort() as string[]).toEqual(CHAT_ONLY)
+  })
+
+  test('GRN-2: the chat client may ask questions with a read-only token too (the card changes nothing of the project)', () => {
+    expect(SPECS_MCP_TOOLS.ask_questions.access).toBe('read')
+    for (const scopes of [READ, READ_WRITE]) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, 'ask_questions', scopes)).toBe(true)
+    expect(writeToolsCalled(call('ask_questions'), SPECS_AGENT_CLIENT_ID, READ)).toEqual([])
   })
 })

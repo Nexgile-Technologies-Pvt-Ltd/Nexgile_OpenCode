@@ -39,6 +39,13 @@
  * text and the agent's Markdown as suggestions), work items (`work_items`), a new title (`rename`), a new parent
  * (`move`) or a deletion (`delete`). A `move` or `delete` is applied only with `confirm: true`, which the web app sends
  * once the person confirmed in a dialog naming the item (else 409 `confirmation_required`).
+ *
+ * GRN-2: when the agent needs a decision it asks in a **Questions** card (the Specs tool `ask_questions`, a chat turn's
+ * only; the turn ends after it): up to 8 questions, each multiple choice (2 to 6 options, at most one recommended, an
+ * optional box for another answer) or free text. The answer carries them (`questions`) and the chat `needsInput` until
+ * the person answers: **send** with `answers` (some or all of them, and a note) or `answers.skipped`, for the chat's last
+ * message only and once (else 409 `questions_closed`). The platform writes the answers as the person's message
+ * (`text`, what the agent reads as their words) and keeps them as given (`answers`) for the card's read-only state.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -98,6 +105,19 @@ export const AGENT_CHAT_LIMITS = {
   commentsPerTurn: 20,
   /** AGT-2.3: people the agent may mention in one comment (project members only; the others stay plain names). */
   mentionsPerComment: 5,
+  /** GRN-2: questions of one Questions card. */
+  questionsPerCard: 8,
+  /** GRN-2: characters of a question. */
+  questionChars: 500,
+  /** GRN-2: options of a multiple-choice question, at least and at most. */
+  optionsMin: 2,
+  optionsMax: 6,
+  /** GRN-2: characters of an option. */
+  optionChars: 200,
+  /** GRN-2: characters of an answer written in a box (a free-text question's, or another answer to a choice). */
+  answerChars: 2000,
+  /** GRN-2: characters of the note sent with the answers. */
+  noteChars: 2000,
 } as const
 
 export const AGENT_CHAT_MESSAGE_ROLES = ['person', 'agent'] as const
@@ -396,6 +416,63 @@ export const AgentChatMessageReference = z.discriminatedUnion('kind', [
 ])
 export type AgentChatMessageReference = z.infer<typeof AgentChatMessageReference>
 
+/** GRN-2: a question's id in its card (`q1` … `q8`), and an option's in its question (`a` … `f`). */
+const QuestionId = z.string().regex(/^q[1-8]$/)
+const OptionId = z.string().regex(/^[a-f]$/)
+const questionText = z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars)
+
+/** GRN-2: one question of a Questions card, as the platform stored it from the agent's `ask_questions`. */
+export const AgentChatQuestion = z.discriminatedUnion('kind', [
+  z.strictObject({
+    id: QuestionId,
+    kind: z.literal('choice'),
+    text: questionText,
+    options: z
+      .array(z.strictObject({ id: OptionId, label: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars) }))
+      .min(AGENT_CHAT_LIMITS.optionsMin)
+      .max(AGENT_CHAT_LIMITS.optionsMax),
+    /** The option the agent recommends (at most one), or null. */
+    recommended: OptionId.nullable(),
+    /** The card offers a box for another answer. */
+    other: z.boolean(),
+  }),
+  z.strictObject({ id: QuestionId, kind: z.literal('text'), text: questionText }),
+])
+export type AgentChatQuestion = z.infer<typeof AgentChatQuestion>
+
+/** GRN-2: the questions of one card, in order. */
+export const AgentChatQuestions = z.array(AgentChatQuestion).min(1).max(AGENT_CHAT_LIMITS.questionsPerCard)
+export type AgentChatQuestions = z.infer<typeof AgentChatQuestions>
+
+const answerText = z
+  .string()
+  .max(AGENT_CHAT_LIMITS.answerChars * 2)
+  .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.answerChars, { message: `must be at most ${AGENT_CHAT_LIMITS.answerChars} characters` })
+
+/**
+ * GRN-2: the person's answer to one question: an option, another answer in the box (`text`, when the question offers
+ * one), or the text of a free-text question. A question left out was not answered.
+ */
+export const AgentChatAnswer = z.strictObject({
+  questionId: QuestionId,
+  optionId: OptionId.optional(),
+  text: answerText.optional(),
+})
+export type AgentChatAnswer = z.infer<typeof AgentChatAnswer>
+
+/** GRN-2: the answers to one card (`messageId`: the agent's answer that asked), or `skipped`. */
+export const AgentChatAnswers = z.strictObject({
+  messageId: Id,
+  skipped: z.boolean().default(false),
+  answers: z.array(AgentChatAnswer).max(AGENT_CHAT_LIMITS.questionsPerCard).default([]),
+  note: z
+    .string()
+    .max(AGENT_CHAT_LIMITS.noteChars * 2)
+    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.noteChars, { message: `must be at most ${AGENT_CHAT_LIMITS.noteChars} characters` })
+    .optional(),
+})
+export type AgentChatAnswers = z.infer<typeof AgentChatAnswers>
+
 export const AgentChatMessage = z.strictObject({
   id: Id,
   chatId: Id,
@@ -417,6 +494,10 @@ export const AgentChatMessage = z.strictObject({
   context: AgentChatMessageContext.nullable().optional(),
   /** AGT-4: what a question pointed the agent at, as its chips show it. Absent on answers and on questions without any. */
   references: z.array(AgentChatMessageReference).max(AGENT_CHAT_LIMITS.referencesPerMessage).optional(),
+  /** GRN-2: an answer's Questions card (absent when it asked nothing). */
+  questions: AgentChatQuestions.optional(),
+  /** GRN-2: a person's message that answered or skipped a card: the answers as given (absent on any other). */
+  answers: AgentChatAnswers.optional(),
   costUsd: z.number().min(0).nullable(),
   model: z.string().max(100).nullable(),
   createdAt: Timestamp,
@@ -442,6 +523,8 @@ export const AgentChat = z.strictObject({
   messageCount: z.number().int().min(0),
   /** True while an answer streams. */
   streaming: z.boolean(),
+  /** GRN-2: the chat's last message is a Questions card nobody answered or skipped yet. */
+  needsInput: z.boolean(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -464,23 +547,32 @@ export const AgentChatsQuery = z.strictObject({
 export const CreateAgentChatBody = z.strictObject({ context: z.union([AgentChatContext, LegacyAgentChatContext]).optional() })
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
-export const SendAgentChatMessageBody = z.strictObject({
-  text: z
-    .string()
-    .max(AGENT_CHAT_LIMITS.messageChars * 2)
-    .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
-    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
-  /** AGT-1: what this question is about; absent: the chat's own context; null: none (the person removed the chip). */
-  context: AgentChatMessageContext.nullable().optional(),
-  /** AGT-4: the items the question points the agent at (the same one twice counts once); their passages `passageBytes` in all. */
-  references: z
-    .array(AgentChatReference)
-    .max(AGENT_CHAT_LIMITS.referencesPerMessage)
-    .refine((refs) => refs.reduce((n, r) => n + (r.kind === 'document' && r.passage ? utf8Bytes(r.passage) : 0), 0) <= AGENT_CHAT_LIMITS.passageBytes, {
-      message: `the passages must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes in all`,
-    })
-    .optional(),
-})
+export const SendAgentChatMessageBody = z
+  .strictObject({
+    /** The question; absent with `answers` (the platform writes the answers as the message). */
+    text: z
+      .string()
+      .max(AGENT_CHAT_LIMITS.messageChars * 2)
+      .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+      .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` })
+      .optional(),
+    /** AGT-1: what this question is about; absent: the chat's own context; null: none (the person removed the chip). */
+    context: AgentChatMessageContext.nullable().optional(),
+    /** AGT-4: the items the question points the agent at (the same one twice counts once); their passages `passageBytes` in all. */
+    references: z
+      .array(AgentChatReference)
+      .max(AGENT_CHAT_LIMITS.referencesPerMessage)
+      .refine((refs) => refs.reduce((n, r) => n + (r.kind === 'document' && r.passage ? utf8Bytes(r.passage) : 0), 0) <= AGENT_CHAT_LIMITS.passageBytes, {
+        message: `the passages must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes in all`,
+      })
+      .optional(),
+    /** GRN-2: the answers to the chat's open Questions card, or its skip (with no text and no references). */
+    answers: AgentChatAnswers.optional(),
+  })
+  .superRefine((body, ctx) => {
+    if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
+    if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
+  })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
 export const SentAgentChatMessage = z.strictObject({

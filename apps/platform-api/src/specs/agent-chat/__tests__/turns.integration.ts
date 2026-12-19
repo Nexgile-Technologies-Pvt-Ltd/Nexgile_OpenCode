@@ -20,7 +20,10 @@
  * references are read again as the person when the turn starts and go before the question inside their
  * `<untrusted_reference>` tags (one they may no longer read is left out and counted); a new session gets an earlier
  * question's references by name; the kill switch `specs.agent_chat_references` leaves them out; each message stays within
- * what the runner takes, the references' text giving way.
+ * what the runner takes, the references' text giving way. GRN-2: a scripted model asks through `ask_questions` with the
+ * read-only token (bound to the turn), the answer ends done with its card, the person's answers are the next prompt (and
+ * the card is in a new session's conversation), and the kill switch `specs.agent_questions` keeps the tool out of the
+ * prompt.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -72,7 +75,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -191,7 +194,7 @@ beforeAll(async () => {
         return { added: [...repositoryIds], removed: [] }
       },
     },
-    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : flags.knowledge),
+    toolFlag: (key) => (key === 'specs.mcp' ? flags.mcp : key === 'specs.agent_writes' ? flags.writes : key === 'specs.agent_questions' ? flags.questions : flags.knowledge),
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -237,6 +240,7 @@ beforeEach(() => {
   flags.knowledge = false
   flags.writes = false
   flags.references = true
+  flags.questions = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
@@ -547,7 +551,8 @@ describe('the Specs tools', () => {
     try {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_)/)
+      // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })
@@ -763,6 +768,70 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).status).toBe(200)
     expect(await itemThere()).toBe(false)
     expect((await api.call(P.owner, 'POST', path, { proposalId: 'p2', confirm: true })).body.error.code).toBe('proposal_applied')
+  })
+})
+
+// ── GRN-2: the Questions card ───────────────────────────────────────────────
+
+describe('GRN-2: the agent asks', () => {
+  test('a scripted model asks through ask_questions with its read-only token; the answer ends done with the card; the answers are the next prompt', async () => {
+    let token = ''
+    let release: () => void = () => {}
+    const chatId = await newChat(P.editor)
+    // the chat's first turn asks; the next one (the answers) answers at once
+    script = (t) => {
+      if (token || t.req.chatId !== chatId) return defaultScript(t)
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'Two designs fit the requirements.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 1 } })
+    }
+    const s = await sent(P.editor, chatId, 'Design the second sign-in step.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    expect(req.prompt).toContain('## When you need a decision')
+    expect(req.prompt).toContain('call ask_questions once, as the last thing you do')
+    // the read-only token is bound to the turn, so the turn's own tool is listed
+    const [bound] = (await w.t.admin`select t.scopes, t.agent_chat_id as chat from oauth_tokens t where t.agent_chat_message_id = ${s.messageId}`) as Array<{ scopes: string[]; chat: string }>
+    expect(bound).toEqual({ scopes: ['specs:read'], chat: chatId })
+    const client = await mcpClient(token)
+    try {
+      expect((await client.listTools()).tools.map((x) => x.name)).toContain('ask_questions')
+      const res = (await client.callTool({ name: 'ask_questions', arguments: { questions: [{ question: 'Code by email or by app?', options: ['Email', 'Authenticator app'], recommended: 1 }, { question: 'How long is a code valid?' }] } })) as { structuredContent?: unknown }
+      expect(res.structuredContent).toEqual({ asked: 2 })
+    } finally {
+      await client.close()
+      release()
+    }
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'Two designs fit the requirements.' })
+    const got = await api.call(P.editor, 'GET', chatPath(chatId))
+    expect(got.body.chat.needsInput).toBe(true)
+    expect(got.body.messages.at(-1).questions.map((q: { id: string; kind: string }) => [q.id, q.kind])).toEqual([
+      ['q1', 'choice'],
+      ['q2', 'text'],
+    ])
+    // the answers: the person's message is the follow-up, and a new session reads the card in the conversation
+    const res = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'b' }, { questionId: 'q2', text: kept('Ten minutes SECRET-ANSWER-GRN2') }] } })
+    expect(res.status).toBe(202)
+    const next = (await until(() => requests.find((r) => r.messageId === res.body.messageId), Boolean, 5000, 'the runner call of the answers'))!
+    const answers = ['My answers to your questions:', '', '1. Code by email or by app?', '   Answer: Authenticator app (your recommendation)', '2. How long is a code valid?', '   Answer: Ten minutes SECRET-ANSWER-GRN2'].join('\n')
+    expect(next.followUp).toBe(answers)
+    expect(next.prompt).toContain('### You answered\n\nTwo designs fit the requirements.\n\n[You asked these questions in a Questions card and ended your turn:]\n1. Code by email or by app?\n   - Email\n   - Authenticator app (you recommended this)\n2. How long is a code valid?')
+    expect(next.prompt).toContain(`## The question\n\n${answers}`)
+    expect(await ended(res.body.messageId)).toMatchObject({ status: 'done' })
+    expect((await api.call(P.editor, 'GET', chatPath(chatId))).body.chat.needsInput).toBe(false)
+  })
+
+  test('with specs.agent_questions off, or without the tools, the prompt does not offer the card', async () => {
+    flags.questions = false
+    const off = await sent(P.editor, await newChat(P.editor), 'Which step first?')
+    flags.questions = true
+    flags.mcp = false
+    const noTools = await sent(P.editor, await newChat(P.editor), 'Which step first?')
+    for (const s of [off, noTools]) {
+      const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+      expect(req!.prompt).not.toContain('ask_questions')
+      expect(req!.promptWithoutTools).not.toContain('ask_questions')
+      await ended(s.messageId)
+    }
   })
 })
 

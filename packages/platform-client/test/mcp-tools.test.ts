@@ -46,10 +46,11 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
+  ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("twenty-five tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two and AGT-2.2's five), snake_case, each read or write, with a title and a description", () => {
+  test("twenty-six tools (HND-01's ten, SPC-14's one, SAG-02's two, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, AGT-2.2's five and GRN-2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -75,6 +76,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_rename',
       'propose_move',
       'propose_delete',
+      'ask_questions',
       'submit_feedback',
     ])
     for (const name of SPECS_MCP_TOOL_NAMES) {
@@ -183,8 +185,9 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete'])
-    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe('write')
+    // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'ask_questions'])
+    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(name === 'ask_questions' ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
     const doc = SPECS_MCP_TOOLS.propose_document.input

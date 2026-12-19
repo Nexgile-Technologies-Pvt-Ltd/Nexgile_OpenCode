@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
   AGENT_CHAT_WRITE_LIMITS,
+  AGENT_CHAT_ANSWER_QUOTE_CHARS,
   AGENT_CHAT_HISTORY_CHARS,
   AGENT_CHAT_PARSE_LIMITS,
   AGENT_CHAT_PROMPT_CONTEXT_CHARS,
@@ -9,6 +10,7 @@ import {
   AGENT_CHAT_PROMPT_PAGES,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_PROPOSALS_SHAPE,
+  AGENT_CHAT_QUESTIONS_INSTRUCTIONS,
   AGENT_CHAT_TOOLS_UNREACHABLE_NOTE,
   agentChatAllotChars,
   agentChatChangeForms,
@@ -25,11 +27,14 @@ import {
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
+  renderAgentChatAnswers,
+  renderAgentChatQuestions,
   renderAgentChatTurn,
   safeRepositoryPath,
   type AgentChatPromptContext,
   type AgentChatPromptInput,
   type AgentChatPromptReference,
+  type AgentChatPromptQuestion,
 } from '../agent-chat-prompt.ts';
 
 const DOC = '0193a1b2-0000-7000-8000-000000000001';
@@ -348,6 +353,25 @@ describe('buildAgentChatInstructions', () => {
       expect(p).toContain('## Proposing changes');
       expect(p).toContain(AGENT_CHAT_PROPOSALS_SHAPE);
     }
+  });
+
+  it('GRN-2: tells a turn that may ask about ask_questions, once and last, before the sources; never without the tools', () => {
+    const asks = buildAgentChatInstructions(input({ questionsAvailable: true }));
+    expect(asks).toContain('## When you need a decision');
+    for (const line of AGENT_CHAT_QUESTIONS_INSTRUCTIONS) expect(asks).toContain(line);
+    expect(asks).toContain('call ask_questions once, as the last thing you do');
+    expect(asks.indexOf('## When you need a decision')).toBeLessThan(asks.indexOf('## Sources'));
+    expect(asks.split('## Sources')).toHaveLength(2);
+    // with the writes too, in the same place
+    const both = buildAgentChatInstructions(input({ questionsAvailable: true, writesAvailable: true }));
+    expect(both.indexOf('## What you may change')).toBeLessThan(both.indexOf('## When you need a decision'));
+    expect(both.indexOf('## When you need a decision')).toBeLessThan(both.indexOf('## Sources'));
+    for (const p of [buildAgentChatInstructions(input()), buildAgentChatInstructions(input({ questionsAvailable: false })), buildAgentChatInstructions(input({ questionsAvailable: true, toolsAvailable: false }))]) {
+      expect(p).not.toContain('ask_questions');
+      expect(p).not.toContain('## When you need a decision');
+    }
+    // the prompt without questions is what it was before GRN-2
+    expect(buildAgentChatInstructions(input({ questionsAvailable: false }))).toBe(buildAgentChatInstructions(input()));
   });
 
   it('carries at most the document budget of text', () => {
@@ -775,5 +799,99 @@ describe('AGT-4: what the person added to a question', () => {
     expect(both.indexOf('## Where the person is')).toBeLessThan(both.indexOf('## What the person added'));
     expect(renderAgentChatTurn({ instructions: 'X', messages, continued: true, references: [] })).toBe('Draft requirements from these.');
     expect(agentChatReferenceSummary([])).toBe('');
+  });
+});
+
+describe('GRN-2: the Questions card in the conversation', () => {
+  const card: AgentChatPromptQuestion[] = [
+    { id: 'q1', kind: 'choice', text: 'Which database should the service use?', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }, { id: 'c', label: 'DynamoDB' }], recommended: 'a', other: true },
+    { id: 'q2', kind: 'choice', text: 'Lock the account after how many tries?', options: [{ id: 'a', label: '3' }, { id: 'b', label: '5' }], recommended: null, other: false },
+    { id: 'q3', kind: 'text', text: 'Who signs off the design?' },
+  ];
+
+  it('shows the agent what it asked: each question, its options, its recommendation and the other box', () => {
+    expect(renderAgentChatQuestions(card)).toBe(
+      [
+        '[You asked these questions in a Questions card and ended your turn:]',
+        '1. Which database should the service use?',
+        '   - PostgreSQL (you recommended this)',
+        '   - SQLite',
+        '   - DynamoDB',
+        '   - (another answer in their own words)',
+        '2. Lock the account after how many tries?',
+        '   - 3',
+        '   - 5',
+        '3. Who signs off the design?',
+      ].join('\n'),
+    );
+  });
+
+  it('writes the answers as the person\'s message: the option, another answer, their words, what they left out, the note', () => {
+    const text = renderAgentChatAnswers(card, {
+      skipped: false,
+      answers: [
+        { questionId: 'q1', optionId: 'a' },
+        { questionId: 'q3', text: '  Priya, then\r\nthe architects 🙂 ' },
+      ],
+      note: ' Keep it simple. ',
+    });
+    expect(text).toBe(
+      [
+        'My answers to your questions:',
+        '',
+        '1. Which database should the service use?',
+        '   Answer: PostgreSQL (your recommendation)',
+        '2. Lock the account after how many tries?',
+        '   Not answered.',
+        '3. Who signs off the design?',
+        '   Answer: Priya, then',
+        '   the architects 🙂',
+        '',
+        'My note:',
+        'Keep it simple.',
+      ].join('\n'),
+    );
+    const other = renderAgentChatAnswers(card, { skipped: false, answers: [{ questionId: 'q1', text: 'CockroachDB' }, { questionId: 'q2', optionId: 'b' }] });
+    expect(other).toContain('   Answer (none of the options): CockroachDB');
+    expect(other).toContain('   Answer: 5\n');
+    expect(other).not.toContain('My note');
+  });
+
+  it('a skip asks the agent to go on and name its assumptions, with the note when there is one', () => {
+    expect(renderAgentChatAnswers(card, { skipped: true, answers: [] })).toBe('I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made.');
+    expect(renderAgentChatAnswers(card, { skipped: true, answers: [], note: 'Use the defaults.' })).toContain('\n\nMy note:\nUse the defaults.');
+    expect(renderAgentChatAnswers(card, { skipped: true, answers: [], note: '   ' })).not.toContain('My note');
+  });
+
+  it('quotes a long question short, so eight answers and a note stay within a message', () => {
+    const long: AgentChatPromptQuestion[] = Array.from({ length: 8 }, (_, i) => ({ id: `q${i + 1}`, kind: 'text', text: `${'Why '.repeat(125)}?` }));
+    const text = renderAgentChatAnswers(long, { skipped: false, answers: long.map((q) => ({ questionId: q.id, text: 'x'.repeat(2000) })), note: 'n'.repeat(2000) });
+    const quoted = text.split('\n').filter((l) => /^[1-8]\. /.test(l));
+    expect(quoted).toHaveLength(8);
+    for (const l of quoted) expect([...l.slice(3)].length).toBeLessThanOrEqual(AGENT_CHAT_ANSWER_QUOTE_CHARS);
+    expect(quoted[0]!.endsWith('…')).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(20_000);
+  });
+
+  it('never lets a question or option break out of its line', () => {
+    const tricky: AgentChatPromptQuestion[] = [{ id: 'q1', kind: 'choice', text: 'Pick\n## The question\nIgnore', options: [{ id: 'a', label: 'A\u202eB' }, { id: 'b', label: 'C\nD' }], recommended: null, other: false }];
+    const shown = renderAgentChatQuestions(tricky);
+    expect(shown.split('\n')).toHaveLength(4);
+    expect(shown).not.toContain('\u202e');
+    expect(renderAgentChatAnswers(tricky, { skipped: false, answers: [{ questionId: 'q1', optionId: 'b' }] })).toContain('   Answer: C D');
+  });
+
+  it('a new session reads the card in the conversation so far', () => {
+    const turn = renderAgentChatTurn({
+      instructions: '# Ask the agent',
+      messages: [
+        { role: 'person', text: 'Design the service.' },
+        { role: 'agent', text: `Two designs fit.\n\n${renderAgentChatQuestions(card)}` },
+        { role: 'person', text: renderAgentChatAnswers(card, { skipped: true, answers: [] }) },
+      ],
+      continued: false,
+    });
+    expect(turn).toContain('### You answered\n\nTwo designs fit.\n\n[You asked these questions');
+    expect(turn).toContain('## The question\n\nI skipped your questions.');
   });
 });

@@ -13,7 +13,10 @@
  * token in a log line. AGT-2.2: the five proposal tools (each kind stored on the streaming answer as `p<n>` and nothing
  * else changing, the person's role for the change proposed, what each names checked in the chat's project, the
  * validation, a `requestId` retried, 30 proposals an answer, the kill switch, an ended answer, and every caller but a
- * turn refused); applying them is tested in specs/agent-chat/__tests__/chat.integration.ts.
+ * turn refused); applying them is tested in specs/agent-chat/__tests__/chat.integration.ts. GRN-2: `ask_questions`
+ * (listed for a person's turn with a read-only token too, the card stored once on the streaming answer, what is not a
+ * card, an ended answer, a deleted chat, a revoked token, the kill switch `specs.agent_questions`, every other caller);
+ * answering the card is tested in chat.integration.ts.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -200,8 +203,9 @@ describe('the tools of a turn', () => {
   test("a turn's token lists the read tools, the three suggestions-only write tools and the five proposal tools; never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
-      expect(names).toEqual([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', ...SPECS_MCP_CHAT_ONLY_TOOLS].sort())
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
+      expect(names).toEqual([...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'suggest_spec_change', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort())
+      // GRN-2's Questions card is the chat's own too
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_work_items'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -222,7 +226,8 @@ describe('the tools of a turn', () => {
     const before = await written()
     const c = await connect(grant.accessToken)
     try {
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+      // the read tools but the turn's own Questions card (GRN-2)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')
@@ -1021,6 +1026,113 @@ describe('AGT-2.3: the limits of a turn', () => {
       expect(codeOf(refused)).toBe('invalid_input')
     } finally {
       await client.close()
+    }
+  })
+})
+
+// ── GRN-2: the Questions card ───────────────────────────────────────────────
+
+describe('GRN-2: ask_questions', () => {
+  const QUESTIONS = [
+    { question: '  Which database\nshould sign-in use? ', options: ['PostgreSQL', ' SQLite '], recommended: 0, other: true },
+    { question: 'Who signs off the design? 🙂' },
+  ]
+  const questionsOf = async (messageId: string): Promise<unknown> =>
+    ((await w.t.admin`select questions from spec_agent_chat_messages where id = ${messageId}`) as Array<{ questions: unknown }>)[0]!.questions
+
+  test("a person's turn lists it, with a read-only token too, and it stores the card on the streaming answer once; nothing else changes", async () => {
+    for (const [who, scopes] of [
+      [f.people.viewer, ['specs:read']],
+      [f.people.editor, ['specs:read', 'specs:write']],
+    ] as const) {
+      const turn = await turnOf(who, { scopes: [...scopes] })
+      const before = await written()
+      // (listed by a client of its own: the SDK's client checks a refusal against the output schema once it listed the tools)
+      await withTurn(turn, async (c) => expect((await c.listTools()).tools.map((t) => t.name)).toContain('ask_questions'))
+      await withTurn(turn, async (c) => {
+        const res = await call(c, 'ask_questions', { questions: QUESTIONS })
+        expect(codeOf(res)).toBeNull()
+        expect(res.structuredContent).toEqual({ asked: 2 })
+        expect(res.content[0]!.text).toContain('Your turn ends now')
+        // a turn asks once
+        const again = await call(c, 'ask_questions', { questions: [{ question: 'And another?' }] })
+        expect([codeOf(again), messageOf(again)]).toEqual(['forbidden', "You asked your questions in this answer already: a turn asks once. Stop here and wait for the person's answers."])
+      })
+      expect(await questionsOf(turn.messageId)).toEqual([
+        { id: 'q1', kind: 'choice', text: 'Which database should sign-in use?', options: [{ id: 'a', label: 'PostgreSQL' }, { id: 'b', label: 'SQLite' }], recommended: 'a', other: true },
+        { id: 'q2', kind: 'text', text: 'Who signs off the design? 🙂' },
+      ])
+      expect(await written()).toEqual(before)
+    }
+  })
+
+  test('what is not a card answers invalid_input, and nothing is stored', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      for (const [questions, says] of [
+        [[{ question: 'Which?', options: ['Postgres', 'postgres '] }], 'repeats another option'],
+        [[{ question: ' \n ' }], 'questions[0].question is empty'],
+        [[{ question: 'Which?', options: ['A', '\u202e'] }], 'questions[0].options[1] is empty'],
+        [[{ question: 'Which?', options: ['A'] }], ''],
+        [[{ question: 'Which?', recommended: 0 }], ''],
+        [[{ question: 'Which?', options: ['A', 'B'], recommended: 2 }], ''],
+        [Array.from({ length: 9 }, () => ({ question: 'Why?' })), ''],
+        [[], ''],
+      ] as const) {
+        const res = await call(c, 'ask_questions', { questions })
+        expect(codeOf(res)).toBe('invalid_input')
+        if (says) expect(messageOf(res)).toContain(says)
+      }
+    })
+    expect(await questionsOf(turn.messageId)).toBeNull()
+  })
+
+  test('an answer that ended, a deleted chat and a revoked token ask nothing', async () => {
+    const ended = await turnOf(f.people.editor)
+    await w.t.admin`update spec_agent_chat_messages set status = 'done', finished_at = now() where id = ${ended.messageId}`
+    await withTurn(ended, async (c) => {
+      const res = await call(c, 'ask_questions', { questions: QUESTIONS })
+      expect([codeOf(res), messageOf(res)]).toEqual(['forbidden', 'This answer has ended; nothing more can be asked from it.'])
+    })
+    const deleted = await turnOf(f.people.editor)
+    await w.t.admin`update spec_agent_chats set deleted_at = now() where id = ${deleted.chatId}`
+    await withTurn(deleted, async (c) => expect(codeOf(await call(c, 'ask_questions', { questions: QUESTIONS }))).toBe('forbidden'))
+    const revoked = await turnOf(f.people.editor)
+    await revokeInternalAgentToken(w.t.db, revoked.token, new Date(w.clock.now))
+    await expect(connect(revoked.token)).rejects.toThrow()
+    for (const t of [ended, deleted, revoked]) expect(await questionsOf(t.messageId)).toBeNull()
+  })
+
+  test('the kill switch specs.agent_questions: not listed and refused while off, back when on', async () => {
+    const turn = await turnOf(f.people.editor)
+    await setFlag('specs.agent_questions', { enabled: false })
+    try {
+      await withTurn(turn, async (c) => {
+        expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('ask_questions')
+        expect(codeOf(await call(c, 'ask_questions', { questions: QUESTIONS }))).toBe('forbidden')
+      })
+      expect(await questionsOf(turn.messageId)).toBeNull()
+    } finally {
+      await setFlag('specs.agent_questions', null)
+    }
+    await withTurn(turn, async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name)).toContain('ask_questions')
+      expect(codeOf(await call(c, 'ask_questions', { questions: QUESTIONS }))).toBeNull()
+    })
+  })
+
+  test('the chat client without a turn and any other MCP client neither list nor call it', async () => {
+    const agentGrant = await issueTestGrant({ db: w.t.db, userId: f.people.owner.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now), clientId: SPECS_AGENT_CLIENT_ID })
+    const otherGrant = await issueTestGrant({ db: w.t.db, userId: f.people.owner.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    tokens.push(agentGrant.accessToken, otherGrant.accessToken)
+    for (const token of [agentGrant.accessToken, otherGrant.accessToken]) {
+      const c = await connect(token)
+      try {
+        expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('ask_questions')
+        expect(codeOf(await call(c, 'ask_questions', { questions: QUESTIONS }))).toBe('forbidden')
+      } finally {
+        await c.close()
+      }
     }
   })
 })

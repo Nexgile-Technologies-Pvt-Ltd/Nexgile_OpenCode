@@ -192,6 +192,8 @@ const AgentChatDetails = z.strictObject({
   tools_unreachable: z.boolean().optional(),
   citation_count: Count.optional(),
   proposal_count: Count.optional(),
+  /** GRN-2: the questions of the answer's Questions card (0: it asked none). */
+  question_count: Count.optional(),
   duration_ms: Count.optional(),
   proposal_id: z.string().max(3).regex(/^p[0-9]{1,2}$/).optional(),
   kind: z.enum(AGENT_CHAT_PROPOSAL_KINDS).optional(),
@@ -1680,7 +1682,7 @@ export const AUDIT_ACTIONS = {
   'specs.agent_chat.turn_finished': {
     targetType: 'spec_agent_chat',
     details: AgentChatDetails,
-    description: "An Ask the agent answer ended: done, failed (error_code) or cancelled, with what it cost and how many sources and proposals it carried.",
+    description: "An Ask the agent answer ended: done, failed (error_code) or cancelled, with what it cost and how many sources, proposals and questions it carried.",
     sample: {
       project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
       chat_id: '01a2273d-97a2-7000-9e62-918f72541c97',
@@ -1691,6 +1693,7 @@ export const AUDIT_ACTIONS = {
       tools_unreachable: false,
       citation_count: 3,
       proposal_count: 1,
+      question_count: 2,
       duration_ms: 21000,
     },
   },
