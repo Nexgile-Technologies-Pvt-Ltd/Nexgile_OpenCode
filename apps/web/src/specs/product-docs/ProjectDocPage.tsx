@@ -1,5 +1,6 @@
 /**
- * A product or steering document of a project, `/o/:orgSlug/specs/:projectKey/product/:name` (SPC-08 step 9): its
+ * A product or steering document of a project, `/o/:orgSlug/specs/:projectKey/product/:name` (SPC-08 step 9; the same
+ * page shows a system design document under Design, a skill under Skills and a feature under Features, DOC-1.3): its
  * title, kind and file name, and the document in SPC-03's collaborative editor with the Front matter tab first in the
  * side panel. The document is found by name in the project's list (SPC-08's `specs.projectDocs.list`), read again
  * when SPC-02's project event stream says something changed; its text comes from the live connection.
@@ -10,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { featureFilePath } from '@nexgile/spec-model/features'
 import { skillFilePath } from '@nexgile/spec-model/skills'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -45,6 +47,8 @@ import '../shares'
 import '../design-docs'
 // SSK-1: the Skill tab (description and category) of a skill
 import '../skills'
+// DOC-1: the Changes tab of a feature (the specs that change it)
+import '../features'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
@@ -57,16 +61,19 @@ export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], strin
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
 /** The project document kind listed under each tab: the Product tab's default list, system design, skills (SSK-1). */
-const TAB_KIND = { product: undefined, design: 'system_design', skills: 'skill' } as const
+const TAB_KIND = { product: undefined, design: 'system_design', skills: 'skill', features: 'feature' } as const
+
+export type ProjectDocTab = keyof typeof TAB_KIND
 
 /** Where a document is exported, as the page shows it. */
 export function projectDocFile(doc: Pick<ProjectDocumentSummary, 'kind' | 'name' | 'design'>): string {
   if (doc.design?.exportPath) return doc.design.exportPath
+  if (doc.kind === 'feature') return featureFilePath(doc.name)
   return doc.kind === 'skill' ? skillFilePath(doc.name) : `${doc.name}.md`
 }
 
-/** `tab`: the project tab the page is under (`design` for a system design document, SPC-09; `skills` for a skill, SSK-1). */
-export default function ProjectDocPage({ projectKey, name, client = platform, tab = 'product' }: { projectKey: string; name: string; client?: SpecsClient; tab?: 'product' | 'design' | 'skills' }) {
+/** `tab`: the project tab the page is under (`design` for a system design document, SPC-09; `skills` for a skill, SSK-1; `features` for a feature, DOC-1). */
+export default function ProjectDocPage({ projectKey, name, client = platform, tab = 'product' }: { projectKey: string; name: string; client?: SpecsClient; tab?: ProjectDocTab }) {
   return (
     <WithProject
       projectKey={projectKey}
@@ -76,7 +83,7 @@ export default function ProjectDocPage({ projectKey, name, client = platform, ta
   )
 }
 
-function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: 'product' | 'design' | 'skills'; onRightsChanged?: () => void }) {
+function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: ProjectDocTab; onRightsChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })

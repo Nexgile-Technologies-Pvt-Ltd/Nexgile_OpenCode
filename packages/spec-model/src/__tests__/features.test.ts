@@ -3,7 +3,7 @@
  * for each flow and mix of work item statuses.
  */
 import { describe, expect, it } from 'bun:test';
-import { FEATURE_SECTIONS, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown, specFinished, type FinishItemStatus, type FinishWorkflow, buildFeatureUpdatePrompt, FEATURE_UPDATE_INSTRUCTION } from '../features.ts';
+import { FEATURE_SECTIONS, FEATURES_ROOT, featureFilePath, featureTitleOf, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown, specFinished, type FinishItemStatus, type FinishWorkflow, buildFeatureUpdatePrompt, FEATURE_UPDATE_INSTRUCTION } from '../features.ts';
 import { approvePhase, createWorkflowState, flowPhases, reopenPhase, SPEC_FLOWS, type SpecFlow } from '../flows.ts';
 import { MAX_PROJECT_DOC_BYTES } from '../project-docs.ts';
 
@@ -131,3 +131,22 @@ describe('buildFeatureUpdatePrompt (DOC-1.2)', () => {
     expect(prompt).toContain('"Karten 💳"')
   })
 })
+
+describe('a feature in a repository (DOC-1.3)', () => {
+  it('is .nexgile/features/<name>.md', () => {
+    expect(FEATURES_ROOT).toBe('.nexgile/features');
+    expect(featureFilePath('checkout')).toBe('.nexgile/features/checkout.md');
+  });
+
+  it('takes its title from the first level-one heading, else its name', () => {
+    expect(featureTitleOf(newFeatureMarkdown('Checkout 💳 チェックアウト'), 'checkout')).toBe('Checkout 💳 チェックアウト');
+    expect(featureTitleOf('\ufeff---\nowner: shop\n---\n\n# Saved cards #\r\n\nText.\n', 'saved-cards')).toBe('Saved cards');
+    // a level-two heading, a heading inside a fence, none at all
+    expect(featureTitleOf('## Overview\n\nText.\n', 'search')).toBe('search');
+    expect(featureTitleOf('```\n# Not a title\n```\n# Later\n', 'search')).toBe('search');
+    expect(featureTitleOf('', 'search')).toBe('search');
+    // a heading over 200 characters is not a title; 200 is
+    expect(featureTitleOf(`# ${'a'.repeat(201)}\n`, 'long')).toBe('long');
+    expect(featureTitleOf(`# ${'a'.repeat(200)}\n`, 'long')).toBe('a'.repeat(200));
+  });
+});

@@ -646,6 +646,28 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
+**In a repository and in the web app (DOC-1.3).**
+
+- **Repository.** SPC-13's export writes each feature to `.nexgile/features/<name>.md` (`featureFilePath` of
+  `@nexgile/spec-model/features`, `layout.ts`), its stored text as it is (a feature has no front matter), whatever the
+  repository's specs and steering folders are; `paths.ts` allows only `<name>.md` with a feature's name directly in
+  that folder. The import reads the same files: a known one (by its sync state, else by name) is planned like any
+  document; a new one is created through `createProjectDoc` with the title of its first `# ` heading
+  (`featureTitleOf`: at most 200 characters, no control characters; else the name). A bad file name is
+  `invalid_name`, a file in a folder under it or not `.md` is left alone, over 256 KB is `too_large`, a name a deleted
+  feature still holds is `name_reserved`, and a new feature past the project's 200 stops the apply as any failed file
+  does (`limit_reached`).
+- **Web app** (`apps/web/src/specs/features/`): the project's **Features** tab (`/o/:org/specs/:key/features`: the
+  list, **New feature**, Rename and Delete by right), the feature's page in the editor
+  (`/o/:org/specs/:key/features/:name`) with its **Changes** side panel (the changes route, read again on the
+  project's events and every 15 seconds while an update is queued or running), the **Features** choice in New spec,
+  and the **Features** field of a spec's header with Edit (`specs.features.setForSpec`). People read about it in
+  [docs/specs/features.md](../../docs/specs/features.md).
+
+Tests: `src/specs/repo-sync/__tests__/layout.test.ts`, `import.test.ts` and `apply.integration.ts` (export, import
+back to the same document, a new one in another project with its heading's title, a reserved name), the web app's
+`src/specs/features/__tests__/features.test.tsx` and `e2e/specs/specs-features.e2e.ts`.
+
 ## System design documents
 
 `src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one
@@ -1852,8 +1874,9 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 
 - **Layout** (`layout.ts`, pure): a spec's documents of its type's kinds at `<specs_root>/<slug>/<kind>.md`, its
   `workflow.json` (the stored state through `parseWorkflowState`, without `sessionId`, `JSON.stringify(…, null, 2)`
-  and a newline), product and steering documents at `<steering_root>/<name>.md` and system design documents at
-  `<steering_root>/design-<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
+  and a newline), product and steering documents at `<steering_root>/<name>.md`, system design documents at
+  `<steering_root>/design-<name>.md`, skills at `.nexgile/skills/<name>/SKILL.md` and features (DOC-1.3) at
+  `.nexgile/features/<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
   an export commits. `paths.ts` checks every path before any call to the Git host (422 `path_not_allowed`: nothing
   under `.github/`, no `..`, `.git`, backslash or control character, only `.md` and `workflow.json` in the folders, and
   in a spec's `assets/` folder only `<attachment id>-<name>` with a name of letters, digits, `.`, `_` and `-`).
@@ -1919,8 +1942,8 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   `workflow.json` (`recordImportedApproval`: source `import`, the importing person, completing the phase); an
   existing document with an `import` version, the plan made again against the current text, `applyServerChange`
   (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
-  `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file goes through
-  `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
+  `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file, skill or feature goes
+  through `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
   applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
 - **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state

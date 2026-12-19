@@ -3,7 +3,8 @@
  * (`SpecFlowPicker`, features only: a bugfix spec always gets the Bugfix flow), description and repository. The checks
  * are SPC-01's (`CreateSpecBody`): a name of 1 to 400 characters on one line, a description of at most 10,000
  * characters whose only control characters are line breaks and tabs. A name with no letter or digit passes here and
- * the server answers 422 `invalid_name` (it cannot make a folder name of it), shown under the name.
+ * the server answers 422 `invalid_name` (it cannot make a folder name of it), shown under the name. DOC-1: the
+ * features the spec changes (at most 20, ids of the project's feature documents; none is sent as no `features`).
  */
 import type { CreateSpecRequest } from '@nexgile/platform-client'
 import type { DesignLevel } from '@nexgile/spec-model/flows'
@@ -20,6 +21,8 @@ export interface NewSpecValues {
   description: string
   /** A connected repository's id (`SpecProjectRepository.id`), or null for none. */
   repositoryId: string | null
+  /** DOC-1: the feature documents the spec changes. */
+  features: string[]
 }
 
 export const NEW_SPEC_DEFAULTS: NewSpecValues = {
@@ -29,6 +32,7 @@ export const NEW_SPEC_DEFAULTS: NewSpecValues = {
   designLevel: 'high-level',
   description: '',
   repositoryId: null,
+  features: [],
 }
 
 export const SPEC_NAME_MAX = 400
@@ -65,5 +69,6 @@ export function newSpecBody(values: NewSpecValues): CreateSpecRequest {
     ...(values.type === 'feature' && values.flow === 'design-first' ? { designLevel: values.designLevel } : {}),
     ...(description ? { description } : {}),
     repositoryId: values.repositoryId,
+    ...(values.features.length > 0 ? { features: [...new Set(values.features)] } : {}),
   }
 }

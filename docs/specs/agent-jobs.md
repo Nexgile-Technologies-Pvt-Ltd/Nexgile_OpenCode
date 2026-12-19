@@ -196,7 +196,8 @@ the run, so **nothing changes until a person accepts**. A feature the spec did n
   for a feature the spec is linked to.
 
 The feature's **Changes** list says, for each spec, whether the feature was updated, is queued or running, or was
-**not updated automatically**, and why:
+**not updated automatically**, and why ([features.md](features.md#not-updated-automatically) has every reason as the
+web app words it):
 
 | Reason | What happened | What to do |
 |---|---|---|

@@ -26,6 +26,8 @@
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
+ *   '<KEY>/features'                     the project's living feature documents (DOC-1)
+ *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
@@ -90,6 +92,9 @@ export type SpecsRoute =
   /** SSK-1: the project's skills, and one skill by its name. */
   | { page: 'skills'; key: string }
   | { page: 'skill'; key: string; name: string }
+  /** DOC-1: the project's feature documents, and one feature by its name. */
+  | { page: 'features'; key: string }
+  | { page: 'feature'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
@@ -222,6 +227,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'skill', key, name: third }
   }
+  if (second === 'features') {
+    if (third === undefined) return { page: 'features', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'feature', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
@@ -338,6 +348,16 @@ export function skillsPath(orgSlug: string, key: string): string {
 /** A skill of the project (SSK-1). */
 export function skillPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/skills/${enc(name)}`
+}
+
+/** The project's living feature documents (DOC-1). */
+export function featuresPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/features`
+}
+
+/** A feature document of the project (DOC-1). */
+export function featurePath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/features/${enc(name)}`
 }
 
 /** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */

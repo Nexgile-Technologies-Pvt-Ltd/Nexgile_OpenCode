@@ -37,6 +37,7 @@ import ProjectDocPage from './product-docs/ProjectDocPage'
 import DesignComponentPage from './design-docs/DesignComponentPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
+import FeaturesPage from './features/FeaturesPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
 import TestCasePage from './tests/TestCasePage'
@@ -104,6 +105,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SkillsPage key={`${route.key}/skills`} projectKey={route.key} />
     case 'skill':
       return <ProjectDocPage key={`${route.key}/skills/${route.name}`} projectKey={route.key} name={route.name} tab="skills" />
+    case 'features':
+      return <FeaturesPage key={`${route.key}/features`} projectKey={route.key} />
+    case 'feature':
+      return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'history':

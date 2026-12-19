@@ -73,8 +73,8 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
 /**
  * The project's live specs (all of them, or `specIds`, each of which must be one of them: 404 otherwise) with their
- * live documents, and, with `projectDocuments`, its live product, steering and system design documents and skills: with
- * `repositoryId`, only the system design documents of that repository and of none (SPC-09).
+ * live documents, and, with `projectDocuments`, its live product, steering and system design documents, skills and
+ * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null }): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
@@ -96,7 +96,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])
-           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill')
+           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')
                and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
   return {
@@ -539,14 +539,14 @@ export interface ImportTargetSpec {
 
 /**
  * The project's live specs with these slugs and their live documents, its live product, steering and system design
- * documents and skills, and the names its deleted skills still hold (SSK-1: until `specs.purge`, so an import cannot
- * make a skill of that name).
+ * documents, skills and features, and the names its deleted skills and features still hold (SSK-1, DOC-1.3: until
+ * `specs.purge`, so an import cannot make a skill or a feature of that name).
  */
 export async function importTargets(
   tx: OrgTx,
   projectId: string,
   slugs: readonly string[],
-): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string> }> {
+): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string>; reservedFeatureNames: Set<string> }> {
   const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents'>>`
     select id, slug, type, workflow from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
@@ -554,15 +554,16 @@ export async function importTargets(
   const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
-      and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design', 'skill')))
+      and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')))
     order by created_at, id`
-  const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ name: string }>`
-    select name from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is not null and name is not null`
+  const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ kind: 'skill' | 'feature'; name: string }>`
+    select kind, name from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature') and deleted_at is not null and name is not null`
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
     projectDocs: docs.filter((d) => d.specId === null),
-    reservedSkillNames: new Set(reserved.map((r) => r.name)),
+    reservedSkillNames: new Set(reserved.filter((r) => r.kind === 'skill').map((r) => r.name)),
+    reservedFeatureNames: new Set(reserved.filter((r) => r.kind === 'feature').map((r) => r.name)),
   }
 }
 

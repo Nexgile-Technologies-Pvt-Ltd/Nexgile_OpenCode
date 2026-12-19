@@ -171,10 +171,15 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   quota_exceeded: 'specs.repo.import.refusal.quotaExceeded',
 }
 
-/** The words for a refused file: a skill's own size limit (SSK-1: 256 KB, where other files are refused past 512 KB). */
+/**
+ * The words for a refused file: a skill's or a feature's own size limit (SSK-1, DOC-1.3: 256 KB, where other files are
+ * refused past 512 KB), and whose name a deleted document still holds.
+ */
 export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind'>): string | null {
   if (file.reason === null) return null
   if (file.reason === 'too_large' && file.kind === 'skill') return 'specs.repo.import.refusal.tooLargeSkill'
+  if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
+  if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'
   return REFUSAL_KEYS[file.reason]
 }
 

@@ -5,6 +5,8 @@
  * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
+ * DOC-1: the header names the features the spec changes (`SpecFeaturesField`), with Edit for Editors and above.
+ *
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
  * where the spec stands with each connected repository, Export, Import and Download spec.
@@ -29,6 +31,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { nameOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
@@ -180,6 +183,8 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
               <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
             </div>
+            {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
+            <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
           </dl>
           <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
           {session && (
