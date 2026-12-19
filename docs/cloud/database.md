@@ -582,6 +582,13 @@ The base tables:
   adds `test_agent_org_id`, `test_agent_run_id` and `test_agent_execution_id` to `oauth_tokens` (set together or not at
   all, never with a chat turn): a test agent turn's token knows its execution, as an Ask the agent turn's knows its
   answer (0087). Expand only.
+- `0135_agent_chat_web_reads.sql` (AGT-8) adds `spec_agent_chat_messages.web_reads` (nullable `jsonb`): on an Ask the
+  agent answer, what its turn found on the web: how many searches and page reads it made (counted before each runner
+  call, for the limits of 8 and 20), the addresses and titles of the results listed and pages read (at most 100: the
+  answer's `[web:…]` citations are kept only for them), and 12-character hashes of the links on the pages it read (at
+  most 2,000: with those addresses and the ones the person wrote, the only addresses `read_web_page` opens). Never a
+  page's text or a query; at most 400,000 characters, checked. The check is added `not valid` and validated
+  afterwards. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

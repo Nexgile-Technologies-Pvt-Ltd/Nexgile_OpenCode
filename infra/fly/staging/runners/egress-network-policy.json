@@ -5,7 +5,10 @@
     {
       "action": "allow",
       "direction": "ingress",
-      "ports": [{ "protocol": "tcp", "port": 3128 }]
+      "ports": [
+        { "protocol": "tcp", "port": 3128 },
+        { "protocol": "tcp", "port": 3129 }
+      ]
     }
   ]
 }

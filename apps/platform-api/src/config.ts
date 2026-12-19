@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
+import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -835,6 +836,12 @@ export interface SpecsAgentConfig {
   chatDocumentsPerTurn: number
   /** SPECS_AGENT_CHAT_COMMENTS_PER_TURN: comments (on documents and work items) one turn may write (AGT-2.3). Default 20. */
   chatCommentsPerTurn: number
+  /**
+   * SPECS_WEB_SEARCH_URL: the results page the agent's `search_web` opens in its workspace's browser (AGT-8, ADR 0017),
+   * with `{query}` once in its query string; https (http only in development and test, for the test stack's fake
+   * search page). Default DuckDuckGo's HTML page (`SPEC_AGENT_WEB_SEARCH_URL_DEFAULT`).
+   */
+  webSearchUrl: string
 }
 
 /**
@@ -1370,6 +1377,7 @@ const EnvSchema = z.object({
   SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD: usd(100).default(1),
   SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS: int(1, 100).default(100),
   SPECS_TEST_AGENT_RUN_MAX_COST_USD: usd(10_000).default(20),
+  SPECS_WEB_SEARCH_URL: z.string().max(2048).optional(),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -2699,6 +2707,14 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push('PLATFORM_PUBLIC_URL: not a valid URL')
   }
 
+  // AGT-8: the results page of the agent's web search (https; http too for the test stack's fake search page)
+  let webSearchUrl = SPEC_AGENT_WEB_SEARCH_URL_DEFAULT
+  if (e.SPECS_WEB_SEARCH_URL !== undefined) {
+    const problem = searchUrlProblem(e.SPECS_WEB_SEARCH_URL.trim(), { allowHttp: e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test' })
+    if (problem) problems.push(`SPECS_WEB_SEARCH_URL: ${problem}`)
+    else webSearchUrl = e.SPECS_WEB_SEARCH_URL.trim()
+  }
+
   // SAG-09: where an Ask the agent turn's runner session reaches the Specs MCP server (the token's audience stays `/mcp`)
   let specsAgentMcpUrl = `${publicUrl}/mcp`
   if (e.SPECS_AGENT_MCP_URL !== undefined) {
@@ -2898,6 +2914,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
       chatDocumentsPerTurn: e.SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN,
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
+      webSearchUrl,
     },
     specsTestAgent: {
       executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,

@@ -34,6 +34,14 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
       </a>
     )
   }
+  if (citation.kind === 'web') {
+    // AGT-8: a stranger's page: a new tab, with nothing of this page passed on; the full address shows on hover
+    return (
+      <a href={href} className={`${className} underline-offset-2 hover:underline`} data-citation="web" title={href} target="_blank" rel="noopener noreferrer nofollow">
+        <span className="truncate">{label}</span>
+      </a>
+    )
+  }
   // a page of the app: the shell navigates, unless the chip is of the document open (the editor moves to the heading)
   return (
     <ShellLink

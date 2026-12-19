@@ -634,7 +634,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     text = found.text
     raw = found.proposals
   }
-  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
+  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none

@@ -794,6 +794,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.specs.TEST_EXECUTION_EVIDENCE,
   RPC_CHANNELS.specs.RELEASE_TEST_EXECUTION_EVIDENCE,
   RPC_CHANNELS.specs.CLOSE_TEST_RUN,
+  RPC_CHANNELS.specs.AGENT_WEB_OPEN,
   // steering — files live in the project folder / config folder of the workspace's server
   RPC_CHANNELS.steering.LIST,
   RPC_CHANNELS.steering.GET,

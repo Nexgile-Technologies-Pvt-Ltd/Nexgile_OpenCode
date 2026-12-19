@@ -212,6 +212,23 @@ the connection deleted) answers on the default and marks the answer `model_fallb
 - The runner keeps a chat's session only while its connection and model stay the same: a change of model starts a new
   session with the conversation so far.
 
+### Web search
+
+- **Every search says "I could not search the web just now"**: the search engine blocks the agent workspaces' address
+  (a captcha), or the runners cannot reach it. `runner.web_read` lines in a runner's log say which (`outcome`,
+  `reason`, `status`, the host only); `mcp_tool_calls_total{tool="search_web",outcome}` counts the calls. The agent
+  never gets around a block, by design ([ADR 0017](../adr/0017-specs-agent-web-search.md)). Point
+  `SPECS_WEB_SEARCH_URL` at another results page (`{query}` in its query string, https) and restart platform-api, or
+  turn web search off ([`specs.agent_web_search`](kill-switches.md#specsagent_web_search)).
+- **`runner.web_reader` says `no_gateway` or `no_secret`**: the agent workspace's runner started without the gateway's
+  `browse` listener (an egress gateway module older than AGT-8, or `NEXGILE_EGRESS_BROWSE_SECRET` missing): its web
+  tools answer as not read. On Fly.io the network policies must allow port 3129 between runners and the gateway
+  ([fly.md](../cloud/fly.md)).
+- **An answer built on a page that steered the agent**: the page's text reached the model only inside its
+  `<untrusted_web_page>` tag, and the agent's tools act as the person, suggestions only. Turn web search off for the
+  organisation (owners and admins: **Settings → AI**), or for everyone with the kill switch, and keep the chat's id
+  for the report; never select the answer's text to find it.
+
 ### Answers without the Specs tools
 
 1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).

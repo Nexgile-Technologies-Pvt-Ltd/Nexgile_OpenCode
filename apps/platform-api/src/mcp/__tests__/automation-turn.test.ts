@@ -54,6 +54,16 @@ describe("an automation's turn", () => {
     expect(automationToolRefusal(turn(null), 'propose_document')).toBeNull()
   })
 
+  test("AGT-8: the web tools are never an automation's: hidden and refused with why, whatever the run's tools say, approved or not", () => {
+    for (const tool of ['search_web', 'read_web_page']) {
+      const reason = `${tool} reaches the web for a person who asks in the chat, and an automation's run does not search the web. Do not call it; answer from the project's sources.`
+      expect([automationToolRefusal(turn(), tool), automationHidesTool(turn(), tool)]).toEqual([reason, true])
+      expect(automationToolRefusal(turn(automation({ tools: { [tool]: 'allow' } })), tool)).toBe(reason)
+      expect(automationToolRefusal(turn(automation({ tools: { [tool]: 'allow' }, approved: true })), tool)).toBe(reason)
+      expect(automationToolRefusal(turn(null), tool)).toBeNull()
+    }
+  })
+
   test("GRN-2: the Questions card is never an automation's: hidden and refused, telling the agent to comment instead", () => {
     const reason = "Nobody reads an automation's chat to answer questions. Do not call ask_questions: leave each question as a comment on the document or work item it is about, if you may comment, or put it in your answer."
     expect([automationToolRefusal(turn(), 'ask_questions'), automationHidesTool(turn(), 'ask_questions')]).toEqual([reason, true])
@@ -103,8 +113,9 @@ describe("an automation's turn", () => {
       expect(automationToolRefusal(turn(automation({ runStatus, approved: true })), 'suggest_spec_change')).toBe('This automation run has ended; nothing more can be done from it.')
     }
     expect(automationToolRefusal(turn(automation({ runStatus: null, approved: true })), 'suggest_spec_change')).toBe('This automation run is gone (the automation was deleted); nothing more can be done from it.')
-    // AGT-2.2's proposal tools and GRN-2's ask_questions are never an automation's, approved or not
-    for (const tool of SPECS_MCP_CHAT_ONLY_TOOLS) {
+    // AGT-2.2's proposal tools and GRN-2's ask_questions are never an automation's, approved or not (nor AGT-8's web
+    // tools, with their own reason, tested above)
+    for (const tool of SPECS_MCP_CHAT_ONLY_TOOLS.filter((t) => t !== 'search_web' && t !== 'read_web_page')) {
       expect(automationToolRefusal(turn(automation({ runStatus: 'waiting', approved: true, tools: { [tool]: 'confirm' } })), tool)?.toLowerCase()).toContain("nobody reads an automation's chat")
     }
     expect(automationToolRefusal(turn(automation({ runStatus: 'running', approved: true, tools: { ask_questions: 'confirm' } })), 'ask_questions')).toStartWith("Nobody reads an automation's chat to answer questions.")

@@ -290,6 +290,28 @@ describe('the browser network (RUN-06)', () => {
   })
 })
 
+describe("the Specs agent's web reader (AGT-8)", () => {
+  const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj' // gitleaks:allow: a test value, not a secret (OPS-05)
+  it('off unless NEXGILE_SPECS_WEB_SEARCH=on; any other value stops the start', () => {
+    expect(readRunnerConfig(dev()).browser.specsWeb).toBeUndefined()
+    expect(readRunnerConfig(dev({ NEXGILE_SPECS_WEB_SEARCH: 'off' })).browser.specsWeb).toBeUndefined()
+    expect(problems(dev({ NEXGILE_SPECS_WEB_SEARCH: 'yes' }))).toContain('NEXGILE_SPECS_WEB_SEARCH must be on or off')
+  })
+
+  it('on needs decision D12 and, with a gateway, the browse secret; the agent\'s own browser keeps the allow-list', () => {
+    expect(problems(dev({ NEXGILE_SPECS_WEB_SEARCH: 'on' }))).toContain('NEXGILE_SPECS_WEB_SEARCH=on needs NEXGILE_EGRESS_BROWSE_APPROVED=D12: the Specs agent reads the web only under decision D12 (ADR 0017)')
+    const base = { NEXGILE_SPECS_WEB_SEARCH: 'on', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128' }
+    expect(problems(dev(base))).toContain('NEXGILE_SPECS_WEB_SEARCH=on needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+    const weak = problems(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: 'short' }))
+    expect(weak).toContain('NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least 32 characters')
+    expect(weak.join('\n')).not.toContain('short')
+    expect(readRunnerConfig(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: secret })).browser)
+      .toEqual({ mode: 'allowlist', gateway: { url: 'http://egress:3128/', host: 'egress', port: 3128 }, browsePort: 3129, specsWeb: true })
+    // without a gateway (dev on a developer's machine) the reader goes direct with the address checks: no secret
+    expect(readRunnerConfig(dev({ NEXGILE_SPECS_WEB_SEARCH: 'on', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12' })).browser).toEqual({ mode: 'allowlist', gateway: null, browsePort: 3129, specsWeb: true })
+  })
+})
+
 describe('AI provider settings (RUN-11)', () => {
   it('NEXGILE_DEV_ENDPOINT_HOSTS: the local stack\'s fake model in development, none in test, refused where deployed', () => {
     expect(readRunnerConfig(dev()).devEndpointHosts).toEqual(['127.0.0.1:4120', 'host.docker.internal:4120'])

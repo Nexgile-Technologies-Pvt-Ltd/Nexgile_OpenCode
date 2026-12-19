@@ -268,6 +268,17 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     name: z.string().max(AGENT_CHAT_LIMITS.attachmentNameChars),
     contentType: z.string().max(100),
   }),
+  z.strictObject({
+    kind: z.literal('web'),
+    marker: Marker,
+    /**
+     * AGT-8: a web page the answer's search_web listed or read_web_page read (`[web:<address>]`); the chip opens it in
+     * a new tab, as an outside link. Only http and https.
+     */
+    url: z.string().max(2048).regex(/^https?:\/\//),
+    /** The page's title as the search page or the page gave it (text by strangers), or its host. */
+    title: z.string().max(300),
+  }),
 ])
 export type AgentChatCitation = z.infer<typeof AgentChatCitation>
 

@@ -298,6 +298,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-chat/models.ts (the list, a chat\'s model, and the turn in turns.ts)',
   },
   {
+    key: 'specs.agent_web_search',
+    description:
+      "Web search of the Ask the agent chat (AGT-8, ADR 0017): while off, search_web and read_web_page are not listed and answer feature_disabled, and a turn's prompt tells the agent web search is turned off here, so it says it cannot search. Organisation owners and admins also turn it off for their organisation (settings/specs-web-search).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

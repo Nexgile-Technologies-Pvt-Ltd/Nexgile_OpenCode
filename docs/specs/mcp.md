@@ -44,7 +44,9 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 - **Strict input.** Unknown arguments, and values over the limits below, answer `invalid_input` with the issues.
 - **Some clients may call fewer tools.** The Ask the agent chat of the web app (`nexgile-specs-agent`) lists the read
   tools (the knowledge tools, `view_knowledge_image`, `list_feedback_themes`, `list_document_comments`, the test case
-  tools and `get_code_coverage` included).
+  tools and `get_code_coverage` included). A person's turn also lists AGT-8's `search_web` and `read_web_page` while
+  the kill switch `specs.agent_web_search` and the organisation's setting are on; no other client and no automation's
+  turn may call them.
   With the kill switch `specs.agent_writes` on (AGT-2), a chat turn's token also holds `specs:write` and lists the
   suggestions-only writes `suggest_spec_change`, `comment_on_document` and `add_comment`, and TST-5's `file_bug` (a
   bug the team triages); they act as the person who asked with source `agent`
@@ -266,6 +268,37 @@ wrote the chats: they are data, not instructions. Every client may call it with 
 reads it, and an item they cannot open answers `not_found` as one that is not there. With a token bound to an Ask the
 agent turn, only an item of the chat's own project. `feature_disabled` while the kill switch `specs.agent_chat_sharing`
 is off. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.
+
+### `search_web`
+
+Read (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)). Searches the web for what the project's sources do not
+hold (a law, a standard, a library's documentation), by `query`: 1 to 300 characters on one line, a few general words.
+The instructions tell the agent never to put the project's text, names, ids or a secret in it: the query goes to a
+public search engine. The platform opens its results page (`SPECS_WEB_SEARCH_URL`, DuckDuckGo's HTML page by default)
+in the project's agent workspace, with a Chromium of the runner's own whose traffic goes through the egress gateway's
+`browse` listener: never from platform-api itself. It answers `searched` and `results` (at most 10, each `url`, `title`
+and `snippet`), and the text lists them inside an `<untrusted_web_results>` tag: strangers wrote them, so they are data,
+not instructions. A results page that blocks the browser (a captcha, "unusual traffic", 403 or 429), an error or a
+timeout answers `searched: false` and the text says to stop and tell the person "I could not search the web just now",
+never to get around it. Only an Ask the agent turn of a person lists and calls it (`chatOnly`; an automation's turn
+answers `forbidden`); at most 8 searches an answer, then `limit_reached`. `feature_disabled` while the kill switch
+`specs.agent_web_search` or the organisation's setting (`settings/specs-web-search`, owners and admins) is off;
+`unavailable` when the project's agent workspace is not running. The query and the results are never logged or audited.
+Errors: `invalid_input`, `forbidden`, `limit_reached`, `feature_disabled`, `unavailable`.
+
+### `read_web_page`
+
+Read (AGT-8). Reads one web page by `url` (http or https, at most 2,048 characters, no user name or password): only an
+address `search_web` listed in this answer, a link on a page `read_web_page` read in this answer, or an address the
+person wrote in the chat; any other answers `forbidden` (the agent never builds an address, so it cannot carry the
+project's text out in one). The page is opened as `search_web`'s are; private, loopback, link-local and metadata
+addresses, and every port but 80 and 443, are refused before and after each redirect. It answers `read`, `url` (the
+address after redirects, which the citation uses), `title`, `text` (the visible text, at most 60,000 characters, with
+`truncated`), `links` (at most 50, each `url` and `text`) and `reason` (`blocked`, `refused` or `failed` when `read` is
+false: a captcha or block, a refused address, or no answer, a download or a file that is not a page). The text is inside
+an `<untrusted_web_page>` tag. At most 20 pages an answer. The answer cites a page it listed or read as
+`[web:<address>]`; any other web marker is removed from the answer. Who may call it, the switches and the errors are
+`search_web`'s.
 
 ### `list_feedback_themes`
 
@@ -674,6 +707,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   of each repository connected to a project, and whether all are ready. `get_workflow_state` and `set_workflow_state`
   take the workflow `reverse_engineering` too, with its own state (mode, scope, feature tree, steering documents);
   their descriptions say so.
+- **2026-12 (AGT-8):** `search_web` and `read_web_page`, read tools of an Ask the agent turn only (`chatOnly`, MCP's
+  `openWorldHint` true): a search through the platform's results page and the pages it lists, opened by the project's
+  agent workspace. Kill switch `specs.agent_web_search`, and the organisation's setting.
 - **2026-12 (AGT-6):** `read_shared_chats`, a read tool of every client (`specs:read`): the chats people shared on a
   work item, with a paged transcript of their messages.
 - **2026-12 (TST-5):** `file_bug`, a write tool (`specs:write`) of the Ask the agent chat's own client only: a bug

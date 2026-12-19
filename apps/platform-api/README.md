@@ -1315,6 +1315,20 @@ the same as a chat that is not there, to project members, admins and other organ
   Markdown transcript in pages of 100,000 characters; bound to a turn, the chat's own project only. Kill switch
   `specs.agent_chat_sharing`: off, share answers 403 `feature_disabled` and the tool `feature_disabled`; reading and
   unsharing go on.
+- **Web search** (AGT-8, [ADR 0017](../../docs/adr/0017-specs-agent-web-search.md), mcp/tools/web.ts, migration 0135):
+  `search_web` and `read_web_page` (`specs:read`, a person's turn only: `chatOnly`, an automation's run refused) ask the
+  project's agent workspace's runner to open the results page (`SPECS_WEB_SEARCH_URL`, DuckDuckGo's HTML page by
+  default) or a page (`specs:agentWebOpen`, service `specs-agent`, as the person, no wake), then judge and cut its
+  answer again (`webPageBlock`: a captcha, 403, 429 or 5xx is blocked). Under the answer's row lock they count the
+  answer's 8 searches and 20 pages and keep, in `spec_agent_chat_messages.web_reads`, the results and pages (address
+  and title, at most 100) and 12-character hashes of the links of the pages read (at most 2,000): `read_web_page`
+  opens only one of those or an address the person wrote in the chat (403 `forbidden` otherwise, before the runner is
+  asked), and `[web:…]` citations are kept only for those pages (citations.ts, web-reads.ts). The person must still
+  have a role on the project. The organisation's setting, `GET`/`PUT /api/v1/orgs/:orgId/settings/specs-web-search`
+  (`orgs.specsWebSearch.get|set`: `org.read` and `org.update`, 300 and 60 a minute, audit
+  `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
+  `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
+  address or page text is logged or audited.
 - **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
   (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
   chat (409 `turn_in_progress`; a partial unique index holds it too), an AI connection the agent can use (ACC-2's

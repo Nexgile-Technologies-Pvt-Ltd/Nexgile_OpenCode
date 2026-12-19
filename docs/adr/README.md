@@ -22,3 +22,4 @@ The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-
 | 0014 | [A personal space beside organisations](0014-personal-spaces.md) | D14 | Proposed | 2026-12-16 | Aryan (owner) |
 | 0015 | [Nexgile's own staging on Fly.io, behind Cloudflare](0015-fly-and-cloudflare-hosting.md) | D15 | Proposed | 2026-12-17 | Aryan (owner) |
 | 0016 | [Test accounts for the test agent in the cloud](0016-test-accounts-for-the-test-agent.md) | D16 | Accepted | 2026-12-18 | Aryan (owner), in step 6 of TST-4 on 2026-12-18 |
+| 0017 | [The Specs agent searches the web with its workspace's browser](0017-specs-agent-web-search.md) | D12 (c), Specs agent only | Accepted | 2026-12-19 | Aryan (owner, acting as security owner) |

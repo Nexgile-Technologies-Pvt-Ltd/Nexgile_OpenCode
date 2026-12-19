@@ -156,6 +156,14 @@ describe('platform credential file', () => {
 
 describe('the browse listener secret (RUN-06)', () => {
   const SECRET = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj' // gitleaks:allow: a test value, not a secret (OPS-05)
+  it("is read for the Specs agent's web reader too (AGT-8), the agent's own browser staying on the allow-list", () => {
+    const tokenFile = file(DEV_TOKEN)
+    const webCfg = devConfig(tokenFile, { NEXGILE_SPECS_WEB_SEARCH: 'on', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: SECRET })
+    expect(webCfg.browser.mode).toBe('allowlist')
+    expect(readRunnerSecrets(webCfg, { NEXGILE_EGRESS_BROWSE_SECRET: SECRET }).browseSecret).toBe(SECRET)
+    expect(lines.join('\n')).not.toContain(SECRET)
+  })
+
   it('is read in public mode only', () => {
     const tokenFile = file(DEV_TOKEN)
     const publicCfg = devConfig(tokenFile, { NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: SECRET })

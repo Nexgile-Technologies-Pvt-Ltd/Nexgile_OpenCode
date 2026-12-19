@@ -82,6 +82,10 @@ export type RunnerLogEvent =
   | 'runner.browser_counters'
   | 'runner.browser_proxy_refused'
   | 'runner.browser_shutdown'
+  // The Specs agent's web reader (web-reader.ts, AGT-8): how it reaches the web, and each page's kind, host, outcome,
+  // reason, status and milliseconds; never a path, a query or a page's text
+  | 'runner.web_reader'
+  | 'runner.web_read'
   // Idle, wake and durable work (RUN-08): states, counts and ids, never a message or a title
   | 'activity.changed'
   | 'heartbeat.sent'

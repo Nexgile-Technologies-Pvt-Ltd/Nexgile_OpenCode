@@ -223,6 +223,8 @@ const SPEC_PAGE_KINDS = new Set(['requirements', 'design', 'tasks', 'bugfix'])
 export function citationUrl(c: AgentChatCitation, place: ChatExportPlace): string | null {
   if (c.kind === 'code') return /^https?:\/\//i.test(c.url) ? c.url : null
   if (c.kind === 'file') return null
+  // AGT-8: a web page the answer's tools listed or read (the server kept only those)
+  if (c.kind === 'web') return /^https?:\/\//i.test(c.url) ? c.url : null
   const project = projectUrl(place)
   if (c.kind === 'kb') return `${project}/knowledge`
   if (c.kind === 'item') return `${project}/items/${enc(c.key)}`
@@ -232,8 +234,21 @@ export function citationUrl(c: AgentChatCitation, place: ChatExportPlace): strin
   return null
 }
 
+/** AGT-8: a web page's site, without `www.` (the web app's `webHost`); null when the address does not parse. */
+function webHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || null
+  } catch {
+    return null
+  }
+}
+
 /** A citation's words (the web app's `citationLabel`). */
 export function citationText(c: AgentChatCitation): string {
+  if (c.kind === 'web') {
+    const host = webHost(c.url)
+    return !host || c.title === host ? (host ?? c.url) : `${c.title} · ${host}`
+  }
   if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
   if (c.kind === 'item') return `${c.key} ${c.title}`

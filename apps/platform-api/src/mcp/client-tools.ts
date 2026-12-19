@@ -44,6 +44,8 @@
  * TST-4 adds the write tool `record_test_result` (the result of one execution of a test run), the chat's client's alone
  * and only with a token bound to a test agent turn (`testOnly`): a chat turn never lists or calls it. A test agent
  * turn's token lists `SPECS_TEST_AGENT_TOOLS` and nothing else (tools/index.ts).
+ * AGT-8 adds `search_web` and `read_web_page` (chat-only: a person's turn reads the web through the project's agent
+ * workspace, ADR 0017). They change nothing of the project, so they are reads.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -51,7 +53,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -67,6 +69,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_skills',
   'read_skill',
   'read_shared_chats',
+  'search_web',
+  'read_web_page',
   'list_feedback_themes',
   'list_document_comments',
   'list_test_cases',
@@ -122,6 +126,10 @@ export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.fr
 
 /** GRN-1.1: a tool of a guided workflow's progress. */
 export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_TOOLS as readonly string[]).includes(tool)
+
+/** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
+export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const
+export const isWebTool = (tool: string): boolean => (SPECS_AGENT_WEB_TOOLS as readonly string[]).includes(tool)
 
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)

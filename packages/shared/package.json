@@ -341,6 +341,7 @@
     "./specs/agent-chat-runner": "./src/specs/agent-chat-runner.ts",
     "./specs/test-execution-runner": "./src/specs/test-execution-runner.ts",
     "./specs/test-execution-prompt": "./src/specs/test-execution-prompt.ts",
+    "./specs/agent-web": "./src/specs/agent-web.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",

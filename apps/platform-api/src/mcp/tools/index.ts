@@ -16,6 +16,8 @@
  * (the chats shared on a work item), for every client. BRN-1.1 added the read tool `get_code_index_status`, for every
  * client. TST-4 added `record_test_result`, registered only for a test agent turn's token (`testOnly`), which lists
  * `get_test_case`, `record_test_result` and `file_bug` and nothing else.
+ * (the chats shared on a work item), for every client. AGT-8 added the turn's `search_web` and `read_web_page`
+ * (chat-only, and not listed while `specs.agent_web_search` is off; each call also checks the organisation's setting).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { automationHidesTool } from '../agent-turn.ts'
@@ -52,6 +54,7 @@ import { submitFeedbackTool } from './submit-feedback.ts'
 import { suggestSpecChangeTool } from './suggest-spec-change.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
+import { readWebPageTool, searchWebTool, WEB_OFF } from './web.ts'
 import { whoamiTool } from './whoami.ts'
 import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn } from './workflow-state.ts'
 
@@ -78,6 +81,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listSkillsTool,
   readSkillTool,
   readSharedChatsTool,
+  searchWebTool,
+  readWebPageTool,
   listFeedbackThemesTool,
   listDocumentCommentsTool,
   listTestCasesTool,
@@ -118,17 +123,19 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const testCasesOff = (name: string) => name === 'propose_test_cases' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_test_cases', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
+  // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
+  const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !automationHidesTool(ctx.agentTurn ?? null, name)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !webOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2: a workflow tool or propose_test_cases the caller would have, while its switch is off, says so
   // (`feature_disabled`)
-  const switchedOff = (name: string) => (!listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : null)
+  const switchedOff = (name: string) => (!listedWhenOn(name) ? null : workflowsOff(name) ? WORKFLOWS_OFF : testCasesOff(name) ? TEST_CASES_OFF : webOff(name) ? WEB_OFF : null)
   installToolCalls(
     server,
     modules.map((m) => m.name),

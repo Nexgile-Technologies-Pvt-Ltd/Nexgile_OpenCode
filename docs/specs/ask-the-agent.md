@@ -181,12 +181,35 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | A knowledge file and its section | the project's knowledge page |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
 | A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
+| A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |
 
 - A citation of something you cannot read is dropped, and so is a code citation of a repository that is not connected
   to the project or of a path with `..`.
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+
+## Searching the web
+
+The agent can search the web for what your documents do not hold: a regulation, a standard, a library's
+documentation (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)). It opens a search engine's results page
+(DuckDuckGo's by default) in the project's agent workspace, reads the pages it chooses, and cites each page it used
+with its title and address. It is on in every new organisation.
+
+- **What it sends out**: the words of its search, which it is told to keep general (`GDPR data retention period`),
+  never your documents' text, names or ids. It opens only an address the search listed, a link on a page it read in
+  the same answer, or an address you wrote in the chat; it never makes up an address.
+- **What it reads is data**: a page's text reaches the agent marked as written by strangers, and a page that asks it
+  to do something is not followed. Its tools act as you and change nothing without you.
+- **When the search engine blocks it** (a captcha, "unusual traffic") or does not answer, the agent says "I could not
+  search the web just now" and answers from what it has. It never tries to get around a block.
+- **Private and internal addresses** (`localhost`, `10.x`, `192.168.x`, `169.254.169.254`, the cloud's metadata) are
+  refused, and so is every port but 80 and 443.
+- **Turning it off**: an organisation owner or admin unticks **The agent may search the web** in
+  **Settings → AI → Web search for the agent**; everyone else sees whether it is on. The change is audited
+  (`org.specs_web_search_changed`). While it is off, the agent says web search is turned off here. Operators also have
+  the kill switch `specs.agent_web_search`.
+- An automation's run never searches the web.
 
 ## What the agent may change
 
@@ -446,6 +469,7 @@ The rules:
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
+| Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings
 ([limits](../cloud/limits.md)).

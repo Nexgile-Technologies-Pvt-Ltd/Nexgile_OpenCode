@@ -62,6 +62,7 @@ import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
+import { orgWebSearchOn } from './web-reads.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -81,7 +82,7 @@ export interface AgentChatTurnsDeps {
    * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card), and
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.tests' | 'specs.agent_web_search', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -256,6 +257,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const questionsOn = tools && deps.toolFlag('specs.agent_questions', { orgId: turn.orgId, userId: turn.userId })
   // TST-2: Draft test cases while their kill switch and TST-1's are on
   const testCases = writes && deps.toolFlag('specs.agent_test_cases', { orgId: turn.orgId, userId: turn.userId }) && deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId })
+  // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
+  const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   return env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
@@ -380,9 +383,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
+      // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
+      const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base,
+        base: { ...base, webSearch },
         writes,
         writeLimits,
         questions,

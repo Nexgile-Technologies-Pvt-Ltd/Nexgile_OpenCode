@@ -25,6 +25,7 @@ import {
   checkSandboxRequest,
   directHosts,
   egressPolicyManifest,
+  gatewayBrowsePort,
   GATEWAY_LIMITS,
   gatewayDnsName,
   gatewayEnvOf,
@@ -897,6 +898,20 @@ describe("docker-egress.ts's gatewayEnv and runnerProxyEnv (shared by the Docker
     for (const bad of ['evil:1/x', 'a b', 'a,b', '']) expect(() => dockerEgress.runnerProxyEnv(bad)).toThrow(dockerEgress.DockerEgressError)
     expect(() => dockerEgress.runnerProxyEnv('g', ['a,b'])).toThrow(/NO_PROXY/)
   })
+
+  test("AGT-8: a Specs agent workspace's gateway gets the runner's browse secret and port; no other gateway does", () => {
+    const secret = 'a'.repeat(20) + 'bcdefghij0123456789'
+    const env = dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'test', NEXGILE_EGRESS_BROWSE_SECRET: ` ${secret} ` } })
+    expect(env.slice(-2)).toEqual([['NEXGILE_EGRESS_BROWSE_SECRET', secret], ['NEXGILE_EGRESS_BROWSE_PORT', String(dockerEgress.BROWSE_PORT)]])
+    expect(dockerEgress.BROWSE_PORT).toBe(3129)
+    for (const none of [undefined, '', '   ']) {
+      const plain = dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'test', NEXGILE_EGRESS_BROWSE_SECRET: none } })
+      expect(plain.map(([name]) => name)).not.toContain('NEXGILE_EGRESS_BROWSE_SECRET')
+      expect(plain.map(([name]) => name)).not.toContain('NEXGILE_EGRESS_BROWSE_PORT')
+    }
+    expect(dockerEgress.gatewayBrowses({ NEXGILE_EGRESS_BROWSE_SECRET: secret })).toBe(true)
+    expect(dockerEgress.gatewayBrowses({})).toBe(false)
+  })
 })
 
 describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
@@ -915,6 +930,22 @@ describe('KubernetesRunnerHost: the egress gateway (RUN-09)', () => {
       throw new Error('SyntaxError: unexpected token')
     })).toThrow(/could not load RUN-09's egress gateway/)
     expect(() => make({}, { egress: { module: {} as KubernetesEgress['module'] } })).toThrow(/every runner sits behind its gateway/)
+  })
+
+  test("AGT-8: the browse port is the agent workspace's alone; on Kubernetes its pod, Service and policy keep the gateway port only (the runner-hosts module's admission policy allows that spec alone)", () => {
+    const plain = sandboxRequest()
+    const browsing = { ...plain, env: { ...plain.env, NEXGILE_EGRESS_BROWSE_SECRET: 'q'.repeat(10) + 'rstuvwxyz0123456789abcdef' } }
+    expect(gatewayBrowsePort(plain.env, EGRESS.module)).toBeNull()
+    expect(gatewayBrowsePort({ ...plain.env, NEXGILE_EGRESS_BROWSE_SECRET: '  ' }, EGRESS.module)).toBeNull()
+    expect(gatewayBrowsePort(browsing.env, EGRESS.module)).toBe(3129)
+    // An older docker-egress.ts without BROWSE_PORT: the listener's default
+    expect(gatewayBrowsePort(browsing.env, {})).toBe(3129)
+    const owner = { name: plain.volume.name, uid: 'u-1' }
+    for (const r of [plain, browsing]) {
+      expect((gatewayPodManifest(r, SETTINGS, EGRESS) as Record<string, any>).spec.containers[0].ports).toEqual([{ name: 'proxy', containerPort: 3128, protocol: 'TCP' }])
+      expect((gatewayServiceManifest(r, SETTINGS, EGRESS) as Record<string, any>).spec.ports).toEqual([{ name: 'proxy', port: 3128, targetPort: 'proxy', protocol: 'TCP' }])
+    }
+    expect(egressPolicyManifest(plain.volume.name, SETTINGS, EGRESS, owner).spec.ingress[0].ports).toEqual([{ protocol: 'TCP', port: 3128 }])
   })
 
   test("the gateway pod: RUN-09's gateway mode of the runner's image, as strict as docker-egress.ts's GATEWAY_RUN_ARGS", () => {

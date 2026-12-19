@@ -715,6 +715,7 @@ const EXPECTED_CHANNELS: string[] = [
   'specs:agentChatEvent',
   'specs:agentChatSend',
   'specs:agentJobFinished',
+  'specs:agentWebOpen',
   'specs:approvePhase',
   'specs:cancelAgentJob',
   'specs:cancelTestExecution',

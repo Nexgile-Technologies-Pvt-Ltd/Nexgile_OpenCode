@@ -129,6 +129,15 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
   return blocks
 }
 
+/** AGT-8: the site of a web citation, without `www.`; null when the address does not parse. */
+export function webHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || null
+  } catch {
+    return null
+  }
+}
+
 /** Where a page of the project is (the address of the page the chat is on). */
 export interface ChatPlace {
   orgSlug: string
@@ -144,6 +153,8 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   }
   // AGT-4.2: a file the person attached to the chat (its chip names it; the chat panel opens it)
   if (c.kind === 'file') return null
+  // AGT-8: a web page the answer's tools listed or read (the server kept only those); checked again here
+  if (c.kind === 'web') return /^https?:\/\//i.test(c.url) && isSafeHref(c.url) ? c.url : null
   if (!place) return null
   if (c.kind === 'kb') return knowledgePath(place.orgSlug, place.projectKey)
   // AGT-1: a work item of the chat's project
@@ -154,8 +165,15 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   return null
 }
 
-/** A chip's words: the document and its heading, the knowledge file and its section, the file and its line, or the work item's key and title. */
+/**
+ * A chip's words: the document and its heading, the knowledge file and its section, the file and its line, the work
+ * item's key and title, or the web page's title and its site (so the chip says where it leads).
+ */
 export function citationLabel(c: AgentChatCitation): string {
+  if (c.kind === 'web') {
+    const host = webHost(c.url)
+    return !host || c.title === host ? (host ?? c.url) : `${c.title} · ${host}`
+  }
   if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
   if (c.kind === 'item') return `${c.key} ${c.title}`

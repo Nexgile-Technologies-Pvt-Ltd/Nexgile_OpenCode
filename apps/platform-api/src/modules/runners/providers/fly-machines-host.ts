@@ -67,7 +67,7 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { readFileSync, statSync } from 'node:fs'
 import { isIP, isIPv6 } from 'node:net'
 import { checkPodSecurity } from './hosted-security.ts'
-import type { EgressGatewayModule } from './kubernetes-host.ts'
+import { gatewayBrowsePort, type EgressGatewayModule } from './kubernetes-host.ts'
 import { RunnerHostError, type HostCall, type HostSandbox, type HostSandboxPhase, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
 
 /** The isolation class `HostedRunnerProvider` asks for on this host: a Fly Machine (a Firecracker microVM). */
@@ -206,8 +206,11 @@ const NEIGHBOURS_OUT = '    icmpv6 type { nd-neighbor-solicit, nd-neighbor-adver
 const FORWARD = ['  chain forward {', '    type filter hook forward priority 0; policy drop;', '  }']
 
 export interface RunnerFirewall {
-  /** The gateway's address and port: the runner's only way out. */
-  gateway: { address: string; port: number }
+  /**
+   * The gateway's address and port: the runner's only way out; and its `browse` listener's port when the runner opens
+   * it (AGT-8: a Specs agent workspace's web reader), else none.
+   */
+  gateway: { address: string; port: number; browsePort?: number | null }
   /** The runner's direct hosts (platform-api's internal listener, the collector): each address with its port. */
   direct: ReadonlyArray<{ address: string; port: number }>
   /** Who may call the runner's RPC and health ports: platform-api's addresses. */
@@ -236,6 +239,7 @@ export function runnerFirewall(f: RunnerFirewall): string {
     '    ct state established,related accept',
     NEIGHBOURS_OUT,
     `    ${daddr(f.gateway.address)} tcp dport ${port(f.gateway.port)} accept`,
+    ...(f.gateway.browsePort ? [`    ${daddr(f.gateway.address)} tcp dport ${port(f.gateway.browsePort)} accept`] : []),
     ...f.direct.map((d) => `    ${daddr(d.address)} tcp dport ${port(d.port)} accept`),
     '    reject',
     '  }',
@@ -246,10 +250,11 @@ export function runnerFirewall(f: RunnerFirewall): string {
 }
 
 /**
- * A gateway's rules: in from its runner on its port; out to the internet over TCP and UDP and to Fly.io's resolver,
- * never to a private, link-local or multicast address (the organisation's other Machines, the database among them).
+ * A gateway's rules: in from its runner on its port (and on its `browse` port, AGT-8, when it listens there); out to
+ * the internet over TCP and UDP and to Fly.io's resolver, never to a private, link-local or multicast address (the
+ * organisation's other Machines, the database among them).
  */
-export function gatewayFirewall(f: { runner: string; port: number }): string {
+export function gatewayFirewall(f: { runner: string; port: number; browsePort?: number | null }): string {
   return [
     ...FIREWALL_HEAD,
     '  chain input {',
@@ -258,6 +263,7 @@ export function gatewayFirewall(f: { runner: string; port: number }): string {
     '    ct state established,related accept',
     NEIGHBOURS_IN,
     `    ${saddr(f.runner)} tcp dport ${port(f.port)} accept`,
+    ...(f.browsePort ? [`    ${saddr(f.runner)} tcp dport ${port(f.browsePort)} accept`] : []),
     '  }',
     '  chain output {',
     '    type filter hook output priority 0; policy drop;',
@@ -495,7 +501,7 @@ export function gatewayMachineConfig(r: HostSandboxRequest, parts: MachineParts,
     files: [
       file(`${FLY_DIR}/init.sh`, parts.init),
       file(`${FLY_DIR}/tmpfs`, tmpfsFile(GATEWAY_TMPFS)),
-      ...(runner ? [file(`${FLY_DIR}/firewall.nft`, gatewayFirewall({ runner, port: m.GATEWAY_PORT }))] : []),
+      ...(runner ? [file(`${FLY_DIR}/firewall.nft`, gatewayFirewall({ runner, port: m.GATEWAY_PORT, browsePort: gatewayBrowsePort(r.env, m) }))] : []),
     ],
     processes: [{ exec: initLine('gateway', uid, gid, m.GATEWAY_WORKDIR, '-', ['bun', ...m.GATEWAY_COMMAND]), user: 'root' }],
     // A gateway that ends is started again a few times; one that keeps ending stays stopped, and its sandbox fails.
@@ -515,11 +521,11 @@ function peersOf(r: Pick<HostSandboxRequest, 'ports'>, net: RunnerNetwork): Peer
 }
 
 /** The network files and metadata of a runner's Machine for its gateway's address and its direct hosts' addresses. */
-function networkFiles(sandbox: string, env: Record<string, string>, peers: Peers, gatewayPort: number): FlyFile[] {
+function networkFiles(sandbox: string, env: Record<string, string>, peers: Peers, module: Pick<EgressGatewayModule, 'GATEWAY_PORT' | 'BROWSE_PORT'>): FlyFile[] {
   const platformHost = directEndpoints(env).find((d) => d.key === 'NEXGILE_PLATFORM_URL')?.host
   const callers = peers.direct.filter((d) => d.host === platformHost).flatMap((d) => d.addresses)
   const firewall = runnerFirewall({
-    gateway: { address: peers.gateway, port: gatewayPort },
+    gateway: { address: peers.gateway, port: module.GATEWAY_PORT, browsePort: gatewayBrowsePort(env, module) },
     direct: peers.direct.flatMap((d) => d.addresses.map((a) => ({ address: a, port: d.port }))),
     callers: [...new Set(callers)],
     ports: peers.ports,
@@ -549,7 +555,7 @@ export function runnerMachineConfig(r: HostSandboxRequest, parts: MachineParts, 
     guest: { cpu_kind: 'shared', cpus: r.resources.cpus, memory_mb: r.resources.memoryMiB },
     env,
     metadata: { [META.sandbox]: r.name, [META.role]: 'runner', [META.labels]: JSON.stringify(r.labels), [META.secrets]: JSON.stringify(listed), [META.peers]: JSON.stringify(peers) },
-    files: [file(`${FLY_DIR}/init.sh`, parts.init), file(`${FLY_DIR}/tmpfs`, tmpfsFile(r.security.tmpfs)), ...networkFiles(r.name, r.env, peers, m.GATEWAY_PORT), ...secretFiles],
+    files: [file(`${FLY_DIR}/init.sh`, parts.init), file(`${FLY_DIR}/tmpfs`, tmpfsFile(r.security.tmpfs)), ...networkFiles(r.name, r.env, peers, m), ...secretFiles],
     mounts: [{ volume: o.volumeId, path: r.volume.mountPath }],
     processes: [{ exec: initLine('runner', uid, gid, RUNNER_WORKDIR, r.secrets.mountPath, RUNNER_COMMAND), user: 'root' }],
     restart: { policy: 'no' },
@@ -834,7 +840,10 @@ export class FlyMachinesRunnerHost implements RunnerHost {
   /**
    * Refuses unless Fly.io holds every Machine of the runners' app to the given ports (out: the gateway's and the
    * direct hosts'; in: RPC and health) and every Machine of the gateways' app to the gateway's port coming in. A
-   * policy that names more, or no policy for every Machine, is not the isolation a sandbox is created under.
+   * policy that names more, or no policy for every Machine, is not the isolation a sandbox is created under. The
+   * gateway's `browse` port (AGT-8) may be named too, out of the runners and into the gateways: only a Specs agent
+   * workspace's Machines open it in their own firewalls (`runnerFirewall`, `gatewayFirewall`), and only its gateway
+   * listens there.
    */
   async checkPolicies(allowed: { egress: readonly number[]; ingress: readonly number[] }, c: HostCall): Promise<void> {
     if (this.now() - this.policiesAt < POLICY_TTL_MS && this.policiesAt > 0) return
@@ -843,9 +852,10 @@ export class FlyMachinesRunnerHost implements RunnerHost {
       this.runners.send<FlyPolicy[]>(what, 'GET', this.runnersPath('/network_policies'), c),
       this.gateways.send<FlyPolicy[]>(what, 'GET', this.gatewaysPath('/network_policies'), c),
     ])
-    const problem = policyProblem(runners ?? [], 'egress', allowed.egress) ?? policyProblem(runners ?? [], 'ingress', allowed.ingress)
+    const browse = Number.isInteger(this.parts.egress.module.BROWSE_PORT) ? this.parts.egress.module.BROWSE_PORT! : 3129
+    const problem = policyProblem(runners ?? [], 'egress', [...allowed.egress, browse]) ?? policyProblem(runners ?? [], 'ingress', allowed.ingress)
     if (problem) throw new RunnerHostError('unavailable', `fly: the runners app ${this.o.runnersApp} ${problem}; no sandbox is created without it (docs/cloud/fly.md, "Runners")`)
-    const gatewayProblem = policyProblem(gateways ?? [], 'ingress', [this.parts.egress.module.GATEWAY_PORT])
+    const gatewayProblem = policyProblem(gateways ?? [], 'ingress', [this.parts.egress.module.GATEWAY_PORT, browse])
     if (gatewayProblem) throw new RunnerHostError('unavailable', `fly: the gateways app ${this.o.egressApp} ${gatewayProblem}; no sandbox is created without it (docs/cloud/fly.md, "Runners")`)
     this.policiesAt = this.now()
   }
@@ -1144,7 +1154,7 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     if (JSON.stringify(next) !== JSON.stringify(peers)) {
       const config = runner.config as FlyMachineConfig
       const keep = config.files.filter((f) => f.guest_path !== `${FLY_DIR}/firewall.nft` && f.guest_path !== `${FLY_DIR}/hosts`)
-      const files = [...keep, ...networkFiles(name, config.env, next, this.parts.egress.module.GATEWAY_PORT)]
+      const files = [...keep, ...networkFiles(name, config.env, next, this.parts.egress.module)]
       runner = (await this.runners.send<FlyMachine>(what, 'POST', this.runnersPath(`/machines/${runner.id}`), c, { skip_launch: true, config: { ...config, files, metadata: { ...config.metadata, [META.peers]: JSON.stringify(next) } } })) ?? runner
     }
     await this.checkPolicies({ egress: [this.parts.egress.module.GATEWAY_PORT, ...direct.map((d) => d.port)], ingress: [peers.ports.rpc, peers.ports.health] }, c)

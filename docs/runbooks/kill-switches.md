@@ -363,6 +363,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_chat_models --enabled true`. A turn that started keeps its model. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#the-model-of-a-chat).
 
+### specs.agent_web_search
+
+- **When**: the Ask the agent chat's web search (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)) misbehaves:
+  answers built on a page that tries to steer the agent, the search engine blocking the platform's agent workspaces,
+  a flood of searches, or the gateway's `browse` listener reaching what it should not.
+- **What people see**: a turn that starts is told web search is turned off here, so the agent says it cannot search
+  the web; `search_web` and `read_web_page` are no longer listed and a call answers `feature_disabled`. A turn that is
+  running keeps its prompt, but its next call is refused. **Keeps working**: the chat, its other tools, and the web
+  citations of answers already given (links to pages outside the platform). Owners and admins can also turn web
+  search off for their own organisation (**Settings → AI → Web search for the agent**); the switch is for operators.
+- **Command and back on**: `kill specs.agent_web_search` (or `set specs.agent_web_search --deny-org <slug>` for one
+  organisation), then `set specs.agent_web_search --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#web-search).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

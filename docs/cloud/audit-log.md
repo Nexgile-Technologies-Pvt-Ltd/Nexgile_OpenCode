@@ -278,6 +278,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.created` | `organization` | `slug`, `personal` | `org.created` (org) | An organisation was created; its creator is its owner. `personal` marks a person's personal space (ADR 0014). |
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
+| `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |

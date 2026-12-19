@@ -2,7 +2,8 @@
  * SAG-09 step 8: an answer as the page reads it. Markdown never becomes HTML, an image is never loaded (its alt text
  * shows), a link shows its address and only http, https and mailto become links; citations become chips at their
  * markers, and a code citation is a link only to an http(s) address without `..`; while an answer streams its raw
- * markers and its proposals block are hidden; the live region gets whole sentences.
+ * markers and its proposals block are hidden; the live region gets whole sentences. A web chip (AGT-8) opens the page
+ * in a new tab with nothing passed on.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
@@ -111,6 +112,27 @@ describe('citations', () => {
     const html = render(createElement(AnswerMarkdown, { text: `Here ${code('https://github.com/acme/app/blob/abc/src/lock.ts#L12').marker}.`, citations: [code('https://github.com/acme/app/blob/abc/src/lock.ts#L12')], place }))
     expect(html).toContain('href="https://github.com/acme/app/blob/abc/src/lock.ts#L12"')
     expect(html).toContain('rel="noopener noreferrer"')
+  })
+
+  test('AGT-8: a web chip names the page and its site, opens it in a new tab without passing anything on, and is a link only to http(s)', () => {
+    const web = (url: string, title: string): AgentChatCitation => ({ kind: 'web', marker: `[web:${url}]`, url, title })
+    const page = web('https://www.gdpr-info.eu/art-5-gdpr/', 'Art. 5 GDPR <b>Principles</b>')
+    expect(citationHref(page, place)).toBe('https://www.gdpr-info.eu/art-5-gdpr/')
+    // the chat's place does not matter: the page is not of the app
+    expect(citationHref(page, null)).toBe('https://www.gdpr-info.eu/art-5-gdpr/')
+    expect(citationLabel(page)).toBe('Art. 5 GDPR <b>Principles</b> · gdpr-info.eu')
+    // a page without a title of its own carries its host as its title (the server's fallback): said once
+    expect(citationLabel(web('https://example.test/a', 'example.test'))).toBe('example.test')
+    expect(citationHref(web('javascript:alert(1)', 'x'), place)).toBeNull()
+    expect(citationHref(web('data:text/html,<script>alert(1)</script>', 'x'), place)).toBeNull()
+    const html = render(createElement(AnswerMarkdown, { text: `Keep it short ${page.marker}.`, citations: [page], place }))
+    expect(html).toContain('href="https://www.gdpr-info.eu/art-5-gdpr/"')
+    expect(html).toContain('data-citation="web"')
+    expect(html).toContain('target="_blank"')
+    expect(html).toContain('rel="noopener noreferrer nofollow"')
+    expect(html).toContain('Art. 5 GDPR &lt;b&gt;Principles&lt;/b&gt; · gdpr-info.eu')
+    expect(html).not.toContain('<b>Principles</b>')
+    expect(html).not.toContain('[web:')
   })
 })
 

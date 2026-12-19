@@ -487,6 +487,12 @@ export const AUDIT_ACTIONS = {
     description: "The organisation's egress allow list changed: the hosts added and removed.",
     sample: { added: ['api.example.com'], removed: ['*.example.org'], count: 1 },
   },
+  'org.specs_web_search_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
+    sample: { enabled: false },
+  },
   'org.deleted': {
     targetType: ORG,
     details: z.strictObject({ invitations_revoked: Count }),

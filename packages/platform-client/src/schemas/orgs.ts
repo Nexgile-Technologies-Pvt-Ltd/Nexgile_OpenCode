@@ -85,6 +85,13 @@ export const EgressSettings = z.strictObject({
   allowedHosts: z.array(EgressHost).max(EGRESS_MAX_HOSTS),
 })
 
+/**
+ * AGT-8: whether the Specs agent of the organisation's Ask the agent chats may search the web (on in a new
+ * organisation; owners and admins turn it off).
+ */
+export const SpecsWebSearchSettings = z.strictObject({ enabled: z.boolean() })
+export type SpecsWebSearchSettings = z.infer<typeof SpecsWebSearchSettings>
+
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
@@ -165,6 +172,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: EgressSettings,
     response: EgressSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.specsWebSearch.get': defineRoute({
+    id: 'orgs.specsWebSearch.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/specs-web-search',
+    params: OrgParams,
+    response: SpecsWebSearchSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.specsWebSearch.set': defineRoute({
+    id: 'orgs.specsWebSearch.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/specs-web-search',
+    params: OrgParams,
+    body: SpecsWebSearchSettings,
+    response: SpecsWebSearchSettings,
     auth: 'session',
     scope: 'org',
   }),

@@ -177,6 +177,24 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(spec.volume).toEqual({ name: 'data', sizeGiB: 10, mountPath: '/data' })
   })
 
+  test("AGT-8: a Specs agent workspace's runner gets the web reader and a browse secret of its own; no other workspace does", () => {
+    const config = loadConfig(BASE)
+    const fake = new FakeRunnerProvider()
+    for (const kind of ['interactive'] as const) {
+      const env = runnerEnv(config, fake, ctx({ workspace: workspace({ kind }) }))
+      for (const name of ['NEXGILE_SPECS_WEB_SEARCH', 'NEXGILE_EGRESS_BROWSE_APPROVED', 'NEXGILE_EGRESS_BROWSE_SECRET']) expect({ kind, name, value: env[name] as string | undefined }).toEqual({ kind, name, value: undefined })
+      expect(env.NEXGILE_EGRESS_BROWSE_MODE).toBe('allowlist')
+    }
+    const agent = workspace({ kind: 'specs_agent', specProjectId: '01970000-0000-7000-8000-0000000000ee' })
+    const a = runnerEnv(config, fake, ctx({ workspace: agent }))
+    const b = runnerEnv(config, fake, ctx({ workspace: agent }))
+    expect(a).toMatchObject({ NEXGILE_SPECS_WEB_SEARCH: 'on', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', NEXGILE_EGRESS_BROWSE_MODE: 'allowlist' })
+    // One random value of 48 hex characters for each spec (the gateway's minimum is 32, with 8 different characters)
+    expect(a.NEXGILE_EGRESS_BROWSE_SECRET).toMatch(/^[0-9a-f]{48}$/)
+    expect(new Set(a.NEXGILE_EGRESS_BROWSE_SECRET).size).toBeGreaterThanOrEqual(8)
+    expect(a.NEXGILE_EGRESS_BROWSE_SECRET).not.toBe(b.NEXGILE_EGRESS_BROWSE_SECRET)
+  })
+
   test('every spec has a fresh single-use bootstrap token (nrb_ and 32 random bytes, base64url: PLT-15)', () => {
     const tokens = new Set(Array.from({ length: 50 }, () => newBootstrapToken()))
     expect(tokens.size).toBe(50)

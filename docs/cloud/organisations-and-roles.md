@@ -117,6 +117,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.get` | `GET /api/v1/orgs/:orgId` | `org.read` | `{ org, myRole, memberCount }` |
 | `orgs.update` | `PATCH /api/v1/orgs/:orgId` `{ name?, slug? }` | `org.update` | audited `org.updated` with the changed fields |
 | `orgs.egress.get` / `orgs.egress.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/egress` `{ allowedHosts }` | `org.read` / `org.update` | audited `org.egress_changed` with the added and removed hosts |
+| `orgs.specsWebSearch.get` / `orgs.specsWebSearch.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/specs-web-search` `{ enabled }` | `org.read` / `org.update` | AGT-8: whether the Specs agent's Ask the agent chats may search the web (on in a new organisation; [ADR 0017](../adr/0017-specs-agent-web-search.md)); audited `org.specs_web_search_changed` `{ enabled }` when it changes |
 | `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
 | `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
 | `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor` | `member.list` | `email` only for owners and admins |

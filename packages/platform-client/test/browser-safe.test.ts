@@ -304,6 +304,11 @@
  * question box's Model reads, add 697 bytes minified and 96 gzip (387,440 and 91,050 on Linux before them, with
  * AUTO-3; 388,137 and 91,146 with them), past 379 KB by 41 bytes and 89 KB gzip by 10. The budget is now 380 KB
  * minified and 90 KB gzip.
+ *
+ * AGT-8 (2026-12-19): web search (the organisation's `specs.agent_web_search` setting route and its body, the
+ * `specs.agent_web_search` flag, the `web` citation kind, and the `search_web` and `read_web_page` MCP tools), which
+ * the AI settings page and the answer's web chips use, add 578 bytes minified and 101 gzip (388,137 and 91,146 on
+ * Linux before them, with AGT-7; 388,715 and 91,247 with them). They fit in 380 KB and 90 KB, so the budget stays.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

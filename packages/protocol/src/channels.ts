@@ -646,6 +646,10 @@ export const RPC_CHANNELS = {
     RELEASE_TEST_EXECUTION_EVIDENCE: 'specs:releaseTestExecutionEvidence',
     // (workspaceId, runId) → { closed }: end the run's session (its browser, source and files) now
     CLOSE_TEST_RUN: 'specs:closeTestRun',
+    // AGT-8, called only by platform-api's specs-agent service on a project's agent runner (the Specs MCP tools
+    // search_web and read_web_page): (workspaceId, SpecAgentWebOpenRequest) → SpecAgentWebPage, one page opened in the
+    // runner's own web-reading Chromium through the gateway's browse listener
+    AGENT_WEB_OPEN: 'specs:agentWebOpen',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {

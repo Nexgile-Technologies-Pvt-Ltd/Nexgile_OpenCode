@@ -96,7 +96,7 @@ let repoFullName = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
 const flag = { on: true, knowledge: true, references: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 const started: AgentChatTurnStart[] = []
 const stopped: Array<{ chatId: string; messageId: string }> = []
@@ -860,7 +860,7 @@ describe('an answer that ends', () => {
     expect(message.text).not.toContain(otherDocId)
     expect(message.text).not.toContain('someone/else')
     expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
-    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : c.kind === 'item' ? ['item', c.key, c.title] : ['file', c.attachmentId, c.name]))
+    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : c.kind === 'code' ? ['code', c.repository, c.url] : c.kind === 'item' ? ['item', c.key, c.title] : c.kind === 'web' ? ['web', c.url, c.title] : ['file', c.attachmentId, c.name]))
     // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
     expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
     expect(cites).toEqual([

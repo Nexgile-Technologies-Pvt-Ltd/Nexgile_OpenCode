@@ -50,7 +50,7 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
-import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -98,8 +98,8 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
@@ -228,7 +228,9 @@ beforeAll(async () => {
               ? flags.testCases
               : key === 'specs.tests'
                 ? flags.tests
-                : flags.knowledge,
+                : key === 'specs.agent_web_search'
+                  ? flags.web
+                  : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -294,6 +296,7 @@ beforeEach(() => {
   flags.tests = true
   flags.rules = true
   flags.workflows = true
+  flags.web = true
   turnDeps.graceMs = 30_000
   turnDeps.promptMaxChars = undefined
   cfg.chatTimeoutMs = 60_000
@@ -987,6 +990,57 @@ describe('GRN-2: the agent asks', () => {
         expect(prompt).not.toContain(AGENT_CHAT_QUESTIONS_INSTRUCTIONS[0]!)
       }
       await ended(s.messageId)
+    }
+  })
+})
+
+describe('AGT-8: the web in the prompt', () => {
+  const setting = async (enabled: boolean | null) => {
+    if (enabled === null) await w.t.admin`update organizations set settings = settings #- '{specs,webSearch}' where id = ${A}`
+    else await w.t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('webSearch', ${enabled}::boolean), true) where id = ${A}`
+  }
+  const promptsOf = async (who: Person, question: string) => {
+    const s = await sent(who, await newChat(who), question)
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    return req!
+  }
+
+  test("on by default: the web's rules and its marker; the kill switch, the organisation's setting or specs.mcp off: it is turned off here; tools that cannot be reached: it could not search just now", async () => {
+    try {
+      await setting(null)
+      const on = await promptsOf(P.editor, 'What does GDPR say about retention?')
+      expect(on.prompt).toContain('## The web')
+      expect(on.prompt).toContain('- `[web:<address>]` for a web page')
+      expect(on.prompt).toContain('One answer makes at most 8 searches and reads at most 20 pages.')
+      expect(on.prompt).not.toContain(AGENT_CHAT_WEB_OFF_LINE)
+      // the prompt for a runner that cannot reach the tools says the search could not be made, not that it is off
+      expect(on.promptWithoutTools).toContain(AGENT_CHAT_WEB_UNREACHABLE_LINE)
+      expect(on.promptWithoutTools).not.toContain('## The web')
+
+      flags.web = false
+      const killed = await promptsOf(P.editor, 'What does GDPR say about retention?')
+      flags.web = true
+      await setting(false)
+      const orgOff = await promptsOf(P.viewer, 'What does GDPR say about retention?')
+      await setting(true)
+      const orgOn = await promptsOf(P.viewer, 'What does GDPR say about retention?')
+      flags.mcp = false
+      const noTools = await promptsOf(P.editor, 'What does GDPR say about retention?')
+      for (const req of [killed, orgOff]) {
+        for (const prompt of [req.prompt, req.promptWithoutTools]) {
+          expect(prompt).toContain(AGENT_CHAT_WEB_OFF_LINE)
+          expect(prompt).not.toContain('## The web')
+          expect(prompt).not.toContain('[web:')
+        }
+      }
+      expect(orgOn.prompt).toContain('## The web')
+      // with specs.mcp off the turn has no token and runs on promptWithoutTools: the tools are off, the web with them
+      expect(noTools.mcp).toBeUndefined()
+      expect(noTools.promptWithoutTools).toContain(AGENT_CHAT_WEB_OFF_LINE)
+      expect(noTools.promptWithoutTools).not.toContain('## The web')
+    } finally {
+      await setting(null)
     }
   })
 })

@@ -155,6 +155,7 @@ interface ToolDefinitionLike {
   input: z.ZodType
   output: z.ZodType
   idempotent?: boolean
+  openWorld?: boolean
 }
 
 /** Register `name` on `server` (listed by `tools/list`) and keep its call for `installToolCalls`. */
@@ -179,7 +180,7 @@ export function registerSpecsTool(
         readOnlyHint: def.access === 'read',
         destructiveHint: false,
         idempotentHint: def.access === 'read' || def.idempotent === true,
-        openWorldHint: false,
+        openWorldHint: def.openWorld === true,
       },
     } as never,
     // Not used: installToolCalls answers `tools/call` through `call`.

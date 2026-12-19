@@ -138,6 +138,15 @@ describe('test agent channels (TST-4)', () => {
   })
 })
 
+describe('the Specs agent web channel (AGT-8)', () => {
+  // platform-api's search_web and read_web_page reach it on the project's agent runner through PLT-15's callRunner
+  test('it has the name platform-api calls, is remote-eligible and not local-only', () => {
+    expect(RPC_CHANNELS.specs.AGENT_WEB_OPEN).toBe('specs:agentWebOpen')
+    expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_WEB_OPEN)).toBe(true)
+    expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_WEB_OPEN)).toBe(false)
+  })
+})
+
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
   const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]

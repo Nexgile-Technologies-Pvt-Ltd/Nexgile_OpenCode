@@ -21,7 +21,7 @@ const BOOTSTRAP_TOKEN = /^nrb_[A-Za-z0-9_-]{20,200}$/
 export interface RunnerSecrets {
   devToken?: string
   bootstrapToken?: string
-  /** RUN-06: the gateway's `browse` listener secret (`NEXGILE_EGRESS_BROWSE_SECRET`, public mode only). */
+  /** RUN-06: the gateway's `browse` listener secret (`NEXGILE_EGRESS_BROWSE_SECRET`, public mode or AGT-8's web reader only). */
   browseSecret?: string
 }
 
@@ -39,7 +39,7 @@ export class RunnerSecretError extends Error {
 export function readRunnerSecrets(cfg: RunnerConfig, env: Record<string, string | undefined> = process.env): RunnerSecrets {
   const out: RunnerSecrets = {}
   const browseSecret = env.NEXGILE_EGRESS_BROWSE_SECRET?.trim()
-  if (browseSecret && cfg.browser?.mode === 'public') out.browseSecret = browseSecret
+  if (browseSecret && (cfg.browser?.mode === 'public' || cfg.browser?.specsWeb === true)) out.browseSecret = browseSecret
   if (cfg.mode === 'dev' && cfg.devTokenFile) {
     const token = readSecretFile('NEXGILE_RUNNER_DEV_TOKEN_FILE', cfg.devTokenFile)
     if (token.length < MIN_DEV_TOKEN_LENGTH) {

@@ -125,6 +125,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.specsWebSearch.get` (GET /api/v1/orgs/:orgId/settings/specs-web-search) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
+| `orgs.specsWebSearch.set` (PUT /api/v1/orgs/:orgId/settings/specs-web-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -841,6 +843,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Comments (on documents and work items) an Ask the agent answer writes | answer | 20 (`SPECS_AGENT_CHAT_COMMENTS_PER_TURN`) | — | the tool answers `limit_reached` (`comments_per_turn`) | AGT-2 |
 | Proposals an Ask the agent answer carries (its tools and its text together) | answer | 30 | — | a proposal tool answers `limit_reached`; more in the text are dropped | AGT-2 |
 | People the Ask the agent's comment mentions (members of the project only) | comment | 5 | — | the other mentions are left as plain names (`droppedMentions`); nothing is refused | AGT-2 |
+| Web searches an Ask the agent answer makes | answer | 8 | — | search_web answers `limit_reached`; the agent says what it could not look up | AGT-8 |
+| Web pages an Ask the agent answer reads | answer | 20 | — | read_web_page answers `limit_reached` | AGT-8 |
+| Text of one web page the agent reads | page | 60,000 characters | — | the rest is cut (`truncated`) | AGT-8 |
+| Opening one web page (the agent workspace's browser) | page | 12 s | — | the page counts as not read (`failed`); a search says "I could not search the web just now" | AGT-8 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |

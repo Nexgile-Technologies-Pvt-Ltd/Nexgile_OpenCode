@@ -599,6 +599,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'specs:testExecutionEvidence': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'TST-4: a part of an execution\'s recording or final screenshot, base64, for platform-api to store (runner only).' },
   'specs:releaseTestExecutionEvidence': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'TST-4: deletes an execution\'s evidence files once platform-api stored them (runner only).' },
   'specs:closeTestRun': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'TST-4: ends a test run\'s session, its browser, source and files (runner only).' },
+  'specs:agentWebOpen': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'AGT-8: opens one web page for the Specs agent\'s search_web and read_web_page in the runner\'s own web-reading Chromium (no sign-ins, no cookies kept, downloads refused), through the gateway\'s browse listener with ADR 0012\'s address checks; from platform-api\'s specs-agent service only (runner only).' },
 
   // steering (6): Steering documents.
   'steering:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

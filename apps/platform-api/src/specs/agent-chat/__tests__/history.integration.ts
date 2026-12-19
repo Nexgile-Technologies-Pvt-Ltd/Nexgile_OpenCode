@@ -44,7 +44,7 @@ let itemKey = ''
 let orgSlug = ''
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
 const flag = { on: true }
-const CFG: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 500, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20 }
+const CFG: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 500, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 
 beforeAll(async () => {
   w = await orgsWorld()
@@ -396,6 +396,19 @@ describe('Download as Markdown', () => {
     expect(md).not.toContain('[item:')
     expect(md.match(/^## (You|Agent) · /gm)).toEqual(['## You · ', '## Agent · ', '## You · ', '## Agent · '])
     expect(md.endsWith('\n')).toBe(true)
+  })
+
+  test("AGT-8: a web page the answer read is a link to the page, with its title and site", async () => {
+    const chatId = await newChat(P.editor)
+    const asked = await ask(P.editor, chatId, 'What does the law say?')
+    const page = 'https://www.example.test/gdpr/art-5?lang=en'
+    const reads = { searches: 1, reads: 1, pages: [{ url: page, title: 'Art. 5 [GDPR]' }], links: [] }
+    await w.t.admin`update spec_agent_chat_messages set web_reads = ${JSON.stringify(reads)}::text::jsonb where id = ${asked.messageId}`
+    await finish(asked.messageId, 'done', `Keep it short [web:${page}]; not [web:https://evil.test/x].`)
+    const md = (await api.call(P.editor, 'GET', `${chatPath(chatId)}/export.md`)).text
+    expect(md).toContain(`Keep it short [Art. 5 \\[GDPR\\] · example.test](<${page}>); not.`)
+    expect(md).not.toContain('evil.test')
+    expect(md).not.toContain('[web:')
   })
 
   test('an unknown time zone falls back to UTC; one that is not a name is refused', async () => {

@@ -222,7 +222,8 @@ differently, the PLT issue wins and this README is updated.
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
 | `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
-| `NEXGILE_EGRESS_BROWSE_SECRET` | none | `public` mode with a gateway: the gateway's `browse` listener secret (at least 32 characters, one random value; exits 78 otherwise), read only in `public` mode, removed from the environment before any agent command starts and never logged |
+| `NEXGILE_EGRESS_BROWSE_SECRET` | none | `public` mode, or `NEXGILE_SPECS_WEB_SEARCH=on`, with a gateway: the gateway's `browse` listener secret (at least 32 characters, one random value; exits 78 otherwise), read only then, removed from the environment before any agent command starts and never logged |
+| `NEXGILE_SPECS_WEB_SEARCH` | `off` | `on` in a Specs agent workspace (platform-api sets it, with the two variables above): the Specs agent's web reader (AGT-8, below). Exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12`, or with a gateway and no browse secret. The agent's own browser keeps `NEXGILE_EGRESS_BROWSE_MODE` |
 | `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
 | `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image) |
 | `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
@@ -1206,6 +1207,19 @@ as that answer arrives: browser.ts passes `isFeatureDisabled('cloud.browser_tool
 `isSwitchedOff` and applies it on each change of the list (the manager also checks it every 10 s). Once the key
 goes, the next call starts Chromium again.
 
+**The Specs agent's web reader (AGT-8, [ADR 0017](../../docs/adr/0017-specs-agent-web-search.md)).** In a Specs
+agent workspace (`NEXGILE_SPECS_WEB_SEARCH=on`) the channel `specs:agentWebOpen` opens one page, a search engine's
+results page or a page the agent chose, for platform-api's `search_web` and `read_web_page` (`web-reader.ts`). It is a
+Chromium of its own, not the agent's browser, started on the first page and closed after 5 minutes without one, behind
+a proxy of its own on 127.0.0.1 whose only way out is the gateway's `browse` listener with the workspace's secret (in
+`dev` mode without a gateway, direct, with the address checked after DNS). Before opening, it refuses other schemes,
+ports other than 80 and 443, and private, link-local and metadata addresses; the gateway checks each connection after
+DNS, redirects included. Each page gets a new browser context (no cookie, sign-in or service worker kept, downloads
+refused, images, media and fonts not loaded), at most 3 are open at once, and one takes at most 12 seconds. It answers
+the page's title, visible text (60,000 characters) and links, or why it was not read (`blocked`, `refused`, `failed`);
+platform-api judges and cuts the answer again. It logs `runner.web_reader` once (how it reaches the web) and
+`runner.web_read` per page (`kind`, `host`, `outcome`, `reason`, `status`, `ms`), never a path, a query or the text.
+
 At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `wrapper`, `custom` or
 `playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
 runner's redaction.
@@ -1817,7 +1831,8 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
 (`reason`, `kind`), `runner.browser_counters` (at shutdown: `calls` by method, `refused` by reason, `crashes`,
-`liveSessions`; the same counts are metrics now) and `runner.browser_shutdown`; RUN-08 adds `activity.changed` (`busy`, `reasons`,
+`liveSessions`; the same counts are metrics now) and `runner.browser_shutdown`; AGT-8 adds `runner.web_reader`
+(`network`, `chromium`) and `runner.web_read` (`kind`, `host`, `outcome`, `reason`, `status`, `ms`); RUN-08 adds `activity.changed` (`busy`, `reasons`,
 `activeClients`; `stop: idle` with `total`), `heartbeat.sent` (`state`, `busy`, `reasons`, `activeClients`, `nextWakeAt`,
 `status`), `drain.started` (`stopBy`, `stopInMs`), `thread.auto_resumed` (`result` `resumed`, `limit`, `not_started`,
 `refused`, `unreadable`, `held` or `counts_unreadable`, `threadId`, `count`), `schedule.missed` (`matcherId`, `due`, `count`,

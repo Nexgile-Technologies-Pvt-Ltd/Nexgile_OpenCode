@@ -165,6 +165,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('orgs.egress.set', { params: { orgId: o.orgId }, body: { allowedHosts: ['api.example.com', '*.example.org'] } })
   },
+  'orgs.specsWebSearch.get': async () => {
+    const o = await shared()
+    return o.c.call('orgs.specsWebSearch.get', { params: { orgId: o.orgId } })
+  },
+  'orgs.specsWebSearch.set': async () => {
+    const o = await shared()
+    return o.c.call('orgs.specsWebSearch.set', { params: { orgId: o.orgId }, body: { enabled: true } })
+  },
   'orgs.delete': async () => {
     const o = await newOrg('delete')
     return o.c.call('orgs.delete', { params: { orgId: o.orgId }, body: { confirmSlug: o.slug } })
