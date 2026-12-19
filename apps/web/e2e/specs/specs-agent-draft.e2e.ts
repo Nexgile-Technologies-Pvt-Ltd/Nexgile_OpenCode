@@ -143,9 +143,10 @@ const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
 const toolbarAction = (page: Page, id: string) => page.locator(`[data-document-toolbar] [data-document-action="${id}"]`)
 /**
  * Draft, Refine and Ask: the agent buttons that change the document. SAG-08's Analyze requirements (`agent.analyze`)
- * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts).
+ * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts);
+ * so is AGT-1.2's Ask the agent (`agent.chat`), which opens the agent drawer for everyone, in every mode.
  */
-const agentActions = (page: Page) => page.locator('[data-document-action^="agent."]:not([data-document-action="agent.analyze"])')
+const agentActions = (page: Page) => page.locator('[data-document-action^="agent."]:not([data-document-action="agent.analyze"]):not([data-document-action="agent.chat"])')
 const statusLine = (kind: 'Draft' | 'Refine', state: string, count?: number) =>
   count === undefined
     ? en('specs.agent.panel.statusLine', { kind, status: state })
@@ -405,7 +406,9 @@ test.describe('agent drafting with runner containers', () => {
     await expect.poll(async () => (await inserted(owner).allTextContents()).join(''), { timeout: 10_000 }).toContain('WHEN an expired session sends a request')
     // the markup in the answer created no element and ran nothing, on either page (C17)
     for (const page of [owner, editor]) {
-      await expect(editorContent(page).locator('img, script')).toHaveCount(0)
+      // (ProseMirror's own empty separator image follows a widget that ends a line, such as TST-1.3's test count)
+      await expect(editorContent(page).locator('img:not(.ProseMirror-separator), script')).toHaveCount(0)
+      await expect(editorContent(page).locator('img.ProseMirror-separator:is([src], [onerror])')).toHaveCount(0)
       expect(await page.evaluate(() => (window as unknown as { __sag01?: number }).__sag01)).toBeUndefined()
     }
     // a narrow window: the Agent tab still reads, with nothing serious for axe (C18)
