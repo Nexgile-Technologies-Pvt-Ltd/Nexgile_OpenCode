@@ -19,7 +19,8 @@
  *   nothing; undo takes back an added row; ArrowDown in the last row leaves a table that ends the document; a dragged
  *   column width is not in the Markdown; reload; 320 px (the table scrolls in its own box, the page does not, and the
  *   caret takes the box along); a Viewer sees the table with no menu, cannot type in it, and at 320 px reaches its box
- *   as a region in the tab order and scrolls it with the arrow keys.
+ *   as a region in the tab order and scrolls it with the arrow keys. A long word wraps inside its cell; a paste over
+ *   256 KB into a cell is refused; a double click on Insert table inserts two tables.
  *
  * Firefox and WebKit are not run in the development container.
  */
@@ -417,4 +418,43 @@ test('corner cases: Insert table, scripts and emoji, a typed pipe, pastes, keys 
   await viewer.keyboard.press('Tab')
   expect(await editorMarkdown(viewer, 'design')).toBe(markdown)
   consoleGuard.allow(/ResizeObserver loop/)
+})
+
+test('a cell: a long word wraps inside it, a paste over 256 KB into it is refused, and a double click on Insert table inserts two tables', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { target, documentId } = await designSpec(team, {}, OWNERS)
+  await openDocument(page, team, target, 'design')
+
+  // a word longer than the column (a link) wraps inside its cell: nothing spills into the next cell or widens the table
+  const long = `https://example.test/${'a'.repeat(400)}`
+  await caretAtEndOf(page, 'Timer service')
+  await page.keyboard.type(' ')
+  await pasteHtml(page, '', long)
+  const cell = table(page).locator('td').first()
+  await expect(cell).toContainText(long)
+  expect(await cell.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await table(page).locator('xpath=..').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // (a pasted address is a link, as anywhere in the editor: a link in a cell is Markdown's link in the row)
+  await expect(cell.locator('a')).toHaveAttribute('href', long)
+  const stored = await untilStored(team, documentId, md => md.includes(`| Timer service [${long}](${long}) | web | none yet |`), 'the long link')
+  expect(gfmTable(stored)!.rows[0]).toEqual([`Timer service [${long}](${long})`, 'web', 'none yet'])
+
+  // a paste over 256 KB into a cell is refused as anywhere else, and nothing changes
+  await caretAtEndOf(page, 'Session store')
+  const shown = await editorContent(page).textContent()
+  await pasteHtml(page, '', 'cell '.repeat(60_000))
+  await expect(page.locator('[data-paste-refused]')).toHaveText(en('specs.editor.pasteTooLarge'))
+  expect(await editorContent(page).textContent()).toBe(shown)
+
+  // a double click on Insert table is two clicks: two tables after this one, each with its header row, valid GFM. (On a
+  // screen too short for the new table the page scrolls to it after the first click, and the second lands in the
+  // document instead: a screen tall enough here keeps both on the button.)
+  await page.setViewportSize({ width: 1280, height: 1600 })
+  await caretAtEndOf(page, 'End.')
+  await insertTableButton(page).dblclick()
+  await expect(editorContent(page).locator('table[data-type="spec-table"]')).toHaveCount(3)
+  const markdown = await editorMarkdown(page, 'design')
+  expect(markdown.endsWith('End.\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n')).toBe(true)
+  expect(marked.lexer(markdown).filter(t => t.type === 'table')).toHaveLength(3)
 })

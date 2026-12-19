@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'bun:test'
 import { Editor, type JSONContent } from '@tiptap/core'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { EditorState, TextSelection, type Command, type Plugin } from '@tiptap/pm/state'
+import { EditorState, TextSelection, type Command, type Plugin, type Transaction } from '@tiptap/pm/state'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { CellSelection } from '@tiptap/pm/tables'
 import { marked, type Tokens } from 'marked'
@@ -664,6 +664,64 @@ describe('two people editing the same table', () => {
     expect(A.toMarkdown(a, KIND)).toBe(expected)
     expect(A.toMarkdown(b, KIND)).toBe(expected)
     expect(gfmTable(expected)!.rows).toEqual([['Timer', 'web!'], ['Store', 'api'], ['', '']])
+  })
+
+  /** Runs a table command in a server-side edit, the caret at `pos`. */
+  const commandAt = (tr: Transaction, pos: number, command: Command) => {
+    const s = EditorState.create({ schema: specSchema(KIND), doc: tr.doc, selection: TextSelection.create(tr.doc, pos) })
+    expect(
+      command(s, (t) => {
+        for (const step of t.steps) tr.step(step)
+      }),
+    ).toBe(true)
+  }
+
+  it('a row one deletes while the other types in it is gone for both; the other rows keep their edits', () => {
+    const a = A.fromMarkdown(MD, KIND)
+    const b = A.createDoc()
+    A.applyUpdate(b, A.encodeState(a))
+    A.edit(a, KIND, (tr) => commandAt(tr, cellEnd(tr.doc, 1, 0), TABLE_COMMANDS.deleteRow), 'test')
+    // the later cell first, so the earlier position still holds
+    A.edit(b, KIND, (tr) => tr.insertText('!', cellEnd(tr.doc, 2, 1)).insertText(' v2', cellEnd(tr.doc, 1, 0)), 'test')
+    syncDocs(a, b)
+    const expected = '# Design\n\n| Part | Owner |\n| --- | --- |\n| Store | api! |\n'
+    expect(A.toMarkdown(a, KIND)).toBe(expected)
+    expect(A.toMarkdown(b, KIND)).toBe(expected)
+    const one = bindEditor(a, KIND)
+    try {
+      expect(serializeSpecDoc(one.editor.state.doc)).toBe(expected)
+      expect(one.errors).toEqual([])
+    } finally {
+      one.destroy()
+    }
+  })
+
+  it('a column one deletes while the other adds a row: both agree, no text is lost, and the Markdown is a GFM table', () => {
+    const a = A.fromMarkdown(MD, KIND)
+    const b = A.createDoc()
+    A.applyUpdate(b, A.encodeState(a))
+    A.edit(a, KIND, (tr) => commandAt(tr, cellEnd(tr.doc, 1, 1), TABLE_COMMANDS.deleteColumn), 'test')
+    A.edit(b, KIND, (tr) => {
+      commandAt(tr, cellEnd(tr.doc, 2, 0), TABLE_COMMANDS.addRowAfter)
+      tr.insertText('Cache', cellEnd(tr.doc, 3, 0))
+    }, 'test')
+    syncDocs(a, b)
+    const markdown = A.toMarkdown(a, KIND)
+    expect(A.toMarkdown(b, KIND)).toBe(markdown)
+    // the new row was made with two cells before its author heard of the deletion: the table is as wide as that row,
+    // the deleted column's text stays deleted and the new row's text is kept
+    const table = gfmTable(markdown)!
+    expect(table.rows.map((row) => row[0])).toEqual(['Timer', 'Store', 'Cache'])
+    expect(markdown).not.toContain('Owner')
+    expect(markdown).not.toContain('web')
+    for (const row of [table.header, ...table.rows]) expect(row).toHaveLength(table.header.length)
+    const one = bindEditor(a, KIND)
+    try {
+      expect(serializeSpecDoc(one.editor.state.doc)).toBe(markdown)
+      expect(one.errors).toEqual([])
+    } finally {
+      one.destroy()
+    }
   })
 
   it('an update that puts a paragraph in a row, or a table in a cell, is refused by the update check', () => {
