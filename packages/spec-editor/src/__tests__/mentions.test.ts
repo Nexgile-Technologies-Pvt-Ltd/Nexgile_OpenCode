@@ -17,6 +17,10 @@ describe('parseItemMention (DOC-4)', () => {
     // leading zeros name the same item
     [`${ORIGIN}/o/acme/specs/NEX/items/NEX-041`, { kind: 'work_item', orgSlug: 'acme', projectKey: 'NEX', ref: 'NEX-41' }],
     [`${ORIGIN}/o/acme/specs/N2/items/N2-7`, { kind: 'work_item', orgSlug: 'acme', projectKey: 'N2', ref: 'N2-7' }],
+    // a component or model of the registry (DOC-3), in any script; NFD reads as NFC
+    [`${ORIGIN}/o/acme/specs/NEX/design/components/BillingService`, { kind: 'component', orgSlug: 'acme', projectKey: 'NEX', ref: 'BillingService' }],
+    [`${ORIGIN}/o/acme/specs/NEX/design/components/${encodeURIComponent('Größe_2.v1')}`, { kind: 'component', orgSlug: 'acme', projectKey: 'NEX', ref: 'Größe_2.v1' }],
+    [`${ORIGIN}/o/acme/specs/NEX/design/components/${encodeURIComponent('Cafe\u0301')}`, { kind: 'component', orgSlug: 'acme', projectKey: 'NEX', ref: 'Café' }],
   ]
   for (const [href, want] of cases) it(`reads ${href}`, () => expect(parseItemMention(href)).toEqual(want))
 
@@ -41,11 +45,18 @@ describe('parseItemMention (DOC-4)', () => {
     `javascript:alert(1)//o/acme/specs/NEX/items/NEX-41`,
     `${ORIGIN}/o/acme/specs/NEX/items/%E0%A4%A`,
     `${ORIGIN}/o/acme/specs/NEX/items/NEX-41?${'x'.repeat(2048)}`,
+    `${ORIGIN}/o/acme/specs/NEX/design/components`,
+    `${ORIGIN}/o/acme/specs/NEX/design/components/2fa`,
+    `${ORIGIN}/o/acme/specs/NEX/design/components/Billing%20Service`,
+    `${ORIGIN}/o/acme/specs/NEX/design/components/${'A'.repeat(65)}`,
+    `${ORIGIN}/o/acme/specs/NEX/design/components/A/B`,
+    `${ORIGIN}/o/acme/specs/NEX/design/BillingService`,
   ]
   for (const href of not) it(`leaves ${JSON.stringify(href.slice(0, 80))} alone`, () => expect(parseItemMention(href)).toBeNull())
 
   it('writes the address it reads back, for every kind', () => {
-    for (const [, mention] of cases.slice(0, 4)) expect(parseItemMention(itemMentionHref(`${ORIGIN}/`, mention))).toEqual(mention)
+    for (const [, mention] of [...cases.slice(0, 4), ...cases.slice(-3)]) expect(parseItemMention(itemMentionHref(`${ORIGIN}/`, mention))).toEqual(mention)
+    expect(itemMentionHref(ORIGIN, cases.at(-3)![1])).toBe(`${ORIGIN}/o/acme/specs/NEX/design/components/BillingService`)
     expect(itemMentionHref(ORIGIN, cases[0]![1])).toBe(`${ORIGIN}/o/acme/specs/NEX/items/NEX-41`)
     expect(itemMentionHref(ORIGIN, cases[3]![1])).toBe(`${ORIGIN}/o/acme/specs/NEX/knowledge?file=${FILE}`)
   })

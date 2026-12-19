@@ -1,5 +1,6 @@
 /**
- * New system design document (SPC-09 step 9): its scope (overview, service or module: the template it starts with),
+ * New system design document (SPC-09 step 9): its scope (overview, service, module or decision: the template it
+ * starts with; or one of the project's own categories, DOC-3, whose starting text it starts with),
  * its name (the file name part, `design-<name>.md`), its title, its repository (one connected to the project; the
  * first by default) and its export path (default `<steering root>/design-<name>.md`). Sent once per submission with an
  * `Idempotency-Key` (SPC-08's create route); the service checks the export path's rules (422 `path_not_allowed`, 409
@@ -7,7 +8,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DESIGN_SCOPES, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignScopeName, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
+import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategory, type DesignScopeName, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -18,6 +19,8 @@ import { SCOPE_HINT_KEYS, SCOPE_KEYS } from './links-model'
 
 export interface NewDesignDocValues {
   scope: DesignScopeName
+  /** With scope `category`: the project's category (DOC-3). */
+  categoryId: string
   name: string
   title: string
   repositoryId: string
@@ -26,8 +29,14 @@ export interface NewDesignDocValues {
 
 export const TITLE_MAX = 200
 
-export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: 'name' | 'title' | 'exportPath'; key: string }> {
-  const faults: Array<{ field: 'name' | 'title' | 'exportPath'; key: string }> = []
+/** The built-in scopes the dialog offers before the project's categories. */
+export const TEMPLATE_SCOPES = ['overview', 'service', 'module', 'decision'] as const
+
+type Field = 'name' | 'title' | 'exportPath' | 'scope'
+
+export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: Field; key: string }> {
+  const faults: Array<{ field: Field; key: string }> = []
+  if (values.scope === 'category' && !values.categoryId) faults.push({ field: 'scope', key: 'specs.designDocs.new.categoryRequired' })
   if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
   else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
   const title = values.title.trim()
@@ -45,6 +54,7 @@ export function newDesignDocBody(values: NewDesignDocValues): CreateProjectDocBo
     name: values.name,
     title: values.title.trim(),
     scope: values.scope,
+    ...(values.scope === 'category' && values.categoryId ? { categoryId: values.categoryId } : {}),
     ...(values.repositoryId ? { repositoryId: values.repositoryId } : {}),
     ...(path ? { exportPath: path } : {}),
   }
@@ -66,8 +76,9 @@ export interface NewDesignDocDialogProps {
 export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreated }: NewDesignDocDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<NewDesignDocValues>({ scope: 'service', name: '', title: '', repositoryId: '', exportPath: '' })
+  const [values, setValues] = useState<NewDesignDocValues>({ scope: 'service', categoryId: '', name: '', title: '', repositoryId: '', exportPath: '' })
   const [repositories, setRepositories] = useState<SpecProjectRepository[]>([])
+  const [categories, setCategories] = useState<DesignCategory[]>([])
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -83,6 +94,13 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
       },
       () => undefined,
     )
+    // DOC-3: the project's own categories (none offered when they cannot be read)
+    client.call('specs.designCategories.list', { params: { orgId, projectId } }).then(
+      list => {
+        if (open.current) setCategories(list.items)
+      },
+      () => undefined,
+    )
     return () => {
       open.current = false
     }
@@ -92,7 +110,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
     [client, orgId, projectId],
   )
   const faults = touched ? checkNewDesignDoc(values) : []
-  const errorOf = (field: 'name' | 'title' | 'exportPath') => {
+  const errorOf = (field: Field) => {
     const f = faults.find(x => x.field === field)
     return f ? t(f.key) : null
   }
@@ -151,17 +169,36 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
         </>
       }
     >
-      <fieldset className="flex flex-col gap-1.5">
+      <fieldset className="flex flex-col gap-1.5" aria-describedby={errorOf('scope') ? `${id}-scope-error` : undefined}>
         <legend className="mb-1.5 text-label-sm font-medium">{t('specs.designDocs.new.scope')}</legend>
-        {DESIGN_SCOPES.map(scope => (
+        {TEMPLATE_SCOPES.map(scope => (
           <label key={scope} className="flex items-start gap-2 text-label-sm">
-            <input type="radio" name={`${id}-scope`} value={scope} checked={values.scope === scope} disabled={busy} onChange={() => setValues({ ...values, scope })} className="mt-0.5" data-new-design-doc-scope={scope} />
+            <input type="radio" name={`${id}-scope`} value={scope} checked={values.scope === scope} disabled={busy} onChange={() => setValues({ ...values, scope, categoryId: '' })} className="mt-0.5" data-new-design-doc-scope={scope} />
             <span>
               <span className="font-medium">{t(SCOPE_KEYS[scope])}</span>
               <span className="block text-foreground/70">{t(SCOPE_HINT_KEYS[scope])}</span>
             </span>
           </label>
         ))}
+        {categories.map(c => (
+          <label key={c.id} className="flex items-start gap-2 text-label-sm">
+            <input
+              type="radio"
+              name={`${id}-scope`}
+              value={`category:${c.id}`}
+              checked={values.scope === 'category' && values.categoryId === c.id}
+              disabled={busy}
+              onChange={() => setValues({ ...values, scope: 'category', categoryId: c.id })}
+              className="mt-0.5"
+              data-new-design-doc-category={c.name}
+            />
+            <span className="min-w-0">
+              <span className="break-words font-medium">{c.name}</span>
+              <span className="block text-foreground/70">{t(SCOPE_HINT_KEYS.category)}</span>
+            </span>
+          </label>
+        ))}
+        {errorOf('scope') && <p id={`${id}-scope-error`} className="text-label-sm text-destructive" role="alert">{errorOf('scope')}</p>}
       </fieldset>
       {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
       {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}

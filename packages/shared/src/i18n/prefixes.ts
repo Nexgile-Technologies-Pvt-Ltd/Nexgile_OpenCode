@@ -261,6 +261,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   connectAgent: 'specs',
   mcp: 'specs',
   // Specs product: DOC epic (the plan against 8090).
+  designCategories: 'specs',
   mentions: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',

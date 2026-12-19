@@ -157,9 +157,9 @@ describe('creating a system design document', () => {
   test('the repository defaults to the first connected one; another of the project may be named; any other id is 404', async () => {
     const m = await aProject(2)
     const first = await design(m.projectId)
-    expect(first.body.design).toEqual({ scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: m.repositories[0] })
+    expect(first.body.design).toEqual({ scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: m.repositories[0], categoryId: null })
     const second = await design(m.projectId, { name: 'billing-two', exportPath: '.nexgile/steering/design-billing.md', repositoryId: m.repositories[1] })
-    expect({ status: second.status, design: second.body.design }).toEqual({ status: 201, design: { scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: m.repositories[1] } })
+    expect({ status: second.status, design: second.body.design }).toEqual({ status: 201, design: { scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: m.repositories[1], categoryId: null } })
     // a repository of another project, another organisation, or no repository at all
     const other = await aProject(1)
     const gitB = await aRepository(B, P.outsider.userId)
@@ -235,7 +235,7 @@ describe('changing a system design document', () => {
     const m = await aProject(2)
     const made = await design(m.projectId)
     const moved = await w.call(P.editor, 'PATCH', doc(made.body.id), { scope: 'module', exportPath: 'docs/design/billing.md' })
-    expect({ status: moved.status, design: moved.body.design }).toEqual({ status: 200, design: { scope: 'module', exportPath: 'docs/design/billing.md', repositoryId: m.repositories[0] } })
+    expect({ status: moved.status, design: moved.body.design }).toEqual({ status: 200, design: { scope: 'module', exportPath: 'docs/design/billing.md', repositoryId: m.repositories[0], categoryId: null } })
     expect((await audits(made.body.id, 'specs.design_document.updated'))[0]!.details).toEqual({ project_id: m.projectId, fields: ['scope', 'export_path'] })
     expect((await audits(made.body.id, 'specs.design_document.export_path_changed'))[0]!.details).toEqual({ project_id: m.projectId, repository_id: m.repositories[0], repository_changed: false })
     const other = await w.call(P.editor, 'PATCH', doc(made.body.id), { repositoryId: m.repositories[1] })

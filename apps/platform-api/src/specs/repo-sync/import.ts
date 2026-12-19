@@ -76,6 +76,7 @@ import { addImportedImage } from '../attachments.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
+import { categoryIdByName } from '../design-docs/categories.ts'
 import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
@@ -897,11 +898,23 @@ async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<voi
   const { env, row, actor } = c
   const name = f.path.slice(c.repo.steeringRoot.length + 1, -3)
   const text = c.texts.get(f.path)!
-  const input: CreateProjectDocInput =
-    f.kind === 'system_design'
-      ? { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope: designFrontMatterOf(text).scope ?? 'overview', exportPath: f.path, repositoryId: c.repo.id }
-      : { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
-  const doc = await env.db.withOrg(row.orgId, (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, input), { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' })
+  const doc = await env.db.withOrg(
+    row.orgId,
+    async (tx) => {
+      let input: CreateProjectDocInput
+      if (f.kind === 'system_design') {
+        const front = designFrontMatterOf(text)
+        // DOC-3: a category document joins the project's category of the same name (in any case), else it is an overview
+        const categoryId = front.scope === 'category' && front.category ? await categoryIdByName(tx, row.projectId, front.category) : null
+        const scope = front.scope === 'category' ? (categoryId ? 'category' : 'overview') : (front.scope ?? 'overview')
+        input = { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope, ...(categoryId ? { categoryId } : {}), exportPath: f.path, repositoryId: c.repo.id }
+      } else {
+        input = { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
+      }
+      return createProjectDoc(tx, env.specs, actor, row.projectId, input)
+    },
+    { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' },
+  )
   await applyText(row.orgId, row.id, doc.id, c.texts.get(f.path)!, actor, null)
   await env.db.withOrg(
     row.orgId,

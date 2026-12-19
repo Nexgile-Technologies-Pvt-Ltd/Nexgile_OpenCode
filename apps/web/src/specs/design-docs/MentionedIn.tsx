@@ -1,5 +1,5 @@
 /**
- * "Mentioned in" (DOC-4) on a work item, feedback item or theme page: the project's documents whose text mentions the
+ * "Mentioned in" (DOC-4) on a work item, feedback item, theme or component (DOC-3) page: the project's documents whose text mentions the
  * item (`specs.designDocs.mentionedIn`), each a link to the document. Read when the page opens and again after the
  * project's events (a document's new revision rebuilds its mentions).
  */
@@ -13,7 +13,7 @@ import { designDocPath, projectDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 
-export type MentionedInKind = 'work_item' | 'knowledge' | 'feedback' | 'theme'
+export type MentionedInKind = 'work_item' | 'knowledge' | 'feedback' | 'theme' | 'component'
 
 /** The page of a document that mentions the item. */
 export function mentionerPath(b: Backlink, orgSlug: string, projectKey: string): string | null {

@@ -447,6 +447,17 @@ The base tables:
   agent answer wrote through the Specs tools, as `{suggestions, comments, documents: {<id>: n}}` (counts and document
   ids only, at most 32,000 characters), reserved under the answer's row lock before each write so that one answer
   keeps to its limits. Null for questions and older answers. Expand only.
+- `0102_specs_design_registry.sql` (DOC-3) adds `spec_design_categories` and `spec_design_components` on the tenant
+  convention with the key `(org_id, id)`. A category is a project's own scope of system design documents: a name
+  (1 to 60 characters, unique in the project in any case) and a starting text (at most 20,000 characters); it goes
+  with its project, and its author is set to null when they are deleted. The registry holds each ```component and
+  ```model block of a live document that parses (kind, name, its lower-case key, place, line, what it says as
+  `jsonb`), rebuilt with the document's links after each new revision; rows go with their document, and a name held
+  twice is kept twice (a warning). `spec_documents.design_scope` also takes `decision` and `category`, and the new
+  `design_category_id` names the category of a `category` document (a check keeps it null for the other scopes; it is
+  set to null when the category is deleted). `spec_document_mentions.target_kind` also takes `component`. Expand only.
+- `0103_specs_design_registry_indexes.sql` (DOC-3, outside a transaction) builds the index of
+  `spec_documents.design_category_id` concurrently, for the foreign key and the categories' document counts.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

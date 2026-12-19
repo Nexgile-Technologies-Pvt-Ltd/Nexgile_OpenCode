@@ -103,7 +103,7 @@ const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill'])
-const DesignScope = z.enum(['overview', 'service', 'module'])
+const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
@@ -1231,8 +1231,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.design_document.updated': {
     targetType: 'spec_document',
-    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'export_path', 'repository'])).min(1).max(5) }),
-    description: "A system design document's name, title, scope, export path or repository changed (the field names only).",
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'category', 'export_path', 'repository'])).min(1).max(6) }),
+    description: "A system design document's name, title, scope, category (DOC-3), export path or repository changed (the field names only).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title', 'scope'] },
   },
   'specs.design_document.export_path_changed': {
@@ -1277,6 +1277,26 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ template_type: TemplateType }),
     description: 'An organisation template was reset to the built-in text; projects that copied it keep their copy.',
     sample: { template_type: 'work-item' },
+  },
+
+  // DOC-3: a project's design categories (ids and counts; never a name or a starting text).
+  'specs.design_category.created': {
+    targetType: 'spec_design_category',
+    details: z.strictObject({ project_id: Uuid, starting_text_chars: Count }),
+    description: 'A project admin added a design category (the length of its starting text).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', starting_text_chars: 240 },
+  },
+  'specs.design_category.updated': {
+    targetType: 'spec_design_category',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'starting_text'])).min(1).max(2) }),
+    description: "A design category's name or starting text changed (the field names only); its documents keep their text.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['starting_text'] },
+  },
+  'specs.design_category.deleted': {
+    targetType: 'spec_design_category',
+    details: z.strictObject({ project_id: Uuid, documents: Count }),
+    description: 'A design category was deleted; its documents (how many) stay, without a category.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', documents: 2 },
   },
 
   // SPC-05: threaded comments (ids, source and counts; never their text).

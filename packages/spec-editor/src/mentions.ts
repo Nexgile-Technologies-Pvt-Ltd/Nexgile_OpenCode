@@ -14,13 +14,20 @@
  *     [THM-2](https://app.example.com/o/acme/specs/NEX/feedback/themes/THM-2)
  *     [interviews.pdf](https://app.example.com/o/acme/specs/NEX/knowledge?file=0191…)
  *
+ * - a component or model of the project's registry (DOC-3, typed with `#`): a link to its page, with `#` and its name as
+ *   its text:
+ *
+ *     [#BillingService](https://app.example.com/o/acme/specs/NEX/design/components/BillingService)
+ *
  * `parseItemMention` reads an address of the last kind back (any host: a document written on one deployment and read
  * on another keeps its mentions); whether it names something of the document's own organisation and project is the
  * reader's question (the service compares the slug and the key). Pure and browser-safe.
  */
 
+import { DESIGN_BLOCK_NAME_PATTERN } from '@nexgile/spec-model/design-blocks'
+
 /** What an item mention can name. */
-export const ITEM_MENTION_KINDS = ['work_item', 'knowledge', 'feedback', 'theme'] as const
+export const ITEM_MENTION_KINDS = ['work_item', 'knowledge', 'feedback', 'theme', 'component'] as const
 export type ItemMentionKind = (typeof ITEM_MENTION_KINDS)[number]
 
 /** An item mention read from a link's address. */
@@ -30,12 +37,13 @@ export interface ItemMention {
   orgSlug: string
   /** The project's key in the address. */
   projectKey: string
-  /** The item's key (`NEX-41`, `FB-7`, `THM-2`) or the knowledge file's id. */
+  /** The item's key (`NEX-41`, `FB-7`, `THM-2`), the knowledge file's id or the component's name as written. */
   ref: string
 }
 
 /** The patterns of the parts (the platform client's own; a test keeps them equal). */
 export const MENTION_PATTERNS = {
+  component: DESIGN_BLOCK_NAME_PATTERN,
   orgSlug: /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/,
   projectKey: /^[A-Z][A-Z0-9]{1,5}$/,
   workItem: /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/,
@@ -81,6 +89,10 @@ export function parseItemMention(href: string): ItemMention | null {
   }
   if (area === 'feedback' && rest.length === 1) return MENTION_PATTERNS.feedback.test(rest[0]!) ? at('feedback', rest[0]!) : null
   if (area === 'feedback' && rest.length === 2 && rest[0] === 'themes') return MENTION_PATTERNS.theme.test(rest[1]!) ? at('theme', rest[1]!) : null
+  if (area === 'design' && rest.length === 2 && rest[0] === 'components') {
+    const name = rest[1]!.normalize('NFC')
+    return MENTION_PATTERNS.component.test(name) ? at('component', name) : null
+  }
   if (area === 'knowledge' && rest.length === 0) {
     const file = url.searchParams.get('file')?.toLowerCase() ?? ''
     return MENTION_PATTERNS.uuid.test(file) ? at('knowledge', file) : null
@@ -100,6 +112,8 @@ export function itemMentionHref(origin: string, mention: ItemMention): string {
       return `${base}/feedback/themes/${encodeURIComponent(mention.ref)}`
     case 'knowledge':
       return `${base}/knowledge?file=${encodeURIComponent(mention.ref)}`
+    case 'component':
+      return `${base}/design/components/${encodeURIComponent(mention.ref)}`
   }
 }
 

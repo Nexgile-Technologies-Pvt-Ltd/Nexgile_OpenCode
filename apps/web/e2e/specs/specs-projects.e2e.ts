@@ -155,6 +155,7 @@ const ADMIN_TABS = () => [
   en('specs.project.settings.feedbackForm'),
   en('specs.project.settings.templates'),
   en('specs.project.settings.statuses'),
+  en('specs.project.settings.designCategories'),
 ]
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {

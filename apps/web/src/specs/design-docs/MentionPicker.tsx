@@ -8,11 +8,16 @@
  * never opens it.
  *
  * Also opened from the document toolbar ("Mention"), where the link goes at the cursor.
+ *
+ * `#` and a letter (DOC-3), where a mention can start and while the project's registry or this document has a
+ * component or model, opens the same picker for the registry's names (the letter is its first query): the choice
+ * replaces the `#` and the letter with `[#Name](…/design/components/Name)`. `#12` and `# ` (a heading) never open it.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
@@ -22,17 +27,24 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { headingsOfMarkdown, mentionLink, chipOfTarget, startsMention, statusKey, TARGET_KIND_KEYS, type PickedHeading } from './mentions-model'
+import { blockNamesOf } from './DesignBlockView'
+import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
 import { linksView } from './links-store'
 import { focusAfterDialog } from './CodeLinkPicker'
 
+export type MentionMode = 'item' | 'component'
+
 interface OpenMention {
   documentId: string
-  /** Where the typed `@` is (replaced by the link), or null: the link goes at the cursor. */
+  /** Where the typed `@` (or `#` and a letter) is (replaced by the link), or null: the link goes at the cursor. */
   at: number | null
   /** The typed `@` in the shared document (`anchorOf`), which follows everyone's edits; null without one. */
   anchor: RelativePosition | null
+  /** `@`: documents and items; `#`: the component registry (DOC-3). */
+  mode: MentionMode
+  /** What was typed (`@`, or `#` and its letter): the text the link replaces. */
+  typed: string
 }
 
 let open: OpenMention | null = null
@@ -43,8 +55,8 @@ function setOpen(next: OpenMention | null): void {
   for (const l of [...listeners]) l()
 }
 
-export function openMentionPicker(documentId: string, at: number | null = null, anchor: RelativePosition | null = null): void {
-  setOpen({ documentId, at, anchor })
+export function openMentionPicker(documentId: string, at: number | null = null, anchor: RelativePosition | null = null, mode: MentionMode = 'item', typed = '@'): void {
+  setOpen({ documentId, at, anchor, mode, typed })
 }
 
 interface SyncBinding {
@@ -117,30 +129,76 @@ export function mentionTriggerPlugin(documentId: string, onOpen: (at: number, vi
 }
 
 /**
- * Puts the link where the typed `@` is (when it is still there), else at the cursor or on the selection. Someone else's
- * edit while the picker is open moves the `@`: it is looked for where the shared document says it is now (`anchor`),
- * then just before the cursor, then at `at`.
+ * `#` and a letter typed where a mention can start (DOC-3) open the picker of the registry's names, while there is one
+ * (`BlockNames.hasNames`). The `#` and the letter are typed as usual; the choice replaces them.
  */
-export function insertMention(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>, at: number | null, href: string, text: string, anchor: RelativePosition | null = null): boolean {
+export const componentTriggerKey = new PluginKey('specComponentTrigger')
+
+export function componentTriggerPlugin(documentId: string): Plugin {
+  return new Plugin({
+    key: componentTriggerKey,
+    props: {
+      handleTextInput(view, from, to, text) {
+        if (!view.editable || view.composing || from !== to || from < 1) return false
+        const $from = view.state.doc.resolve(from)
+        if (!$from.parent.isTextblock || $from.parent.type.name === N.specCodeBlock || $from.parent.type.spec.code) return false
+        if ($from.marks().some(m => m.type.name === N.code || m.type.name === N.link)) return false
+        const before = $from.parent.textBetween(0, $from.parentOffset, '\n', ' ')
+        if (!startsComponentMention(before, text) || !blockNamesOf(view).hasNames()) return false
+        const at = from - 1
+        // after the letter is in the document, with what else was typed of the name by then (the picker searches it)
+        setTimeout(() => openMentionPicker(documentId, at, anchorOf(view.state, at), 'component', `#${typedComponentName(view.state.doc, at) || text}`), 0)
+        return false
+      },
+    },
+  })
+}
+
+/**
+ * Puts the link where the typed `@` (or `#` and its letter: `typedText`) is (when it is still there), else at the
+ * cursor or on the selection. Someone else's edit while the picker is open moves it: it is looked for where the shared
+ * document says it is now (`anchor`), then just before the cursor, then at `at`.
+ */
+export function insertMention(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>, at: number | null, href: string, text: string, anchor: RelativePosition | null = null, typedText = '@'): boolean {
   if (!editor.isEditable) return false
   const { state } = editor
   const mark = state.schema.marks[N.link]?.create({ href, title: null })
   if (!mark) return false
   const node = state.schema.text(text, [mark])
-  const isAt = (pos: number) => pos >= 0 && pos < state.doc.content.size && state.doc.textBetween(pos, pos + 1) === '@'
-  const typed = at === null ? null : [anchorPosition(state, anchor) ?? -1, state.selection.empty ? state.selection.from - 1 : -1, at].find(isAt) ?? null
+  const length = typedText.length
+  const isAt = (pos: number) => pos >= 0 && pos + length <= state.doc.content.size && state.doc.textBetween(pos, pos + length) === typedText
+  const typed = at === null ? null : [anchorPosition(state, anchor) ?? -1, state.selection.empty ? state.selection.from - length : -1, at].find(isAt) ?? null
+  // `#`'s name goes on past its first letter when it was typed faster than the picker took the keyboard (`#Bil`): the
+  // link replaces the whole name typed in the document, not only `#B`
+  const typedEnd = typed === null ? null : typed + length + (typedText.startsWith('#') ? nameRunAfter(state.doc, typed + length) : 0)
   let tr
-  if (typed !== null) tr = state.tr.replaceWith(typed, typed + 1, node)
+  if (typed !== null && typedEnd !== null) tr = state.tr.replaceWith(typed, typedEnd, node)
   else {
     const { from, to, empty } = state.selection
     tr = empty ? state.tr.insert(from, node) : state.tr.replaceWith(from, to, node)
   }
   // the caret right after the link (someone else's edit may have left it elsewhere), and the link's mark ends with
   // it: what is typed next is plain text
-  const end = tr.mapping.map(typed !== null ? typed + 1 : state.selection.to)
+  const end = tr.mapping.map(typedEnd ?? state.selection.to)
   tr = tr.setSelection(TextSelection.create(tr.doc, end)).setStoredMarks([])
   editor.view.dispatch(tr.scrollIntoView())
   return true
+}
+
+/** How many characters of a component's name (letters, digits, `_`, `.`, `-`) follow `pos` in its text block. */
+export function nameRunAfter(doc: ProseMirrorNode, pos: number): number {
+  const $pos = doc.resolve(pos)
+  if (!$pos.parent.isTextblock) return 0
+  const rest = $pos.parent.textBetween($pos.parentOffset, $pos.parent.content.size, '\n', '\ufffc')
+  return /^[\p{L}\p{N}_.-]*/u.exec(rest)![0].length
+}
+
+/** The name typed after `#` at `at` (the `#` and its first letter, and what followed before the picker opened). */
+export function typedComponentName(doc: ProseMirrorNode, at: number): string {
+  if (at < 0 || at + 2 > doc.content.size) return ''
+  const first = doc.textBetween(at, at + 2)
+  if (!first.startsWith('#')) return ''
+  return doc.textBetween(at + 1, at + 2 + nameRunAfter(doc, at + 2))
 }
 
 /** How long typing settles before the project is searched. */
@@ -152,16 +210,20 @@ export interface MentionPickerProps {
   orgId: string
   projectId: string
   documentId: string
+  /** `component`: `#`'s picker of the registry's names (DOC-3), searched from `initialQuery`. */
+  mode?: MentionMode
+  initialQuery?: string
   client?: Pick<SpecsClient, 'call'>
   onChoose(target: MentionTarget, heading: PickedHeading | null): void
   onClose(): void
 }
 
-export function MentionPickerDialog({ orgId, projectId, documentId, client = platform, onChoose, onClose }: MentionPickerProps) {
+export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', client = platform, onChoose, onClose }: MentionPickerProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(initialQuery)
+  const components = mode === 'component'
   const [targets, setTargets] = useState<MentionTarget[]>([])
   const [active, setActive] = useState(0)
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -188,10 +250,11 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
     const timer = setTimeout(async () => {
       setState('loading')
       try {
-        const found = await client.call('specs.designDocs.mentionTargets', { params: { orgId, projectId }, query: { q: query.slice(0, MENTION_LIMITS.queryChars) } })
+        const found = await client.call('specs.designDocs.mentionTargets', { params: { orgId, projectId }, query: { q: query.slice(0, MENTION_LIMITS.queryChars), ...(components ? { kind: 'component' as const } : {}) } })
         if (stale) return
         const order = (k: MentionTarget['kind']) => MENTION_TARGET_KINDS.indexOf(k)
-        setTargets(found.items.filter(i => i.documentId !== documentId).sort((a, b) => order(a.kind) - order(b.kind)))
+        // a document does not mention itself; a component it defines may be named in it
+        setTargets(found.items.filter(i => i.kind === 'component' || i.documentId !== documentId).sort((a, b) => order(a.kind) - order(b.kind)))
         setActive(0)
         setState('ready')
         setErrorKey(null)
@@ -205,7 +268,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
       stale = true
       clearTimeout(timer)
     }
-  }, [client, chosen, documentId, orgId, projectId, q])
+  }, [client, chosen, components, documentId, orgId, projectId, q])
 
   const chooseDocument = async (target: MentionTarget) => {
     setChosen({ target, headings: null })
@@ -237,7 +300,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
     event.preventDefault()
   }
 
-  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: chosen.target.title }) : t('specs.mentions.picker.title')
+  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: chosen.target.title }) : components ? t('specs.mentions.picker.componentTitle') : t('specs.mentions.picker.title')
   const listId = `${id}-list`
   const status =
     state === 'error' && errorKey
@@ -247,7 +310,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
         : !chosen && state === 'ready' && targets.length === 0
           ? t('specs.mentions.picker.none')
           : !chosen && state === 'idle'
-            ? t('specs.mentions.picker.typeToSearch')
+            ? t(components ? 'specs.mentions.picker.typeComponent' : 'specs.mentions.picker.typeToSearch')
             : ''
   return (
     <dialog
@@ -258,11 +321,11 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
         onClose()
       }}
       className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
-      data-mention-picker=""
+      data-mention-picker={mode}
     >
       <div className="flex flex-col gap-3 p-5">
         <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{chosen ? t('specs.mentions.picker.headingsLabel') : t('specs.mentions.picker.label')}</label>
+        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{chosen ? t('specs.mentions.picker.headingsLabel') : components ? t('specs.mentions.picker.componentLabel') : t('specs.mentions.picker.label')}</label>
         <input
           id={`${id}-q`}
           role="combobox"
@@ -285,7 +348,12 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
             const startsGroup = kind !== null && (previous?.type !== 'target' || previous.target.kind !== kind)
             const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : row.target.kind === 'document' ? row.target.specTitle ? `${row.target.specTitle}: ${row.target.title}` : row.target.title : row.target.title
             const sk = row.type === 'target' ? statusKey(row.target.kind, row.target.status) : null
-            const detail = row.type === 'target' ? [row.target.kind === 'document' || row.target.kind === 'knowledge' ? null : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ') : ''
+            const detail =
+              row.type !== 'target'
+                ? ''
+                : row.target.kind === 'component'
+                  ? [sk ? t(sk) : null, row.target.specTitle ? t('specs.mentions.picker.definedIn', { title: row.target.specTitle }) : null].filter(Boolean).join(' · ')
+                  : [row.target.kind === 'document' || row.target.kind === 'knowledge' ? null : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ')
             return (
               <li
                 key={row.type === 'target' ? `${row.target.kind}:${row.target.ref ?? row.target.documentId}` : `h:${row.heading?.slug ?? ''}`}
@@ -297,7 +365,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, client = pla
                 className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
                 data-mention-choice={row.type === 'target' ? row.target.kind : 'heading'}
               >
-                {startsGroup && kind && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group={kind}>{t(TARGET_KIND_KEYS[kind])}</span>}
+                {startsGroup && kind && !components && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group={kind}>{t(TARGET_KIND_KEYS[kind])}</span>}
                 <span className="text-label-sm font-medium">{label}</span>
                 {detail && <span className="text-label-sm text-foreground/70">{detail}</span>}
               </li>
@@ -330,6 +398,8 @@ export function MentionPickerHost({ orgId, projectId, documentId, orgSlug, proje
       orgId={orgId}
       projectId={projectId}
       documentId={documentId}
+      mode={picker.mode}
+      initialQuery={picker.mode === 'component' ? picker.typed.slice(1) : ''}
       onClose={close}
       onChoose={(target, heading) => {
         if (editor.isDestroyed || !editor.isEditable || !orgSlug || !projectKey) return close()
@@ -337,7 +407,7 @@ export function MentionPickerHost({ orgId, projectId, documentId, orgSlug, proje
         const link = mentionLink(target, { origin: window.location.origin, orgSlug, projectKey, filePath }, heading)
         close()
         if (!link) return
-        if (insertMention(editor, picker.at, link.href, link.text, picker.anchor)) rememberMention(documentId, chipOfTarget(target, link, heading))
+        if (insertMention(editor, picker.at, link.href, link.text, picker.anchor, picker.typed)) rememberMention(documentId, chipOfTarget(target, link, heading))
       }}
     />
   )

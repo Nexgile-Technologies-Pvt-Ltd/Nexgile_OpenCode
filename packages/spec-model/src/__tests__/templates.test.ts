@@ -37,8 +37,8 @@ const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel
 ];
 
 describe('the catalogue', () => {
-  test('19 types, unique, each a short lower-case name in one group', () => {
-    expect(TEMPLATE_TYPES).toHaveLength(19);
+  test('20 types, unique, each a short lower-case name in one group', () => {
+    expect(TEMPLATE_TYPES).toHaveLength(20);
     expect(new Set(TEMPLATE_TYPES).size).toBe(TEMPLATE_TYPES.length);
     for (const t of TEMPLATE_TYPES) {
       expect(t).toMatch(/^[a-z][a-z-]{0,63}$/);
@@ -49,7 +49,7 @@ describe('the catalogue', () => {
     expect(TEMPLATE_TYPES.map(templateGroup)).toEqual([
       ...Array(8).fill('spec'),
       ...Array(7).fill('product'),
-      ...Array(3).fill('design'),
+      ...Array(4).fill('design'),
       'work_item',
     ]);
   });
@@ -62,7 +62,8 @@ describe('the catalogue', () => {
     }
     expect(starterTemplateType('readme')).toBeNull();
     expect(starterOfTemplateType('spec-tasks')).toBeNull();
-    expect(DESIGN_SCOPES.map(designTemplateType)).toEqual(['system-design-overview', 'system-design-service', 'system-design-module']);
+    // DOC-3: a decision has a template; a category starts from its own starting text
+    expect(DESIGN_SCOPES.map(designTemplateType)).toEqual(['system-design-overview', 'system-design-service', 'system-design-module', 'system-design-decision', null]);
   });
 
   test('a spec document picks the type of the branch buildStarterDocument takes', () => {
@@ -88,7 +89,13 @@ describe('the built-in text is the code text', () => {
   });
 
   test('system design documents: newDesignDocMarkdown with the title', () => {
-    for (const scope of DESIGN_SCOPES) expect(renderTemplate(builtInTemplate(designTemplateType(scope)), { title: 'Billing' })).toBe(newDesignDocMarkdown(scope, 'Billing'));
+    for (const scope of ['overview', 'service', 'module'] as const) expect(renderTemplate(builtInTemplate(designTemplateType(scope)!), { title: 'Billing' })).toBe(newDesignDocMarkdown(scope, 'Billing'));
+    // a decision's day stays a placeholder in the template, and a document made from it gets the day
+    const decision = builtInTemplate('system-design-decision');
+    expect(decision).toContain('## Date\n\n{{today}}\n');
+    expect(newDesignDocMarkdown('decision', 'Use Postgres', { projectTemplate: decision, today: '2026-12-19' })).toBe(newDesignDocMarkdown('decision', 'Use Postgres', { today: '2026-12-19' }));
+    // another scope's template keeps a literal {{today}}, as DOC-5 fills in only its two placeholders there
+    expect(newDesignDocMarkdown('service', 'Billing', { projectTemplate: '# {{title}} {{today}}\n', today: '2026-12-19' })).toBe('# Billing {{today}}\n');
   });
 
   test('a work item description starts empty', () => {
@@ -142,7 +149,7 @@ describe('the starters take a project template', () => {
   });
 
   test('newDesignDocMarkdown: the project template with the title', () => {
-    expect(newDesignDocMarkdown('module', '  Payments   API ', '# {{title}}\n')).toBe('# Payments API\n');
-    expect(newDesignDocMarkdown('module', '', '# {{title}}\n')).toBe('# Untitled\n');
+    expect(newDesignDocMarkdown('module', '  Payments   API ', { projectTemplate: '# {{title}}\n' })).toBe('# Payments API\n');
+    expect(newDesignDocMarkdown('module', '', { projectTemplate: '# {{title}}\n' })).toBe('# Untitled\n');
   });
 });

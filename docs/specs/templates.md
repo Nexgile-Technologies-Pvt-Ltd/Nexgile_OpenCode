@@ -49,7 +49,7 @@ Each placeholder is replaced wherever it appears, and nothing else in the text c
 | Bug report, Fix design, Fix tasks (`spec-bugfix`, `spec-bugfix-design`, `spec-bugfix-tasks`) | the three documents of a bug spec |
 | Steering: Product, Technology, Project structure (`steering-product`, `steering-tech`, `steering-structure`) | the starter steering documents, from **Set up product documents** or **New document** with that starter |
 | Problem and goals, Users and journeys, Measures of success, Constraints and non-goals (`product-*`) | the starter product documents, the same way |
-| System overview, Service, Module (`system-design-*`) | a new system design document of that scope |
+| System overview, Service, Module, Decision (`system-design-*`) | a new system design document of that scope; a Decision's template may hold `{{today}}`, the day the document is made (DOC-3) |
 | Work item description (`work-item`) | the Purpose of a new work item created without one |
 
 The built-in text of each is exactly what the code writes when a project has no template of its own, with the
@@ -57,7 +57,9 @@ placeholders where the title and the description go, so a project that never edi
 work item template has no built-in text: a work item starts with an empty description, as before. Work items created
 from the lines of `tasks.md` keep their own text and do not use it.
 
-A product or steering document created with **New document** and no starter starts from its own text as before.
+A product or steering document created with **New document** and no starter starts from its own text as before. A
+system design document of one of the project's own categories starts from that category's starting text, set under
+**Design categories** ([design documents](design-documents.md#categories)), not from a template.
 
 ## Organisation templates
 

@@ -16,6 +16,7 @@
  * - Templates (everyone who can see the project; editing with `project.manage`, and the organisation's templates for
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
  * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
+ * - Design categories (`project.manage`): DOC-3's `design-docs/DesignCategoriesSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -35,6 +36,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
+import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
 import { TemplatesSettings } from '../templates/TemplatesSettings'
@@ -61,6 +63,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'feedback-form': 'specs.project.settings.feedbackForm',
   templates: 'specs.project.settings.templates',
   statuses: 'specs.project.settings.statuses',
+  'design-categories': 'specs.project.settings.designCategories',
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -114,6 +117,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

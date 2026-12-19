@@ -232,8 +232,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.designCategories.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designCategories.delete` (DELETE /api/v1/orgs/:orgId/design-categories/:categoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designCategories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designCategories.update` (PATCH /api/v1/orgs/:orgId/design-categories/:categoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.backlinks` (GET /api/v1/orgs/:orgId/documents/:documentId/backlinks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.check` (POST /api/v1/orgs/:orgId/documents/:documentId/links/check) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.component` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-components/:name) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.components` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-components) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.links` (GET /api/v1/orgs/:orgId/documents/:documentId/links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.mentionTargets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -711,6 +717,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
+| Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |
+| Component and model blocks the registry holds | document | 200 | — | later blocks show as cards but are not in the registry | DOC-3 |
+| The text inside one component or model block | block | 20,000 characters | — | the card shows an error and the block is left out of the registry (its text is kept) | DOC-3 |
+| Blocks the registry lists | project | 5,000 | — | the rest are not listed (by name) | DOC-3 |
 | The Markdown of one product, steering or system design document | document | 256 KiB | — | co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit | SPC-08 |
 | One run of the checks (`specs.checks.get`, `specs.document.checks`, `specs.traceability.get`) | request | 2 s | — | the run is stopped: 503 `unavailable` with `Retry-After: 5`, nothing kept (alert `SpecsChecksStopped`) | SPC-08 |
 | Runs of the checks waiting for a thread | platform-api instance | 32 | at once | 503 `unavailable` with `Retry-After: 5` | SPC-08 |

@@ -29,6 +29,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     lock: 'none',
     deletedAt: null,
     designScope: null,
+    designCategoryId: null,
     exportPath: null,
     repositoryId: null,
     createdAt: at,

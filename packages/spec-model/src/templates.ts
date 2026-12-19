@@ -13,7 +13,7 @@
  * the description go. A project without a template of a type keeps the code's own path, byte for byte.
  */
 import type { DesignLevel } from './flows.ts';
-import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, type DesignScope, type ProjectDocKind } from './project-docs.ts';
+import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, TODAY_PLACEHOLDER, type DesignScope, type ProjectDocKind } from './project-docs.ts';
 import { buildStarterDocument } from './starter-documents.ts';
 import { DESCRIPTION_PLACEHOLDER, TITLE_PLACEHOLDER } from './template-render.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
@@ -47,6 +47,7 @@ export const TEMPLATE_TYPES = [
   'system-design-overview',
   'system-design-service',
   'system-design-module',
+  'system-design-decision',
   'work-item',
 ] as const;
 
@@ -91,9 +92,12 @@ export function starterTemplateType(name: string): TemplateType | null {
   return isTemplateType(type) ? type : null;
 }
 
-/** The template type of a system design document of this scope. */
-export function designTemplateType(scope: DesignScope): TemplateType {
-  return `system-design-${scope}` as TemplateType;
+/**
+ * The template type of a system design document of this scope; null for a category (DOC-3), whose document starts from
+ * the category's own starting text.
+ */
+export function designTemplateType(scope: DesignScope): TemplateType | null {
+  return scope === 'category' ? null : (`system-design-${scope}` as TemplateType);
 }
 
 /** The starter product or steering document a template type is for, when it is one. */
@@ -131,6 +135,9 @@ export function builtInTemplate(type: TemplateType): string {
     case 'system-design-service':
     case 'system-design-module':
       return newDesignDocMarkdown(type.slice('system-design-'.length) as DesignScope, title);
+    // DOC-3: the day a decision is made stays a placeholder, filled in when a document starts from it
+    case 'system-design-decision':
+      return newDesignDocMarkdown('decision', title, { today: TODAY_PLACEHOLDER });
     case 'work-item':
       return '';
     default: {

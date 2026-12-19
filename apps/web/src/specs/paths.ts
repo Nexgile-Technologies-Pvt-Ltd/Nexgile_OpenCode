@@ -16,7 +16,7 @@
  *   'shared/<documentId>'                a document shared with the person (EDT-7), opened without its project
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
- *                                        feedback-form (SAG-05), templates (DOC-5)
+ *                                        feedback-form (SAG-05), templates (DOC-5), design-categories (DOC-3)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
@@ -24,6 +24,7 @@
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
+ *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -45,11 +46,11 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses', 'design-categories'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -83,6 +84,7 @@ export type SpecsRoute =
   /** SSK-1: the project's skills, and one skill by its name. */
   | { page: 'skills'; key: string }
   | { page: 'skill'; key: string; name: string }
+  | { page: 'designComponent'; key: string; name: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -193,6 +195,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'design') {
     if (third === undefined) return { page: 'design', key }
+    // DOC-3: a document named `components` stays at design/components
+    if (third === 'components' && fourth !== undefined) return DESIGN_BLOCK_NAME_PATTERN.test(fourth.normalize('NFC')) ? { page: 'designComponent', key, name: fourth.normalize('NFC') } : NOT_FOUND
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'designDoc', key, name: third }
   }
@@ -302,6 +306,11 @@ export function skillsPath(orgSlug: string, key: string): string {
 /** A skill of the project (SSK-1). */
 export function skillPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/skills/${enc(name)}`
+}
+
+/** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */
+export function designComponentPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/design/components/${enc(name)}`
 }
 
 /** A product or steering document of the project (SPC-08). */

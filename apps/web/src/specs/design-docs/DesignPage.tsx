@@ -1,14 +1,18 @@
 /**
  * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9): grouped by scope
- * (overview, service, module), each with its export path, its code link counts (found, missing, not checked) and when
- * its links were last checked; **Show links** lists a document's links as the Links tab does (an unsafe address is
- * text). People who can create specs get **New design document**; everyone gets EDT-6's **Download as one file** (every
- * system design document in this order, with a table of contents). Read again on the project's events.
+ * (overview, service, module, then each of the project's own categories that has documents, and those whose category
+ * was deleted: DOC-3), each with its export path, its code link counts (found, missing, not checked) and when its
+ * links were last checked; **Show links** lists a document's links as the Links tab does (an unsafe address is text).
+ * DOC-3 adds the **decision log** (decision documents in date order, with their status) and **Components and models**
+ * (the project's registry by name, each a link to its page, a name defined twice marked). People who can create specs
+ * get **New design document**; everyone gets EDT-6's **Download as one file** (every system design document in this
+ * order, with a table of contents). Read again on the project's events.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DESIGN_SCOPES, type DesignDocumentSummary, type DocumentLinkList, type SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, SpecProjectDetail } from '@nexgile/platform-client'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
+import { formatDate, formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -18,39 +22,127 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designDocPath } from '../paths'
+import { designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
-import { SCOPE_KEYS } from './links-model'
+import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress } from './LinksPanel'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
+import { useDesignRegistry } from './registry-store'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[] } | { status: 'error'; error: unknown }
 
+/** The fixed scopes, each listed even without documents. */
+const FIXED_SCOPES = ['overview', 'service', 'module'] as const
+
+/** DOC-3: the documents of the project's categories, a group per category (by name), then those whose category is gone. */
+export function categoryGroups(items: readonly DesignDocumentSummary[]): Array<{ id: string | null; name: string | null; docs: DesignDocumentSummary[] }> {
+  const groups = new Map<string | null, { id: string | null; name: string | null; docs: DesignDocumentSummary[] }>()
+  for (const d of items) {
+    if (d.scope !== 'category') continue
+    const id = d.categoryId
+    const group = groups.get(id) ?? { id, name: d.categoryName, docs: [] }
+    group.docs.push(d)
+    groups.set(id, group)
+  }
+  return [...groups.values()].sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : (a.name ?? '').localeCompare(b.name ?? '')))
+}
+
 export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { orgSlug: string; projectKey: string; orgId: string; items: DesignDocumentSummary[]; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
+  const group = (id: string, title: string, docs: DesignDocumentSummary[], attrs: Record<string, string>) => (
+    <section key={id} aria-labelledby={`design-scope-${id}`} className="flex flex-col gap-2" {...attrs}>
+      <h2 id={`design-scope-${id}`} className="break-words text-label-lg font-semibold">{title}</h2>
+      {docs.length === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noneInScope')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+          {docs.map(doc => (
+            <DesignRow key={doc.id} orgSlug={orgSlug} projectKey={projectKey} orgId={orgId} doc={doc} client={client} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
   return (
     <div className="flex flex-col gap-6">
-      {DESIGN_SCOPES.map(scope => {
-        const docs = items.filter(d => d.scope === scope)
-        return (
-          <section key={scope} aria-labelledby={`design-scope-${scope}`} className="flex flex-col gap-2" data-design-scope={scope}>
-            <h2 id={`design-scope-${scope}`} className="text-label-lg font-semibold">{t(SCOPE_KEYS[scope])}</h2>
-            {docs.length === 0 ? (
-              <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noneInScope')}</p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                {docs.map(doc => (
-                  <DesignRow key={doc.id} orgSlug={orgSlug} projectKey={projectKey} orgId={orgId} doc={doc} client={client} />
-                ))}
-              </ul>
-            )}
-          </section>
-        )
-      })}
+      {FIXED_SCOPES.map(scope => group(scope, t(SCOPE_KEYS[scope]), items.filter(d => d.scope === scope), { 'data-design-scope': scope }))}
+      {categoryGroups(items).map(g => group(`category-${g.id ?? 'none'}`, g.id === null ? t('specs.designDocs.page.noCategory') : (g.name ?? ''), g.docs, { 'data-design-scope': 'category', 'data-design-category-group': g.name ?? '' }))}
+      <DecisionLog orgSlug={orgSlug} projectKey={projectKey} items={items.filter(d => d.scope === 'decision')} />
     </div>
+  )
+}
+
+/** DOC-3: the project's decisions in date order (the service's), each with its status and date. */
+export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; projectKey: string; items: DesignDocumentSummary[] }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="design-decision-log" className="flex flex-col gap-2" data-design-scope="decision">
+      <h2 id="design-decision-log" className="text-label-lg font-semibold">{t('specs.designDocs.page.decisionLog')}</h2>
+      {items.length === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noDecisions')}</p>
+      ) : (
+        <ol className="flex flex-col divide-y divide-border rounded-md border border-border" data-decision-log="">
+          {items.map(doc => (
+            <li key={doc.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-decision={doc.name}>
+              <span className="text-label-sm tabular-nums text-foreground/70" data-decision-date={doc.decision?.date ?? ''}>
+                {doc.decision?.date ? formatDate(`${doc.decision.date}T12:00:00.000Z`) : t('specs.designDocs.page.noDate')}
+              </span>
+              <ShellLink href={designDocPath(orgSlug, projectKey, doc.name)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">
+                <span {...nameProps(doc.title, 200)} />
+              </ShellLink>
+              {doc.decision?.status && (
+                <span className="rounded bg-foreground/10 px-1.5 text-label-sm" data-decision-status="">
+                  {doc.decision.status}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+/** DOC-3: the registry by name (the service's order), each name once with where it is defined. */
+export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
+  const { t } = useTranslation()
+  const names = new Map<string, DesignComponentEntry[]>()
+  for (const e of entries ?? []) {
+    const key = designBlockNameKey(e.name)
+    names.set(key, [...(names.get(key) ?? []), e])
+  }
+  return (
+    <section aria-labelledby="design-components" className="flex flex-col gap-2" data-design-components="">
+      <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
+      {entries === null ? (
+        <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
+      ) : names.size === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noComponents')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+          {[...names.values()].map(list => {
+            const first = list[0]!
+            return (
+              <li key={first.name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-design-component={first.name}>
+                <ShellLink href={designComponentPath(orgSlug, projectKey, first.name)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">
+                  {first.name}
+                </ShellLink>
+                <span className="text-label-sm text-foreground/70">{t(BLOCK_KIND_KEYS[first.kind])}</span>
+                <span className="min-w-0 break-words text-label-sm text-foreground/70">{t('specs.designDocs.page.definedIn', { title: first.documentTitle })}</span>
+                {list.length > 1 && (
+                  <span className="text-label-sm font-medium" data-design-component-duplicate="">
+                    {t('specs.designDocs.page.definedTimes', { count: list.length })}
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -104,6 +196,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [creating, setCreating] = useState(false)
   const round = useRef(0)
   const mayCreate = projectAllows(project, 'spec.create')
+  const registry = useDesignRegistry(org.orgId, project.id, client)
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -146,6 +239,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         ) : (
           <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
         ))}
+      {state.status === 'ready' && state.items.length > 0 && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry} />}
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

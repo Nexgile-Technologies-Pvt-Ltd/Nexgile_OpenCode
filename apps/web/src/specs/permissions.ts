@@ -49,6 +49,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('templates')
   // WI-4: every member reads the work item statuses; project.manage changes them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('statuses')
+  // DOC-3: the project's design categories are added, changed and deleted by its admins
+  if (projectAllows(project, 'project.manage')) tabs.push('design-categories')
   return tabs
 }
 

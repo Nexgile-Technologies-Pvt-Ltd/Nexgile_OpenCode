@@ -18,6 +18,11 @@
  * document's mentions with what they name now (its chips), the documents of a project that mention one of its items
  * ("Mentioned in"), and what `@` offers for a query (the picker, which searches as the person types: 120 a minute
  * per person). They read only the database, so `specs.repo_sync` does not turn them off.
+ *
+ * DOC-3: the component registry (registry.ts) for anyone who reads the documents: every block of the project, and one
+ * name's definitions (the component's page; an empty list for a name no live document defines, so its "Mentioned in"
+ * still shows). The project's design categories (categories.ts): listed for readers (the new document dialog offers
+ * them), added, changed and deleted by the project's admins (`specs.project.manage`).
  */
 import { DESIGN_DOC_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -30,14 +35,16 @@ import { githubNotConfigured } from '../../modules/git/index.ts'
 import { githubUnavailable } from '../../modules/git/handlers.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
-import { documentResource, projectResource, READS } from '../http.ts'
+import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
+import { createCategory, deleteCategory, listCategories, updateCategory } from './categories.ts'
 import { documentMentions, mentionedIn, mentionTargets } from './mentions.ts'
 import { followMissingLinks, type MovedLinksEnv } from './moved-links.ts'
+import { componentDefinitions, listComponents } from './registry.ts'
 import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, listDesignDocs } from './store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
@@ -172,9 +179,71 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: MENTION_SEARCHES,
       audit: null,
       async handle(ctx, { params, query }) {
-        const kinds = query.kind ? [query.kind] : MENTION_TARGET_KINDS
+        // `@` offers documents and items; `#` asks for components (DOC-3)
+        const kinds = query.kind ? [query.kind] : AT_KINDS
         return { items: await mentionTargets(orgScope(ctx).tx, params.projectId, query.q, kinds) }
+      },
+    },
+
+    'specs.designDocs.components': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await listComponents(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.designDocs.component': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const name = params.name.normalize('NFC')
+        return { name, definitions: await componentDefinitions(orgScope(ctx).tx, params.projectId, name) }
+      },
+    },
+
+    'specs.designCategories.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await listCategories(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.designCategories.create': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return createCategory(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, body)
+      },
+    },
+
+    'specs.designCategories.update': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: categoryResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const category = await updateCategory(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.categoryId, body)
+        traceProject(ctx, category.projectId)
+        return category
+      },
+    },
+
+    'specs.designCategories.delete': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: categoryResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await deleteCategory(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.categoryId)
+        return undefined
       },
     },
   }
 }
+
+/** What `@` offers without a kind: everything but the registry's components, which `#` offers (DOC-3). */
+const AT_KINDS = MENTION_TARGET_KINDS.filter((k) => k !== 'component')

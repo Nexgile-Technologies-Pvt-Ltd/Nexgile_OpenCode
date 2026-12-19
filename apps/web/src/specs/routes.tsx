@@ -33,6 +33,7 @@ import SharedDocumentPage from './shares/SharedDocumentPage'
 import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
+import DesignComponentPage from './design-docs/DesignComponentPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
@@ -98,6 +99,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SkillsPage key={`${route.key}/skills`} projectKey={route.key} />
     case 'skill':
       return <ProjectDocPage key={`${route.key}/skills/${route.name}`} projectKey={route.key} name={route.name} tab="skills" />
+    case 'designComponent':
+      return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':

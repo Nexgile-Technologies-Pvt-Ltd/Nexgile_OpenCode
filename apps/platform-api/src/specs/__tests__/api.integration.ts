@@ -20,6 +20,7 @@ import { archiveProject, connectRepository, createProject, createSpec, deleteSpe
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
+import { createCategory } from '../design-docs/categories.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
@@ -137,6 +138,8 @@ interface Scene {
   knowledgeFileId: string | null
   /** SAG-02 M3: that note linked to the design document, when asked for one. */
   knowledgeLinkId: string | null
+  /** DOC-3: a design category of the project, when asked for one. */
+  categoryId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -149,7 +152,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -173,6 +176,7 @@ async function scene(
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
       const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design' }) : null
+      const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
@@ -191,6 +195,7 @@ async function scene(
         suggestionId: null,
         projectDocId: projectDoc?.id ?? null,
         skillId: skill?.id ?? null,
+        categoryId: category?.id ?? null,
         agentJobId: agentJob?.id ?? null,
         threadId: null,
         commentId: null,
@@ -359,7 +364,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -472,6 +477,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
   'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },
   'specs.designDocs.mentionTargets': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mention-targets?q=a`) },
+  // DOC-3 the component registry and design categories (the rest of their cases: src/specs/design-docs/__tests__/registry.integration.ts)
+  'specs.designDocs.components': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-components`) },
+  'specs.designDocs.component': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-components/BillingService`) },
+  'specs.designCategories.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-categories`) },
+  'specs.designCategories.create': { action: 'project.manage', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-categories`, { name: 'Integrations', startingText: '## Systems' }) },
+  'specs.designCategories.update': { action: 'project.manage', ok: 200, fresh: { category: true }, call: (s, who) => api(who, 'PATCH', `${org()}/design-categories/${s.categoryId}`, { name: 'Interfaces' }) },
+  'specs.designCategories.delete': { action: 'project.manage', ok: 204, fresh: { category: true }, call: (s, who) => api(who, 'DELETE', `${org()}/design-categories/${s.categoryId}`) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',

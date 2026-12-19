@@ -61,7 +61,7 @@ import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
 import { mentionChipsPlugin } from '../design-docs/MentionChips'
-import { mentionTriggerPlugin } from '../design-docs/MentionPicker'
+import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/MentionPicker'
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
@@ -124,9 +124,10 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
         })
       case N.specCodeBlock:
-        // SPC-09: a ```mermaid fence previews beside its source; other fences keep the schema's own `pre` (null)
+        // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component and ```model show as cards;
+        // other fences keep the schema's own `pre` (null)
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node }: { node: ProseMirrorNode }) => createCodeBlockView(node, t),
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createCodeBlockView(node, t, view),
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
@@ -407,7 +408,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
         // DOC-4: mentions as chips (empty until the mentions are read) and `@`'s picker
         mentionChipsPlugin(setup.kind, setup.t, path => navigateShell(path)),
-        ...(setup.documentId ? [mentionTriggerPlugin(setup.documentId)] : []),
+        ...(setup.documentId ? [mentionTriggerPlugin(setup.documentId), componentTriggerPlugin(setup.documentId)] : []),
         // SPC-14: the highlight of an opened search result (empty until one is opened)
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),

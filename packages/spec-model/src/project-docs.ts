@@ -143,10 +143,17 @@ export function newProjectDocMarkdown(kind: ProjectDocKind, title: string, templ
 /** Most live system design documents one project may hold. */
 export const MAX_DESIGN_DOCS_PER_PROJECT = 200;
 
-/** What a system design document describes: the whole system, one service, or one module inside a service. */
-export type DesignScope = 'overview' | 'service' | 'module';
+/**
+ * What a system design document describes: the whole system, one service, one module inside a service, one decision
+ * (DOC-3: the project's decision log), or a category the project added (DOC-3: a name and a starting text, such as
+ * "Integrations"; the document's `design_category_id` says which).
+ */
+export type DesignScope = 'overview' | 'service' | 'module' | 'decision' | 'category';
 
-export const DESIGN_SCOPES: readonly DesignScope[] = ['overview', 'service', 'module'];
+export const DESIGN_SCOPES: readonly DesignScope[] = ['overview', 'service', 'module', 'decision', 'category'];
+
+/** The scopes with a template of their own (a category's document starts with the category's starting text). */
+export type TemplateDesignScope = Exclude<DesignScope, 'category'>;
 
 export function isDesignScope(value: unknown): value is DesignScope {
   return typeof value === 'string' && (DESIGN_SCOPES as readonly string[]).includes(value);
@@ -163,7 +170,13 @@ interface DesignSection {
 
 const diagram = (lines: readonly string[]): string => ['```mermaid', ...lines, '```'].join('\n');
 
-const DESIGN_TEMPLATES: Readonly<Record<DesignScope, { intro: string; sections: readonly DesignSection[] }>> = {
+/** The placeholder a decision's day replaces (DOC-3), in its built-in template and in a project's own (DOC-5). */
+export const TODAY_PLACEHOLDER = '{{today}}';
+
+/** Characters of a category's starting text (DOC-3). */
+export const DESIGN_CATEGORY_TEXT_CHARS = 20_000;
+
+const DESIGN_TEMPLATES: Readonly<Record<TemplateDesignScope, { intro: string; sections: readonly DesignSection[] }>> = {
   overview: {
     intro: '_The whole system at a glance: who uses it, the services it is made of, and where its data lives._',
     sections: [
@@ -203,25 +216,107 @@ const DESIGN_TEMPLATES: Readonly<Record<DesignScope, { intro: string; sections: 
       { heading: 'Tests', body: '_Where its tests live, and what they cover._' },
     ],
   },
+  // DOC-3: an architecture decision record; `decisionFieldsOf` reads its status and date for the decision log
+  decision: {
+    intro: '_One decision: what was decided, why, and what follows from it._',
+    sections: [
+      { heading: 'Context', body: '_The situation and the forces at play: what made a decision necessary._' },
+      { heading: 'Decision', body: '_What was decided, in a sentence or two._' },
+      { heading: 'Consequences', body: '_What becomes easier or harder because of it, and what has to happen next._' },
+      { heading: 'Status', body: 'Proposed' },
+      { heading: 'Date', body: TODAY_PLACEHOLDER },
+    ],
+  },
 };
 
-/** The second-level headings of a scope's template, in order. */
+/** The second-level headings of a scope's template, in order (none for a category: its text is the project's). */
 export function designTemplateSections(scope: DesignScope): readonly string[] {
-  return DESIGN_TEMPLATES[scope].sections.map((s) => s.heading);
+  return scope === 'category' ? [] : DESIGN_TEMPLATES[scope].sections.map((s) => s.heading);
+}
+
+export interface NewDesignDocOptions {
+  /** The day a decision is made, `YYYY-MM-DD` (default: today in UTC). */
+  today?: string;
+  /** A category's document (DOC-3): the category's name (in the front matter) and its starting text. */
+  category?: { name: string; startingText: string };
+  /** DOC-5: the project's own template of the scope (not for a category). */
+  projectTemplate?: string;
 }
 
 /**
  * The Markdown a new system design document starts with: front matter `inclusion: manual` (so the desktop reads it only
  * when a chat names it, never in every turn), `kind: system-design` and `scope`, then the title and the scope's sections.
- * DOC-5: with `projectTemplate` (the project's own template of the scope), that text with `{{title}}` filled in instead.
+ * A decision's Date section holds the day it was made (`{{today}}` in its template). A category's document has the
+ * category's name in its front matter and, after the title, the category's starting text as the project wrote it.
+ * DOC-5: with `projectTemplate` (the project's own template of the scope), that text with `{{title}}` filled in instead
+ * (and a decision's `{{today}}`). A category has no template: its starting text is the project's.
  */
-export function newDesignDocMarkdown(scope: DesignScope, title: string, projectTemplate?: string): string {
-  const template = DESIGN_TEMPLATES[scope];
+export function newDesignDocMarkdown(scope: DesignScope, title: string, options: NewDesignDocOptions = {}): string {
   const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled';
-  if (projectTemplate !== undefined) return renderTemplate(projectTemplate, { title: heading });
+  if (scope === 'category') {
+    const name = options.category?.name ?? '';
+    const text = (options.category?.startingText ?? '').replace(/\r\n?/g, '\n').trim();
+    const front = `---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: category\ncategory: ${JSON.stringify(name)}\n---\n`;
+    return [front, `# ${heading}\n`, ...(text ? [`${text}\n`] : [])].join('\n');
+  }
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  if (options.projectTemplate !== undefined) {
+    const text = renderTemplate(options.projectTemplate, { title: heading });
+    return scope === 'decision' ? text.split(TODAY_PLACEHOLDER).join(today) : text;
+  }
+  const template = DESIGN_TEMPLATES[scope];
   const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n---\n`, `# ${heading}\n`, `${template.intro}\n`];
-  for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body}\n`);
+  for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body.replace(TODAY_PLACEHOLDER, today)}\n`);
   return parts.join('\n');
+}
+
+/** Characters of a decision's status as the decision log shows it. */
+export const DECISION_STATUS_CHARS = 40;
+
+/**
+ * What the decision log shows of a decision (DOC-3): the first line of its `## Status` section (emphasis removed; a
+ * line in italics alone is a template's hint, not a status) and the date of its `## Date` section when that is a
+ * real day written `YYYY-MM-DD`. Sections in code fences do not count. Null for what the document does not say.
+ */
+export function decisionFieldsOf(markdown: string): { status: string | null; date: string | null } {
+  const lines = markdown.slice(0, 256 * 1024).split(/\r?\n/);
+  let section: string | null = null;
+  let fence: string | null = null;
+  let status: string | null = null;
+  let date: string | null = null;
+  for (const line of lines) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      if (fence === null) fence = f[1]![0]!;
+      else if (f[1]![0] === fence) fence = null;
+      continue;
+    }
+    if (fence !== null) continue;
+    const h = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (h) {
+      section = h[1]!.length === 2 ? h[2]!.trim().toLowerCase() : null;
+      continue;
+    }
+    const text = line.trim();
+    if (!text || section === null) continue;
+    if (section === 'status' && status === null) {
+      if (/^_[^_].*_$/.test(text) || /^\*[^*].*\*$/.test(text)) {
+        section = null;
+        continue;
+      }
+      const plain = text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      if (plain) status = plain.length > DECISION_STATUS_CHARS ? `${plain.slice(0, DECISION_STATUS_CHARS - 1)}…` : plain;
+      section = null;
+    } else if (section === 'date' && date === null) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.replace(/[*_`]/g, ''));
+      if (m) {
+        const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+        if (d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3])) date = `${m[1]}-${m[2]}-${m[3]}`;
+      }
+      section = null;
+    }
+  }
+  return { status, date };
 }
 
 /** Where a system design document is exported when no path is given: `<steering_root>/design-<name>.md`. */
@@ -231,15 +326,26 @@ export function defaultDesignExportPath(steeringRoot: string, name: string): str
 
 const FRONT_MATTER_BLOCK = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const yamlValue = (key: string) => new RegExp(`^${key}:[ \\t]*(["']?)([A-Za-z0-9_-]+)\\1[ \\t]*(?:#.*)?$`, 'm');
+/** `category: "…"` as `newDesignDocMarkdown` writes it (a JSON string), or a plain value. */
+const CATEGORY_VALUE = /^category:[ \t]*("(?:[^"\\\n]|\\.)*"|[^\s#"'][^#\n]*?)[ \t]*(?:#.*)?$/m;
 
 /**
  * What a file's front matter says about system design (SPC-13's import): whether `kind` is `system-design`, and its
  * `scope` when it is one of the three. Reads only those two top-level keys, line by line, so any text is cheap.
  */
-export function designFrontMatterOf(markdown: string): { systemDesign: boolean; scope: DesignScope | null } {
+export function designFrontMatterOf(markdown: string): { systemDesign: boolean; scope: DesignScope | null; category: string | null } {
   const block = FRONT_MATTER_BLOCK.exec(markdown.slice(0, 64 * 1024))?.[1];
-  if (block === undefined) return { systemDesign: false, scope: null };
+  if (block === undefined) return { systemDesign: false, scope: null, category: null };
   const kind = yamlValue('kind').exec(block)?.[2];
   const scope = yamlValue('scope').exec(block)?.[2];
-  return { systemDesign: kind === SYSTEM_DESIGN_FRONT_MATTER_KIND, scope: isDesignScope(scope) ? scope : null };
+  let category: string | null = null;
+  const raw = scope === 'category' ? CATEGORY_VALUE.exec(block)?.[1] : undefined;
+  if (raw !== undefined) {
+    try {
+      category = raw.startsWith('"') ? (JSON.parse(raw) as string) : raw.trim();
+    } catch {
+      category = null;
+    }
+  }
+  return { systemDesign: kind === SYSTEM_DESIGN_FRONT_MATTER_KIND, scope: isDesignScope(scope) ? scope : null, category: category || null };
 }

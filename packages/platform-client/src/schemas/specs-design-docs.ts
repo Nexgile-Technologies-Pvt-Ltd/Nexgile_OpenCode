@@ -13,6 +13,13 @@
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mentions?kind=&ref= specs.designDocs.mentionedIn     specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets?q=&kind=
  *                                                                        specs.designDocs.mentionTargets  specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-components   specs.designDocs.components      specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-components/:name
+ *                                                                        specs.designDocs.component       specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories   specs.designCategories.list      specs.project.view
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories   specs.designCategories.create    specs.project.manage
+ * PATCH  /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.update    specs.project.manage
+ * DELETE /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.delete    specs.project.manage
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -33,12 +40,23 @@
  * address in the web app with its key (or the file's name) as text. `mentions` gives a document's mentions with what
  * they name now (the chips), `mentionedIn` the documents of a project that mention one of its items ("Mentioned in"),
  * and `mentionTargets` what `@` offers for a query.
+ *
+ * DOC-3: the ```component and ```model blocks of the project's documents (`@nexgile/spec-model/design-blocks`) make
+ * its component registry: `components` lists every block that reads (a name defined twice is marked `duplicate`, a
+ * warning and never a refusal), `component` one name's definitions. `#` in a document mentions one: a link to its
+ * page in the web app (`…/design/components/<name>`) with `#<name>` as text, which "Mentioned in" lists like an item's.
+ * A project's design categories (a name and a starting text, on top of the built-in scopes) are managed by its admins.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
+
+/** A design category's name (DOC-3): 1 to 60 characters, no control characters. */
+export const DESIGN_CATEGORY_NAME_CHARS = 60
+/** Characters of a design category's starting text (`@nexgile/spec-model/project-docs` `DESIGN_CATEGORY_TEXT_CHARS`). */
+export const DESIGN_CATEGORY_TEXT_CHARS = 20_000
 
 export const DOCUMENT_LINK_KINDS = ['code', 'document', 'external'] as const
 export const DocumentLinkKindSchema = z.enum(DOCUMENT_LINK_KINDS)
@@ -141,6 +159,11 @@ export const DesignDocumentSummary = z.strictObject({
   links: DocumentLinkCounts,
   /** When its links were last checked (null before the first check). */
   checkedAt: Timestamp.nullable(),
+  /** A `category` document's category and its name now (DOC-3); null for the other scopes and once it was deleted. */
+  categoryId: Id.nullable(),
+  categoryName: z.string().max(DESIGN_CATEGORY_NAME_CHARS).nullable(),
+  /** A decision's status and date as its text says them (DOC-3's decision log); null for the other scopes. */
+  decision: z.strictObject({ status: z.string().max(40).nullable(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }).nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -231,17 +254,17 @@ export const MENTION_LIMITS = {
   queryChars: 200,
 } as const
 
-/** What `@` can name: a document (or one of its headings), or an item of the project. */
-export const MENTION_TARGET_KINDS = ['document', 'work_item', 'knowledge', 'feedback', 'theme'] as const
+/** What `@` can name: a document (or one of its headings), or an item of the project; `#` a component or model (DOC-3). */
+export const MENTION_TARGET_KINDS = ['document', 'work_item', 'knowledge', 'feedback', 'theme', 'component'] as const
 export const MentionTargetKindSchema = z.enum(MENTION_TARGET_KINDS)
 export type MentionTargetKind = z.infer<typeof MentionTargetKindSchema>
 
 /** The items a mention can name (not a document). */
-export const MENTION_ITEM_KINDS = ['work_item', 'knowledge', 'feedback', 'theme'] as const
+export const MENTION_ITEM_KINDS = ['work_item', 'knowledge', 'feedback', 'theme', 'component'] as const
 export const MentionItemKindSchema = z.enum(MENTION_ITEM_KINDS)
 
-/** An item's key (`NEX-41`, `FB-7`, `THM-2`) or a knowledge file's id. */
-const MentionRef = z.string().min(1).max(64)
+/** An item's key (`NEX-41`, `FB-7`, `THM-2`), a knowledge file's id or a component's name (its key in lower case, in a chip). */
+const MentionRef = z.string().min(1).max(256)
 
 /** A mention in a document, with what it names now (its chip). */
 export const DocumentMention = z.strictObject({
@@ -259,7 +282,10 @@ export const DocumentMention = z.strictObject({
   heading: z.string().max(1000).nullable(),
   /** The item's title (a knowledge file's name) or the document's title now; null when the item is gone. */
   title: z.string().max(1000).nullable(),
-  /** The item's status now (a work item's, feedback item's, theme's or knowledge file's); null for a document. */
+  /**
+   * The item's status now (a work item's, feedback item's, theme's or knowledge file's; a component's kind, `component`
+   * or `model`); null for a document.
+   */
   status: z.string().max(32).nullable(),
   /** False: the item is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
@@ -281,17 +307,18 @@ export const MentionTargetsQuery = z.strictObject({
   kind: MentionTargetKindSchema.optional(),
 })
 
-/** Something `@` offers. */
+/** Something `@` (or `#`: a component) offers. */
 export const MentionTarget = z.strictObject({
   kind: MentionTargetKindSchema,
-  /** The item's key, or the knowledge file's id; null for a document. */
+  /** The item's key, the knowledge file's id or the component's name; null for a document. */
   ref: MentionRef.nullable(),
   documentId: Id.nullable(),
   documentKind: SpecDocumentKindSchema.nullable(),
   documentName: z.string().max(64).nullable(),
   specSlug: z.string().max(64).nullable(),
+  /** The spec's title; for a component, the title of the document that defines it. */
   specTitle: z.string().max(200).nullable(),
-  /** The document's or item's title, or the knowledge file's name. */
+  /** The document's or item's title, the knowledge file's name, or the component's name. */
   title: z.string().max(1000),
   status: z.string().max(32).nullable(),
   /** A document's file in the repository, which a relative link points at; null for an item. */
@@ -304,8 +331,113 @@ export const MentionTargetList = z.strictObject({
 })
 export type MentionTargetList = z.infer<typeof MentionTargetList>
 
+// ---- the component registry and design categories (DOC-3) ----
+
+/** Limits of the registry and the categories (the limits catalogue lists them). */
+export const DESIGN_REGISTRY_LIMITS = {
+  /** Blocks the registry lists for a project. */
+  entries: 5000,
+  /** Definitions of one name listed. */
+  definitions: 50,
+  /** Design categories of a project. */
+  categoriesPerProject: 50,
+} as const
+
+export const DESIGN_BLOCK_KINDS = ['component', 'model'] as const
+export const DesignBlockKindSchema = z.enum(DESIGN_BLOCK_KINDS)
+export type DesignBlockKindName = z.infer<typeof DesignBlockKindSchema>
+
+/** A component's or model's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
+export const DESIGN_BLOCK_NAME_PATTERN = /^\p{L}[\p{L}\p{N}_.-]{0,63}$/u
+export const DesignBlockName = z.string().regex(DESIGN_BLOCK_NAME_PATTERN)
+
+/** A block of the registry: its name and kind, and the document and place that define it. */
+export const DesignComponentEntry = z.strictObject({
+  name: DesignBlockName,
+  kind: DesignBlockKindSchema,
+  documentId: Id,
+  documentKind: SpecDocumentKindSchema,
+  documentName: z.string().max(64).nullable(),
+  documentTitle: z.string().max(200),
+  specSlug: z.string().max(64).nullable(),
+  specTitle: z.string().max(200).nullable(),
+  /** Its place among the document's design blocks, from 0. */
+  position: z.number().int().min(0),
+  /** The line of its opening fence in the document, from 1. */
+  line: z.number().int().min(1),
+  /** Another block of the project has the same name (in any case): a warning on both. */
+  duplicate: z.boolean(),
+})
+export type DesignComponentEntry = z.infer<typeof DesignComponentEntry>
+
+export const DesignComponentList = z.strictObject({
+  items: z.array(DesignComponentEntry).max(DESIGN_REGISTRY_LIMITS.entries),
+})
+export type DesignComponentList = z.infer<typeof DesignComponentList>
+
+const BlockText = z.string().max(2000)
+
+/** What a block says (`@nexgile/spec-model/design-blocks` `DesignBlock` without its name). */
+export const DesignBlockDetails = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('component'), responsibility: BlockText.nullable(), interfaces: z.array(BlockText).max(100), dependsOn: z.array(BlockText).max(100), owner: BlockText.nullable() }),
+  z.strictObject({ kind: z.literal('model'), fields: z.array(z.strictObject({ name: BlockText, type: BlockText, note: BlockText.nullable() })).max(200) }),
+])
+export type DesignBlockDetails = z.infer<typeof DesignBlockDetails>
+
+export const DesignComponentDefinition = DesignComponentEntry.extend({ details: DesignBlockDetails })
+export type DesignComponentDefinition = z.infer<typeof DesignComponentDefinition>
+
+/** One name of the registry: the blocks that define it (none when no live document does). */
+export const DesignComponentDetail = z.strictObject({
+  name: DesignBlockName,
+  definitions: z.array(DesignComponentDefinition).max(DESIGN_REGISTRY_LIMITS.definitions),
+})
+export type DesignComponentDetail = z.infer<typeof DesignComponentDetail>
+
+/** A design category's name: trimmed, 1 to 60 characters, no control characters. */
+const CategoryName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(DESIGN_CATEGORY_NAME_CHARS)
+  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), { message: 'no control characters' })
+
+export const DesignCategory = z.strictObject({
+  id: Id,
+  projectId: Id,
+  name: z.string().min(1).max(DESIGN_CATEGORY_NAME_CHARS),
+  /** The Markdown a new document of the category starts with, after its title. */
+  startingText: z.string().max(DESIGN_CATEGORY_TEXT_CHARS),
+  /** Live documents of the category. */
+  documents: z.number().int().min(0),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type DesignCategory = z.infer<typeof DesignCategory>
+
+export const DesignCategoryList = z.strictObject({
+  items: z.array(DesignCategory).max(DESIGN_REGISTRY_LIMITS.categoriesPerProject),
+})
+export type DesignCategoryList = z.infer<typeof DesignCategoryList>
+
+export const CreateDesignCategoryBody = z.strictObject({
+  name: CategoryName,
+  startingText: z.string().max(DESIGN_CATEGORY_TEXT_CHARS).default(''),
+})
+export type CreateDesignCategoryBody = z.input<typeof CreateDesignCategoryBody>
+
+export const UpdateDesignCategoryBody = z
+  .strictObject({
+    name: CategoryName.optional(),
+    startingText: z.string().max(DESIGN_CATEGORY_TEXT_CHARS).optional(),
+  })
+  .refine((body) => body.name !== undefined || body.startingText !== undefined, { message: 'name or startingText is required' })
+export type UpdateDesignCategoryBody = z.infer<typeof UpdateDesignCategoryBody>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const ComponentParams = z.strictObject({ orgId: Id, projectId: Id, name: DesignBlockName })
+const CategoryParams = z.strictObject({ orgId: Id, categoryId: Id })
 const RepositoryParams = z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id })
 
 export const SPECS_DESIGN_DOCS_ROUTES = {
@@ -384,6 +516,65 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     params: ProjectParams,
     query: MentionTargetsQuery,
     response: MentionTargetList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.components': defineRoute({
+    id: 'specs.designDocs.components',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-components',
+    params: ProjectParams,
+    response: DesignComponentList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.component': defineRoute({
+    id: 'specs.designDocs.component',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-components/:name',
+    params: ComponentParams,
+    response: DesignComponentDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designCategories.list': defineRoute({
+    id: 'specs.designCategories.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-categories',
+    params: ProjectParams,
+    response: DesignCategoryList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designCategories.create': defineRoute({
+    id: 'specs.designCategories.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-categories',
+    params: ProjectParams,
+    body: CreateDesignCategoryBody,
+    response: DesignCategory,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designCategories.update': defineRoute({
+    id: 'specs.designCategories.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/design-categories/:categoryId',
+    params: CategoryParams,
+    body: UpdateDesignCategoryBody,
+    response: DesignCategory,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designCategories.delete': defineRoute({
+    id: 'specs.designCategories.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/design-categories/:categoryId',
+    params: CategoryParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

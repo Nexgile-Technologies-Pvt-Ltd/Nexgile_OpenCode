@@ -38,8 +38,12 @@ export const ProjectDocKindSchema = z.enum(PROJECT_DOC_KINDS)
 export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design', 'skill'] as const
 export type ProjectLevelDocKind = (typeof PROJECT_LEVEL_DOC_KINDS)[number]
 
-/** What a system design document describes (`@nexgile/spec-model/project-docs` `DESIGN_SCOPES`; a test keeps them equal). */
-export const DESIGN_SCOPES = ['overview', 'service', 'module'] as const
+/**
+ * What a system design document describes (`@nexgile/spec-model/project-docs` `DESIGN_SCOPES`; a test keeps them
+ * equal). DOC-3 adds `decision` (the project's decision log) and `category` (a category the project added, named by
+ * the document's `categoryId`).
+ */
+export const DESIGN_SCOPES = ['overview', 'service', 'module', 'decision', 'category'] as const
 export type DesignScopeName = (typeof DESIGN_SCOPES)[number]
 export const DesignScopeSchema = z.enum(DESIGN_SCOPES)
 
@@ -56,6 +60,8 @@ export const DesignDocFields = z.strictObject({
   exportPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS),
   /** The connected repository (`spec_project_repositories` id) it belongs to; null when none is connected. */
   repositoryId: Id.nullable(),
+  /** A `category` document's category (DOC-3); null for the other scopes, and once its category was deleted. */
+  categoryId: Id.nullable(),
 })
 
 /** The spec name rule (`@nexgile/spec-model/project-docs` `PROJECT_DOC_NAME_PATTERN`; a test keeps them equal). */
@@ -126,6 +132,8 @@ export const CreateProjectDocBody = z.discriminatedUnion('kind', [
     title: TitleText,
     /** The template the document starts with (SPC-09 step 2). */
     scope: DesignScopeSchema,
+    /** DOC-3: with scope `category`, the project's category (its starting text is the document's); else refused. */
+    categoryId: Id.optional(),
     /** Default `<steering_root>/design-<name>.md` of its repository (`.nexgile/steering` without one). */
     exportPath: ExportPathInput.optional(),
     /** A repository connected to the project; default the project's first one. */
@@ -159,10 +167,12 @@ export const UpdateProjectDocBody = z
     name: ProjectDocName.optional(),
     /** System design documents only (SPC-09); on another kind 409 `conflict` (`details.reason: 'not_system_design'`). */
     scope: DesignScopeSchema.optional(),
+    /** DOC-3: the category of a `category` document (with `scope: 'category'`, or on one that is already). */
+    categoryId: Id.optional(),
     exportPath: ExportPathInput.optional(),
     repositoryId: Id.optional(),
   })
-  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, exportPath or repositoryId is required' })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, exportPath or repositoryId is required' })
 
 export type ProjectDocumentSummary = z.infer<typeof ProjectDocumentSummary>
 export type ProjectDocumentList = z.infer<typeof ProjectDocumentList>

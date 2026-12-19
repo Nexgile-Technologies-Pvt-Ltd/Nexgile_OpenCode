@@ -149,7 +149,7 @@ describe('unsafe addresses are text (AC12)', () => {
         projectKey="NEX"
         orgId="o"
         client={{ call: async () => ({}) } as never}
-        items={[{ id: '00000000-0000-4000-8000-000000000001', projectId: 'p', name: 'auth', title: 'Auth service', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: null, revision: 1, links: { code: 1, document: 0, external: 2, ok: 1, missing: 0, outsideRepo: 0, unchecked: 2 }, checkedAt: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' }]}
+        items={[{ id: '00000000-0000-4000-8000-000000000001', projectId: 'p', name: 'auth', title: 'Auth service', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: null, categoryId: null, categoryName: null, decision: null, revision: 1, links: { code: 1, document: 0, external: 2, ok: 1, missing: 0, outsideRepo: 0, unchecked: 2 }, checkedAt: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' }]}
       />,
     )
     expect(page).toContain('data-design-scope="service"')

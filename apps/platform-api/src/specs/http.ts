@@ -75,6 +75,8 @@ export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec
 export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })
 /** The document where a share of it counts too (EDT-7): the routes of the document's own content (`specs/authz.ts`). */
 export const sharedDocumentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document_shared', id: i.params.documentId, orgId: i.params.orgId })
+/** DOC-3: a design category, by its project. */
+export const categoryResource = (i: Params<'categoryId'>): ResourceRef => ({ type: 'spec_design_category', id: i.params.categoryId, orgId: i.params.orgId })
 
 const iso = (d: Date) => d.toISOString()
 

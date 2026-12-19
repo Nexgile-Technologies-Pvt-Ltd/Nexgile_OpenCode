@@ -1,12 +1,16 @@
 /**
- * SPC-09's and DOC-4's part of a document page, rendered once beside the editor: it gives the editor the statuses of
- * the document's links as the links route reads them (`LinkStatusDecorations.ts`) and its mentions as chips
- * (`MentionChips.ts`), and holds the link picker and the mention picker (`@`).
+ * SPC-09's, DOC-4's and DOC-3's part of a document page, rendered once beside the editor: it gives the editor the
+ * statuses of the document's links as the links route reads them (`LinkStatusDecorations.ts`), its mentions as chips
+ * (`MentionChips.ts`) and the project's component registry (`DesignBlockView.ts`'s names: a card warns about a name
+ * defined twice and links to its page; `#` opens its picker while there is a name), and holds the link picker and the
+ * mention picker (`@`, `#`).
  */
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { projectOfPath } from '../paths'
+import { navigateShell } from '../../shell/router'
+import { designComponentPath, projectOfPath } from '../paths'
+import { blockNamesOf } from './DesignBlockView'
 import { LinkPickerHost } from './CodeLinkPicker'
 import { linkStatusKey } from './LinkStatusDecorations'
 import { useDocumentLinks } from './links-store'
@@ -14,10 +18,12 @@ import { mentionChipsKey, type MentionChipsMeta } from './MentionChips'
 import { MentionPickerHost } from './MentionPicker'
 import { mentionPath } from './mentions-model'
 import { useDocumentMentions } from './mentions-store'
+import { namesOutside, useDesignRegistry } from './registry-store'
 
 export function DesignDocsHost({ orgId, projectId, documentId, editor }: { orgId: string; projectId: string; documentId: string; editor: Editor | null }) {
   const view = useDocumentLinks(orgId, projectId, documentId)
   const mentions = useDocumentMentions(orgId, projectId, documentId)
+  const registry = useDesignRegistry(orgId, projectId)
   const org = useOptionalCurrentOrg()
   const projectKey = typeof window === 'undefined' ? null : (projectOfPath(window.location.pathname)?.key ?? null)
   const orgSlug = org?.slug ?? null
@@ -32,6 +38,14 @@ export function DesignDocsHost({ orgId, projectId, documentId, editor }: { orgId
     const meta: MentionChipsMeta = { mentions, pathOf: m => (orgSlug && projectKey ? mentionPath(m, orgSlug, projectKey) : null) }
     editor.view.dispatch(editor.state.tr.setMeta(mentionChipsKey, meta).setMeta('addToHistory', false))
   }, [editor, mentions, orgSlug, projectKey])
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    blockNamesOf(editor.view).setRemote(namesOutside(registry, documentId))
+  }, [documentId, editor, registry])
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    blockNamesOf(editor.view).setLinks(name => (orgSlug && projectKey ? designComponentPath(orgSlug, projectKey, name) : null), path => navigateShell(path))
+  }, [editor, orgSlug, projectKey])
   return (
     <>
       <LinkPickerHost orgId={orgId} projectId={projectId} documentId={documentId} editor={editor} />

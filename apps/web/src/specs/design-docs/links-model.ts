@@ -9,17 +9,45 @@
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { isSafeHref } from '@nexgile/spec-editor'
 import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList } from '@nexgile/platform-client'
+import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 
 /** The name of each design scope, and the line that explains it in the New design document dialog. */
 export const SCOPE_KEYS: Record<DesignScopeName, string> = {
   overview: 'specs.designDocs.scope.overview',
   service: 'specs.designDocs.scope.service',
   module: 'specs.designDocs.scope.module',
+  decision: 'specs.designDocs.scope.decision',
+  category: 'specs.designDocs.scope.category',
 }
 export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
   overview: 'specs.designDocs.new.scopeHint.overview',
   service: 'specs.designDocs.new.scopeHint.service',
   module: 'specs.designDocs.new.scopeHint.module',
+  decision: 'specs.designDocs.new.scopeHint.decision',
+  category: 'specs.designDocs.new.scopeHint.category',
+}
+/** DOC-3: the badge of a component or model block (cards, the component page, the Design page, mention chips). */
+export const BLOCK_KIND_KEYS: Record<DesignBlockKind, string> = {
+  component: 'specs.designDocs.blocks.kind.component',
+  model: 'specs.designDocs.blocks.kind.model',
+}
+/** DOC-3: the sentence of each error a component or model block can have (`blockErrorText`). */
+export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
+  yaml: 'specs.designDocs.blocks.error.yaml',
+  empty: 'specs.designDocs.blocks.error.empty',
+  notMapping: 'specs.designDocs.blocks.error.notMapping',
+  nameMissing: 'specs.designDocs.blocks.error.nameMissing',
+  nameRule: 'specs.designDocs.blocks.error.nameRule',
+  unknownField: 'specs.designDocs.blocks.error.unknownField',
+  notText: 'specs.designDocs.blocks.error.notText',
+  notList: 'specs.designDocs.blocks.error.notList',
+  tooLong: 'specs.designDocs.blocks.error.tooLong',
+  tooMany: 'specs.designDocs.blocks.error.tooMany',
+  fieldIncomplete: 'specs.designDocs.blocks.error.fieldIncomplete',
+  fieldNotMapping: 'specs.designDocs.blocks.error.fieldNotMapping',
+  fieldTwice: 'specs.designDocs.blocks.error.fieldTwice',
+  alias: 'specs.designDocs.blocks.error.alias',
+  tooLarge: 'specs.designDocs.blocks.error.tooLarge',
 }
 /** What the Links tab says for a link that is not to code (a code link shows its status). */
 export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {

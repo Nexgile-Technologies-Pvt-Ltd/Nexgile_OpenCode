@@ -18,6 +18,7 @@ import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
+import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { putShare } from '../src/specs/shares.ts'
@@ -440,6 +441,27 @@ function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { p
       const d = await aProjectDoc(ctx)
       const input = make(d.id, ctx)
       return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** DOC-3: a design category A's owner added to A's project (its id), with the project's ids, its name and its text. */
+async function aDesignCategory(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const name = `A secret category ${p.key}`
+  const startingText = 'A secret starting text'
+  const c = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createCategory(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { name, startingText }), { userId: owner })
+  return { id: c.id, ids: [...p.ids, c.id, name, startingText] }
+}
+
+function designCategoryFixture(make: (categoryId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aDesignCategory(ctx)
+      const input = make(c.id, ctx)
+      return { input, ids: c.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1892,6 +1914,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.mentions': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.mentionedIn': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { kind: 'work_item', ref: 'NEX-1' } })),
   'specs.designDocs.mentionTargets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { q: 'a' } })),
+  // DOC-3: the component registry and the design categories of A's project.
+  'specs.designDocs.components': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.designDocs.component': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, name: 'BillingService' } })),
+  'specs.designCategories.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.designCategories.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Integrations', startingText: '## Systems' } })),
+  'specs.designCategories.update': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id }, body: { name: 'Renamed' } })),
+  'specs.designCategories.delete': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id } })),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),

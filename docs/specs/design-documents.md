@@ -17,6 +17,8 @@ A system design document has a scope, chosen when it is made, which picks the te
 | Overview | Context, Services (a table), Data stores, Outside systems, Diagram (a Mermaid flowchart), Decisions |
 | Service | Responsibility, Interfaces (APIs and events), Data it owns, Depends on, Running it (deploy, scale, alerts), Diagram |
 | Module | Responsibility, Public interface, Where it lives (code links), Used by, Tests |
+| Decision | Context, Decision, Consequences, Status (`Proposed`), Date (the day it was made, `YYYY-MM-DD`) |
+| Category | The project's own: the category's starting text after the title (see [Categories](#categories)) |
 
 Every template starts with this front matter:
 
@@ -28,11 +30,92 @@ scope: service
 ---
 ```
 
+A category's document also has `category: "<its name>"` in its front matter, so an import puts it back in the
+category of that name (as an Overview when the project has none of that name).
+
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
 the desktop can offer the same ones. A project can replace each scope's text with its own under **Settings**,
-**Templates** ([templates](templates.md)). The scope can be changed later; the text stays as it is.
+**Templates** ([templates](templates.md)); a Decision's template may hold `{{today}}` for the day it is made. A
+category's document starts from the category's starting text instead. The scope can be changed later; the text stays
+as it is.
+
+## Components and data models
+
+A design document names the parts of the system in two kinds of fenced block, written in YAML inside the fence
+(DOC-3; `packages/spec-model/src/design-blocks.ts`):
+
+````markdown
+```component
+name: BillingService
+responsibility: Charges cards and keeps invoices
+interfaces:
+  - POST /charges
+  - invoice.paid (event)
+depends_on: [Ledger, PaymentGateway]
+owner: Payments team
+```
+
+```model
+name: Invoice
+fields:
+  - name: id
+    type: uuid
+  - name: total
+    type: money
+    note: In the invoice's currency
+```
+````
+
+A name starts with a letter and has only letters (of any script), digits, `_`, `.` and `-`, at most 64 characters,
+such as `BillingService` or `Größe_2.v1`. A component's keys are `name` (required), `responsibility`, `interfaces`,
+`depends_on` and `owner`; a model's are `name` and `fields`, each field with a `name`, a `type` and an optional `note`.
+A list may also be written on one line (`[a, b]`), and one value alone is a list of one. Any other key, a value of the
+wrong kind, a field without a type, a field name given twice, a YAML alias or a text over the limits is an error.
+
+**In the editor** each block shows as a card above its source: the kind, the name (a link to the component's page),
+what the block says (a component's responsibility, interfaces, dependencies and owner; a model's fields as a table),
+read again 150 ms after the last key. A block that does not read shows each error under the card, with its line in the
+block ("Line 5: Field 2: The field has no type."). The source stays below the card, always shown and editable, and the
+fence is stored exactly as typed, errors and all: the card only reads it.
+
+**The registry.** Each time a document is saved, the service records the valid blocks of every live document of the
+project (the first 200 blocks of a document): name, kind, document and place (`spec_design_components`). It refuses
+nothing: two blocks with the same name (in any case, `BillingService` and `billingservice`) are both kept, and both
+cards, the Design page and the component's page warn that the name is defined twice. A block with an error is not in
+the registry until it reads.
+
+**`#Name` mentions.** Type `#` and a letter at the start of a line or after a space or an opening bracket, in a project
+whose registry has names, and the picker opens on the project's components and data models, searching as you type
+(names that start with what you typed first). Choosing one writes an ordinary Markdown link with `#` and the name as
+its text: `[#BillingService](https://<host>/o/<org>/specs/NEX/design/components/BillingService)`. In the editor it
+shows as a chip with the document that defines it and its kind ("Billing design · Component"), or **Not found** once
+no live document defines it. `#` inside a word (`C#`), before a digit or in code is text. `@` does not offer
+components; `#` is the way to mention one.
+
+**The component's page** (`…/design/components/<Name>`) lists the blocks that define the name now (each with its
+document, the line of its fence and what it says), warns when there are more than one, and lists under **Mentioned in**
+the documents that mention it. The **Design page** lists every name of the registry once, with its kind and the
+document that defines it.
+
+## Categories
+
+Besides Overview, Service, Module and Decision, a project can have its own kinds of design document, such as
+Security, Integrations or Data model: **Project settings → Design categories** (owners and admins). A category has a
+name (at most 60 characters, unique in the project in any case) and an optional starting text (Markdown, at most
+20,000 characters). **New design document** offers each category; a new document of a category starts with its title
+and then the category's starting text, as the project wrote it then (a later change of the starting text does not
+change documents already written). Renaming a category moves its documents with it. Deleting one keeps its documents:
+the Design page lists them under **No category**. A project has at most 50 categories.
+
+## Decision log
+
+A **Decision** document records one architecture decision: its context, the decision, its consequences, a status
+(`Proposed`, `Accepted`, `Superseded by …`) and the day it was made. The Design page lists the project's decisions
+as its **decision log**, oldest first by the date the `## Date` section says (a document whose date is not a real day
+written `YYYY-MM-DD` is placed by the day it was made, and says **No date**), each with the first line of its
+`## Status` section.
 
 ## Where it is exported
 
@@ -144,10 +227,12 @@ types. Another project's repository answers 404.
 ## In the web app
 
 **The Design page** (`/o/<org>/specs/<KEY>/design`, the project's Design tab) lists the system design documents by
-scope (Overview, Service, Module), each with its title, how many of its code links were found, missing or not checked
-yet, when they were last checked, and Show links (its links, each with its status). **New design document** asks for
-the scope (which picks the template), a name, a title, the repository (when one is connected) and the
-export path (the default is shown). A document opens at `…/design/<name>`, in the same editor as specs.
+scope (Overview, Service, Module, then each category by name and **No category**), then the decision log and the
+components and data models of the registry; each document with its title, how many of its code links were found,
+missing or not checked yet, when they were last checked, and Show links (its links, each with its status). **New
+design document** asks for the scope (which picks the template; each category is offered as one), a name, a title,
+the repository (when one is connected) and the export path (the default is shown). A document opens at
+`…/design/<name>`, in the same editor as specs.
 
 **Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
 and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
@@ -179,3 +264,7 @@ suggestion in Suggesting); **Add to Affects** picks a system design document and
 - 500 code links checked a document; the rest stay `unchecked`.
 - 6 "Check again" requests and 60 path searches a minute per person (429 `rate_limited` with `Retry-After`).
 - A Mermaid fence over 50 KB is not drawn in the editor.
+- A ```` ```component ```` or ```` ```model ```` block: 20,000 characters (a longer one is not read), a name of at most
+  64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
+  200 blocks of each document and lists at most 5,000 blocks a project.
+- 50 design categories a project; a name of at most 60 characters and a starting text of at most 20,000.

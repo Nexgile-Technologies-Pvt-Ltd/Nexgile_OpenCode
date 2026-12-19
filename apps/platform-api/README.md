@@ -515,8 +515,8 @@ all under `/api/v1/orgs/:orgId`):
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
-| `PATCH /documents/:documentId` `{ title?, name?, scope?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
@@ -524,11 +524,35 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
-| `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; 120 a minute per person) | `specs.document.read` |
+| `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-components/:name` | `specs.designDocs.component` (DOC-3: the blocks that define a name, in any case, with what they say; none for a name no live document defines) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-categories` | `specs.designCategories.list` (DOC-3: the project's categories with their document counts) | `specs.document.read` |
+| `POST /spec-projects/:projectId/design-categories` `{ name, startingText? }` | `specs.designCategories.create` (201, `Idempotency-Key`) | `specs.project.manage` |
+| `PATCH /design-categories/:categoryId` `{ name?, startingText? }` | `specs.designCategories.update` | `specs.project.manage` |
+| `DELETE /design-categories/:categoryId` | `specs.designCategories.delete` (204; its documents stay, without a category) | `specs.project.manage` |
 
 - **Templates.** `scope` picks the starting text (`newDesignDocMarkdown` of `@nexgile/spec-model/project-docs`):
-  overview, service or module, each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the
-  exported file is a steering file the desktop reads only when a chat names it.
+  overview, service, module or decision (DOC-3: Context, Decision, Consequences, Status "Proposed" and today's Date),
+  each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the exported file is a steering
+  file the desktop reads only when a chat names it. Scope `category` needs `categoryId`, a category of the project (404
+  for any other; 400 `validation_failed` without one, or with one on another scope): the document starts with its
+  title and the category's starting text, and its front matter names the category (`category: "<name>"`), which an
+  import of the file maps back to the project's category of that name (else overview).
+- **Design categories** (DOC-3, `design-docs/categories.ts`, `spec_design_categories`): a name (1 to 60 characters,
+  unique in the project in any case: 409 `name_taken`) and a starting text (at most 20,000 characters); 50 a project
+  (422 `limit_reached`, `design_categories_per_project`). Changing one never changes the documents made from it;
+  deleting one sets their category to null (they keep scope `category` and the Design page lists them as without a
+  category). The `spec_design_category` resolver finds a category's project, so another organisation's id is 404.
+- **Component registry** (DOC-3, `design-docs/registry.ts`, `spec_design_components`): with the links, a revision
+  stores the document's ```component and ```model blocks that parse (`@nexgile/spec-model/design-blocks`, YAML inside
+  the fence: name, responsibility, interfaces, depends_on, owner; or name and fields of name, type and note), at most
+  200 a document; a malformed block is left out and its text is kept as written. Names are unique per project only as
+  a warning: both blocks are listed, marked `duplicate`. `#Name` in a document is a mention of kind `component`
+  (`…/design/components/<Name>`) stored with the name's lower-case key, so the component's page lists the documents
+  that mention it in any case; its chip says the defining document's title and the block's kind.
+- **Decision log** (DOC-3): the list route returns each decision's `status` (the first line under `## Status`) and
+  `date` (a `YYYY-MM-DD` under `## Date`), decisions last, oldest date first (the day it was made when it has none).
 - **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at
   export: SPC-13's path rules (at most 400 characters, relative, no `..`, `.` or empty segment, no backslash or control
   character, no `.git` segment, not under `.github/`), a `.md` file, and not under the repository's specs folder; else
@@ -610,7 +634,8 @@ all under `/api/v1/orgs/:orgId`):
   Markdown each; 500 code links checked a document; link checks on request 6 a minute and path searches 60 a minute
   per person (one rate-limit rule each: two rules with the same key and window share one bucket).
 - **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
-  never paths or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
+  never paths or text); `specs.design_category.created|updated|deleted` (DOC-3: text length, field names, document
+  count; never a name or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
   error name) and is made again at the next revision.
 
 ## Agent jobs

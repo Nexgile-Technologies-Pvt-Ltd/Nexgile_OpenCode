@@ -5,10 +5,11 @@
  */
 import type { DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
-import { designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPath, themePath, workItemPath } from '../paths'
-import { relativeLink } from './links-model'
+import { designComponentPath, designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPath, themePath, workItemPath } from '../paths'
+import { BLOCK_KIND_KEYS, relativeLink } from './links-model'
 
 /** The i18n key of each item kind's name (the picker's groups, the chip's name for screen readers). */
 export const TARGET_KIND_KEYS: Record<MentionTargetKind, string> = {
@@ -17,6 +18,7 @@ export const TARGET_KIND_KEYS: Record<MentionTargetKind, string> = {
   knowledge: 'specs.mentions.kind.knowledge',
   feedback: 'specs.mentions.kind.feedback',
   theme: 'specs.mentions.kind.theme',
+  component: 'specs.mentions.kind.component',
 }
 
 /** The i18n key of an item's status, or null for a status this version does not know (shown as written). */
@@ -31,6 +33,8 @@ export function statusKey(kind: MentionTargetKind, status: string | null): strin
       return ['open', 'planned', 'shipped', 'archived'].includes(status) ? `specs.feedback.themes.status.${status}` : null
     case 'knowledge':
       return ['uploading', 'processing', 'ready', 'refused', 'failed'].includes(status) ? `specs.knowledge.status.${status}` : null
+    case 'component':
+      return status === 'component' || status === 'model' ? BLOCK_KIND_KEYS[status] : null
     case 'document':
       return null
   }
@@ -57,7 +61,8 @@ export function mentionPath(m: DocumentMention, orgSlug: string, projectKey: str
   }
   const item = parseItemMention(m.href)
   if (!item || !m.ref) return null
-  return itemPath(item.kind, orgSlug, projectKey, m.ref)
+  // a component's page by its name as written (the stored ref is its lower-case key)
+  return itemPath(item.kind, orgSlug, projectKey, item.kind === 'component' ? item.ref : m.ref)
 }
 
 function itemPath(kind: ItemMentionKind, orgSlug: string, projectKey: string, ref: string): string {
@@ -70,6 +75,8 @@ function itemPath(kind: ItemMentionKind, orgSlug: string, projectKey: string, re
       return themePath(orgSlug, projectKey, ref)
     case 'knowledge':
       return `${knowledgePath(orgSlug, projectKey)}?file=${encodeURIComponent(ref)}`
+    case 'component':
+      return designComponentPath(orgSlug, projectKey, ref)
   }
 }
 
@@ -89,22 +96,24 @@ export function mentionLink(target: MentionTarget, at: { origin: string; orgSlug
   }
   if (!target.ref) return null
   const href = itemMentionHref(at.origin, { kind: target.kind, orgSlug: at.orgSlug, projectKey: at.projectKey, ref: target.ref })
-  // an item's key is its text (a knowledge file has none: its name)
-  return { href, text: mentionLinkText(target.kind === 'knowledge' ? target.title : target.ref) }
+  // an item's key is its text (a knowledge file has none: its name; a component's is `#` and its name, DOC-3)
+  return { href, text: mentionLinkText(target.kind === 'knowledge' ? target.title : target.kind === 'component' ? `#${target.ref}` : target.ref) }
 }
 
 /** The chip `@` knows at once for what it just wrote, until the service has read the document again. */
 export function chipOfTarget(target: MentionTarget, link: { href: string }, heading?: PickedHeading | null): DocumentMention {
+  // a component's chip says the document that defines it, and its ref is its name's key, as the service's (DOC-3)
+  const component = target.kind === 'component'
   return {
     href: link.href,
     target: target.kind,
-    ref: target.ref,
+    ref: component && target.ref ? designBlockNameKey(target.ref) : target.ref,
     documentId: target.documentId,
     documentKind: target.documentKind,
     documentName: target.documentName,
     specSlug: target.specSlug,
     heading: heading?.slug ?? null,
-    title: target.title,
+    title: component ? (target.specTitle ?? target.title) : target.title,
     status: target.status,
     found: true,
   }
@@ -117,6 +126,16 @@ export function chipOfTarget(target: MentionTarget, link: { href: string }, head
 export function startsMention(textBefore: string): boolean {
   if (textBefore === '') return true
   return /[\s([{"'“‘]$/u.test(textBefore)
+}
+
+/**
+ * Whether a letter typed after a `#` starts a component mention (DOC-3): the `#` where a mention can start, and the
+ * letter a name can start with. `#12` (an issue number) and `C#` never open the picker; `# ` at the start of a line is
+ * a heading.
+ */
+export function startsComponentMention(textBefore: string, typed: string): boolean {
+  if (!textBefore.endsWith('#') || !/^\p{L}$/u.test(typed)) return false
+  return startsMention(textBefore.slice(0, -1))
 }
 
 /**

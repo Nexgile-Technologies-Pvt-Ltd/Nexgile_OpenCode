@@ -107,8 +107,8 @@ describe('project document bodies', () => {
     }
     expect(ProjectDocumentSummary.safeParse(summary).success).toBe(true)
     expect(ProjectDocumentSummary.safeParse({ ...summary, markdown: '# x' }).success).toBe(false)
-    // SPC-09: a system design document carries its scope, export path and repository
-    const design = { ...summary, kind: 'system_design', name: 'billing', design: { scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: null } }
+    // SPC-09: a system design document carries its scope, export path and repository (and DOC-3's category)
+    const design = { ...summary, kind: 'system_design', name: 'billing', design: { scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: null, categoryId: null } }
     expect(ProjectDocumentSummary.safeParse(design).success).toBe(true)
     expect(ProjectDocumentSummary.safeParse({ ...design, design: { ...design.design, scope: 'system' } }).success).toBe(false)
   })
@@ -123,7 +123,12 @@ describe('project document bodies', () => {
     expect(CreateProjectDocBody.safeParse({ kind: 'steering', name: 'tech', title: 'Tech', scope: 'service' }).success).toBe(false)
     expect(UpdateProjectDocBody.safeParse({ scope: 'module' }).success).toBe(true)
     expect(UpdateProjectDocBody.safeParse({}).success).toBe(false)
-    expect([...DESIGN_SCOPES]).toEqual(['overview', 'service', 'module'])
+    expect([...DESIGN_SCOPES]).toEqual(['overview', 'service', 'module', 'decision', 'category'])
+    // DOC-3: a category document names its category (the server checks the pair)
+    const id = '01a2273d-97a2-7000-9e62-918f72541c90'
+    expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'category', categoryId: id }).success).toBe(true)
+    expect(CreateProjectDocBody.safeParse({ ...ok, scope: 'category', categoryId: 'nope' }).success).toBe(false)
+    expect(UpdateProjectDocBody.safeParse({ categoryId: id }).success).toBe(true)
   })
 
   test('the name rule is the spec name rule', () => {

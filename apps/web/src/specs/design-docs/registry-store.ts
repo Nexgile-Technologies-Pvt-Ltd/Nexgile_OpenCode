@@ -1,0 +1,84 @@
+/**
+ * The project's component registry in the web app (DOC-3): one read of `specs.designDocs.components` per project,
+ * read again when the project's event stream says something changed (a document's new revision: the service rebuilds
+ * the registry with its links just after) and once more `LINKS_REBUILD_MS` later. The editor's cards warn about a name
+ * defined twice with it, and `#` opens its picker only while it holds a name. A failed read keeps what was shown.
+ */
+import { useEffect, useSyncExternalStore } from 'react'
+import type { DesignComponentEntry } from '@nexgile/platform-client'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
+import { platform } from '../../shell/platform'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
+
+const views = new Map<string, readonly DesignComponentEntry[]>()
+const listeners = new Set<() => void>()
+const inFlight = new Map<string, Promise<void>>()
+
+function emit(): void {
+  for (const l of [...listeners]) l()
+}
+
+/** Reads a project's registry again (one read at a time per project). */
+export function loadRegistry(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<void> {
+  const running = inFlight.get(projectId)
+  if (running) return running
+  const read = (async () => {
+    try {
+      const list = await client.call('specs.designDocs.components', { params: { orgId, projectId } })
+      views.set(projectId, list.items)
+      emit()
+    } catch {
+      // the cards keep what they showed; the next event reads again
+    } finally {
+      inFlight.delete(projectId)
+    }
+  })()
+  inFlight.set(projectId, read)
+  return read
+}
+
+export function registryOf(projectId: string): readonly DesignComponentEntry[] | null {
+  return views.get(projectId) ?? null
+}
+
+/** Tests: forget every project. */
+export function resetRegistry(): void {
+  views.clear()
+  inFlight.clear()
+}
+
+/** The keys of the names the registry's blocks of the other documents define, with how many blocks define each. */
+export function namesOutside(entries: readonly DesignComponentEntry[] | null, documentId: string): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const e of entries ?? []) {
+    if (e.documentId === documentId) continue
+    const key = designBlockNameKey(e.name)
+    out.set(key, (out.get(key) ?? 0) + 1)
+  }
+  return out
+}
+
+/** The project's registry, read when the page opens and after the project's events; null until the first read. */
+export function useDesignRegistry(orgId: string, projectId: string, client: Pick<SpecsClient, 'call'> = platform): readonly DesignComponentEntry[] | null {
+  useEffect(() => {
+    void loadRegistry(client, orgId, projectId)
+  }, [client, orgId, projectId])
+  useProjectEventsOf(
+    orgId,
+    projectId,
+    event => event.documentId !== undefined,
+    () => {
+      void loadRegistry(client, orgId, projectId)
+      setTimeout(() => void loadRegistry(client, orgId, projectId), LINKS_REBUILD_MS)
+    },
+  )
+  return useSyncExternalStore(
+    l => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => registryOf(projectId),
+    () => null,
+  )
+}

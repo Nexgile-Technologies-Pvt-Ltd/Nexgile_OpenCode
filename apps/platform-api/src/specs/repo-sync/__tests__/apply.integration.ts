@@ -29,6 +29,7 @@ import type { ApiError } from '../../../http/errors.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createCategory } from '../../design-docs/categories.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
@@ -548,6 +549,37 @@ describe('system design documents (SPC-09)', () => {
     expect(kept).toEqual([
       { id: auth!.id, kind: 'system_design', scope: 'service', markdown: rewritten },
       { id: gateway!.id, kind: 'system_design', scope: 'module', markdown: await markdownOf(gateway!.id) },
+    ])
+  })
+
+  test("DOC-3: a decision keeps its scope; a category document joins the importing project's category of that name, else it is an overview", async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const cat = await createCategory(tx, sctx, actor, m.projectId, { name: 'Integrations', startingText: '## Systems' })
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'stripe', title: 'Stripe', scope: 'category', categoryId: cat.id })
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'use-bun', title: 'Use Bun', scope: 'decision' })
+      },
+      { userId: P.owner.userId },
+    )
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    expect(host.fileAt('main', '.nexgile/steering/design-stripe.md')).toContain('scope: category\ncategory: "Integrations"\n')
+
+    const imported = async (target: Awaited<ReturnType<typeof newProject>>) => {
+      await apply((await preview(target)).id)
+      return w.t.admin`select name, design_scope as scope, design_category_id as "categoryId" from spec_documents where project_id = ${target.projectId} and kind = 'system_design' and deleted_at is null order by name`
+    }
+    const withCategory = await newProject()
+    const theirs = await w.t.db.withOrg(A, (tx) => createCategory(tx, sctx, actor, withCategory.projectId, { name: 'integrations' }), { userId: P.owner.userId })
+    expect(await imported(withCategory)).toEqual([
+      { name: 'stripe', scope: 'category', categoryId: theirs.id },
+      { name: 'use-bun', scope: 'decision', categoryId: null },
+    ])
+    expect(await imported(await newProject())).toEqual([
+      { name: 'stripe', scope: 'overview', categoryId: null },
+      { name: 'use-bun', scope: 'decision', categoryId: null },
     ])
   })
 })

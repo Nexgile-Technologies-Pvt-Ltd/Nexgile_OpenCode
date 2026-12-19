@@ -163,6 +163,7 @@ it as one, and export and import keep it byte for byte:
 | A heading | The same link with the heading's slug: `[Session timeout](../../steering/rules.md#session-timeout)` |
 | A work item, feedback item or theme | Its address in the web app with its key as text: `[NEX-41](https://<host>/o/<org>/specs/NEX/items/NEX-41)` |
 | A knowledge file | Its address in the web app with its name as text: `[interviews.pdf](https://<host>/o/<org>/specs/NEX/knowledge?file=<id>)` |
+| A component or data model (`#` and a letter, DOC-3) | Its page in the web app with `#` and its name as text: `[#BillingService](https://<host>/o/<org>/specs/NEX/design/components/BillingService)` |
 
 In the editor a mention shows as a chip: the link's text, then what it names now, such as "Store the card token · In
 progress" for a work item or the document's title for a document. A chip leads to the item's or document's page. A
@@ -173,7 +174,8 @@ are drawn beside the text and never change it.
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
 under **Mentioned in** on its page, updated a few seconds after a document changes. A link to a document's file that
-someone typed by hand is a mention too, and a link written by hand to an item's address is one as well.
+someone typed by hand is a mention too, and a link written by hand to an item's address is one as well. Components
+and data models are mentioned with `#` instead of `@` ([design documents](design-documents.md#components-and-data-models)).
 
 ### Pasting and limits
 

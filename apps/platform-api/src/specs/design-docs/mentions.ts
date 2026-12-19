@@ -13,7 +13,10 @@
  *   (it is found by its slug, so renaming the heading breaks the link; the link stays listed as a backlink).
  * - **The picker** (`mentionTargets`): what `@` offers for a query: the project's documents, work items (by key or
  *   title), knowledge files (the project's and the organisation's), feedback items and themes, by title, at most
- *   `MENTION_LIMITS.targetsPerKind` of each.
+ *   `MENTION_LIMITS.targetsPerKind` of each; and what `#` offers (DOC-3): the names of the component registry.
+ *
+ * A component mention (DOC-3) is stored with its name's key (NFC, lower case) as its ref, so `#billingservice` and
+ * `#BillingService` name the same component; its chip says the defining document's title and the block's kind.
  *
  * Everything here reads only the document's own project, which anyone who can read the document may read (SPC-01's
  * project role gives `specs.document.read`, SAG-02's `knowledge.read` and SAG-05's `feedback.read` alike).
@@ -23,6 +26,7 @@ import { MENTION_LIMITS, type Backlink, type DocumentMention, type MentionTarget
 import { agentChatHeadingSlugs } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { designRoots, documentFilePath } from './export-path.ts'
 import type { FoundLink } from './links.ts'
 
@@ -45,13 +49,18 @@ export function itemMentionsOfLinks(links: readonly FoundLink[], slugs: Readonly
     if (link.referencePath !== null) continue
     const m = parseItemMention(link.href)
     if (!m || m.projectKey !== projectKey || !slugs.has(m.orgSlug)) continue
-    const key = `${m.kind}:${m.ref}`
+    const ref = mentionRef(m.kind, m.ref)
+    if ([...ref].length > 64) continue
+    const key = `${m.kind}:${ref}`
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ kind: m.kind, ref: m.ref, href: link.href })
+    out.push({ kind: m.kind, ref, href: link.href })
   }
   return out
 }
+
+/** The ref an item mention is stored and found by: a component's name's key (see the file comment), else the ref as read. */
+export const mentionRef = (kind: ItemMentionKind, ref: string): string => (kind === 'component' ? designBlockNameKey(ref) : ref)
 
 /** Whether any link of the document could be an item mention at all (an address of the web app's shape). */
 const mayMention = (links: readonly FoundLink[]) => links.some((l) => l.referencePath === null && parseItemMention(l.href) !== null)
@@ -93,7 +102,8 @@ export async function rebuildDocumentMentions(tx: OrgTx, documentId: string, pro
  * The live documents of the project that mention the item (`kind`, `ref`: its key, or a knowledge file's id), in the
  * order of SPC-09's backlinks (project documents first, then by spec), each with its links to it.
  */
-export async function mentionedIn(tx: OrgTx, projectId: string, kind: ItemMentionKind, ref: string): Promise<Backlink[]> {
+export async function mentionedIn(tx: OrgTx, projectId: string, kind: ItemMentionKind, name: string): Promise<Backlink[]> {
+  const ref = mentionRef(kind, name)
   const rows = await tx.named('specs.mentions.mentioned_in')<{
     documentId: string
     kind: SpecDocumentKind
@@ -151,12 +161,20 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
         when 'feedback' then (select f.title from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
         when 'theme' then (select t.title from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
         when 'knowledge' then (select k.name from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+        when 'component' then (select left(d.title, 1000) from spec_design_components c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
+                               left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+                               where c.org_id = m.org_id and c.project_id = m.project_id and c.name_key = m.target_ref and (d.spec_id is null or s.deleted_at is null)
+                               order by (d.spec_id is not null), d.name, d.id, c.position limit 1)
       end as title,
       case m.target_kind
         when 'work_item' then (select w.status from work_items w where w.org_id = m.org_id and w.project_id = m.project_id and w.number::text = split_part(m.target_ref, '-', 2))
         when 'feedback' then (select f.status from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
         when 'theme' then (select t.status from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
         when 'knowledge' then (select k.status from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+        when 'component' then (select c.kind from spec_design_components c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
+                               left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+                               where c.org_id = m.org_id and c.project_id = m.project_id and c.name_key = m.target_ref and (d.spec_id is null or s.deleted_at is null)
+                               order by (d.spec_id is not null), d.name, d.id, c.position limit 1)
       end as status
     from spec_document_mentions m
     where m.org_id = ${tx.orgId} and m.document_id = ${documentId}
@@ -295,6 +313,20 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
   }
   if (want.has('feedback')) await keyed('feedback')
   if (want.has('theme')) await keyed('theme')
+  if (want.has('component')) {
+    // each name once (its first definition), a name that starts with the query first, then the shorter name
+    const rows = await tx.named('specs.mentions.targets.components')<{ name: string; kind: string; title: string }>`
+      select name, kind, title from (
+        select distinct on (c.name_key) c.name, c.name_key, c.kind, d.title
+        from spec_design_components c
+        join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
+        left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+        where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and (d.spec_id is null or s.deleted_at is null) and c.name ilike ${like}
+        order by c.name_key, (d.spec_id is not null), d.name, d.id, c.position
+      ) n
+      order by (name ilike ${prefix}) desc, length(name), name_key limit ${take}`
+    for (const r of rows) out.push({ ...item('component', r.name, r.name, r.kind), specTitle: r.title.slice(0, 200) })
+  }
   return out
 }
 

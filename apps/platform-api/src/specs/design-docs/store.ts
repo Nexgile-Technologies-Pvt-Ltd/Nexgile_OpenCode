@@ -18,11 +18,12 @@
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import type { DesignScope } from '@nexgile/spec-model/project-docs'
+import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, resolveLink, type ResolvedLink } from './links.ts'
 import { rebuildDocumentMentions } from './mentions.ts'
+import { rebuildDocumentBlocks } from './registry.ts'
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
@@ -100,6 +101,8 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   const found = linksOfMarkdown(doc.markdown, doc.kind)
   // DOC-4: the items the links mention, under the same lock (they change only when the links do, but are stored apart)
   await rebuildDocumentMentions(tx, documentId, doc.projectId, found)
+  // DOC-3: the component registry's blocks of the document, under the same lock
+  await rebuildDocumentBlocks(tx, documentId, doc.projectId, doc.markdown)
   const existing = await tx.named('specs.design_docs.links.stored')<StoredLink>`
     select href, kind, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
            status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
@@ -223,19 +226,22 @@ export async function documentLinks(tx: OrgTx, documentId: string): Promise<Docu
   return rows.map((r) => ({ ...r, checkedAt: iso(r.checkedAt) }))
 }
 
-type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt'> &
+type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision'> &
   DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date }
 
-/** The project's live system design documents (of one scope), overview first, with their link counts. */
+/** The project's live system design documents (of one scope), overview first and decisions last in date order, with their link counts. */
 export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: DesignScope): Promise<DesignDocumentSummary[]> {
-  const rows = await tx.named('specs.design_docs.list')<DesignRow>`
+  const rows = await tx.named('specs.design_docs.list')<DesignRow & { markdown: string | null }>`
     select d.id, d.project_id as "projectId", d.name, d.title, coalesce(d.design_scope, 'overview') as scope,
+           d.design_category_id as "categoryId", g.name as "categoryName",
+           case when d.design_scope = 'decision' then d.markdown end as markdown,
            coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') as "exportPath",
            d.repository_id as "repositoryId", d.revision::float8 as revision, c.checked_at as "checkedAt", d.created_at as "createdAt", d.updated_at as "updatedAt",
            coalesce(l.code, 0)::int as code, coalesce(l.document, 0)::int as document, coalesce(l.external, 0)::int as external,
            coalesce(l.ok, 0)::int as ok, coalesce(l.missing, 0)::int as missing, coalesce(l.outside, 0)::int as "outsideRepo", coalesce(l.unchecked, 0)::int as unchecked
     from spec_documents d
     left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+    left join spec_design_categories g on g.org_id = d.org_id and g.id = d.design_category_id
     left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
     left join lateral (
       select count(*) filter (where kind = 'code') as code, count(*) filter (where kind = 'document') as document, count(*) filter (where kind = 'external') as external,
@@ -245,15 +251,22 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     ) l on true
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null
       and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
-    order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 else 2 end, d.name, d.id
+    order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end,
+             lower(g.name), d.name, d.id
     limit 1000`
-  return rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, ...d }) => ({
+  const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, ...d }) => ({
     ...d,
+    // DOC-3's decision log: the status and date its text says now
+    decision: d.scope === 'decision' ? decisionFieldsOf(markdown ?? '') : null,
     links: { code, document, external, ok, missing, outsideRepo, unchecked },
     checkedAt: iso(checkedAt),
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
   }))
+  // decisions in date order (one without a date by the day it was created), the oldest first
+  const dayOf = (d: DesignDocumentSummary) => d.decision?.date ?? d.createdAt.slice(0, 10)
+  const decisions = out.filter((d) => d.scope === 'decision').sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+  return [...out.filter((d) => d.scope !== 'decision'), ...decisions]
 }
 
 /**

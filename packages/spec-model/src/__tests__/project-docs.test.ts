@@ -131,9 +131,12 @@ describe('system design documents', () => {
     overview: ['Context', 'Services', 'Data stores', 'Outside systems', 'Diagram', 'Decisions'],
     service: ['Responsibility', 'Interfaces', 'Data it owns', 'Depends on', 'Running it', 'Diagram'],
     module: ['Responsibility', 'Public interface', 'Where it lives', 'Used by', 'Tests'],
+    // DOC-3
+    decision: ['Context', 'Decision', 'Consequences', 'Status', 'Date'],
   };
 
-  it.each(DESIGN_SCOPES.map((s) => [s]))('%s: front matter inclusion manual, kind system-design, its scope; the sections of the issue, in order', (scope) => {
+  // a category's document starts with the project's text (design-blocks.test.ts)
+  it.each(DESIGN_SCOPES.filter((s) => s !== 'category').map((s) => [s]))('%s: front matter inclusion manual, kind system-design, its scope; the sections of the issue, in order', (scope) => {
     const md = newDesignDocMarkdown(scope, 'Billing service');
     expect(md.startsWith(`---\ninclusion: manual\nkind: system-design\nscope: ${scope}\n---\n\n# Billing service\n`)).toBe(true);
     expect([...md.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(SECTIONS[scope]!);
@@ -142,7 +145,7 @@ describe('system design documents', () => {
     const parsed = parseSteeringContent(md);
     expect(parsed.inclusion).toBe('manual');
     expect(parsed.body.trimStart().startsWith('# Billing service')).toBe(true);
-    expect(designFrontMatterOf(md)).toEqual({ systemDesign: true, scope });
+    expect(designFrontMatterOf(md)).toEqual({ systemDesign: true, scope, category: null });
   });
 
   it('the overview has a services table and a flowchart; the service a flowchart', () => {
@@ -153,11 +156,14 @@ describe('system design documents', () => {
   });
 
   it('reads kind and scope from front matter only, quoted or not, and nothing else', () => {
-    expect(designFrontMatterOf('---\ninclusion: manual\nkind: "system-design"\nscope: \'module\' # note\n---\n# X\n')).toEqual({ systemDesign: true, scope: 'module' });
-    expect(designFrontMatterOf('---\ninclusion: manual\n---\n# X\n')).toEqual({ systemDesign: false, scope: null });
-    expect(designFrontMatterOf('---\nkind: system-design\nscope: galaxy\n---\n')).toEqual({ systemDesign: true, scope: null });
-    expect(designFrontMatterOf('# X\n\nkind: system-design\n')).toEqual({ systemDesign: false, scope: null });
-    expect(designFrontMatterOf('---\ndescription: |\n  kind: system-design\n---\n')).toEqual({ systemDesign: false, scope: null });
+    expect(designFrontMatterOf('---\ninclusion: manual\nkind: "system-design"\nscope: \'module\' # note\n---\n# X\n')).toEqual({ systemDesign: true, scope: 'module', category: null });
+    expect(designFrontMatterOf('---\ninclusion: manual\n---\n# X\n')).toEqual({ systemDesign: false, scope: null, category: null });
+    expect(designFrontMatterOf('---\nkind: system-design\nscope: galaxy\n---\n')).toEqual({ systemDesign: true, scope: null, category: null });
+    expect(designFrontMatterOf('# X\n\nkind: system-design\n')).toEqual({ systemDesign: false, scope: null, category: null });
+    expect(designFrontMatterOf('---\ndescription: |\n  kind: system-design\n---\n')).toEqual({ systemDesign: false, scope: null, category: null });
+    // DOC-3: a category's name, as written by hand too; only with the category scope
+    expect(designFrontMatterOf('---\nkind: system-design\nscope: category\ncategory: Integrations # ours\n---\n')).toEqual({ systemDesign: true, scope: 'category', category: 'Integrations' });
+    expect(designFrontMatterOf('---\nkind: system-design\nscope: module\ncategory: Integrations\n---\n')).toEqual({ systemDesign: true, scope: 'module', category: null });
   });
 
   it('exports to <steering_root>/design-<name>.md by default', () => {

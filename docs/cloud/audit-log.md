@@ -378,7 +378,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document or a project skill was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |
 | `specs.design_document.created` | `spec_document` | `project_id`, `scope`, `repository_id`, `default_export_path`, `size_bytes` |  | A system design document was created from its scope's template (its scope, repository, whether it exports to the default path, and its size). |
-| `specs.design_document.updated` | `spec_document` | `project_id`, `fields` |  | A system design document's name, title, scope, export path or repository changed (the field names only). |
+| `specs.design_document.updated` | `spec_document` | `project_id`, `fields` |  | A system design document's name, title, scope, category (DOC-3), export path or repository changed (the field names only). |
 | `specs.design_document.export_path_changed` | `spec_document` | `project_id`, `repository_id`, `repository_changed` |  | The file a system design document is exported to changed: another path, or another connected repository (never the path itself). |
 | `specs.design_document.deleted` | `spec_document` | `project_id`, `scope` |  | A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then. |
 | `specs.template.updated` | `spec_template` | `project_id`, `template_type`, `size_bytes` |  | A project's template of a document type was saved: new documents of that type start from it (its type and size). |
@@ -386,6 +386,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.template.copied` | `spec_project` | `project_id`, `count` |  | A new project copied the organisation's templates as its own (how many). |
 | `specs.org_template.updated` | `organization` | `template_type`, `size_bytes` |  | An organisation template of a document type was saved: projects created afterwards copy it (its type and size). |
 | `specs.org_template.reset` | `organization` | `template_type` |  | An organisation template was reset to the built-in text; projects that copied it keep their copy. |
+| `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
+| `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
+| `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |
 | `specs.comment.thread_created` | `spec_comment_thread` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | A comment thread was started on a document (by a person, an agent, an MCP client or an API token). |
 | `specs.comment.replied` | `spec_comment` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | A reply was added to a comment thread. |
 | `specs.comment.edited` | `spec_comment` | `project_id`, `document_id`, `thread_id`, `anchor`, `comment_id`, `source`, `body_chars`, `mentions` |  | The author changed their comment. |

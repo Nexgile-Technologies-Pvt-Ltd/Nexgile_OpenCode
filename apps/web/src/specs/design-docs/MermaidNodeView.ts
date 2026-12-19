@@ -9,7 +9,8 @@
  * what was typed, byte for byte (SPC-15). Other fences keep the schema's own `pre`.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import type { NodeView, ViewMutationRecord } from '@tiptap/pm/view'
+import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
+import { createDesignBlockView, isDesignBlockFence } from './DesignBlockView'
 import { MERMAID_PREVIEW_DEBOUNCE_MS, nextShown, previewOf } from './mermaid-preview'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -125,7 +126,12 @@ export class MermaidBlockView implements NodeView {
   }
 }
 
-/** The node view of a fence: the Mermaid view for ```mermaid, else null (the schema's own `pre`). */
-export function createCodeBlockView(node: ProseMirrorNode, t: Translate): NodeView | null {
-  return isMermaidFence(node) ? new MermaidBlockView(node, t) : null
+/**
+ * The node view of a fence: the Mermaid view for ```mermaid, DOC-3's card for ```component and ```model (with the
+ * editor's view, whose names it shares), else null (the schema's own `pre`).
+ */
+export function createCodeBlockView(node: ProseMirrorNode, t: Translate, view?: EditorView): NodeView | null {
+  if (isMermaidFence(node)) return new MermaidBlockView(node, t)
+  if (view && isDesignBlockFence(node)) return createDesignBlockView(node, view, t)
+  return null
 }

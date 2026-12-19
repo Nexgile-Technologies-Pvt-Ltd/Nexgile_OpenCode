@@ -96,7 +96,8 @@ async function projectDocItems(tx: OrgTx, projectId: string, module: 'product' |
       ? await tx.named('specs.downloads.combined.design_documents')<DocRow>`
           select id, spec_id as "specId", kind, title, name, markdown from spec_documents
           where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'system_design' and deleted_at is null
-          order by case coalesce(design_scope, 'overview') when 'overview' then 0 when 'service' then 1 else 2 end, name, id
+          -- the Design page's order: overview, service, module, then DOC-3's category documents and decisions last
+          order by case coalesce(design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end, name, id
           limit ${REPO_SYNC_LIMITS.filesPerTransfer + 1}`
       : await tx.named('specs.downloads.combined.product_documents')<DocRow>`
           select id, spec_id as "specId", kind, title, name, markdown from spec_documents

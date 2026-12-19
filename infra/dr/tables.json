@@ -288,6 +288,12 @@
   "spec_comments": {
     "optional": true
   },
+  "spec_design_categories": {
+    "optional": true
+  },
+  "spec_design_components": {
+    "optional": true
+  },
   "spec_doc_clients": {
     "optional": true
   },

@@ -350,8 +350,8 @@ export function registerSpecsResolver(
 
 /**
  * The resolvers of this issue: a project by id or by key (`GET …/spec-projects/by-key/:key`), a spec, a document;
- * SPJ-2's project archived or not (`POST …/spec-projects/:projectId/restore`); and EDT-7's `spec_document_shared`, the
- * same document where a share of it counts too (the routes of its own content).
+ * SPJ-2's project archived or not (`POST …/spec-projects/:projectId/restore`); EDT-7's `spec_document_shared`, the
+ * same document where a share of it counts too (the routes of its own content); and DOC-3's design category.
  */
 export function specsCoreResolvers(): ResourceGrantResolver[] {
   return [
@@ -374,6 +374,11 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
     specsResolver('spec_document_shared', async (tx, id) => {
       const target = await findDocumentTarget(tx, id)
       return target ? { ...target, sharedDocumentId: id } : null
+    }),
+    // DOC-3: a design category, by its project
+    specsResolver('spec_design_category', async (tx, id) => {
+      const rows = await tx.named('specs.authz.design_category')<{ projectId: string }>`select project_id as "projectId" from spec_design_categories where id = ${id} and org_id = ${tx.orgId}`
+      return rows[0] ? { projectId: rows[0].projectId } : null
     }),
   ]
 }

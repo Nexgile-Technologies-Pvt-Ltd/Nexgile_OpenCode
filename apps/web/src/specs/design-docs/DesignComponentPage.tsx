@@ -1,0 +1,172 @@
+/**
+ * A component or model of the project's registry, `/o/:orgSlug/specs/:projectKey/design/components/:name` (DOC-3):
+ * the blocks that define the name (in any case; two or more is a warning, as on the cards), each with what it says and
+ * a link to its document, and "Mentioned in": the documents whose `#Name` links name it. A name no live document
+ * defines says so, and still lists its mentions (a link written before the block was removed). Read again on the
+ * project's events, as the registry is rebuilt after each revision.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DesignComponentDefinition, DesignComponentDetail, SpecProjectDetail } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { designPath } from '../paths'
+import { specsProblem } from '../specs-errors'
+import { BLOCK_KIND_KEYS } from './links-model'
+import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
+import { MentionedIn, mentionerPath } from './MentionedIn'
+
+type State = { status: 'loading' } | { status: 'ready'; detail: DesignComponentDetail } | { status: 'error'; error: unknown }
+
+/** The page of the document that defines a block (as "Mentioned in" links a document). */
+function definitionPath(d: DesignComponentDefinition, orgSlug: string, projectKey: string): string | null {
+  return mentionerPath({ documentId: d.documentId, kind: d.documentKind, title: d.documentTitle, name: d.documentName, specId: null, specSlug: d.specSlug, specTitle: d.specTitle, links: [] }, orgSlug, projectKey)
+}
+
+export function DefinitionCard({ d, orgSlug, projectKey }: { d: DesignComponentDefinition; orgSlug: string; projectKey: string }) {
+  const { t } = useTranslation()
+  const path = definitionPath(d, orgSlug, projectKey)
+  const where = d.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: d.documentTitle, spec: d.specTitle }) : d.documentTitle
+  const details = d.details
+  return (
+    <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-component-definition={d.documentId}>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <span className="rounded bg-foreground/10 px-1.5 text-label-sm font-medium">{t(BLOCK_KIND_KEYS[d.kind])}</span>
+        <span className="text-label font-semibold">{d.name}</span>
+        <span className="text-label-sm text-foreground/70">
+          {path ? (
+            <ShellLink href={path} className="underline-offset-2 hover:underline" data-component-document="">
+              {t('specs.designDocs.component.inDocument', { title: where, line: d.line })}
+            </ShellLink>
+          ) : (
+            t('specs.designDocs.component.inDocument', { title: where, line: d.line })
+          )}
+        </span>
+      </div>
+      {details.kind === 'component' ? (
+        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-label-sm">
+          {details.responsibility && (
+            <>
+              <dt className="font-medium">{t('specs.designDocs.blocks.responsibility')}</dt>
+              <dd className="break-words">{details.responsibility}</dd>
+            </>
+          )}
+          {(
+            [
+              ['specs.designDocs.blocks.interfaces', details.interfaces],
+              ['specs.designDocs.blocks.dependsOn', details.dependsOn],
+            ] as const
+          ).map(([key, list]) =>
+            list.length === 0 ? null : (
+              <div key={key} className="contents">
+                <dt className="font-medium">{t(key)}</dt>
+                <dd>
+                  <ul className="list-disc pl-4">
+                    {list.map((v, i) => (
+                      <li key={i} className="break-words">{v}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            ),
+          )}
+          {details.owner && (
+            <>
+              <dt className="font-medium">{t('specs.designDocs.blocks.owner')}</dt>
+              <dd className="break-words">{details.owner}</dd>
+            </>
+          )}
+        </dl>
+      ) : details.fields.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-label-sm">
+            <thead>
+              <tr>
+                <th scope="col" className="pr-3 font-medium">{t('specs.designDocs.blocks.field')}</th>
+                <th scope="col" className="pr-3 font-medium">{t('specs.designDocs.blocks.type')}</th>
+                <th scope="col" className="font-medium">{t('specs.designDocs.blocks.note')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {details.fields.map((f, i) => (
+                <tr key={i}>
+                  <td className="break-words pr-3 font-mono">{f.name}</td>
+                  <td className="break-words pr-3 font-mono">{f.type}</td>
+                  <td className="break-words">{f.note ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+function ComponentView({ org, project, name, client }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const round = useRef(0)
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++round.current
+      if (!quiet) setState({ status: 'loading' })
+      try {
+        const detail = await client.call('specs.designDocs.component', { params: { orgId: org.orgId, projectId: project.id, name } })
+        if (mine === round.current) setState({ status: 'ready', detail })
+      } catch (error) {
+        if (mine !== round.current) return
+        if (quiet && specsProblem(error).retryable) return
+        setState({ status: 'error', error })
+      }
+    },
+    [client, name, org.orgId, project.id],
+  )
+  useEffect(() => {
+    void load(false)
+  }, [load])
+  useProjectEventsOf(
+    org.orgId,
+    project.id,
+    event => event.documentId !== undefined,
+    () => {
+      void load(true)
+      setTimeout(() => void load(true), LINKS_REBUILD_MS)
+    },
+  )
+  const definitions = state.status === 'ready' ? state.detail.definitions : []
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
+      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm underline-offset-2 hover:underline">
+        {t('specs.designDocs.component.back')}
+      </ShellLink>
+      <section aria-labelledby="component-definitions" className="flex flex-col gap-2" data-component-page={name}>
+        <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
+        {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />}
+        {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+        {state.status === 'ready' && definitions.length === 0 && (
+          <p className="text-label-sm" data-component-none="">{t('specs.designDocs.component.none')}</p>
+        )}
+        {definitions.length > 1 && (
+          <p className="text-label-sm" role="status" data-component-duplicate="">{t('specs.designDocs.component.duplicate', { count: definitions.length })}</p>
+        )}
+        {definitions.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {definitions.map(d => (
+              <DefinitionCard key={`${d.documentId}:${d.position}`} d={d} orgSlug={org.slug} projectKey={project.key} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="component" itemRef={name} client={client} />
+    </ProjectFrame>
+  )
+}
+
+export default function DesignComponentPage({ projectKey, name, client = platform }: { projectKey: string; name: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ComponentView key={`${org.orgId}:${project.id}:${name}`} org={org} project={project} name={name} client={client} />} />
+}
