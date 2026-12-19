@@ -206,7 +206,9 @@ describe('the story', () => {
       const read = (await client.callTool({ name: 'read_knowledge_file', arguments: { fileId: id } })) as ToolResult
       expect(read.isError).toBeUndefined()
       expect(read.structuredContent.folderPath).toEqual([`Interviews ${tag}`, '2025 🎤'])
-      expect(read.content[0]!.text).toStartWith(`_pains-${tag}.md is in the folder Interviews ${tag} / 2025 🎤._`)
+      // KB-4: a note of the editor first says which document it is, then where it is
+      expect(read.content[0]!.text).toStartWith(`_This note is the document ${read.structuredContent.documentId}: `)
+      expect(read.content[0]!.text).toContain(`._\n\n_pains-${tag}.md is in the folder Interviews ${tag} / 2025 🎤._\n\n# Pains`)
       const list = (await client.callTool({ name: 'list_knowledge_folders', arguments: { project: 'KFA' } })) as ToolResult
       expect(list.isError).toBeUndefined()
       const listedFolder = list.structuredContent.folders.find((f: { id: string }) => f.id === year)
