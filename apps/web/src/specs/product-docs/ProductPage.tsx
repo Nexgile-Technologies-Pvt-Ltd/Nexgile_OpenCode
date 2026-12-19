@@ -2,7 +2,8 @@
  * A project's product and steering documents, `/o/:orgSlug/specs/:projectKey/product` (SPC-08 step 9): two lists,
  * Product documents and Steering, each document with its file name, inclusion and the characters it adds to a chat;
  * the characters every chat gets from the `always` documents; "Set up product documents" while the project has none
- * (the starter set: three steering and four product documents) and "New document" for people allowed `spec.create`.
+ * (the starter set: three steering and four product documents) and "New document" for people allowed `spec.create`;
+ * EDT-6's **Download as one file** (the product documents, then the steering documents, with a table of contents).
  * The list is read again when SPC-02's project event stream says something changed, and every minute.
  *
  * A failure reading the list (the database down: 503 `unavailable`) shows `specs.project.errors.unavailable` with
@@ -10,7 +11,7 @@
  * second call creates only what is missing (nothing), so a repeated click or Retry is safe.
  */
 import { formatNumber } from '../../format'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -26,6 +27,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { NewProjectDocDialog } from './NewProjectDocDialog'
 
@@ -57,10 +59,12 @@ export interface ProductListsProps {
   onSetUp(): void
   onNew(): void
   onRetry(): void
+  /** EDT-6's **Download as one file** beside "New document" while the project has documents. */
+  download?: ReactElement | null
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, settingUp, setUpProblem, onSetUp, onNew, onRetry }: ProductListsProps) {
+export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, settingUp, setUpProblem, onSetUp, onNew, onRetry, download }: ProductListsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.productDocs.page.loading')} />
@@ -140,7 +144,10 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
     <div className="flex flex-col gap-6" data-product-lists="">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: formatNumber(total, { locale }) })}</p>
-        {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
+        <div className="flex flex-wrap items-start gap-2">
+          {download}
+          {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
+        </div>
       </div>
       {list('product')}
       {list('steering')}
@@ -215,6 +222,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
         onSetUp={() => void setUp()}
         onNew={() => setCreating(true)}
         onRetry={() => void load(false)}
+        download={<CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" />}
       />
       {creating && (
         <NewProjectDocDialog

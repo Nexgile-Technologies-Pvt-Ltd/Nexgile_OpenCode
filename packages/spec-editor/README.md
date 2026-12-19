@@ -21,6 +21,7 @@ sources and builds the package for the browser).
 | `roundTrip(markdown, kind)` | `codec.ts` | Parse and serialize |
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
 | `blocksOfPastedMarkdown(markdown)` | `paste.ts` | Markdown pasted as plain text as the editor's blocks, without sources, front matter or unsafe links (EDT-5's smart paste) |
+| `combineDocuments(input)`, `HeadingAnchors` | `combine.ts` | Several documents as one Markdown file: a title, a line, a table of contents linking each heading (github-slugger's anchors, unique in the file) and each document with its headings moved down; front matter left out (EDT-6's Download as one file) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
 | `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |

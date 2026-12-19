@@ -1438,6 +1438,7 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 | `GET /spec-exports/:exportId` | `specs.exports.get` (status, step, branch, pull request, files, findings, error) | `specs.project.view` |
 | `GET /specs/:specId/archive.zip` | `specs.archives.spec` (`<slug>.zip`) | `specs.document.read` on the spec |
 | `GET /spec-projects/:projectId/archive.zip` | `specs.archives.project` (`<key>.zip`) | `specs.document.read` on the project |
+| `GET /spec-projects/:projectId/download/combined?module=requirements\|specs\|product\|design&specIds=…` | `specs.downloads.combined` (EDT-6: one Markdown file `<key>-<module>.md` with a table of contents; `specIds` keeps the specs a page's filter shows, comma separated or repeated, 1 to 200; at most 200 specs, 2,000 documents and 50 MB, else 422 `limit_reached` with `specs_per_download`, `documents_per_download` or `download_bytes`; `repo-sync/combined.ts`) | `specs.document.read` on the project |
 | `GET /documents/:documentId/markdown?download=1` | `specs.document.markdown` (attachment `<kind>.md` or `<name>.md`) | `specs.document.read` |
 | `POST /spec-projects/:projectId/imports` `{ repositoryId, ref?, paths? }` | `specs.imports.create` (201, the plan; `Idempotency-Key`; behind `specs.repo_sync`) | `specs.repo.import` (Admins and the Owner) |
 | `GET /spec-imports/:importId` | `specs.imports.get` (status, ref, commit, each file's result and conflicts, applied paths, error) | `specs.document.read` on its project |
@@ -1447,11 +1448,11 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 
 An export is read at `/spec-exports/:exportId` because `/exports/:exportId` is the organisation's privacy export, and an
 import at `/spec-imports/:importId` likewise.
-Archives: 60 an hour per person on top of the read limit. The job kinds use `repo_sync` because PLT-02's job kinds
+Archives, and one-file downloads apart from them: 60 an hour per person and route on top of the read limit. The job kinds use `repo_sync` because PLT-02's job kinds
 allow no hyphen.
 
 Audit and activity: `specs.repo.exported` (repository, status, counts, pull request number), `specs.repo.export_failed`
-(step, error code, GitHub's status, how many paths), `specs.repo.downloaded` (spec or project, files, bytes),
+(step, error code, GitHub's status, how many paths), `specs.repo.downloaded` (spec or project, files, bytes), `specs.repo.combined_downloaded` (module, documents, bytes),
 `specs.repo.import_previewed` (files, conflicts, refused), `specs.repo.imported` (files, specs created, approvals) and
 `specs.repo.import_failed` (error code, files applied); never a file's text. Logs: `specs.repo.export_step`,
 `specs.repo.export_failed`, `specs.repo.import_applied` (file counts by result), `specs.repo.import_failed`,

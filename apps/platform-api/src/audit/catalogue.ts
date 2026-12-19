@@ -36,6 +36,7 @@ import {
   AUTOMATION_TRIGGER_TYPES,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
+  COMBINED_DOWNLOAD_MODULES,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
   FEEDBACK_SOURCES,
@@ -1839,6 +1840,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ what: z.enum(['spec', 'project']), files: Count, bytes: Bytes }),
     description: "A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project).",
     sample: { what: 'spec', files: 4, bytes: 12_288 },
+  },
+  // EDT-6
+  'specs.repo.combined_downloaded': {
+    targetType: 'spec_project',
+    details: z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), documents: Count, bytes: Bytes }),
+    description: "A page's documents were downloaded as one Markdown file with a table of contents (requirements, specs, product or design documents): how many and the file's size, never their text.",
+    sample: { module: 'design', documents: 6, bytes: 48_213 },
   },
 
   // SAG-02: knowledge files of a project or of the organisation (ids, versions, sizes, types and reason codes; never a

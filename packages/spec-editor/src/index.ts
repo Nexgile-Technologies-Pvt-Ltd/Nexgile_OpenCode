@@ -24,6 +24,7 @@ export { SpecSerializeError } from './serialize.ts'
 export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'
+export { HeadingAnchors, combineDocuments, type CombineInput, type CombinedDocument, type CombinedFile, type CombinedGroup } from './combine.ts'
 export {
   FRONT_MATTER_EDIT_MAX_BYTES,
   FRONT_MATTER_MAX_ALIAS_COUNT,

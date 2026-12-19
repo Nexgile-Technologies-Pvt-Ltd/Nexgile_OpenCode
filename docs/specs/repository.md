@@ -166,6 +166,34 @@ A zip holds exactly the paths and bytes an export would commit, the specs' `asse
 folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
 project's activity and the audit log, with the number of files and bytes.
 
+### Download as one file
+
+To share documents outside the tool (a review with a customer, an audit), **Download as one file** saves a page's
+documents as one Markdown file (EDT-6):
+
+| Page | Button | The file (`<project key>-<module>.md`) |
+|---|---|---|
+| Specs | **Requirements** | Each spec's requirements (or bugfix) document, under the spec's name |
+| Specs | **All spec documents** | Each spec's requirements or bugfix, design and tasks documents, under the spec's name |
+| Product | **Download as one file** | The product documents, then the steering documents, each by name |
+| Design | **Download as one file** | The system design documents: overview, service, then module, each by name |
+
+The file starts with a title (the project's name and the page), the date and how many documents it holds, then
+**Contents**: a list linking each document's heading (and each spec's). Each document follows with its headings moved
+one level down (two inside a spec), so its `#` title becomes `##`; a document without a `#` title gets one, its name.
+The links are the anchors GitHub, VS Code and most Markdown readers give headings, unique in the file. Front matter
+is left out, and so is every pending suggestion: the file holds the accepted text, as an export does.
+
+On the Specs page, while a type or phase filter is on, the buttons say "Download the 3 specs shown as one file" and
+the file holds only those specs; they are off while the filter shows none. Specs come most recently changed first,
+as the list shows them. A Features page (DOC-1) does not exist yet: it gets the same button when it does.
+
+Anyone who can read the project can download it (every role), also while exports are turned off; an archived
+project or one of another organisation answers 404. One file holds at most 200 specs, 2,000 documents and 50 MB
+("Filter the list first"), and a person may download 60 such files an hour. Each download is recorded in the project's
+activity and the audit log (`specs.repo.combined_downloaded`: the page, how many documents and the file's size, never
+the text). PDF is not offered.
+
 ## In the web app
 
 **On a spec's page**, the **Repository** line shows each connected repository with where the spec stands:
@@ -183,7 +211,8 @@ project's activity and the audit log, with the number of files and bytes.
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
 and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the
 downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
-project** do the same for the whole project.
+project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
+and Design pages) saves the page's documents as one Markdown file.
 
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates

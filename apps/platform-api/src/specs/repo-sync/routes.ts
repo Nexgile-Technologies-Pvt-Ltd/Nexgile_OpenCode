@@ -8,7 +8,7 @@
  * sync status (`specs.repoStatus.get`, `specs.document.read` on the spec; read from the database only). An export or import
  * id of another organisation, or of a project the caller cannot see, is 404.
  */
-import { SPEC_ZIP_MEDIA_TYPE, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
+import { SPEC_MARKDOWN_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -20,6 +20,7 @@ import { approvalsEnv } from '../approvals.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
+import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
@@ -233,12 +234,29 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
         return zipAnswer(ctx.responseHeaders, archive)
       },
     },
+
+    // EDT-6: a page's documents as one Markdown file with a table of contents (combined.ts)
+    'specs.downloads.combined': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: ARCHIVES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, query }) {
+        const file = await buildCombinedDownload(archiveEnv(deps), params.orgId, actorOf(ctx), params.projectId, query)
+        traceProject(ctx, file.projectId)
+        attachmentHeaders(ctx.responseHeaders, file.fileName)
+        return { body: file.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
+      },
+    },
   }
 }
 
-function zipAnswer(headers: Headers, archive: { bytes: Uint8Array; fileName: string }) {
-  headers.set('Content-Disposition', `attachment; filename="${archive.fileName}"`)
+function attachmentHeaders(headers: Headers, fileName: string): void {
+  headers.set('Content-Disposition', `attachment; filename="${fileName}"`)
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Cache-Control', 'private, no-store')
+}
+
+function zipAnswer(headers: Headers, archive: { bytes: Uint8Array; fileName: string }) {
+  attachmentHeaders(headers, archive.fileName)
   return { body: archive.bytes, contentType: SPEC_ZIP_MEDIA_TYPE }
 }

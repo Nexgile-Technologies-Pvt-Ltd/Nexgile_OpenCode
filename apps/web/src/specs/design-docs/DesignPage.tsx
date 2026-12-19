@@ -2,7 +2,8 @@
  * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9): grouped by scope
  * (overview, service, module), each with its export path, its code link counts (found, missing, not checked) and when
  * its links were last checked; **Show links** lists a document's links as the Links tab does (an unsafe address is
- * text). People who can create specs get **New design document**. Read again on the project's events.
+ * text). People who can create specs get **New design document**; everyone gets EDT-6's **Download as one file** (every
+ * system design document in this order, with a table of contents). Read again on the project's events.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
 import { SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
@@ -127,11 +129,14 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.designDocs.page.title')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.intro')}</p>
-        {mayCreate && (
-          <PrimaryButton onClick={() => setCreating(true)} data-new-design-doc="">
-            {t('specs.designDocs.page.new')}
-          </PrimaryButton>
-        )}
+        <div className="flex flex-wrap items-start gap-2">
+          {state.status === 'ready' && state.items.length > 0 && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" />}
+          {mayCreate && (
+            <PrimaryButton onClick={() => setCreating(true)} data-new-design-doc="">
+              {t('specs.designDocs.page.new')}
+            </PrimaryButton>
+          )}
+        </div>
       </div>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.designDocs.page.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}

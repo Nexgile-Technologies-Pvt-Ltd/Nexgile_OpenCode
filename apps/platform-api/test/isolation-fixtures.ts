@@ -1978,6 +1978,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.imports.discard': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i } })),
   'specs.archives.spec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.archives.project': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.downloads.combined': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { module: 'specs', specIds: p.specId } })),
   'specs.repoStatus.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.collab.socket': {
     exempt:

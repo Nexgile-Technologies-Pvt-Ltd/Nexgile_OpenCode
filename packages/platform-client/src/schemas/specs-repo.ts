@@ -10,6 +10,9 @@
  * POST  /api/v1/orgs/:orgId/spec-imports/:importId/apply             specs.imports.apply     specs.repo.import on its project
  * DELETE /api/v1/orgs/:orgId/spec-imports/:importId                  specs.imports.discard   specs.repo.import on its project
  * GET   /api/v1/orgs/:orgId/specs/:specId/repo-status                specs.repoStatus.get    specs.document.read on the spec
+ * GET   /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined?module=…
+ *                                                                    specs.downloads.combined specs.document.read on the project
+ *                                                                    (EDT-6: one Markdown file with a table of contents)
  *
  * One document's Markdown as a file is SPC-01's `GET …/documents/:documentId/markdown?download=1`. An export is read at
  * `/spec-exports/:exportId`, not `/exports/:exportId`, which is the organisation's privacy export (`orgs.exports.get`), and
@@ -24,7 +27,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
-import { SPEC_DOCUMENT_MAX_BYTES, SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_MAX_BYTES, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
 
 /** Limits of exports, imports and archives. */
 export const REPO_SYNC_LIMITS = {
@@ -47,6 +50,25 @@ export const REPO_SYNC_LIMITS = {
 } as const
 
 export const SPEC_ZIP_MEDIA_TYPE = 'application/zip'
+
+/**
+ * What a one-file download holds (EDT-6), as the page that offers it shows it: `requirements` each spec's
+ * requirements (or bugfix) document, `specs` each spec's documents (the Specs page), `product` the product and
+ * steering documents (the Product page), `design` the system design documents (the Design page).
+ */
+export const COMBINED_DOWNLOAD_MODULES = ['requirements', 'specs', 'product', 'design'] as const
+export type CombinedDownloadModule = (typeof COMBINED_DOWNLOAD_MODULES)[number]
+
+/** `module`, and for the spec modules the specs the page's filter shows (`specIds=a,b` or repeated; all when left out). */
+export const CombinedDownloadQuery = z.strictObject({
+  module: z.enum(COMBINED_DOWNLOAD_MODULES),
+  specIds: z
+    .union([z.string(), z.array(z.string()).max(REPO_SYNC_LIMITS.specsPerTransfer)])
+    .transform((v) => (Array.isArray(v) ? v : [v]).flatMap((s) => s.split(',')).filter((s) => s !== ''))
+    .pipe(z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer, { message: `must list at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs` }))
+    .optional(),
+})
+export type CombinedDownloadQuery = z.input<typeof CombinedDownloadQuery>
 
 export const SPEC_EXPORT_STATUSES = ['running', 'opened', 'updated', 'merged', 'closed', 'failed'] as const
 export type SpecExportStatus = (typeof SPEC_EXPORT_STATUSES)[number]
@@ -364,6 +386,21 @@ export const SPECS_REPO_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip',
     params: ProjectParams,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * EDT-6: the documents of a page as one Markdown file (`<project key>-<module>.md`) with a title, the date, a table
+   * of contents linking each document's heading and each document's accepted text, its headings one level down
+   * (`text/markdown`, attachment).
+   */
+  'specs.downloads.combined': defineRoute({
+    id: 'specs.downloads.combined',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/download/combined',
+    params: ProjectParams,
+    query: CombinedDownloadQuery,
+    response: { kind: 'stream', contentTypes: [SPEC_MARKDOWN_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',
   }),

@@ -132,6 +132,7 @@ describe('the specs module sources', () => {
         'specs.document.checks specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
+      'specs.downloads.combined specs.document.read spec_project',
         'specs.events.stream specs.project.view spec_project',
         'specs.exports.create specs.repo.export spec_project',
         'specs.exports.get specs.project.view spec_export',

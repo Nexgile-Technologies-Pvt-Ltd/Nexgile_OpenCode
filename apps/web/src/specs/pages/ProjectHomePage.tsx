@@ -6,7 +6,8 @@
  *
  * The spec list shows its first page at once and sets `data-ready` once every page is in (500 specs at most).
  * Task progress is not shown: SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`). SPC-13's
- * Export to repository, Import from repository and Download project are above the list (`ProjectRepoActions`).
+ * Export to repository, Import from repository and Download project are above the list (`ProjectRepoActions`); EDT-6's
+ * **Download as one file** (the requirements, or every document, of the specs the filter shows) is under the filters.
  * A key that does not resolve (another organisation's included) is WEB-01's not-found page.
  */
 import { useMemo, useState, type ReactElement } from 'react'
@@ -31,6 +32,7 @@ import type { ListSnapshot } from '../list-store'
 import { specPath, specsHomePath } from '../paths'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { projectAllows } from '../permissions'
+import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { specsProblem } from '../specs-errors'
 
@@ -67,15 +69,22 @@ export interface SpecListProps {
   mayCreate: boolean
   onNewSpec(): void
   onRetry(): void
+  /**
+   * EDT-6's **Download as one file**: undefined `specIds` without a filter, else the ids the filter shows; `ready` once
+   * every page of the list is in.
+   */
+  download?(specIds: readonly string[] | undefined, ready: boolean): ReactElement | null
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewSpec, onRetry }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewSpec, onRetry, download }: SpecListProps) {
   const { t, i18n } = useTranslation()
   const [type, setType] = useState<TypeFilter>('all')
   const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
   const choices = useMemo(() => phaseChoices(snapshot.items), [snapshot.items])
   const shown = useMemo(() => filterSpecs(snapshot.items, type, phase), [snapshot.items, type, phase])
+  const filtered = type !== 'all' || phase !== 'all'
+  const shownIds = useMemo(() => (filtered ? shown.map(spec => spec.id) : undefined), [filtered, shown])
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const locale = i18n.language || 'en'
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
@@ -115,6 +124,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
             </label>
             <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
           </div>
+          {download?.(shownIds, snapshot.complete || !filtered)}
           <table className="w-full border-collapse text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
             <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
             <thead className="max-md:sr-only">
@@ -201,6 +211,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         mayCreate={mayCreate}
         onNewSpec={() => setCreating(true)}
         onRetry={() => void store.refresh()}
+        download={(specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
       />
       <ActivityList
         snapshot={activity}
