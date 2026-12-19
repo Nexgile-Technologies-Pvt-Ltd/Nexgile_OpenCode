@@ -388,6 +388,64 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" \
 Without the key it skips. Each run makes its own organisation (and copy of the repository on the fake GitHub) and
 deletes it.
 
+## Shared through the Skills Library
+
+A skill written in one project can help every project of the organisation (SSK-4, issue #669). It goes through the
+organisation's [Skills Library](skills-library.md) as a **Specs agent** skill: the library's checks, scan and review
+apply, and spec projects add it, while desktop apps and cloud workspaces never load it. The code is
+`apps/platform-api/src/specs/library-skills.ts` and `library-merge.ts`; the API is in
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#project-skills).
+
+- **Publish** (on a skill's row; Editors and above of the project, who are Editors or above of the organisation) asks
+  first, then packs the skill's text as a one-file bundle (`SKILL.md`, its front matter's `name` set to the library
+  skill's) and publishes it as a new version. The first publish makes the library skill under the skill's name; a copy
+  of a library skill, and a skill published before, version that same library skill. The page answers with the version
+  and whether it waits for an Admin or Owner to approve it (the library's **Admins approve new skills and versions**),
+  or why it was refused:
+
+  | Refusal | What to do |
+  |---|---|
+  | `skill_front_matter_invalid` | Fix what the row says about the front matter (description, category or rules). |
+  | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
+  | `bundle_invalid` with rule `secret` | The text holds what looks like a key, a token or a password: remove it. |
+  | `scan_blocked` | The scan found a high finding and the organisation refuses them: fix what the report names. |
+  | `rate_limited` | 20 publishes a person an hour. |
+
+  The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team
+  publishes from is its own; it is offered later versions only when another project publishes one.
+- **Add from library** (Editors and above, beside **Add built-in skill**) lists the approved, active Specs agent skills
+  of the library that the project has no copy of, at their newest approved version, and adds one with **Add**. The
+  copy is the project's own skill: edit, rename and delete it like any. It is named as in the library, or `<name>-2`
+  to `<name>-9` (the name cut to keep 64 characters) when the project has a skill, or a skill deleted in the last 30
+  days, of that name, and counts towards
+  the 200 skills and the documents a person creates an hour. Its row shows the **Library** badge and the library
+  skill's name. The stored bundle is checked against the version's SHA-256; when it does not match, nothing is added
+  (`bundle_mismatch`). Coding agent skills are never listed.
+- **A newer version.** When the library approves a version higher than the one a copy holds, the copy says "Version N
+  of this skill is in the Skills Library." Everyone in the project sees it; Editors and above choose:
+  - **Update from source** asks first, then makes the text the library's version N with the skill's own name, as
+    **Update** of a built-in skill does: the text before stays in the History tab ("Before restore"), the library's
+    is the version "Library version N".
+  - **Merge with mine** asks first, then works out the three-way merge (`merge3`) of the version the copy holds, the
+    copy as it is, and version N. Each difference arrives as a suggestion of the agent on the copy, to accept or reject
+    one by one. Where the team and the library both changed a passage, each in its own way, the suggestion offers the
+    library's text, says so in its note, and the agent opens a comment on that passage. The copy then holds version N,
+    so the notice goes. Nothing to offer still moves the copy to version N. A difference that cannot be placed (the
+    text changed meanwhile, or the skill reached its 500 pending suggestions) is counted as not offered. It needs the
+    agent's suggestions on (`specs.agent_drafting`) and the version the copy holds still stored; otherwise use
+    **Update from source**.
+  - **Keep mine** hides the notice until the library approves a version higher than N.
+- A library skill that is deprecated keeps its copies as they are and offers no newer version ("deprecated there").
+- **The kill switch** `specs.skills_library` (the library's own) turns off Publish, Add from library, Update from
+  source and Merge with mine (403 `feature_disabled`, the page says the library is off) and the newer-version notice.
+  Copies stay, and **Keep mine** still works. See [`docs/runbooks/kill-switches.md`](../runbooks/kill-switches.md).
+- The project's activity says "published a skill to the Skills Library", "updated a skill to its newer library
+  version", "merged a library skill's newer version as suggestions" and "kept their version of a library skill"; each
+  is in the audit log too, naming the library skill and versions, never the text.
+
+A copy records its source in the document's columns (`skill_source` `library/<skill id>` and
+`skill_source_version`), as a built-in copy does, not in its front matter: renaming or editing the skill keeps it.
+
 ## Categories
 
 The category says what kind of work a skill is about, so the agent suggests it there. A skill whose front matter names

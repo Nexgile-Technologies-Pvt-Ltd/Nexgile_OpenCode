@@ -507,6 +507,12 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/update` `{ revision }` | `specs.skills.updateBuiltin` | `specs.document.edit` |
 | `POST /spec-projects/:projectId/skills/:documentId/builtin/keep` `{ version }` | `specs.skills.keepBuiltin` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/skills/ratings?month=YYYY-MM` | `specs.skills.ratings` (EDT-8) | `specs.project.manage` |
+| `POST /spec-projects/:projectId/skills/:documentId/publish` | `specs.skills.publish` (SSK-4, 201, `Idempotency-Key`) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/skills/library` | `specs.skills.libraryList` (SSK-4) | `specs.document.read` |
+| `POST /spec-projects/:projectId/skills/library` `{ skillId }` | `specs.skills.addFromLibrary` (SSK-4, 201, `Idempotency-Key`) | `specs.spec.create` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/update` `{ revision }` | `specs.skills.updateFromLibrary` (SSK-4) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/merge` `{ version }` | `specs.skills.mergeLibrary` (SSK-4) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skills/:documentId/library/keep` `{ version }` | `specs.skills.keepLibrary` (SSK-4) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -556,6 +562,36 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
+- **Shared through the Skills Library** (SSK-4, `src/specs/library-skills.ts`, `library-merge.ts`). A library skill
+  has a `target` (migration 0139): `coding_agent` (every skill before; desktop apps and cloud workspaces load it) or
+  `specs_agent` (a spec project's skill). A name is the organisation's once, whatever the target: a publish under a
+  name the other target holds is 409 `name_taken` (`details.target`). The library's list answers coding agents'
+  skills unless `?target=specs_agent`; `skills.library.get` answers `target`; a Specs agent skill is never installed
+  or For everyone (409 `conflict`, `specs_agent_skill`), never in `me/library-skills` or a runner's list, and its
+  changes reach no runner.
+  - `publish` packs the skill's text (front matter `name` set to the library skill's) as a one-file bundle and runs the
+    library's publish (`publishVersion`: its secret check, scan, review setting, rate limit of 20 an hour, and
+    `skills.version_published` with `from: specs_project`, `target: specs_agent`). It versions the library skill the
+    copy comes from, else the one of the skill's name. A skill that is the team's own (or a copy of that library skill)
+    then records it as its source (`skill_source` `library/<id>`) at the version made, unless another live skill of
+    the project already does. 422 `skill_front_matter_invalid` while the list shows a front matter issue. Audit
+    `specs.skill.published` (ids, version, review).
+  - `libraryList` answers the active Specs agent skills with an approved version that the project has no live copy
+    of; `addFromLibrary` copies the newest approved version (the bundle read from storage and checked against its
+    SHA-256; 404 for anything else, 409 `skill_present`, `name_taken`, `limit_reached` as `addBuiltin`) and records
+    `specs.project_document.created`.
+  - The list answers `library` (`skillId`, `name`, `state`) for a copy and its `newerVersion`: the newest approved
+    version when higher than the copy's and the kept one, while the skill is active and the library is on.
+    `updateFromLibrary` works as `updateBuiltin` (a version named "Library version N", then the restore; audit
+    `specs.skill.library_updated`); `keepLibrary` as `keepBuiltin` (audit `specs.skill.library_kept`).
+  - `mergeLibrary` merges three ways (`merge3Chunks`: the version the copy holds, the copy's text, the newer version;
+    a passage both changed takes the library's) and offers the result's differences from the copy as the agent's
+    suggestions (`source: agent`, source key `library:<id>:<version>`, by the person who pressed it). Each passage
+    both changed has a note on its suggestion and an agent comment quoting the library's text. The copy then holds the
+    newer version. 403 `feature_disabled` when the agent's suggestions are off (`specs.agent_drafting`) before any is
+    made; 409 `conflict` `base_missing` when the version the copy holds is no longer stored. Audit
+    `specs.skill.library_merged` (counts of suggestions, conflicts and differences not offered).
+  - The library's kill switch `specs.skills_library` gates all but `keepLibrary` and hides `newerVersion`.
 - **Skill rules** (SSK-2.2, `src/specs/agent-chat/skill-rules.ts`, `src/mcp/turn-rules.ts`). A skill's front matter
   may tie it to kinds of writing, `rules: [requirements.write, design.write]` (`SKILL_RULE_ACTIONS`: also
   `work_items.write`, `knowledge.write`, `tests.write`, `feedback.write`; `skillRulesOf`); a writing-rules copy

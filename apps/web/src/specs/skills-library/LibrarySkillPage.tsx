@@ -10,6 +10,9 @@
  *
  * Each change reads the skill again; desktop apps and cloud workspaces load the change at their next sync (running
  * workspaces at once, through `skills:syncLibrary`).
+ *
+ * SSK-4: a skill for the Specs agent (`target: specs_agent`, published from a spec project) says so: spec projects add
+ * it from their Skills tab, so the page has no installs and no "For everyone" (the server refuses both).
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -184,6 +187,7 @@ function Installs({ p }: { p: LibrarySkillViewProps }) {
   const { t } = useTranslation()
   const id = useId()
   const { skill, installs } = p.detail
+  if (p.detail.target === 'specs_agent') return null
   const active = isActive(skill)
   const busy = p.busy !== null
   const installed = new Set(installs.workspaces.map((i) => i.workspaceId))
@@ -260,22 +264,24 @@ function ReviewControls({ p }: { p: LibrarySkillViewProps }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3 rounded-md border border-border p-4" data-library-review-controls="">
       <h2 id={`${id}-heading`} className="text-label font-semibold">{t('specs.skillsLibrary.manage.title')}</h2>
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={skill.forEveryone}
-            disabled={busy}
-            aria-describedby={`${id}-everyone-hint`}
-            onChange={(event) => p.onForEveryone(event.target.checked)}
-            className="h-4 w-4 accent-accent"
-            data-library-for-everyone=""
-          />
-          <span className="font-medium">{t('specs.skillsLibrary.manage.forEveryone')}</span>
-        </label>
-        <p id={`${id}-everyone-hint`} className="pl-6 text-label-sm text-foreground/70">{t('specs.skillsLibrary.manage.forEveryoneHint')}</p>
-      </div>
+      {p.detail.target !== 'specs_agent' && (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-label-sm">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={skill.forEveryone}
+              disabled={busy}
+              aria-describedby={`${id}-everyone-hint`}
+              onChange={(event) => p.onForEveryone(event.target.checked)}
+              className="h-4 w-4 accent-accent"
+              data-library-for-everyone=""
+            />
+            <span className="font-medium">{t('specs.skillsLibrary.manage.forEveryone')}</span>
+          </label>
+          <p id={`${id}-everyone-hint`} className="pl-6 text-label-sm text-foreground/70">{t('specs.skillsLibrary.manage.forEveryoneHint')}</p>
+        </div>
+      )}
       {p.confirmingDeprecate ? (
         <div role="group" aria-labelledby={`${id}-deprecate-question`} className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3" data-library-deprecate-confirm="">
           <p id={`${id}-deprecate-question`} className="text-label-sm">{t('specs.skillsLibrary.manage.deprecateQuestion', { name: skill.name })}</p>
@@ -316,6 +322,9 @@ export function LibrarySkillView(p: LibrarySkillViewProps) {
         <p className="break-words text-label-sm text-foreground/80">{skill.description || t('specs.skillsLibrary.noDescription')}</p>
         {skill.state === 'deprecated' && (
           <p role="note" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-library-deprecated-note="">{t('specs.skillsLibrary.deprecatedNote')}</p>
+        )}
+        {p.detail.target === 'specs_agent' && (
+          <p className="text-label-sm text-foreground/70" data-library-specs-agent-note="">{t('specs.skillsLibrary.target.specsAgentSkillNote')}</p>
         )}
       </header>
 

@@ -59,13 +59,26 @@ export const shippedSkillOf = (source: string | null | undefined): BuiltinSkill 
 export const offeredVersionOf = (row: Pick<ProjectDocRow, 'skillSource' | 'skillSourceVersion' | 'skillKeptVersion'>): number | null =>
   newerVersionOf(shippedSkillOf(row.skillSource), row.skillSourceVersion, row.skillKeptVersion)
 
-/** The skill's name, then `-2` to `-9`. */
+/** The most characters of a project document's name (`PROJECT_DOC_NAME_PATTERN`, `spec_documents_name_check`). */
+const NAME_MAX = 64
+
+/**
+ * The skill's name, then `-2` to `-9`. SSK-4: a Skills Library skill's name may be 64 characters long, so the name is
+ * cut before its suffix (and of the dashes it then ends with) to stay a project document's name.
+ */
 export function copyNames(name: string): string[] {
-  return Array.from({ length: NAME_TRIES }, (_, i) => (i === 0 ? name : `${name}-${i + 1}`))
+  return Array.from({ length: NAME_TRIES }, (_, i) => {
+    if (i === 0) return name
+    const suffix = `-${i + 1}`
+    return `${name.slice(0, NAME_MAX - suffix.length).replace(/-+$/, '')}${suffix}`
+  })
 }
 
+/** What a copy is made of: a built-in skill, or SSK-4's version of an organisation library skill. */
+export type CopySource = Pick<BuiltinSkill, 'name' | 'title' | 'markdown' | 'source' | 'version'>
+
 /** One copy under the first free name, its first `auto` version by `createdBy` (null: the system); null when every name tried is taken. */
-export async function insertCopy(tx: OrgTx, projectId: string, skill: BuiltinSkill, at: Date, createdBy: string | null): Promise<{ id: string; name: string } | null> {
+export async function insertCopy(tx: OrgTx, projectId: string, skill: CopySource, at: Date, createdBy: string | null): Promise<{ id: string; name: string } | null> {
   const names = copyNames(skill.name)
   const taken = await tx.named('specs.builtin_skills.names_taken')<{ name: string }>`
     select name from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and kind = 'skill' and name = any(${`{${names.join(',')}}`}::text[])`

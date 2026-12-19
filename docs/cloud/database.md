@@ -604,6 +604,11 @@ The base tables:
   that named the bug, applied), with `linked_by` (set to null when the person is deleted) and `linked_at`. It goes
   with the bug, the case and the project; a soft-deleted bug or case keeps its row. An index on `(org_id, case_id)`
   lists the bugs a case guards. Expand only.
+- `0139_library_skill_targets.sql` (SSK-4) adds `library_skills.target` (`coding_agent`, the default and every skill
+  before, or `specs_agent`): who a Skills Library skill is for. A `specs_agent` skill is a spec project's skill that
+  other projects add as a copy ([docs/specs/skills.md](../specs/skills.md#shared-through-the-skills-library)); desktop
+  apps and workspaces never load it. The unique key on `(org_id, name)` stays, so a name is the organisation's once
+  whatever the target. The check is added `not valid` and validated afterwards. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

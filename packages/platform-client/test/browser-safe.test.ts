@@ -323,6 +323,11 @@
  * section and the chat's Update case card use, add 1,082 bytes minified and 157 gzip (392,499 and 91,938 on Linux
  * before them, with KB-2 and ACC-5, already past 383 KB by 307 bytes; 393,581 and 92,095 with them). The budget is now
  * 385 KB minified; 90 KB gzip holds, with 65 bytes left.
+ * SSK-4 (2026-12-19): the six routes of a spec project's skills and the Skills Library (publish, the library's Specs
+ * agent skills, add, update, merge and keep), their schemas, a skill's `library` and the library's `target`, which the
+ * Skills tab and the Skills Library page read, add 2,286 bytes minified and 548 gzip (393,581 and 92,095 on Linux
+ * before them, with TST-7; 395,867 and 92,643 with them), past 385 KB by 1,627 bytes and 90 KB gzip by 483. The
+ * budget is now 387 KB minified and 91 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -338,7 +343,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 385 * 1024, gzipBytes: 90 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 387 * 1024, gzipBytes: 91 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

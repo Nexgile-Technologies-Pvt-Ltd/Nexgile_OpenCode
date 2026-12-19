@@ -12,6 +12,7 @@
  */
 import {
   roleAllows,
+  type LibrarySkillTarget,
   type LibraryPublishedFrom,
   type LibraryReviewState,
   type LibraryScanFinding,
@@ -31,6 +32,18 @@ export type LibraryFilter = (typeof LIBRARY_FILTERS)[number]
 
 export function isLibraryFilter(value: unknown): value is LibraryFilter {
   return typeof value === 'string' && (LIBRARY_FILTERS as readonly string[]).includes(value)
+}
+
+/** SSK-4: whose skills the list shows: coding agents' (desktop apps, cloud workspaces) or the Specs agent's (spec projects). */
+export const LIBRARY_TARGETS = ['coding_agent', 'specs_agent'] as const satisfies readonly LibrarySkillTarget[]
+
+export function isLibraryTarget(value: unknown): value is LibrarySkillTarget {
+  return typeof value === 'string' && (LIBRARY_TARGETS as readonly string[]).includes(value)
+}
+
+export const TARGET_KEYS: Record<LibrarySkillTarget, string> = {
+  coding_agent: 'specs.skillsLibrary.target.codingAgent',
+  specs_agent: 'specs.skillsLibrary.target.specsAgent',
 }
 
 /** Keys named in full for the i18n lints. */
@@ -117,6 +130,7 @@ export function publishedFromWords(
 ): { key: string; values: Record<string, string> } {
   if (from.kind === 'desktop') return { key: 'specs.skillsLibrary.from.desktop', values: {} }
   if (from.kind === 'nexgile') return { key: 'specs.skillsLibrary.from.nexgile', values: {} }
+  if (from.kind === 'specs_project') return { key: 'specs.skillsLibrary.from.specsProject', values: {} }
   const workspace = from.workspaceId ? workspaceName(from.workspaceId) : null
   if (from.project) {
     return workspace
@@ -142,10 +156,13 @@ export function sortedFindings(findings: readonly LibraryScanFinding[]): Library
   return [...findings].sort((a, b) => rank[a.severity] - rank[b.severity] || a.file.localeCompare(b.file) || a.line - b.line)
 }
 
-/** The library list's request: the filter as the route's `state` (none for every skill) and the words searched. */
-export function listQuery(filter: LibraryFilter, words: string): { state?: 'active' | 'deprecated'; query?: string } {
+/**
+ * The library list's request: the filter as the route's `state` (none for every skill), the words searched, and SSK-4's
+ * `target` (sent only for the Specs agent's: the route's default is coding agents').
+ */
+export function listQuery(filter: LibraryFilter, words: string, target: LibrarySkillTarget = 'coding_agent'): { state?: 'active' | 'deprecated'; query?: string; target?: LibrarySkillTarget } {
   const query = words.trim().slice(0, 100)
-  return { ...(filter === 'all' ? {} : { state: filter }), ...(query ? { query } : {}) }
+  return { ...(filter === 'all' ? {} : { state: filter }), ...(query ? { query } : {}), ...(target === 'specs_agent' ? { target } : {}) }
 }
 
 /** The address of a version's tar (`skills.library.bundle`: a redirect to a short-lived signed download). */

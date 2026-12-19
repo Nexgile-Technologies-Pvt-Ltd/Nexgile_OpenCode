@@ -10,7 +10,8 @@ operating it is [`docs/runbooks/specs-skills-library.md`](../runbooks/specs-skil
 
 - **Web app:** **Specs**, then **Skills library** (`/o/<organisation>/specs/skills-library`). Every member sees the
   list, searches it by name or description, and opens a skill's page. The list shows active skills; **Show** lists the
-  deprecated ones too.
+  deprecated ones too. **Skills for** picks which skills it lists: **Coding agents** (the default) or **The Specs
+  agent** (`?for=specs`, see [Skills for the Specs agent](#skills-for-the-specs-agent)).
 - **Desktop app:** **Settings → Skills → Organisation skills** lists one Skills Library entry per organisation of the
   signed-in Nexgile Cloud account (**Settings → Account**), beside any git repositories of organisation skills.
 
@@ -35,6 +36,22 @@ The page answers with the version and whether it waits for review, or why it was
 | **bundle_too_large** | The folder is over 10 MB: remove large files. |
 | **scan_blocked** | The security scan found high findings and the organisation blocks them: fix the files the list names. |
 | **feature_disabled** | The organisation's Skills Library is turned off (the runbook's kill switch). |
+
+## Skills for the Specs agent
+
+A library skill is for **coding agents** (desktop apps and cloud workspaces load it) or for **the Specs agent** of spec
+projects (`library_skills.target`, `coding_agent` or `specs_agent`, migration 0139; SSK-4, issue #669). A Specs agent
+skill is published from a spec project's **Skills** tab (**Publish** on a skill's row) as a one-file bundle
+(`SKILL.md`), and its versions say they came from "A spec project's Skills tab". The same checks, scan and review apply.
+Projects add an approved one with **Add from library** on their Skills tab and are told when a newer version is
+approved ([skills.md](skills.md#shared-through-the-skills-library)).
+
+- Desktop apps and cloud workspaces never load a Specs agent skill, and a project never lists a coding agent skill.
+- A Specs agent skill has no installs and no **For everyone** (the API answers 409 `conflict`, reason
+  `specs_agent_skill`); its page says where it is used instead.
+- A name is unique in the library across both kinds: publishing a skill whose name a skill of the other kind holds is
+  refused (409 `name_taken`, with the other skill's `target`).
+- **Deprecate** stops new copies and newer-version notices; the projects' copies stay as they are.
 
 ## Skills Nexgile ships
 
@@ -71,7 +88,8 @@ their next sync, and it cannot be installed again. Its versions stay on the page
 
 ## Installing
 
-A skill loads only once it has an approved version, and only where it is installed:
+A coding agent skill loads only once it has an approved version, and only where it is installed (a Specs agent skill
+is added by projects instead):
 
 - **For everyone** (Admins and Owners, on the skill's page): every desktop app signed in to the organisation and
   every cloud workspace loads it.

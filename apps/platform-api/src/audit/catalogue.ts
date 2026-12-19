@@ -54,6 +54,7 @@ import {
   LEGAL_VERSION_PATTERN,
   LIBRARY_PUBLISH_SOURCES,
   LIBRARY_PUBLISHED_FROM_KINDS,
+  LIBRARY_SKILL_TARGETS,
   LIBRARY_SCAN_LEVELS,
   OAUTH_CLIENT_KINDS,
   OAUTH_DONE_RESULTS,
@@ -1277,6 +1278,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, skill_source: z.string().max(101).regex(/^[a-z0-9][a-z0-9-]{0,49}\/[a-z0-9][a-z0-9-]{0,49}$/), version: z.number().int().min(1) }),
     description: "A person kept a project's copy of a built-in skill as it is: the notice of that version (and older ones) no longer shows.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', skill_source: 'builtin/plan', version: 3 },
+  },
+  // SSK-4: a project skill shared through the organisation Skills Library (the library skill's id and versions, never its name or text).
+  'specs.skill.published': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, library_skill_id: Uuid, version: z.number().int().min(1), review: z.enum(['pending', 'approved']) }),
+    description: "A person published a project skill to the organisation Skills Library as a Specs agent skill: the library skill and the version made, pending review or approved at once (the library's own `skills.version_published` row is written too).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', library_skill_id: '01a2273d-97a2-7000-9e62-918f72541c93', version: 2, review: 'pending' },
+  },
+  'specs.skill.library_updated': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, library_skill_id: Uuid, version: z.number().int().min(1) }),
+    description: "A person updated a project's copy of an organisation library skill to the library's newest approved version (Update from source); the text before stays in the document's history.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', library_skill_id: '01a2273d-97a2-7000-9e62-918f72541c93', version: 3 },
+  },
+  'specs.skill.library_kept': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, library_skill_id: Uuid, version: z.number().int().min(1) }),
+    description: "A person kept a project's copy of an organisation library skill as it is: the notice of that library version (and older ones) no longer shows.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', library_skill_id: '01a2273d-97a2-7000-9e62-918f72541c93', version: 3 },
+  },
+  'specs.skill.library_merged': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, library_skill_id: Uuid, version: z.number().int().min(1), suggestions: Count, conflicts: Count, skipped: Count }),
+    description: "A person merged an organisation library skill's newer version into the project's copy (Merge with mine): how many agent suggestions were made, how many passages both had changed (each with an agent comment) and how many differences were not offered.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', library_skill_id: '01a2273d-97a2-7000-9e62-918f72541c93', version: 3, suggestions: 4, conflicts: 1, skipped: 0 },
   },
   'specs.project_document.renamed': {
     targetType: 'spec_document',
@@ -2895,8 +2921,9 @@ export const AUDIT_ACTIONS = {
       from: z.enum(LIBRARY_PUBLISHED_FROM_KINDS),
       workspaceId: Uuid.nullable(),
       highFindings: Count,
+      target: z.enum(LIBRARY_SKILL_TARGETS).optional(),
     }),
-    description: 'A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2).',
+    description: "A new version of a Skills Library skill was published from the desktop or a cloud workspace: pending review, or approved at once when the organisation does not require review. `from: nexgile` is a skill Nexgile ships, published by the system (`skills.seed_builtin`) into a new organisation, approved and For everyone (CAG-2). `from: specs_project` with `target: specs_agent` is a spec project's skill shared for the Specs agent (SSK-4); rows before SSK-4 have no `target` (coding agents).",
     sample: { version: 2, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', fileCount: 3, sizeBytes: 6_144, review: 'pending', source: 'project', from: 'cloud_workspace', workspaceId: '01a2273d-97a2-7000-9e62-918f72541c90', highFindings: 0 },
   },
   'skills.version_approved': {

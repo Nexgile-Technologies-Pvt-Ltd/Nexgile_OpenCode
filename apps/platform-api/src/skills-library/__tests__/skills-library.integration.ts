@@ -246,7 +246,7 @@ describe('publish from the desktop, review, For everyone, version 2', () => {
     const [object] = (await w.t.admin`select o.class, o.owner_ref, o.size_bytes::int as size, o.state from objects o join library_skill_versions v on v.object_id = o.id where v.skill_id = ${v1.skill.id}`) as Array<Record<string, unknown>>
     expect(object).toEqual({ class: 'skill_bundle', owner_ref: `library_skill:${v1.skill.id}:1`, size: tar.length, state: 'ready' })
     expect((await auditRows(w.t.admin, A, 'skills.version_published')).filter((a) => a.target_id === v1.skill.id).map((a) => [a.actor_id, a.details])).toEqual([
-      [P.editor.userId, { version: 1, sha256: sha(tar), fileCount: 2, sizeBytes: tar.length, review: 'pending', source: 'workspace', from: 'desktop', workspaceId: null, highFindings: 0 }],
+      [P.editor.userId, { version: 1, sha256: sha(tar), fileCount: 2, sizeBytes: tar.length, review: 'pending', source: 'workspace', from: 'desktop', workspaceId: null, highFindings: 0, target: 'coding_agent' }],
     ])
 
     // a Viewer sees no pending version of someone else; the publisher and the Admins do

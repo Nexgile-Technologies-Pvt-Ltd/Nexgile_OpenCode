@@ -541,8 +541,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: publishing (from the desktop and from a cloud workspace) and installing answer 403
   `feature_disabled`; what desktop apps (`GET /api/v1/orgs/:orgId/me/library-skills`) and cloud runners
   (`GET /internal/v1/runner/library-skills`) load is an empty list with revision `disabled`, so each removes its library
-  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). **Keeps working**: the library's pages, versions and scan reports, review,
-  deprecation, For everyone and uninstalling.
+  skills at its next sync (at most 6 hours, Sync now on a desktop, or a runner's restart). In spec projects (SSK-4),
+  Publish to organisation, Add from library, Update from source and Merge with mine answer 403 `feature_disabled` and the
+  Skills tab offers no newer library version; the projects' copies stay as they are. **Keeps working**: the library's
+  pages, versions and scan reports, review, deprecation, For everyone, uninstalling, and Keep mine.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
 

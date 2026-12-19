@@ -77,6 +77,12 @@ describe('the registry', () => {
       'specs.feedback.addAttachment': 'cloud.uploads',
       // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
       'specs.agentChats.createAttachment': 'cloud.uploads',
+      // SSK-4: a project's library routes are behind the library's kill switch (Keep mine is not)
+      'specs.skills.publish': 'specs.skills_library',
+      'specs.skills.libraryList': 'specs.skills_library',
+      'specs.skills.addFromLibrary': 'specs.skills_library',
+      'specs.skills.updateFromLibrary': 'specs.skills_library',
+      'specs.skills.mergeLibrary': 'specs.skills_library',
       // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
       'specs.automations.create': 'specs.automations',
       'specs.automations.enable': 'specs.automations',

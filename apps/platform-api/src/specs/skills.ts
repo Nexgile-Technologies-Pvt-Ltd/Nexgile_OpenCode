@@ -19,9 +19,15 @@
  * - EDT-8 (`skillRatings`): for Admins and Owners (`specs.project.manage`), the ratings people gave the threads an
  *   agent started when they resolved them (comments.ts), counted per skill of the answer that wrote them, for a month
  *   (UTC, by when the rating was given). Counts only: no thread, comment or person.
+ * - SSK-4 (library-skills.ts): sharing through the organisation Skills Library. The list says the library skill a copy
+ *   comes from (`library`) and its newer approved version (`newerVersion`, none while the library is off); **Publish
+ *   to organisation** (`specs.document.edit`, the library's own publish rate), the library's Specs-agent skills the
+ *   project lacks and **Add from library** (`specs.spec.create`), **Update from source**, **Merge with mine** and
+ *   **Keep mine** (`specs.document.edit`). The library's kill switch turns all but Keep mine off (flags/registry.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { BuiltinSkillSummary, SkillRatingRow, SkillRatings, SkillSummary, SPECS_SKILLS_ROUTES } from '@nexgile/platform-client'
+import type { RateLimitRule } from '../http/bind-routes.ts'
 import type { BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, SKILL_CATEGORIES, skillIssues, skillRulesOf } from '@nexgile/spec-model/skills'
 import { orgScope } from '../authz/authorize.ts'
@@ -29,15 +35,25 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { addBuiltinSkill, keepBuiltinVersion, missingBuiltinSkills, offeredVersionOf, updateBuiltinCopy } from './builtin-skills.ts'
+import { commentsEnv } from './comments.ts'
+import { addLibrarySkill, keepLibraryVersion, libraryInfoOf, libraryOfferedVersion, libraryOffers, librarySkillIdOf, mergeLibraryCopy, publishProjectSkill, updateLibraryCopy, type LibraryCopyInfo } from './library-skills.ts'
 import { deleteProjectDoc, listProjectDocs, requireProjectDoc, type ProjectDocRow } from './project-docs.ts'
+import { suggestionsEnv } from './suggestions.ts'
 import { versionsEnv } from './versions/routes.ts'
+import { libraryActor, SKILLS_LIBRARY_FLAG } from '../skills-library/routes.ts'
 import { isProtectedSkill } from './writing-rules.ts'
 
 /** Characters of a description the list answers with (the front matter may hold more, which the checks say). */
 const DESCRIPTION_MAX_CHARS = 4096
 
+/** SSK-4: a copy's library skill as the list reads it, and whether the library is on for the person. */
+export interface SkillLibraryView {
+  info: LibraryCopyInfo | undefined
+  libraryOn: boolean
+}
+
 /** What the list answers for a skill: its front matter's fields and what would not work in them, never its text. */
-export function skillSummary(d: ProjectDocRow): SkillSummary {
+export function skillSummary(d: ProjectDocRow, lib?: SkillLibraryView): SkillSummary {
   const fm = readSkillFrontMatter(d.markdown)
   return {
     id: d.id,
@@ -51,7 +67,8 @@ export function skillSummary(d: ProjectDocRow): SkillSummary {
     source: d.skillSource,
     protected: isProtectedSkill(d.skillSource),
     sourceVersion: d.skillSource === null ? null : (d.skillSourceVersion ?? 1),
-    newerVersion: offeredVersionOf(d),
+    newerVersion: lib?.info ? libraryOfferedVersion(d, lib.info, lib.libraryOn) : offeredVersionOf(d),
+    library: lib?.info ? { skillId: lib.info.skillId, name: lib.info.name, state: lib.info.state } : null,
     revision: d.revision,
     sizeBytes: d.sizeBytes,
     createdAt: d.createdAt.toISOString(),
@@ -59,11 +76,23 @@ export function skillSummary(d: ProjectDocRow): SkillSummary {
   }
 }
 
-/** The project's live skills, by category, then title. */
-export async function listSkills(tx: OrgTx, projectId: string): Promise<SkillSummary[]> {
+/** The library skills of copies among `rows` (SSK-4). */
+async function libraryViews(tx: OrgTx, rows: readonly ProjectDocRow[], libraryOn: boolean): Promise<(d: ProjectDocRow) => SkillLibraryView> {
+  const infos = await libraryInfoOf(tx, rows.flatMap((d) => librarySkillIdOf(d.skillSource) ?? []))
+  return (d) => ({ info: infos.get(librarySkillIdOf(d.skillSource) ?? ''), libraryOn })
+}
+
+/** One skill's summary with its library skill (SSK-4). */
+export async function summaryOf(tx: OrgTx, d: ProjectDocRow, libraryOn: boolean): Promise<SkillSummary> {
+  return skillSummary(d, (await libraryViews(tx, [d], libraryOn))(d))
+}
+
+/** The project's live skills, by category, then title. `libraryOn`: whether newer library versions are offered (SSK-4). */
+export async function listSkills(tx: OrgTx, projectId: string, libraryOn = false): Promise<SkillSummary[]> {
   const rows = await listProjectDocs(tx, projectId, 'skill')
   const order = new Map<string, number>(SKILL_CATEGORIES.map((c, i) => [c, i]))
-  return rows.map(skillSummary).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : 1))
+  const view = await libraryViews(tx, rows, libraryOn)
+  return rows.map((d) => skillSummary(d, view(d))).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : 1))
 }
 
 /** EDT-8: rows of the ratings answer at most (skills, deleted ones included, and the row without a skill). */
@@ -122,14 +151,22 @@ const builtinSummary = (s: BuiltinSkill): BuiltinSkillSummary => ({
 
 type R = typeof SPECS_SKILLS_ROUTES
 
+/** SSK-4: **Publish to organisation**, per person, as the library's own publish (skills-library/routes.ts). */
+const LIBRARY_PUBLISHES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
+
 export function skillHandlers(deps: AppDeps): Handlers<R> {
+  const libraryOn = (orgId: string, userId: string) => deps.flags.isEnabled(SKILLS_LIBRARY_FLAG, { orgId, userId })
+  /** A skill's summary after a change that ran in transactions of its own. */
+  const readSummary = (orgId: string, documentId: string, userId: string, name: string) =>
+    deps.db.withOrg(orgId, async (tx) => summaryOf(tx, await requireProjectDoc(tx, documentId), libraryOn(orgId, userId)), { userId, name })
+
   return {
     'specs.skills.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { items: await listSkills(orgScope(ctx).tx, params.projectId) }
+        return { items: await listSkills(orgScope(ctx).tx, params.projectId, libraryOn(params.orgId, actorOf(ctx).userId)) }
       },
     },
 
@@ -188,6 +225,85 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         return skillSummary(await keepBuiltinVersion(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.documentId, body.version))
+      },
+    },
+
+    'specs.skills.publish': {
+      // the library's publish stores the bundle and runs its scan outside a transaction (skills-library/service.ts)
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: LIBRARY_PUBLISHES,
+      audit: { none: 'writes its own skills.version_published and specs.skill.published audit rows in the transactions of the change' },
+      async handle(ctx, { params }) {
+        const actor = actorOf(ctx)
+        const library = {
+          db: deps.db,
+          objects: deps.objects,
+          audit: deps.auditSink,
+          metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
+          log: ctx.log,
+        }
+        const { result } = await publishProjectSkill({ db: deps.db, library, specs: specsContext(deps, ctx) }, { specs: actor, library: libraryActor(ctx) }, params.orgId, params.projectId, params.documentId)
+        const skill = await readSummary(params.orgId, params.documentId, actor.userId, 'specs.library_skills.publish.read_back')
+        return { skill, librarySkill: result.skill, version: result.version }
+      },
+    },
+
+    'specs.skills.libraryList': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { items: await libraryOffers(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.skills.addFromLibrary': {
+      // the version's bundle is read from storage between the checks and the insert
+      authz: { action: 'specs.spec.create', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const doc = await addLibrarySkill({ db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx) }, actor, params.orgId, params.projectId, body.skillId)
+        return readSummary(params.orgId, doc.id, actor.userId, 'specs.library_skills.add.read_back')
+      },
+    },
+
+    'specs.skills.updateFromLibrary': {
+      // as Update of a built-in copy: transactions of its own around SPC-06's restore
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const env = { ...versionsEnv(deps), specs: specsContext(deps, ctx), objects: deps.objects }
+        await updateLibraryCopy(env, actor, params.orgId, params.projectId, params.documentId, body.revision)
+        return readSummary(params.orgId, params.documentId, actor.userId, 'specs.library_skills.update.read_back')
+      },
+    },
+
+    'specs.skills.mergeLibrary': {
+      // each suggestion and comment is written in a transaction of its own, as the agent's are
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const env = { db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx), suggestions: suggestionsEnv(deps), comments: commentsEnv(deps), logger: ctx.log }
+        const outcome = await mergeLibraryCopy(env, actor, params.orgId, params.projectId, params.documentId, body.version)
+        const skill = await readSummary(params.orgId, params.documentId, actor.userId, 'specs.library_skills.merge.read_back')
+        return { skill, ...outcome }
+      },
+    },
+
+    'specs.skills.keepLibrary': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const tx = orgScope(ctx).tx
+        return summaryOf(tx, await keepLibraryVersion(tx, specsContext(deps, ctx), actor, params.projectId, params.documentId, body.version), libraryOn(params.orgId, actor.userId))
       },
     },
   }

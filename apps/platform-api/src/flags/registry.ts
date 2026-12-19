@@ -486,13 +486,25 @@ export const FLAGS = [
   {
     key: 'specs.skills_library',
     description:
-      'The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead.',
+      "The organisation Skills Library (SAG-03): while off, publishing and installing answer 403 feature_disabled, and what desktop apps and cloud runners load is an empty list with revision `disabled`, so each removes its library skills at its next sync (6 hours at most, at once for a runner that starts). Browsing, review and deprecation keep working. To take one skill away at once, an Admin deprecates it instead. SSK-4: a spec project's Publish to organisation, its list of the library's Specs agent skills, Add from library, Update from source and Merge with mine answer 403 feature_disabled too, and the Skills tab offers no newer library version (Keep mine still works; the copies stay as they are).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-10',
-    gates: { routes: ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall'] },
-    enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list)",
+    gates: {
+      routes: [
+        'skills.library.publish',
+        'skills.library.publishFromWorkspace',
+        'skills.library.workspaceInstall',
+        'skills.library.meInstall',
+        'specs.skills.publish',
+        'specs.skills.libraryList',
+        'specs.skills.addFromLibrary',
+        'specs.skills.updateFromLibrary',
+        'specs.skills.mergeLibrary',
+      ],
+    },
+    enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
   },
   {
     key: 'specs.tests',

@@ -100,9 +100,10 @@ function workspace(id: string, name: string, myAccess: Workspace['myAccess']): W
   }
 }
 
-function detail(overrides: { skill?: Partial<LibrarySkill>; versions?: LibrarySkillVersion[]; installs?: LibrarySkillDetail['installs'] } = {}): LibrarySkillDetail {
+function detail(overrides: { skill?: Partial<LibrarySkill>; target?: LibrarySkillDetail['target']; versions?: LibrarySkillVersion[]; installs?: LibrarySkillDetail['installs'] } = {}): LibrarySkillDetail {
   return {
     skill: skill(overrides.skill),
+    target: overrides.target ?? 'coding_agent',
     versions: overrides.versions ?? [
       version(2, { review: 'pending', reviewedBy: null, reviewedAt: null, publishedFrom: { kind: 'cloud_workspace', workspaceId: WS_MINE, project: 'acme-app', source: 'project' } }),
       version(1),
@@ -212,6 +213,9 @@ describe('rules', () => {
     expect(listQuery('active', '')).toEqual({ state: 'active' })
     expect(listQuery('deprecated', '  notes ')).toEqual({ state: 'deprecated', query: 'notes' })
     expect(listQuery('all', 'x'.repeat(150))).toEqual({ query: 'x'.repeat(100) })
+    // SSK-4: the Specs agent's skills are asked for by name; coding agents' are the route's default
+    expect(listQuery('active', '', 'specs_agent')).toEqual({ state: 'active', target: 'specs_agent' })
+    expect(listQuery('active', '', 'coding_agent')).toEqual({ state: 'active' })
   })
 
   test('findings: high first, then by file and line; a whole-file finding has no line', () => {
@@ -228,6 +232,7 @@ describe('rules', () => {
     expect(publishedFromWords({ kind: 'cloud_workspace', workspaceId: WS_MINE, project: 'acme-app', source: 'project' }, names)).toEqual({ key: 'specs.skillsLibrary.from.cloudFolder', values: { workspace: 'Acme app', folder: 'acme-app' } })
     expect(publishedFromWords({ kind: 'cloud_workspace', workspaceId: WS_HIDDEN, project: 'acme-app', source: 'project' }, names)).toEqual({ key: 'specs.skillsLibrary.from.cloudFolderUnknown', values: { folder: 'acme-app' } })
     expect(publishedFromWords({ kind: 'nexgile', source: 'global' }, names)).toEqual({ key: 'specs.skillsLibrary.from.nexgile', values: {} })
+    expect(publishedFromWords({ kind: 'specs_project', specsProjectId: WS_MINE, source: 'project' }, names)).toEqual({ key: 'specs.skillsLibrary.from.specsProject', values: {} })
   })
 
   test('every key of the word tables is in en.json', () => {
@@ -298,6 +303,22 @@ describe('the library list', () => {
     const failed = listView({ problem: libraryProblem(apiError(503, 'unavailable')) })
     expect(textOf(failed)).toContain(en('specs.project.errors.unavailable'))
     expect(textOf(failed)).toContain(en('specs.project.retry'))
+  })
+
+  test('SSK-4: whose skills are listed is a labelled choice; the Specs agent\'s list says where its skills are added, and its own empty sentence', () => {
+    let chosen = ''
+    const html = listView({ target: 'coding_agent', onTarget: (target) => (chosen = target) })
+    expect(html).toMatch(/<label for="[^"]+-target"[^>]*>Skills for<\/label>/)
+    expect(textOf(html)).toContain(en('specs.skillsLibrary.target.codingAgent'))
+    expect(textOf(html)).toContain(en('specs.skillsLibrary.target.specsAgent'))
+    expect(html).not.toContain('data-library-target-note')
+    void chosen
+    const specs = listView({ target: 'specs_agent', onTarget: noop, skills: [] })
+    expect(textOf(specs)).toContain(en('specs.skillsLibrary.target.specsAgentNote'))
+    expect(textOf(specs)).toContain(en('specs.skillsLibrary.emptySpecsAgent'))
+    expect(textOf(specs)).not.toContain(en('specs.skillsLibrary.empty', { org: 'Acme Dev' }))
+    // without the choice (the desktop's own pages): no select
+    expect(listView()).not.toContain('data-library-target')
   })
 
   test('the search and the filter are labelled controls', () => {
@@ -416,6 +437,15 @@ describe('the skill page', () => {
     const asking = skillView({ role: 'owner', confirmingDeprecate: true })
     expect(textOf(asking)).toContain(en('specs.skillsLibrary.manage.deprecateQuestion', { name: 'release-notes' }))
     expect(asking).toContain('data-library-deprecate-yes')
+  })
+
+  test('SSK-4: a Specs agent skill has no installs and no For everyone; it says spec projects add it; Deprecate stays', () => {
+    const html = skillView({ role: 'owner', detail: detail({ target: 'specs_agent' }) })
+    expect(html).not.toContain('data-library-installs')
+    expect(html).not.toContain('data-library-for-everyone')
+    expect(html).toContain('data-library-deprecate=""')
+    expect(textOf(html)).toContain(en('specs.skillsLibrary.target.specsAgentSkillNote'))
+    expect(skillView({ role: 'owner' })).not.toContain('data-library-specs-agent-note')
   })
 
   test('installs: for me, in each workspace the person may change, view-only ones say so, and those out of sight are counted', () => {

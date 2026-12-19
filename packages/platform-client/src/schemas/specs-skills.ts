@@ -31,9 +31,29 @@
  * SSK-2.2: `rules` (`rules: [design.write]`) ties a skill to kinds of writing: the Specs agent writes that kind only
  * after it read the skill's current version in the same turn (the MCP tool error `rules_not_read`). The list says the
  * rules each skill holds (a writing-rules skill without a `rules` key holds its own kind's).
+ *
+ * SSK-4: a skill is shared through the organisation Skills Library (`skills-library.ts`) as a Specs-agent skill
+ * (`specs_agent`). **Publish to organisation** makes a new version of the library skill of the copy's source, or of
+ * the skill's name (made by the first publish), through the library's checks and review; a copy taken with **Add from
+ * library** records its source (`source` `library/<skill id>`, `library`) and the version it holds. When the library
+ * has a newer approved version the team did not keep, `newerVersion` says it: **Update from source** takes it whole
+ * (the text before stays in the history), **Merge with mine** offers its differences from the version the copy holds
+ * as agent suggestions (each passage both changed with a comment too), **Keep mine** hides the notice until the next.
+ * Coding-agent skills of the library are never offered here.
+ *
+ * POST   …/spec-projects/:projectId/skills/:documentId/publish            specs.skills.publish            specs.document.edit
+ * GET    …/spec-projects/:projectId/skills/library                        specs.skills.libraryList        specs.document.read  (the approved Specs-agent skills the project lacks)
+ * POST   …/spec-projects/:projectId/skills/library                        specs.skills.addFromLibrary     specs.spec.create    (409 `skill_present`)
+ * POST   …/spec-projects/:projectId/skills/:documentId/library/update     specs.skills.updateFromLibrary  specs.document.edit
+ * POST   …/spec-projects/:projectId/skills/:documentId/library/merge      specs.skills.mergeLibrary       specs.document.edit
+ * POST   …/spec-projects/:projectId/skills/:documentId/library/keep       specs.skills.keepLibrary        specs.document.edit
+ *
+ * The library's kill switch (`specs.skills_library`) turns all but Keep mine off (403 `feature_disabled`), and the
+ * list then offers no library version.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { LIBRARY_SKILL_STATES, LibrarySkill, LibrarySkillVersion } from '../skills-library.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a skill is suggested (`@nexgile/spec-model/skills` `SKILL_CATEGORIES`; a test keeps them equal). */
@@ -80,8 +100,20 @@ export const SkillSummary = z.strictObject({
   protected: z.boolean(),
   /** SSK-3.1: the built-in version the copy holds (1 for a copy made before versions); null for the team's own. */
   sourceVersion: z.number().int().min(1).nullable(),
-  /** SSK-3.1: the higher version Nexgile ships and the team did not keep (**A newer version is available**), or null. */
+  /**
+   * SSK-3.1: the higher version Nexgile ships and the team did not keep (**A newer version is available**), or null.
+   * SSK-4: for a copy of a library skill, its newest approved version when higher (none while the skill is deprecated
+   * or the library is turned off).
+   */
   newerVersion: z.number().int().min(1).nullable(),
+  /** SSK-4: the organisation library skill a copy comes from (`source` `library/<skillId>`), or null. */
+  library: z
+    .strictObject({
+      skillId: Id,
+      name: z.string().max(64),
+      state: z.enum(LIBRARY_SKILL_STATES),
+    })
+    .nullable(),
   revision: z.number().int().min(1),
   sizeBytes: z.number().int().min(0),
   createdAt: Timestamp,
@@ -120,6 +152,53 @@ export const KeepBuiltinSkillBody = z.strictObject({ version: z.number().int().m
 
 export type BuiltinSkillSummary = z.infer<typeof BuiltinSkillSummary>
 export type BuiltinSkillList = z.infer<typeof BuiltinSkillList>
+
+/** SSK-4: the source of a copy of a library skill (`library/<skill id>`). */
+export const LIBRARY_SKILL_SOURCE_PREFIX = 'library/'
+
+/** SSK-4: a Specs-agent skill of the organisation library as **Add from library** offers it (its newest approved version). */
+export const LibrarySkillOffer = z.strictObject({
+  skillId: Id,
+  name: z.string().max(64),
+  description: z.string().max(1024).nullable(),
+  version: z.number().int().min(1),
+  publishedAt: Timestamp,
+})
+
+export const LibrarySkillOffers = z.strictObject({
+  /** The active Specs-agent skills with an approved version that the project has no copy of, by name. */
+  items: z.array(LibrarySkillOffer).max(1000),
+})
+
+export const AddLibrarySkillBody = z.strictObject({ skillId: Id })
+
+/** SSK-4: what **Publish to organisation** made: the library skill and its new version, and the project's skill. */
+export const PublishSkillResult = z.strictObject({
+  skill: SkillSummary,
+  librarySkill: LibrarySkill,
+  version: LibrarySkillVersion,
+})
+
+/** The library version the notice offered (409 `skill_up_to_date` when the copy holds it, or the team kept it). */
+export const MergeLibrarySkillBody = z.strictObject({ version: z.number().int().min(1).max(1_000_000_000) })
+
+/** SSK-4: what **Merge with mine** offered: the library version merged, and its suggestions on the copy. */
+export const MergeLibrarySkillResult = z.strictObject({
+  skill: SkillSummary,
+  /** The library version the copy now holds. */
+  version: z.number().int().min(1),
+  /** Suggestions made (the conflicting ones included). */
+  suggestions: z.number().int().min(0),
+  /** Passages both the library and the project changed: each one's suggestion has a comment. */
+  conflicts: z.number().int().min(0),
+  /** Differences not offered: the passage changed in the document meanwhile, or the document's limits. */
+  skipped: z.number().int().min(0),
+})
+
+export type LibrarySkillOffer = z.infer<typeof LibrarySkillOffer>
+export type LibrarySkillOffers = z.infer<typeof LibrarySkillOffers>
+export type PublishSkillResult = z.infer<typeof PublishSkillResult>
+export type MergeLibrarySkillResult = z.infer<typeof MergeLibrarySkillResult>
 
 /** EDT-8: a month, `YYYY-MM` (UTC). */
 export const RatingMonth = z.string().regex(/^(20[2-9]\d)-(0[1-9]|1[0-2])$/)
@@ -223,6 +302,68 @@ export const SPECS_SKILLS_ROUTES = {
     id: 'specs.skills.keepBuiltin',
     method: 'POST',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/keep',
+    params: SkillParams,
+    body: KeepBuiltinSkillBody,
+    response: SkillSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.publish': defineRoute({
+    id: 'specs.skills.publish',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/publish',
+    params: SkillParams,
+    response: PublishSkillResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.libraryList': defineRoute({
+    id: 'specs.skills.libraryList',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/library',
+    params: ProjectParams,
+    response: LibrarySkillOffers,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.addFromLibrary': defineRoute({
+    id: 'specs.skills.addFromLibrary',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/library',
+    params: ProjectParams,
+    body: AddLibrarySkillBody,
+    response: SkillSummary,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.updateFromLibrary': defineRoute({
+    id: 'specs.skills.updateFromLibrary',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/update',
+    params: SkillParams,
+    body: UpdateBuiltinSkillBody,
+    response: SkillSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.mergeLibrary': defineRoute({
+    id: 'specs.skills.mergeLibrary',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/merge',
+    params: SkillParams,
+    body: MergeLibrarySkillBody,
+    response: MergeLibrarySkillResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.keepLibrary': defineRoute({
+    id: 'specs.skills.keepLibrary',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/keep',
     params: SkillParams,
     body: KeepBuiltinSkillBody,
     response: SkillSummary,
