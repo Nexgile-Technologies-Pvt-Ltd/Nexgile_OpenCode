@@ -539,6 +539,18 @@ by the person who asked. Nothing is applied until a person accepts it.
   (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
   ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
   and the kill switch every 10 s.
+- **The Specs read tools** (KB-1.2): `draft` and `refine` get them while `specs.agent_job_tools` and `specs.mcp` are
+  on for the organisation and the person who asked (the dispatch transaction reads the organisation's slug and the
+  project's key for the prompt; `AgentJobBuildContext.specsTools`, `AgentJobRequestPlan.specsTools`). The request's
+  `mcp` is `SPECS_AGENT_MCP_URL` and a `specs:read` token of that person (HND-06's `issueInternalAgentToken`, client
+  `nexgile-specs-agent`: with no turn and no `specs:write`, the read tools only, never AGT-2's writes), living `SPECS_AGENT_JOB_TIMEOUT_MS` plus 60 s, at most 900 s
+  (`agentJobTokenSeconds`). It is revoked when the wait ends and on every path that does not reach it (a runner that
+  cannot be reached, a checkout error, a job canceled meanwhile); one that cannot be issued leaves the job without tools.
+  The runner (`spec-agent-jobs.ts`) gives the session a `specs-job-<id>` source with read-only patterns
+  (`SPEC_AGENT_READ_TOOL_PATTERNS`) when the server answers, and answers `toolsReachable`; a `read_knowledge_file` page
+  through a `specs-job-`/`specs-chat-` source gets the guide cap of large tool results (`isSpecsKnowledgeRead`), so it
+  reaches the model whole, not summarized; the log line `specs.agent_job.dispatched` says `specs_tools` (`on`, `off`,
+  `unreachable`). Snippets carry their file's id (`file-id`) for `read_knowledge_file`. Never logged: the token.
 - **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
   Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
   its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
@@ -571,7 +583,8 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_failures_total{kind,error_code}`, `specs_agent_job_duration_seconds{kind}`,
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
-with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`
+(and `specs.agent_job_tools` for the Specs read tools of drafts, KB-1.2).
 
 **Agent checks (SAG-08, `agent-jobs/kinds/`)**: two kinds that read a spec and report, in the job's `result` (at most
 256 KB; `specs.agent_job.retention` clears it 90 days after the job ended, keeping `counts`).
@@ -1638,7 +1651,8 @@ anyone else gets 404, signed out 401.
   organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
   `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
 - **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
-  first) and keep the versions in `agent_jobs.knowledge_used`; the MCP tools `search_knowledge` and
+  first, each with its file's id) and keep the versions in `agent_jobs.knowledge_used`, and read whole files through the
+  same MCP tools since KB-1.2; the MCP tools `search_knowledge` and
   `read_knowledge_file` (`text.ts`) read as the token's person, and `view_knowledge_image`
   (`mcp/tools/view-knowledge-image.ts`, KB-1) answers an image's current version as MCP image content (the kill switch
   `specs.knowledge_images` off, a version not stored, or over 3.75 MB or 8,000 pixels: the facts only, `shown: false`

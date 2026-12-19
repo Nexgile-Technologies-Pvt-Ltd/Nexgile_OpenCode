@@ -33,5 +33,7 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     runners: deps.runners,
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),
+    // KB-1.2: drafts read the project through the Specs tools, at the chat's address
+    mcpUrl: deps.config.specsAgent.mcpUrl,
   }
 }

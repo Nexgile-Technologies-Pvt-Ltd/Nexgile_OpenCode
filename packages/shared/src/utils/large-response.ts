@@ -173,12 +173,25 @@ export function isGuideRead(toolName: string | undefined, input: Record<string, 
 }
 
 /**
+ * KB-1.2: a page of a Specs knowledge file, read through the Specs source of an Ask the agent chat (`specs-chat-…`) or
+ * of a Draft or Refine job (`specs-job-…`). HND-01 pages `read_knowledge_file` at 50,000 characters (about 12,500
+ * tokens, over the usual cap) so that an agent reads a whole handbook page by page and cites what it found; a summary
+ * of a page drops the facts it was read for, and the cursor to the next page. Pages get the guide cap.
+ */
+const SPECS_KNOWLEDGE_READ = /^mcp__specs-(?:chat|job)-[a-z0-9]{12}__read_knowledge_file$/;
+
+/** Whether a tool call reads a page of a Specs knowledge file (see {@link SPECS_KNOWLEDGE_READ}). */
+export function isSpecsKnowledgeRead(toolName: string | undefined): boolean {
+  return typeof toolName === 'string' && SPECS_KNOWLEDGE_READ.test(toolName);
+}
+
+/**
  * The summarization threshold for one tool result: {@link tokenLimitFor}, raised to the guide cap
- * when the call reads one of the app's guides.
+ * when the call reads one of the app's guides or a page of a Specs knowledge file.
  */
 export function resultTokenLimit(contextWindow: number | undefined, toolName?: string, input?: Record<string, unknown>): number {
   const usual = tokenLimitFor(contextWindow);
-  if (!isGuideRead(toolName, input)) return usual;
+  if (!isGuideRead(toolName, input) && !isSpecsKnowledgeRead(toolName)) return usual;
   const guide = contextWindow && contextWindow > 0 ? Math.min(GUIDE_TOKEN_LIMIT, Math.floor(contextWindow * GUIDE_CONTEXT_FRACTION)) : GUIDE_TOKEN_LIMIT;
   return Math.max(usual, guide);
 }
@@ -692,7 +705,9 @@ export async function guardLargeResult(
   // 3. Existing size check + summarize flow (model-aware when contextWindow provided).
   // Use density-aware estimate so base64-heavy text (MIME, JSON-embedded binary)
   // can't slip past the 4-chars/token heuristic and poison conversation context.
-  if (estimateTokensDensityAware(text) <= tokenLimitFor(opts.contextWindow)) return null;
+  // A guide or a Specs knowledge page gets the guide cap here too (the MCP pool guards
+  // before the agent's own check, and would otherwise summarize what that check lets through).
+  if (estimateTokensDensityAware(text) <= resultTokenLimit(opts.contextWindow, opts.toolName, opts.input)) return null;
   const result = await handleLargeResponse({
     text,
     sessionPath: opts.sessionPath,

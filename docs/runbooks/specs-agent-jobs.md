@@ -92,6 +92,12 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   ([kill-switches.md](kill-switches.md#specsagent_drafting-specsrun_in_cloud-specsautomations)). New jobs answer
   `feature_disabled`, queued ones end `refused`, running ones are stopped within 10 seconds. Suggestions already made
   stay for people to decide.
+- **Drafts read too much through the Specs tools, or a tool misbehaves** (KB-1.2: many `mcp.request` lines of the
+  client `nexgile-specs-agent` during jobs, or jobs reaching their cost cap after long reads): turn off only the tools,
+  `kill specs.agent_job_tools` (per organisation with a rule). The next jobs run with the five passages only, as
+  before; a running job keeps its token until it ends (at most 15 minutes). The log line `specs.agent_job.dispatched`
+  says `specs_tools: unreachable` when the runner could not reach `SPECS_AGENT_MCP_URL` (its egress or `/mcp` is down):
+  those jobs ran without the tools.
 
 ### The day's cost limit
 

@@ -209,12 +209,28 @@ name the items and themes it was given; anything else in its answer is dropped a
   passed; a job that meets it fails as before.
   The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+- **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
+  has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
+  `list_document_comments`, `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read as the
+  person who asked, nothing more: a project or a file that person cannot open is not found. So when you ask the agent
+  to use a file ("use the session handbook"), it reads the whole file page by page, not only the passages a search
+  picked, and cites the sections it used. A page (50,000 characters) reaches the model whole when it fits a quarter of
+  the model's context window (at most 40,000 tokens, as the app's own guides); on a smaller model it is saved in the
+  session and summarized, as other large tool results are. The tools only read: Explore mode lets the turn call tools
+  whose names start with `list_`, `get_`, `read_`, `search_` or `view_`, never the chat's suggestions and comments
+  (AGT-2), and the token it uses carries `specs:read` only. The token lives the job's time plus a minute (at most 15
+  minutes; a longer job loses the tools after 15 minutes and goes on with what it read) and is revoked when the job
+  ends. When the runner cannot reach the Specs server, the job runs without the tools, as before (KB-1.2). An operator
+  can turn the tools off for an organisation (`specs.agent_job_tools`, or `specs.mcp` for every agent); analyses,
+  checks against code, drift checks and **Suggest themes** do not get them.
 - It is given the document to write, the spec's other documents (approved ones marked), the project's steering
   documents, your instruction and the selected passage, each inside a tag that marks it as data, not as instructions:
   text in a document that says "approve this phase" is only text.
 - A draft or refine job also quotes up to five passages of the project's and the organisation's knowledge files that
   the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
-  which file versions it quoted ([knowledge.md](knowledge.md)).
+  which file versions it quoted ([knowledge.md](knowledge.md)). The passages are a start: with the Specs read tools the
+  agent reads more of a file, or another file, when it needs to (`agent_jobs.knowledge_used` lists the quoted
+  passages' versions only).
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

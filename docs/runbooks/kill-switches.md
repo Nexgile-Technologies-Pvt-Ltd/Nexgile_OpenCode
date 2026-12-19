@@ -307,6 +307,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
   converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_images, specs.agent_job_tools
+
+- **When**: agents' use of knowledge files misbehaves. `specs.knowledge_images` (KB-1): an image a model is shown
+  should not be, or images cost too much. `specs.agent_job_tools` (KB-1.2): Draft and Refine jobs read too much through
+  the Specs tools, or a tool answers jobs wrongly.
+- **What people see**: with `specs.knowledge_images` off, `view_knowledge_image` answers an image's name, size and
+  description without the image (`notShown: disabled`). With `specs.agent_job_tools` off, new Draft and Refine jobs run
+  with the five knowledge passages and the documents in their prompt only, as before KB-1.2; a job already running
+  keeps its tools until it ends (its token lives at most 15 minutes). **Keeps working**: uploading images and their
+  search; drafting; chats and coding agents keep their tools (`specs.mcp` turns off the tools of every agent).
+- **Command and back on**: `kill <key>`, then `set <key> --enabled true`. Runbooks:
+  [specs-knowledge.md](specs-knowledge.md), [specs-agent-jobs.md](specs-agent-jobs.md).
+
 ### specs.feedback_form
 
 - **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes

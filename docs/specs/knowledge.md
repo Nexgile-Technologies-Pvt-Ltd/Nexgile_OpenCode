@@ -33,13 +33,17 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## What agents can see
 
 - **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
-  organisation's files as the person who asked, and quotes up to five passages in its prompt. Its suggestions cite
-  them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions it quoted. Files
-  linked to the document come first.
-- **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)) and **Ask the agent** chats have
-  three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only what the
-  person who connected them (or who asks) may read. A work item's agent brief has a "Reference files" section naming
-  the files linked to the item, with their ids.
+  organisation's files as the person who asked, and quotes up to five passages in its prompt, each with its file's id.
+  Its suggestions cite them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions
+  it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
+  below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
+  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
+- **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
+  drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
+  what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
+  brief has a "Reference files" section naming the files linked to the item, with their ids. In a chat or a draft, a
+  page of `read_knowledge_file` (50,000 characters) reaches the model whole, not summarized, when it fits a quarter of
+  the model's context window.
 - Agents read a file's converted text, never the file itself, with one exception: **images**. `view_knowledge_image`
   gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.

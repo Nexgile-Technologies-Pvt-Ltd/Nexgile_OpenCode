@@ -50,6 +50,9 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)).
+  Draft and Refine jobs read through the same client since KB-1.2, with a `specs:read` token of the person who asked
+  that lives the job's time (at most 15 minutes), lists the read tools only and is revoked when the job ends
+  ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client". The item's history and comments name the client

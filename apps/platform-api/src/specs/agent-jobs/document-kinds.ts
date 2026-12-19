@@ -203,6 +203,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(job.instruction ? { instruction: job.instruction } : {}),
         ...(job.selection && kind === 'refine' ? { selection: job.selection } : {}),
         repositoryAvailable: ctx.repositoryAvailable,
+        // KB-1.2: the Specs read tools, so the agent reads whole knowledge files and documents when it needs them
+        ...(ctx.specsTools ? { tools: ctx.specsTools } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
@@ -212,7 +214,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const knowledgeSearch = job.requestedBy
         ? { projectId: job.projectId, viewerId: job.requestedBy, specName: input.specName, title: doc.title, intro: (steering ? doc : documents[0])?.markdown ?? '', ...(job.instruction ? { instruction: job.instruction } : {}), documentId: doc.id }
         : undefined
-      const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}) }
+      const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}), ...(ctx.specsTools ? { specsTools: true } : {}) }
       // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
       if (job.target !== 'design' || !ctx.repositoryAvailable) return plan
       const query = codeQueryOf(input.specName, documents)

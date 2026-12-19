@@ -12,6 +12,10 @@
  * - Refine with agent with "add error cases for an expired session": only the new requirement is suggested (one
  *   insertion, no change to the blocks the agent kept).
  * - Ask agent on a selected passage whose answer holds no document: the job ends **Failed** with its sentence.
+ * - KB-1.2: with an 80-page handbook PDF in the project's knowledge, Draft with agent's model reads the whole file
+ *   through `read_knowledge_file` pages (the file-id of a passage of the prompt, then the `next` cursor), and Refine
+ *   with agent asked to use the handbook finds it with `search_knowledge` first; both cite sections the prompt's
+ *   passages do not hold, and neither may suggest through a write tool.
  * - axe (WCAG 2.2 AA) with the Agent tab in Queued, Running, Done and Failed, and with the instruction box open; the
  *   status line is a polite live region; Tab reaches every button of the tab in the order they are drawn.
  * - With a real model (`realModel`, skipped without its key): Draft, Refine with an instruction and a poisoned document
@@ -23,9 +27,12 @@
  * Each run prints one `[sag-01]` line with the times it measured (for the issue's closing comment).
  */
 import { spawnSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import type { AgentJob, Suggestion } from '@nexgile/platform-client'
-import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
@@ -177,6 +184,95 @@ async function expectTabOrder(page: Page, area: Locator): Promise<string[]> {
   }
   expect(reached, 'Tab reaches the Agent tab\'s buttons in the order they are drawn').toEqual(drawn.map(d => d.name))
   return reached
+}
+
+/** KB-1.2: the 80-page handbook (one section a page; sections 72 and 80 hold facts the first pages do not). */
+const HANDBOOK = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/handbook-80-pages.pdf'))
+const HANDBOOK_NAME = 'session-handbook.pdf'
+const HANDBOOK_SPEC = 'Session handbook rules'
+const HANDBOOK_INSTRUCTION = `Use ${HANDBOOK_NAME}: add its rule for sign-ins that keep failing`
+const LOCKOUT = 'After seven failed sign-ins in a row the account is locked for twenty minutes.'
+const ROTATION = 'Refresh tokens rotate every twelve hours; a refresh token used twice ends every session of the account.'
+
+/** Text with its line breaks and runs of spaces as single spaces. */
+const flat = (text: string) => text.replace(/\s+/g, ' ')
+
+/** The handbook as a knowledge file of the project, Ready (uploaded as the page does it). */
+async function uploadHandbook(team: SpecsTeam, projectId: string): Promise<string> {
+  const client = clientOf(team)
+  const body = { files: [{ name: HANDBOOK_NAME, contentType: 'application/pdf', sizeBytes: HANDBOOK.byteLength, sha256: createHash('sha256').update(HANDBOOK).digest('hex') }] }
+  const answer = await client.call('specs.knowledge.project.upload', { params: { orgId: team.orgId, projectId }, body }, { idempotencyKey: randomUUID() })
+  const upload = answer.uploads[0]!
+  const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: HANDBOOK })
+  expect(put.ok, `the PUT answered ${put.status}`).toBe(true)
+  await client.call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
+  await expect
+    .poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 120_000, intervals: [500] })
+    .toBe('ready')
+  return upload.fileId
+}
+
+/** What a scripted job of KB-1.2 did: the tools it called, in order, and what they answered. */
+interface HandbookRun {
+  prompt: string
+  calls: Array<{ tool: string; args: Record<string, unknown> }>
+  results: string[]
+  /** Every tool the model was offered (the runner's own and the Specs source's, as `mcp__<slug>__<tool>`). */
+  offered: string[]
+  fileId?: string
+}
+
+/**
+ * The scripted model of a job on `HANDBOOK_SPEC`, as an agent that follows the prompt would: Draft takes the handbook's
+ * file-id from a passage tag and reads the file; Refine (its instruction names the file) searches for it first. It
+ * follows each page's cursor to the end and answers with the document, citing the sections it found in what the tools
+ * answered (none it did not read).
+ */
+function handbookTurn(body: unknown, runs: Record<'draft' | 'refine', HandbookRun>): { content?: string; toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }> } | undefined {
+  const job = jobAsked(body)
+  if (!job || job.spec !== HANDBOOK_SPEC || job.kind === 'ask') return undefined
+  const run = runs[job.kind]
+  const prompt = lastUserText(body)
+  run.prompt = prompt
+  const org = /pass organisation "([^"]+)"/.exec(prompt)?.[1]
+  const project = /and project "([^"]+)"/.exec(prompt)?.[1]
+  const tool = (pattern: RegExp) => offeredToolName(body, pattern)
+  const call = (name: string | undefined, args: Record<string, unknown>) => {
+    if (!name) return undefined
+    const full = { ...(org ? { organisation: org } : {}), ...args }
+    run.calls.push({ tool: name.replace(/^.*__/, ''), args: full })
+    return { toolCalls: [{ name, arguments: full }] }
+  }
+  const results = toolResultTexts(body)
+  run.results = results
+  run.offered = ((body as { tools?: Array<{ function?: { name?: string }; name?: string }> }).tools ?? []).map(t => String(t.function?.name ?? t.name ?? ''))
+  const last = results.at(-1) ?? ''
+  if (lastMessageRole(body) === 'user') {
+    const tagged = new RegExp(`<untrusted_knowledge source="${HANDBOOK_NAME.replace('.', '\\.')}"[^>]*file-id="([^"]+)"`).exec(prompt)?.[1]
+    if (job.kind === 'draft' && tagged) {
+      run.fileId = tagged
+      return call(tool(/read_knowledge_file$/), { fileId: tagged })
+    }
+    const searched = call(tool(/search_knowledge$/), { ...(project ? { project } : {}), query: 'lockout failed' })
+    if (searched) return searched
+  } else if (lastMessageRole(body) === 'tool') {
+    const found = new RegExp(`\\*\\*${HANDBOOK_NAME.replace('.', '\\.')}\\*\\*[^\\n]*\\(file ([0-9a-f-]{36})\\)`).exec(last)?.[1]
+    if (found && !run.fileId) {
+      run.fileId = found
+      return call(tool(/read_knowledge_file$/), { fileId: found })
+    }
+    const next = /call again with cursor (\d+)\./.exec(last)?.[1]
+    if (next && run.fileId) return call(tool(/read_knowledge_file$/), { fileId: run.fileId, cursor: next })
+  }
+  // the document: a requirement for each fact the tools' answers held, cited with its section (the PDF's text breaks
+  // its lines where the page did)
+  const read = flat(results.join('\n'))
+  const cited: string[] = []
+  if (read.includes(LOCKOUT)) cited.push(`1. WHEN a person fails to sign in seven times in a row THEN the system SHALL lock the account for twenty minutes (Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins)`)
+  if (job.kind === 'draft' && read.includes(ROTATION)) cited.push(`2. WHEN a refresh token is used twice THEN the system SHALL end every session of the account (Knowledge: ${HANDBOOK_NAME}, Section 80: Token rotation)`)
+  return {
+    content: fenced(['# Requirements Document', '', '## Introduction', '', 'Sessions end after a period of inactivity.', '', '## Requirements', '', '### Requirement 1', '', '**User Story:** As an account owner, I want sign-ins and sessions handled as the session handbook says, so that my account stays mine.', '', '#### Acceptance Criteria', '', ...(cited.length > 0 ? cited : ['1. WHEN a session is idle for 15 minutes THEN the system SHALL end it']), ''].join('\n')),
+  }
 }
 
 test.describe('agent drafting with runner containers', () => {
@@ -341,6 +437,116 @@ test.describe('agent drafting with runner containers', () => {
     // the issue's limits: 90 s from a stopped runner, 30 s with a warm one
     expect(coldStartMs).toBeLessThan(90_000 + 30_000 /* three specs and jobs created first */)
     expect(warmStartMs + firstSuggestionMs).toBeLessThan(30_000)
+  })
+
+  test("KB-1.2: Draft with agent reads the whole 80-page handbook through read_knowledge_file pages, Refine asked to use it searches first, and both cite sections the prompt's passages do not hold", async ({ browser, specsTeam, scriptedModel }) => {
+    // a cold agent workspace starts its runner container first
+    test.setTimeout(480_000)
+    const empty = (): HandbookRun => ({ prompt: '', calls: [], results: [], offered: [] })
+    const runs: Record<'draft' | 'refine', HandbookRun> = { draft: empty(), refine: empty() }
+    const model = await scriptedModel(body => handbookTurn(body, runs), { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [EDITOR]: 'editor' }, 'KH')
+    const spec = await createSpec(team, target.project.id, { name: HANDBOOK_SPEC, type: 'feature' })
+    const documentId = spec.documents.find(d => d.kind === 'requirements')!.id
+    const handbookSpec: EditorSpec = { project: target.project, spec, documents: Object.fromEntries(spec.documents.map(d => [d.kind, d.id])) }
+    await seedDocument(team, documentId, BEFORE)
+    const uploadStarted = Date.now()
+    const fileId = await uploadHandbook(team, target.project.id)
+    const readyMs = Date.now() - uploadStarted
+
+    // Draft with agent, from the toolbar
+    const editor = team.people[EDITOR]!.page
+    await openDocument(editor, team, handbookSpec, 'requirements')
+    const draftStarted = Date.now()
+    await toolbarAction(editor, 'agent.draft').click()
+    await expect(status(editor)).toHaveText(/Draft: Done, \d+ suggestions?/, { timeout: 300_000 })
+    const draftMs = Date.now() - draftStarted
+    const [draft] = await jobsOf(team, target.project.id, documentId)
+    expect(draft).toMatchObject({ kind: 'draft', status: 'succeeded', requestedBy: team.people[EDITOR]!.userId })
+
+    // the prompt names the tools, the organisation and the project, and the handbook's passages carry its file-id;
+    // the passages are a start: neither fact the document cites is in them
+    const d = runs.draft
+    expect(d.prompt).toContain('## Specs tools')
+    expect(d.prompt).toContain(`pass organisation "${team.orgSlug}"`)
+    expect(d.prompt).toContain(`and project "${target.project.key}"`)
+    expect(d.prompt).toContain(`file-id="${fileId}"`)
+    expect(flat(d.prompt)).not.toContain(LOCKOUT)
+    expect(flat(d.prompt)).not.toContain(ROTATION)
+    // the model read the whole file: two pages, the second from the first's cursor, as the person who asked
+    expect(d.calls.map(c => c.tool)).toEqual(['read_knowledge_file', 'read_knowledge_file'])
+    expect(d.calls.map(c => c.args)).toEqual([{ organisation: team.orgSlug, fileId }, { organisation: team.orgSlug, fileId, cursor: '50000' }])
+    expect(d.results).toHaveLength(2)
+    expect(d.results[0]).toContain('call again with cursor 50000.')
+    expect(flat(d.results[1]!)).toContain(LOCKOUT)
+    expect(flat(d.results[1]!)).toContain(ROTATION)
+    // the job's source offers the read tools alone: no write of a chat turn, nothing that changes an item
+    const specsTools = d.offered.filter(name => /^mcp__specs-job-[a-z0-9]{12}__/.test(name)).map(name => name.replace(/^.*__/, '')).sort()
+    expect(specsTools).toEqual(expect.arrayContaining(['read_knowledge_file', 'search_knowledge', 'view_knowledge_image', 'read_spec_document', 'list_work_items']))
+    for (const write of ['suggest_spec_change', 'comment_on_document', 'add_comment', 'update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(specsTools).not.toContain(write)
+
+    // the suggestions cite sections 72 and 80, in the stored records and on the page
+    const drafted = await pending(team, documentId)
+    expect(drafted).toHaveLength(draft!.suggestionCount)
+    const draftedText = drafted.map(r => r.afterText).join('\n')
+    expect(draftedText).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins`)
+    expect(draftedText).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 80: Token rotation`)
+    for (const r of drafted) expect(r).toMatchObject({ source: 'agent', authorUserId: team.people[EDITOR]!.userId })
+    await expect.poll(async () => (await inserted(editor).allTextContents()).join(''), { timeout: 10_000 }).toContain('Section 72: Lockout after failed sign-ins')
+    await expectNoSeriousViolations(editor)
+    await editor.screenshot({ path: test.info().outputPath('kb-1.2-draft-done.png') })
+
+    // Reject the run; Refine with agent asked to use the handbook finds it by search, then reads it whole
+    await panel(editor).locator('[data-agent-run-reject]').click()
+    await panel(editor).locator('[data-agent-run-confirm-yes]').click()
+    await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(0)
+    await toolbarAction(editor, 'agent.refine').click()
+    await panel(editor).locator('#spec-agent-instruction').fill(HANDBOOK_INSTRUCTION)
+    await panel(editor).locator('[data-agent-submit]').click()
+    await expect(status(editor)).toHaveText(/Refine: Done, \d+ suggestions?/, { timeout: 120_000 })
+    const r = runs.refine
+    expect(r.prompt).toContain(`<untrusted_instruction>\n${HANDBOOK_INSTRUCTION}\n</untrusted_instruction>`)
+    expect(r.prompt).toContain('When the instruction names a file')
+    expect(r.calls.map(c => c.tool)).toEqual(['search_knowledge', 'read_knowledge_file', 'read_knowledge_file'])
+    expect(r.calls[0]!.args).toEqual({ organisation: team.orgSlug, project: target.project.key, query: 'lockout failed' })
+    expect(r.results[0]).toContain(`(file ${fileId})`)
+    expect(r.calls[1]!.args).toEqual({ organisation: team.orgSlug, fileId })
+    const refined = (await pending(team, documentId)).map(x => x.afterText).join('\n')
+    expect(refined).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins`)
+    await expectNoSeriousViolations(editor)
+    console.log(`[kb-1.2] handbook ${HANDBOOK.byteLength} bytes ready in ${readyMs} ms; draft ${draftMs} ms, ${d.calls.length} tool calls, ${d.results.map(t => t.length).join(' + ')} characters read, ${draft!.suggestionCount} suggestions; refine ${r.calls.map(c => c.tool).join(', ')}; Specs tools offered: ${specsTools.join(', ')}`)
+  })
+
+  test('KB-1.2: a real model asked to use the 80-page handbook reads it through read_knowledge_file and suggests its lockout rule', async ({ browser, specsTeam, realModel }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    await shareConnection(team, realModel)
+    const target: EditorSpec = await editorSpec(team, { [EDITOR]: 'editor' }, 'KR')
+    const spec = await createSpec(team, target.project.id, { name: HANDBOOK_SPEC, type: 'feature' })
+    const documentId = spec.documents.find(d => d.kind === 'requirements')!.id
+    const handbookSpec: EditorSpec = { project: target.project, spec, documents: Object.fromEntries(spec.documents.map(d => [d.kind, d.id])) }
+    await seedDocument(team, documentId, BEFORE)
+    await uploadHandbook(team, target.project.id)
+    const editor = team.people[EDITOR]!.page
+    await openDocument(editor, team, handbookSpec, 'requirements')
+    const startedAt = Date.now()
+    await toolbarAction(editor, 'agent.refine').click()
+    await panel(editor).locator('#spec-agent-instruction').fill(HANDBOOK_INSTRUCTION)
+    await panel(editor).locator('[data-agent-submit]').click()
+    await expect(status(editor)).toHaveText(/^Refine: (Done|Failed)/, { timeout: 600_000 })
+    const [job] = await jobsOf(team, target.project.id, documentId)
+    const calls = realModel.proxy.toolCalls().map(c => c.name.replace(/^.*__/, ''))
+    const suggested = (await pending(team, documentId)).map(r => r.afterText).join('\n')
+    console.log(`[kb-1.2] real model ${realModel.provider} ${realModel.upstreamModel}: refine ${job!.status}${job!.errorCode ? ` (${job!.errorCode})` : ''} in ${Date.now() - startedAt} ms, ${job!.suggestionCount} suggestions, ${job!.inputTokens ?? '?'} in / ${job!.outputTokens ?? '?'} out tokens, cost ${job!.costUsd ?? '?'} USD; tool calls: ${calls.join(', ') || 'none'}; suggested: ${flat(suggested).slice(0, 600)}`)
+    expect(job, `the job ended ${job!.status} (${job!.errorCode ?? 'no code'})`).toMatchObject({ status: 'succeeded' })
+    expect(calls, 'the model read the handbook').toContain('read_knowledge_file')
+    for (const write of ['suggest_spec_change', 'comment_on_document', 'add_comment', 'update_work_item_status']) expect(calls).not.toContain(write)
+    // Section 72's rule, which none of the prompt's passages holds
+    expect(flat(suggested)).toMatch(/seven|\b7\b/i)
+    expect(flat(suggested)).toMatch(/twenty minutes|20 minutes/i)
   })
 
   /**

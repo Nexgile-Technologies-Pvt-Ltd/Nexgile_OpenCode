@@ -20,7 +20,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentJobTools, SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
@@ -66,7 +66,13 @@ export interface AgentJobsEnv {
   logger: Logger
   metrics: AgentJobsMetrics
   /** OPS-16: `specs.agent_drafting` for the organisation (and the person who asked). */
-  flagEnabled: (key: 'specs.agent_drafting', ctx: { orgId: string; userId?: string }) => boolean
+  /** `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch. */
+  flagEnabled: (key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /**
+   * KB-1.2: the Specs MCP address a job's runner session reads the project through (`SPECS_AGENT_MCP_URL`, the chat's);
+   * without it, jobs run without the Specs tools.
+   */
+  mcpUrl?: string
   /** PLT-11's quotas (`specs.agent_jobs.daily`); without them only this issue's own limits apply. */
   quotas?: Pick<QuotaService, 'check' | 'refusal'>
   /** PLT-11's usage recorder (`specs.agent_jobs`). */
@@ -180,11 +186,23 @@ export interface AgentJobRequestPlan {
    * has repositories: the runner runs it in its temporary folder.
    */
   noFiles?: boolean
+  /**
+   * KB-1.2: the turn gets the Specs read tools (`AgentJobBuildContext.specsTools` was given and the kind's prompt names
+   * them): the dispatcher issues a `specs:read` token of the person who asked for the job's time and sends it as the
+   * request's `mcp`, and revokes it when the job ends.
+   */
+  specsTools?: boolean
 }
 
 export interface AgentJobBuildContext {
   /** Whether the project's agent workspace has a checkout of a connected repository. */
   repositoryAvailable: boolean
+  /**
+   * KB-1.2: the Specs read tools a kind may give its turn (the organisation's slug and the project's key its prompt
+   * names); null while `specs.agent_job_tools` or `specs.mcp` is off, or without an MCP address. Draft and refine use
+   * them; a kind that ignores them runs without tools.
+   */
+  specsTools?: SpecAgentJobTools | null
 }
 
 /** What a kind's `onResult` answers: the suggestions made and skipped, or why the job failed. */

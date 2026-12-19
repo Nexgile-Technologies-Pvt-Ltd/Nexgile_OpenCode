@@ -28,12 +28,10 @@
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
 import { execFile } from 'child_process'
-import { existsSync, readdirSync, statSync, writeFileSync } from 'fs'
+import { existsSync, statSync } from 'fs'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { deleteSource, getSourceCredentialManager, getSourcePath, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
-import type { FolderSourceConfig } from '@nexgile/shared/sources'
 import {
   checkSpecAgentChatRequest,
   SPEC_AGENT_CHAT_IDLE_MS,
@@ -49,7 +47,10 @@ import {
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
+import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
+
+export { probeSpecsMcp, type McpProbe }
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.AGENT_CHAT_SEND,
@@ -61,15 +62,12 @@ export const AGENT_CHAT_COST_POLL_MS = 2_000
 /** Text deltas are pushed at most this often. */
 export const AGENT_CHAT_DELTA_MS = 100
 /** How long the MCP check may take. */
-export const AGENT_CHAT_PROBE_MS = 5_000
+export const AGENT_CHAT_PROBE_MS = SPECS_MCP_PROBE_MS
 /** Extra time `waitForTurnReply` gives a turn after `timeoutMs` (the turn's own timer stops it first). */
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
 
 type ChatSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
-
-/** Whether the Specs MCP server answers `initialize` with the token (true: the tools can be used). */
-export type McpProbe = (mcp: { url: string; token: string }, timeoutMs: number) => Promise<boolean>
 
 /** `HEAD` of a checkout, or null when it cannot be read. */
 export type CommitReader = (folder: string) => Promise<string | null>
@@ -106,23 +104,6 @@ let keptChats: ReadonlyMap<string, KeptChat> | null = null
 export function specAgentChatSessions(): { kept: number; running: number } {
   const all = [...(keptChats?.values() ?? [])]
   return { kept: all.length, running: all.filter((c) => c.running).length }
-}
-
-/** `initialize` on the server's address with the token; any 2xx answer within `timeoutMs` is reachable. */
-export const probeSpecsMcp: McpProbe = async (mcp, timeoutMs) => {
-  try {
-    const res = await fetch(mcp.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${mcp.token}` },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'nexgile-specs-agent', version: '1' } } }),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    await res.body?.cancel().catch(() => {})
-    return res.status >= 200 && res.status < 300
-  } catch {
-    return false
-  }
 }
 
 /** `git rev-parse HEAD` in the folder (5 s), the 40 or 64 hex digits, else null. */
@@ -165,58 +146,21 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
 
   // ── the chat's source ─────────────────────────────────────────────────────
 
-  async function removeSource(root: string, slug: string): Promise<void> {
-    const source = loadSource(root, slug)
-    if (source) {
-      try {
-        await getSourceCredentialManager().delete(source)
-      } catch (err) {
-        log.warn(`SPECS_AGENT_CHAT: source ${slug} credential not removed: ${errName(err)}`)
-      }
-    }
-    deleteSource(root, slug)
-  }
+  const TAG = 'SPECS_AGENT_CHAT'
+  const removeSource = (root: string, slug: string) => removeSpecsMcpSource(root, slug, log, TAG)
+  const saveToken = saveSpecsMcpToken
 
   /** Removes `specs-chat-*` sources no kept chat uses (left by a runner that stopped while it kept them). */
   async function sweep(root: string): Promise<void> {
     if (swept.has(root)) return
     swept.add(root)
-    const dir = join(root, 'sources')
-    if (!existsSync(dir)) return
-    const inUse = new Set([...chats.values()].map((c) => c.slug))
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith(SOURCE_PREFIX) || inUse.has(entry.name) || [...starting.keys()].some((id) => specAgentChatSourceSlug(id) === entry.name)) continue
-      await removeSource(root, entry.name).catch((err) => log.warn(`SPECS_AGENT_CHAT: leftover source ${entry.name} not removed: ${errName(err)}`))
-    }
-  }
-
-  async function saveToken(root: string, slug: string, token: string): Promise<void> {
-    const source = loadSource(root, slug)
-    if (!source) throw new Error('The chat\'s source is gone.')
-    await getSourceCredentialManager().save(source, { value: token, tokenType: 'Bearer' })
+    const inUse = (name: string) => [...chats.values()].some((c) => c.slug === name) || [...starting.keys()].some((id) => specAgentChatSourceSlug(id) === name)
+    await sweepSpecsMcpSources(root, SOURCE_PREFIX, inUse, log, TAG)
   }
 
   /** The chat's MCP source: config, read-only tool patterns, and the token. A source of that name left over is replaced. */
-  async function makeSource(root: string, slug: string, mcp: { url: string; token: string }): Promise<void> {
-    if (existsSync(getSourcePath(root, slug))) await removeSource(root, slug)
-    const at = now()
-    const config: FolderSourceConfig = {
-      id: `${slug}_${at.toString(36)}`,
-      name: 'Specs (Ask the agent)',
-      slug,
-      enabled: true,
-      provider: 'nexgile-specs',
-      type: 'mcp',
-      mcp: { transport: 'http', url: mcp.url, authType: 'bearer' },
-      isAuthenticated: true,
-      icon: '💬',
-      createdAt: at,
-      updatedAt: at,
-    }
-    saveSourceConfig(root, config)
-    writeFileSync(join(getSourcePath(root, slug), 'permissions.json'), `${JSON.stringify({ allowedMcpPatterns: [...SPEC_AGENT_CHAT_TOOL_PATTERNS] }, null, 2)}\n`)
-    await saveToken(root, slug, mcp.token)
-  }
+  const makeSource = (root: string, slug: string, mcp: { url: string; token: string }) =>
+    makeSpecsMcpSource(root, slug, mcp, { name: 'Specs (Ask the agent)', icon: '💬', patterns: SPEC_AGENT_CHAT_TOOL_PATTERNS }, now(), log, TAG)
 
   /** Removes a kept chat's session and source (idle, failed, or replaced). */
   async function close(kept: KeptChat): Promise<void> {

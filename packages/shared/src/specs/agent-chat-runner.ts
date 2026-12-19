@@ -203,16 +203,24 @@ export function specAgentChatSourceSlug(chatId: string): string {
 export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = ['suggest_spec_change', 'comment_on_document', 'add_comment'];
 
 /**
- * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
- * app to `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`), and
- * the write tools of AGT-2 by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's
- * scopes refuse the rest anyway.
+ * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
+ * `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
+ * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews.
  */
-export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
+export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
   '(?<=__)list_[a-z_]+$',
   '(?<=__)get_[a-z_]+$',
   '(?<=__)read_[a-z_]+$',
   '(?<=__)search_[a-z_]+$',
   '(?<=__)view_[a-z_]+$',
+];
+
+/**
+ * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
+ * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), and the write tools of AGT-2 by exact
+ * name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes refuse the rest anyway.
+ */
+export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
+  ...SPEC_AGENT_READ_TOOL_PATTERNS,
   ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
 ];

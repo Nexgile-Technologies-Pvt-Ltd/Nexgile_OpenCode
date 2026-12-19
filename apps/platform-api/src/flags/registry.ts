@@ -289,6 +289,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/view-knowledge-image.ts (each call, per organisation)',
   },
   {
+    key: 'specs.agent_job_tools',
+    description:
+      "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-19',
+    enforcedIn: 'specs/agent-jobs/dispatcher.ts (each dispatch, per organisation and the person who asked)',
+  },
+  {
     key: 'specs.drift_checks',
     description:
       "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",

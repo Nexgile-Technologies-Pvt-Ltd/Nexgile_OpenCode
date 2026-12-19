@@ -94,7 +94,8 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
     const used = new Map<string, KnowledgeUsed>()
     for (const h of hits) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
     return {
-      snippets: hits.map((h) => ({ source: h.name, ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}), text: h.snippet })),
+      // KB-1.2: the file's id, so a job with the Specs tools can read the whole file (shown only to such a job)
+      snippets: hits.map((h) => ({ source: h.name, ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}), text: h.snippet, fileId: h.fileId })),
       used: [...used.values()],
     }
   }

@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from 'bun:test'
-import { GUIDE_TOKEN_LIMIT, isGuideRead, resultTokenLimit, tokenLimitFor, TOKEN_LIMIT } from '../large-response.ts'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { GUIDE_TOKEN_LIMIT, guardLargeResult, isGuideRead, isSpecsKnowledgeRead, resultTokenLimit, tokenLimitFor, TOKEN_LIMIT } from '../large-response.ts'
 
 /** The app's guides are read whole: a summary of the design guide drops the rules it was read for. */
 describe('isGuideRead', () => {
@@ -44,5 +47,54 @@ describe('resultTokenLimit', () => {
   })
   it('the ~13k-token artifacts guide is under the cap on a 200k window', () => {
     expect(resultTokenLimit(200_000, 'read', { path: '/h/.nexgile/docs/artifacts.md' })).toBeGreaterThan(13_000)
+  })
+})
+
+/**
+ * KB-1.2: a page of a Specs knowledge file (HND-01 pages them at 50,000 characters, about 12,500 tokens) is read whole
+ * through a chat's or a job's Specs source; the MCP pool guards before the agent, with no window, so the page must get
+ * through there too.
+ */
+describe('a page of a Specs knowledge file (KB-1.2)', () => {
+  const JOB = 'mcp__specs-job-0a1b2c3d4e5f__read_knowledge_file'
+  const CHAT = 'mcp__specs-chat-9f8e7d6c5b4a__read_knowledge_file'
+  // the handbook's first page: 50,000 characters of words, then the cursor line
+  const page = `${'Sessions end after a period of inactivity; the details are in the later sections. '.repeat(610).slice(0, 50_000)}\n\n_(49146 more characters: call again with cursor 50000.)_`
+  let sessionPath = ''
+  beforeEach(() => { sessionPath = mkdtempSync(join(tmpdir(), 'kb12-large-')) })
+  afterEach(() => rmSync(sessionPath, { recursive: true, force: true }))
+
+  it('is a knowledge read only through a Specs source of a chat or a job', () => {
+    expect(isSpecsKnowledgeRead(JOB)).toBe(true)
+    expect(isSpecsKnowledgeRead(CHAT)).toBe(true)
+    // another server's tool of the same name, another Specs tool, a slug of another shape, no name
+    for (const name of ['mcp__acme-docs__read_knowledge_file', 'read_knowledge_file', 'mcp__specs-job-0a1b2c3d4e5f__read_spec_document', 'mcp__specs-job-0a1b2c3d4e5f__search_knowledge', 'mcp__specs-job-abc__read_knowledge_file', 'mcp__specs-job-0a1b2c3d4e5f__read_knowledge_file_v2', 'mcp__xspecs-job-0a1b2c3d4e5f__read_knowledge_file', undefined]) {
+      expect(isSpecsKnowledgeRead(name), String(name)).toBe(false)
+    }
+  })
+
+  it('gets the guide cap, bounded by the window, and the usual cap otherwise', () => {
+    expect(resultTokenLimit(undefined, JOB)).toBe(GUIDE_TOKEN_LIMIT)
+    expect(resultTokenLimit(64_000, JOB)).toBe(16_000)
+    expect(resultTokenLimit(128_000, CHAT)).toBe(32_000)
+    expect(resultTokenLimit(64_000, 'mcp__acme-docs__read_knowledge_file')).toBe(tokenLimitFor(64_000))
+  })
+
+  it('a 50,000-character page passes the guard whole, with its cursor; the same text from another tool is summarized', async () => {
+    expect(page.length).toBeGreaterThan(50_000)
+    const summarize = async () => 'ok'
+    // the MCP pool's call: no window
+    expect(await guardLargeResult(page, { sessionPath, toolName: JOB, input: { fileId: 'f' }, summarize })).toBeNull()
+    // the agent's call on a 64k-token model (DeepSeek's window)
+    expect(await guardLargeResult(page, { sessionPath, toolName: CHAT, input: { fileId: 'f' }, summarize, contextWindow: 64_000 })).toBeNull()
+    const other = await guardLargeResult(page, { sessionPath, toolName: 'mcp__acme-docs__read_knowledge_file', input: { fileId: 'f' }, summarize })
+    expect(other).toContain('summarized')
+    expect(other).not.toContain('call again with cursor 50000')
+  })
+
+  it('a page too big for a small window is still saved and summarized', async () => {
+    // 32k window: a quarter is 8,000 tokens, under the page's ~12,500
+    const small = await guardLargeResult(page, { sessionPath, toolName: JOB, input: { fileId: 'f' }, summarize: async () => 'ok', contextWindow: 32_000 })
+    expect(small).toContain('Full data saved to')
   })
 })

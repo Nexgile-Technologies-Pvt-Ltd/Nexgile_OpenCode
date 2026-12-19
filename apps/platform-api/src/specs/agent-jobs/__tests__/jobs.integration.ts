@@ -13,10 +13,18 @@
  * audit, metrics and usage, and that no instruction or answer text reaches a log, an audit row or a job payload.
  * SAG-02: knowledge snippets in a draft's prompt (linked files first, another project's never, none with the kill
  * switch off) and `agent_jobs.knowledge_used`.
+ * KB-1.2: the Specs read tools of a draft: a `specs:read` token of the person who asked in the request's `mcp`, which
+ * the fake runner uses on the world's real `/mcp` as the job's session would (it reads an 80-page PDF whole through
+ * `read_knowledge_file` pages and cites sections beyond the prompt's passages); read tools only; another project's file
+ * not found; the token revoked when the job ends (answer, failure, cancel, unreachable runner); none with the kill
+ * switches off.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
@@ -33,7 +41,7 @@ import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
+import { agentJobTokenSeconds, agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
 import { searchCodeAcross } from '../../../code-index/search.ts'
@@ -43,7 +51,9 @@ import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JO
 import { readJob, type AgentJobRow } from '../store.ts'
 import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
-import { createNote } from '../../../knowledge/files.ts'
+import { createNote, createUploads } from '../../../knowledge/files.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
+import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
 import { createLink } from '../../../knowledge/links.ts'
 import { INGEST_JOB } from '../../../knowledge/queue.ts'
@@ -81,8 +91,11 @@ const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
 const codeIndexFlag = { on: true }
 
-/** What the fake runner answers each `specs:runAgentJob` with (null: no answer, the turn keeps running). */
-let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = () => null
+/**
+ * What the fake runner answers each `specs:runAgentJob` with (null: no answer, the turn keeps running). KB-1.2: a
+ * promise is a turn that works first (it calls the Specs tools) and answers when it settles.
+ */
+let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null | Promise<Partial<SpecAgentJobResult> | null> = () => null
 /** Every request the fake runner got, in order. */
 const requests: SpecAgentJobRequest[] = []
 
@@ -152,8 +165,13 @@ beforeAll(async () => {
     requests.push(req)
     const sessionId = `session-${requests.length}`
     const out = script(req)
-    if (out) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, out, sessionId)]), 5)
-    return { sessionId }
+    const answer = (o: Partial<SpecAgentJobResult> | null) => {
+      if (o) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, o, sessionId)]), 5)
+    }
+    if (out instanceof Promise) void out.then(answer)
+    else answer(out)
+    // KB-1.2: a runner reached the Specs server for a request with mcp
+    return { sessionId, ...(req.mcp ? { toolsReachable: true } : {}) }
   })
   runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
   runners = createRunnerServices({
@@ -1180,8 +1198,13 @@ function restoreRunAgentJob(): void {
     requests.push(req)
     const sessionId = `session-${requests.length}`
     const out = script(req)
-    if (out) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, out, sessionId)]), 5)
-    return { sessionId }
+    const answer = (o: Partial<SpecAgentJobResult> | null) => {
+      if (o) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, o, sessionId)]), 5)
+    }
+    if (out instanceof Promise) void out.then(answer)
+    else answer(out)
+    // KB-1.2: a runner reached the Specs server for a request with mcp
+    return { sessionId, ...(req.mcp ? { toolsReachable: true } : {}) }
   })
 }
 
@@ -1594,7 +1617,8 @@ describe('knowledge snippets (SAG-02)', () => {
     const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })
     await dispatchAll()
     const prompt = requestOf(id)!.prompt
-    expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
+    // KB-1.2: with the Specs tools (this file's default), each passage carries its file's id
+    expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout" file-id="${mine}">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
     expect(prompt).toContain('(Knowledge: <file>, <section>)')
     expect(tags(prompt)).toEqual([`sessions-${word}.md`])
     expect(await usedOf(id)).toEqual([{ fileId: mine, version: 1 }])
@@ -1635,6 +1659,347 @@ describe('knowledge snippets (SAG-02)', () => {
     } finally {
       configureAgentJobs(env)
     }
+  })
+})
+
+// ── KB-1.2: the Specs read tools ───────────────────────────────────────────
+
+describe('the Specs read tools (KB-1.2)', () => {
+  const HANDBOOK_NAME = 'session-handbook.pdf'
+  const HANDBOOK = new Uint8Array(readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/handbook-80-pages.pdf')))
+  const ingest = createIngestHandler(() => ({
+    objects: w.deps.objects,
+    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
+    enabled: () => true,
+    auditSink: w.deps.auditSink,
+  }))
+  /** The handbook in the project's knowledge, and a file of a project the Editor cannot open. */
+  let handbook = ''
+  let hidden = ''
+  const orgSlug = () => c.orgA.slug
+  const INSTRUCTION = 'Use the session handbook PDF of the knowledge files: read it whole and follow its lockout and token rules.'
+  /** The draft the agent answers: it cites two sections of the handbook that no passage of the prompt holds. */
+  const CITED = [
+    '# Requirements Document: Session timeout',
+    '',
+    '## Introduction',
+    '',
+    'Sessions of the web app, as the session handbook sets them.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Lockout',
+    '',
+    '**User Story:** As an account owner, I want sign-in locked after repeated failures, so that guessing is slow.',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    `1. WHEN seven sign-ins fail in a row THEN THE system SHALL lock the account for twenty minutes (Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins)`,
+    `2. WHEN a refresh token is used twice THEN THE system SHALL end every session of the account (Knowledge: ${HANDBOOK_NAME}, Section 80: Token rotation)`,
+    '',
+  ].join('\n')
+
+  /** A PDF of `project` uploaded as the owner, its bytes PUT to the signed URL, completed and converted. */
+  async function uploadPdf(project: string, name: string, bytes: Uint8Array): Promise<string> {
+    const out = await w.t.db.withOrg(
+      A,
+      (tx) =>
+        createUploads(tx, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, project, [
+          { name, contentType: 'application/pdf', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') },
+        ]),
+      { userId: P.owner.userId },
+    )
+    const u = out.uploads[0]!
+    const put = await w.fetch(u.url, { method: 'PUT', headers: { ...u.headers, 'content-length': String(bytes.byteLength) }, body: bytes })
+    expect(put.status).toBe(200)
+    await w.t.db.withOrg(A, (tx) => w.deps.objects.complete(tx, u.objectId, P.owner.userId), { userId: P.owner.userId })
+    await w.deps.objects.verify(A, u.objectId)
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${u.fileId}`) as Array<{ id: string; payload: Record<string, unknown> }>
+    for (const j of jobs) {
+      expect(await ingest(j.payload, { orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })).toBe('ready')
+      await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
+    }
+    return u.fileId
+  }
+
+  /** An MCP client of the world's `/mcp` with the job's token, as the runner's session connects (request's address). */
+  async function mcpOf(mcp: { url: string; token: string }): Promise<Client> {
+    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(mcp.url), {
+        fetch: (url, init) => w.fetch(String(url), init),
+        requestInit: { headers: { Authorization: `Bearer ${mcp.token}` } },
+      }),
+    )
+    return client
+  }
+
+  type ToolAnswer = { isError?: boolean; structuredContent?: Record<string, unknown>; content?: Array<{ type: string; text?: string }> }
+  const callTool = async (client: Client, name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as ToolAnswer
+
+  /** The `initialize` answer of `/mcp` for a token (200 while it lives, 401 once revoked or expired). */
+  const initStatus = async (mcp: { url: string; token: string }) =>
+    (
+      await w.fetch(mcp.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${mcp.token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'probe', version: '1' } } }),
+      })
+    ).status
+
+  /** Live tokens of the internal client for a person (KB-1.2 issues one per job, revoked at its end). */
+  const liveTokens = async (userId: string) =>
+    Number(
+      ((await w.t.admin`
+        select count(*)::int as n from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+        where g.user_id = ${userId} and g.client_id = ${INTERNAL_AGENT_CLIENT_ID} and t.revoked_at is null and t.expires_at > now()`) as Array<{ n: number }>)[0]!.n,
+    )
+
+  beforeAll(async () => {
+    await cancelActive()
+    handbook = await uploadPdf(projectId, HANDBOOK_NAME, HANDBOOK)
+    hidden = await uploadPdf(otherProjectId, 'other-project-handbook.pdf', HANDBOOK)
+  }, 120_000)
+
+  test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {
+    const spec = await newSpec()
+    const before = await liveTokens(P.editor.userId)
+    const pages: Array<{ text: string; next: string | null; total: number }> = []
+    let tools: string[] = []
+    let writeAnswer: ToolAnswer | null = null
+    let suggestAnswer: ToolAnswer | null = null
+    let otherProject: ToolAnswer | null = null
+    let liveDuringTurn = -1
+    let turnError: unknown = null
+    /** What the turn did to find the handbook (set inside the turn). */
+    const found: { searched: string[] | null; fileId: string } = { searched: null, fileId: '' }
+    script = async (req) => {
+      try {
+        liveDuringTurn = await liveTokens(P.editor.userId)
+        // the tools offered to the token, on a connection of their own (the SDK checks a listed tool's error results
+        // against its success schema, which the calls below must not meet)
+        const lister = await mcpOf(req.mcp!)
+        try {
+          tools = (await lister.listTools()).tools.map((t) => t.name).sort()
+        } finally {
+          await lister.close()
+        }
+        const client = await mcpOf(req.mcp!)
+        try {
+          // the agent takes the file's id from a passage's tag, or finds the file with search_knowledge when the five
+          // passages a search picked are of other files (as here: earlier tests' notes match the instruction better)
+          let fileId = [...req.prompt.matchAll(/<untrusted_knowledge source="([^"]+)"[^>]* file-id="([0-9a-f-]{36})"/g)].find((m) => m[1] === HANDBOOK_NAME)?.[2]
+          if (!fileId) {
+            const answer = await callTool(client, 'search_knowledge', { organisation: orgSlug(), project: 'AGJ', query: '"session handbook"' })
+            expect(answer.isError).toBeUndefined()
+            const hits = (answer.structuredContent as { hits: Array<{ fileId: string; name: string }> }).hits
+            found.searched = hits.map((h) => h.name)
+            fileId = hits.find((h) => h.name === HANDBOOK_NAME)?.fileId
+          }
+          found.fileId = fileId ?? ''
+          let cursor: string | null = null
+          do {
+            const page = await callTool(client, 'read_knowledge_file', { organisation: orgSlug(), fileId, ...(cursor ? { cursor } : {}) })
+            expect(page.isError).toBeUndefined()
+            const content = page.structuredContent as { text: string; next: string | null; total: number }
+            pages.push(content)
+            cursor = content.next
+          } while (cursor && pages.length < 20)
+          // a document the agent asks to write is refused: the token reads only (the client's tools and its scope)
+          writeAnswer = await callTool(client, 'update_work_item_status', { organisation: orgSlug(), item: 'AGJ-1', status: 'done' }).catch((err: unknown) => ({ isError: true, content: [{ type: 'text', text: String(err) }] }))
+          // AGT-2's suggestions-only writes are a chat turn's (its token holds specs:write); a job's token has none
+          suggestAnswer = await callTool(client, 'suggest_spec_change', {
+            organisation: orgSlug(),
+            document: spec.docs.requirements!,
+            kind: 'insert',
+            quote: { exact: 'Requirements' },
+            text: 'KB12-REFUSED-SUGGESTION',
+            note: 'from the handbook',
+          }).catch((err: unknown) => ({ isError: true, content: [{ type: 'text', text: String(err) }] }))
+          // a project the person who asked cannot open: its file is not found
+          otherProject = await callTool(client, 'read_knowledge_file', { organisation: orgSlug(), fileId: hidden })
+        } finally {
+          await client.close()
+        }
+      } catch (err) {
+        turnError = err
+      }
+      return { reply: replyWith(CITED) }
+    }
+    const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: INSTRUCTION })).id
+    await dispatchAll()
+    expect(turnError).toBeNull()
+    const req = requestOf(id)!
+    // the request: the Specs address and a token of the Editor, kept out of every log (afterAll)
+    expect(req.mcp?.url).toBe(cfg.mcpUrl)
+    kept(req.mcp!.token)
+    expect(req.prompt).toContain('## Specs tools')
+    expect(req.prompt).toContain(`pass organisation "${orgSlug()}" (the organisation's slug) and project "AGJ"`)
+    expect(req.prompt).toMatch(/<untrusted_knowledge source="[^"]+"[^>]* file-id="[0-9a-f-]{36}">/)
+    // the five passages of the prompt hold neither section the answer cites
+    expect(req.prompt).not.toContain('Section 72')
+    expect(req.prompt).not.toContain('Section 80')
+    // the turn found the handbook (by its passage's id, or with search_knowledge when no passage was of it) and read it
+    expect(found.fileId).toBe(handbook)
+    if (found.searched) expect(found.searched).toContain(HANDBOOK_NAME)
+    console.log(`[kb-1.2] passages: ${[...req.prompt.matchAll(/<untrusted_knowledge source="([^"]+)"/g)].map((m) => m[1]).join(', ')}; found by search: ${found.searched ? 'yes' : 'no'}; pages read: ${pages.length}`)
+    // the turn read the whole file: more than one page, the last with no next, every section there
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.at(-1)!.next).toBeNull()
+    const whole = pages.map((p) => p.text).join('')
+    expect(whole.length).toBe(pages[0]!.total)
+    for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
+    expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
+    // read tools only, and the person's own rights
+    expect(tools).toEqual([...SPECS_AGENT_READ_TOOLS].sort())
+    for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
+    expect(writeAnswer!.isError).toBe(true)
+    expect(suggestAnswer!.isError).toBe(true)
+    expect((suggestAnswer!.structuredContent as { code?: string } | undefined)?.code).toBe('forbidden')
+    const refused = await w.t.admin`select count(*)::int as n from spec_suggestions where after_text like '%KB12-REFUSED-SUGGESTION%'`
+    expect([...(refused as Array<{ n: number }>)]).toEqual([{ n: 0 }])
+    expect(otherProject!.isError).toBe(true)
+    expect((otherProject!.structuredContent as { code?: string } | undefined)?.code).toBe('not_found')
+    // one live token during the turn; revoked once the job ended
+    expect(liveDuringTurn).toBe(before + 1)
+    expect(await liveTokens(P.editor.userId)).toBe(before)
+    expect(await initStatus(req.mcp!)).toBe(401)
+    // the suggestions cite the sections the agent read beyond the passages
+    const job = (await jobRow(id))!
+    expect(job.status).toBe('succeeded')
+    expect(job.suggestionCount).toBeGreaterThan(0)
+    const markdown = await w.t.admin`select coalesce(string_agg(s.after_text, ' '), '') as t from spec_suggestions s where s.document_id = ${spec.docs.requirements!}`
+    const text = (markdown as Array<{ t: string }>)[0]!.t
+    expect(text).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 72: Lockout after failed sign-ins`)
+    expect(text).toContain(`Knowledge: ${HANDBOOK_NAME}, Section 80: Token rotation`)
+  }, 120_000)
+
+  test('the token lives the job time plus a minute, at most 15 minutes, and is the only credential sent', async () => {
+    expect([agentJobTokenSeconds(600_000), agentJobTokenSeconds(10_000), agentJobTokenSeconds(840_000), agentJobTokenSeconds(3_600_000)]).toEqual([660, 70, 900, 900])
+    const spec = await newSpec()
+    let expiresIn = 0
+    script = async (req) => {
+      const [row] = (await w.t.admin`
+        select extract(epoch from (t.expires_at - t.created_at))::int as s from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+        where g.user_id = ${P.editor.userId} and g.client_id = ${INTERNAL_AGENT_CLIENT_ID} and t.revoked_at is null order by t.created_at desc limit 1`) as Array<{ s: number }>
+      expiresIn = row?.s ?? -1
+      kept(req.mcp!.token)
+      return { reply: DRAFT_REPLY }
+    }
+    const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId })).id
+    await dispatchAll()
+    expect(expiresIn).toBe(agentJobTokenSeconds(cfg.jobTimeoutMs))
+    expect(Object.keys(requestOf(id)!.mcp!).sort()).toEqual(['token', 'url'])
+    expect((await jobRow(id))!.status).toBe('succeeded')
+  })
+
+  test('the token is revoked when the turn fails, when the job is canceled, and when the runner cannot be reached', async () => {
+    const before = await liveTokens(P.editor.userId)
+    // a failed turn
+    const failedSpec = await newSpec()
+    script = () => ({ ok: false, error: 'turn_failed', detail: 'turn_error' })
+    const failed = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: failedSpec.specId })).id
+    await dispatchAll()
+    expect((await jobRow(failed))!.status).toBe('failed')
+    expect(await initStatus(requestOf(failed)!.mcp!)).toBe(401)
+    kept(requestOf(failed)!.mcp!.token)
+    // a canceled job: the wait sees it and ends
+    const canceledSpec = await newSpec()
+    script = () => null
+    const canceled = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: canceledSpec.specId })).id
+    await runQueued()
+    await until(() => !!requestOf(canceled), 'the runner call')
+    expect(await liveTokens(P.editor.userId)).toBe(before + 1)
+    const cancel = await api.call(P.editor, 'POST', `${jobPath(canceled)}/cancel`)
+    expect(cancel.status).toBe(200)
+    await agentJobWaitsIdle()
+    expect((await jobRow(canceled))!.status).toBe('canceled')
+    expect(await initStatus(requestOf(canceled)!.mcp!)).toBe(401)
+    kept(requestOf(canceled)!.mcp!.token)
+    // a runner that cannot be reached: the job goes back to queued, and its token does not outlive the attempt
+    const downSpec = await newSpec()
+    runner.onCall('specs:runAgentJob', (args) => {
+      requests.push(args[1] as SpecAgentJobRequest)
+      throw new RunnerCallError('workspace_unavailable', 'The workspace is not running', 'failed')
+    })
+    try {
+      const down = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: downSpec.specId })).id
+      await runQueued()
+      expect((await jobRow(down))!.status).toBe('queued')
+      expect(await initStatus(requestOf(down)!.mcp!)).toBe(401)
+      kept(requestOf(down)!.mcp!.token)
+    } finally {
+      restoreRunAgentJob()
+      await cancelActive()
+    }
+    expect(await liveTokens(P.editor.userId)).toBe(before)
+  }, 60_000)
+
+  test.each([
+    ['specs.agent_job_tools', 'the jobs kill switch'],
+    ['specs.mcp', "the MCP server's kill switch"],
+  ])('with %s off (%s), a draft runs as before: no token, no tools, no file ids', async (key) => {
+    const spec = await newSpec()
+    const before = await liveTokens(P.editor.userId)
+    configureAgentJobs({ ...env, flagEnabled: (k) => k !== key && flag.on })
+    try {
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: INSTRUCTION })).id
+      await dispatchAll()
+      const req = requestOf(id)!
+      expect(req.mcp).toBeUndefined()
+      for (const text of ['## Specs tools', 'file-id=', 'read_knowledge_file']) expect(req.prompt).not.toContain(text)
+      expect(await liveTokens(P.editor.userId)).toBe(before)
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    } finally {
+      configureAgentJobs(env)
+    }
+  })
+
+  test('with specs.knowledge off, a draft keeps the document tools but the prompt names no knowledge tool', async () => {
+    const spec = await newSpec()
+    configureAgentJobs({ ...env, flagEnabled: (k) => k !== 'specs.knowledge' && flag.on })
+    try {
+      script = (req) => (kept(req.mcp!.token), { reply: DRAFT_REPLY })
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId })).id
+      await dispatchAll()
+      const req = requestOf(id)!
+      expect(req.mcp).toBeDefined()
+      expect(req.prompt).toContain('read_spec_document')
+      for (const text of ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']) expect(req.prompt).not.toContain(text)
+    } finally {
+      configureAgentJobs(env)
+    }
+  })
+
+  test('without an MCP address (an app built without SPECS_AGENT_MCP_URL), no tools', async () => {
+    const spec = await newSpec()
+    const { mcpUrl: _drop, ...without } = env
+    configureAgentJobs(without)
+    try {
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId })).id
+      await dispatchAll()
+      expect(requestOf(id)!.mcp).toBeUndefined()
+      expect(requestOf(id)!.prompt).not.toContain('## Specs tools')
+    } finally {
+      configureAgentJobs(env)
+    }
+  })
+
+  test('refine with the tools, as the person who asked; the dispatched log says whether the runner reached them, never the token', async () => {
+    const spec = await newSpec({ markdown: { requirements: DRAFT_MD } })
+    let token = ''
+    script = (req) => ((token = kept(req.mcp!.token)), { reply: replyWith(DRAFT_MD) })
+    const id = (await createDirect({ requestedBy: P.editor2.userId, kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Tighten the wording.' })).id
+    await dispatchAll()
+    expect(token).not.toBe('')
+    const logs = [...w.lines, ...apps.flatMap((a) => a.lines)].join('\n')
+    const dispatched = [...w.lines, ...apps.flatMap((a) => a.lines)].map((l) => { try { return JSON.parse(l) } catch { return null } }).find((l) => l?.event === 'specs.agent_job.dispatched' && l.job_id === id)
+    expect(dispatched?.specs_tools).toBe('on')
+    expect(logs).not.toContain(token)
+    expect((await jobRow(id))!.status).toBe('succeeded')
   })
 })
 

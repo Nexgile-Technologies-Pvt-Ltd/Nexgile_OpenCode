@@ -22,6 +22,12 @@
  *   (off: the turn is stopped and the job ends `canceled` / `feature_disabled`). The answer becomes suggestions
  *   through the kind's `onResult`; a failed turn ends with its code (`cost_limit`, `timeout`, `turn_failed`), and the
  *   job keeps the model, tokens and cost.
+ * - KB-1.2: a kind that takes the Specs read tools (draft and refine) gets them while `specs.agent_job_tools` and
+ *   `specs.mcp` are on for the organisation and the person who asked: its prompt names the tools, the organisation's
+ *   slug and the project's key, and the runner request carries `mcp` (SPECS_AGENT_MCP_URL and a `specs:read` token of
+ *   that person through HND-06's `issueInternalAgentToken`, living the job's timeout plus a minute and at most 15
+ *   minutes). The token is revoked when the wait ends (answer, failure, cancel, timeout or kill switch) and on every
+ *   path that does not reach the wait; a token that cannot be issued leaves the job without tools. It is never logged.
  * - `specs.agent_job.watchdog` (`timeoutMs + 60 s` after dispatch): a job still `dispatched` or `running` then (the
  *   instance that waited for it restarted) ends `failed` / `lost`.
  * - `specs.agent_job.retention` (daily): rows older than a year are deleted, organisation by organisation.
@@ -31,8 +37,9 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AgentJobErrorCode } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
@@ -80,6 +87,11 @@ const RETENTION_BATCH = 500
 const AGENT_WORKSPACE_REPOSITORIES = 5
 
 const PUSH = 'specs:agentJobFinished'
+
+/** KB-1.2: a job's `specs:read` token lives its timeout plus a minute, at most 15 minutes (HND-06's limit). */
+export function agentJobTokenSeconds(jobTimeoutMs: number): number {
+  return Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(jobTimeoutMs / 1000) + 60)
+}
 
 // ── waits in this process ───────────────────────────────────────────────────
 
@@ -245,7 +257,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       const facts = await projectRunnerFacts(tx, job.projectId)
       let plan: AgentJobRequestPlan
       try {
-        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0 })
+        plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0, specsTools: await specsToolsOf(env, tx, job) })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -276,6 +288,53 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
   }
   if (one.kind !== 'go') return
   await run(env, ctx, one)
+}
+
+/**
+ * KB-1.2: the Specs read tools a job's kind may give its turn: the organisation's slug and the project's key, and
+ * whether the knowledge tools answer. Null without an MCP address or a person who asked, or while
+ * `specs.agent_job_tools` or `specs.mcp` is off for the organisation and that person.
+ */
+async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Promise<SpecAgentJobTools | null> {
+  if (!env.mcpUrl || !job.requestedBy) return null
+  const who = { orgId: tx.orgId, userId: job.requestedBy }
+  if (!env.flagEnabled('specs.agent_job_tools', who) || !env.flagEnabled('specs.mcp', who)) return null
+  const [names] = await tx.named('specs.agent_jobs.tools_names')<{ key: string; orgSlug: string }>`
+    select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
+  if (!names?.key || !names.orgSlug) return null
+  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who) }
+}
+
+/**
+ * KB-1.2: a `specs:read` token of the person who asked, for a plan that takes the Specs tools; null without, or when
+ * it cannot be issued (the job then runs without tools: its prompt says what to do when they are missing).
+ */
+async function jobToken(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, plan: AgentJobRequestPlan): Promise<string | null> {
+  if (!plan.specsTools || !env.mcpUrl || !job.requestedBy) return null
+  try {
+    const issued = await issueInternalAgentToken(env.db, {
+      userId: job.requestedBy,
+      orgId: job.orgId,
+      projectId: job.projectId,
+      scopes: ['specs:read'],
+      ttlSeconds: agentJobTokenSeconds(env.config.jobTimeoutMs),
+      now: new Date(env.now()),
+    })
+    return issued.accessToken
+  } catch (err) {
+    ctx.log.warn('Agent job: its Specs tools token could not be issued, the job goes on without the tools', { event: 'specs.agent_job.tools_token_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    return null
+  }
+}
+
+/** KB-1.2: revokes a job's token (the job ended); a failure is logged and the token expires on its own. */
+async function revokeJobToken(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | 'orgId'>, token: string | null): Promise<void> {
+  if (!token) return
+  try {
+    await revokeInternalAgentToken(env.db, token, new Date(env.now()))
+  } catch (err) {
+    env.logger.warn('Agent job: its Specs tools token could not be revoked, it expires on its own', { event: 'specs.agent_job.tools_token_revoke_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+  }
 }
 
 /** Ends the job `runner_unavailable` on the last attempt, else puts it back and fails the PLT-02 job (retried with backoff). */
@@ -412,6 +471,32 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     return unreachable(env, ctx, job, err, detailOf(err))
   }
   const prompt = prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))
+  // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
+  const token = await jobToken(env, ctx, job, p.plan)
+  let waiting = false
+  try {
+    await callAndWait(env, ctx, p, { workspaceId, target, actingFor, runnerWs, prompt, token, onWait: () => (waiting = true) })
+  } finally {
+    if (!waiting) await revokeJobToken(env, job, token)
+  }
+}
+
+interface RunnerTurn {
+  workspaceId: string
+  target: RunnerCallTarget
+  actingFor: PlatformCallActingFor
+  runnerWs: RunnerWorkspace
+  prompt: string
+  /** KB-1.2: the job's `specs:read` token, or null for a turn without the Specs tools. */
+  token: string | null
+  /** Called when the wait took the job (and the token: it revokes it when it ends). */
+  onWait(): void
+}
+
+/** The runner call of `run`, then the wait in this process. */
+async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn: RunnerTurn): Promise<void> {
+  const { job } = p
+  const { workspaceId, target, actingFor, runnerWs, prompt, token } = turn
   const request: SpecAgentJobRequest = {
     jobId: job.id,
     prompt,
@@ -422,6 +507,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     // runner accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config.
     // SAG-05's Suggest themes reads no file (`noFiles`): no working folder at all
     ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 && !p.plan.noFiles ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
+    ...(token && env.mcpUrl ? { mcp: { url: env.mcpUrl, token } } : {}),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()
@@ -430,9 +516,10 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   first.catch(() => {})
   let sessionId: string
   let baseCommit: string | null = null
+  let toolsReachable: boolean | null = null
   try {
     // A checkout fetches first (up to 90 s, its worktree up to 120 s more)
-    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown } }>(target, 'specs:runAgentJob', [runnerWs.id, request], {
+    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown }; toolsReachable?: unknown }>(target, 'specs:runAgentJob', [runnerWs.id, request], {
       service: 'specs-agent',
       actingFor,
       timeoutMs: request.checkout ? CHECKOUT_CALL_TIMEOUT_MS : 60_000,
@@ -447,6 +534,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     sessionId = answer.sessionId
     const commit = answer.checkout?.commit
     if (typeof commit === 'string' && COMMIT.test(commit)) baseCommit = commit
+    if (typeof answer.toolsReachable === 'boolean') toolsReachable = answer.toolsReachable
   } catch (err) {
     abort.abort()
     if (err instanceof RunnerCallError && err.reason === 'runner_error') {
@@ -475,10 +563,17 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     await stopRunnerJob(env, { ...job, workspaceId }, runnerWs.id)
     return
   }
-  ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt })
-  track(waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan).catch((err) => {
-    env.logger.error('Agent job wait failed', { event: 'specs.agent_job.wait_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
-  }))
+  // KB-1.2: off (no tools for this job), on (the runner reached the Specs server), or unreachable (it did not)
+  const specsTools = !request.mcp ? 'off' : toolsReachable === false ? 'unreachable' : 'on'
+  ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt, specs_tools: specsTools })
+  turn.onWait()
+  track(
+    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan)
+      .catch((err) => {
+        env.logger.error('Agent job wait failed', { event: 'specs.agent_job.wait_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+      })
+      .finally(() => revokeJobToken(env, job, token)),
+  )
 }
 
 // ── the wait ────────────────────────────────────────────────────────────────

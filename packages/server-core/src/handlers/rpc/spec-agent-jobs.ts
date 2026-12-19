@@ -13,6 +13,14 @@
  * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked, never to other
  *   clients: it carries the agent's raw answer, which platform-api parses and turns into suggestions. Then the session
  *   is deleted. Nothing here writes into the checkout.
+ * - KB-1.2: a request with `mcp` (the Specs read tools: HND-01's `/mcp` and a `specs:read` token of the person who
+ *   asked) first asks `mcp.url` to `initialize` with the token (5 s). When it answers, the session gets one source of
+ *   the job's own, `specs-job-<the id's last 12 letters and digits>` (`specAgentJobSourceSlug`), made as a chat's is
+ *   (specs-mcp-source.ts: HTTP, bearer, the token as its credential, a `permissions.json` that lets Explore mode call
+ *   only tools named `list_…`, `get_…`, `read_…`, `search_…` and `view_…`: `SPEC_AGENT_READ_TOOL_PATTERNS`, never a
+ *   chat's AGT-2 writes), and `enabledSourceSlugs` is that slug alone; the answer says `toolsReachable`. When it does not answer, the session has no source, as without `mcp`.
+ *   The source and its credential are removed after the turn, with the session; sources a runner left behind (it
+ *   stopped during a job) are removed before its first job with tools. Files and commands stay read-only either way.
  * - SAG-08: a request with `checkout` gets a detached checkout of that repository at that ref
  *   (`prepareAgentJobCheckout`: input checks before any `git`, then fetch and `git worktree add` in
  *   `<workspace root>/.agent-jobs/<jobId>`), which is the session's working folder; the answer and the result carry the
@@ -20,13 +28,14 @@
  *   before the result is pushed. A checkout that cannot be made answers `{ checkout: { error } }` with no session.
  *   With `diffBase`, the prompt's `{{DIFF_STAT}}` is replaced by the diff summary (SAG-06).
  *
- * Logs carry the job id, session id, outcome, duration and cost; never the prompt or the reply.
+ * Logs carry the job id, session id, outcome, duration and cost; never the prompt, the reply or a token.
  */
 import { existsSync, statSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   checkSpecAgentJobRequest,
+  specAgentJobSourceSlug,
   SPEC_AGENT_DIFF_STAT_PLACEHOLDER,
   SPEC_AGENT_RAW_REPLY_MAX_CHARS,
   type SpecAgentJobError,
@@ -34,6 +43,7 @@ import {
   type SpecAgentJobResult,
   type SpecAgentJobStart,
 } from '@nexgile/shared/specs'
+import { SPEC_AGENT_READ_TOOL_PATTERNS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -45,6 +55,7 @@ import {
 } from '../../services/code-index'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
+import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
 export const HANDLED_CHANNELS = [
@@ -56,6 +67,10 @@ export const HANDLED_CHANNELS = [
 export const AGENT_JOB_COST_POLL_MS = 2_000
 /** Extra time `waitForTurnReply` gives a turn after `timeoutMs` (the job's own timer stops it first). */
 const WAIT_GRACE_MS = 10_000
+/** KB-1.2: how long the check of the Specs MCP server may take. */
+export const AGENT_JOB_PROBE_MS = SPECS_MCP_PROBE_MS
+const SOURCE_PREFIX = 'specs-job-'
+const TAG = 'SPECS_AGENT_JOB'
 
 type AgentJobSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
@@ -65,12 +80,17 @@ export interface SpecAgentJobHandlerOptions {
   now?: () => number
   /** SAG-08: replaces the spawned `git` of the checkouts (tests count its processes). */
   git?: CodeIndexGit
+  /** KB-1.2: the check of the Specs MCP server before a job with `mcp` gets its source; tests pass their own. */
+  probe?: McpProbe
 }
 
 interface RunningJob {
   sessionId: string
   /** SAG-08: the commit of the job's checkout. */
   commit?: string
+  /** KB-1.2: the job's Specs source, while its tools were reachable; `toolsReachable` of a job sent with `mcp`. */
+  slug: string | null
+  toolsReachable?: boolean
   stop(reason: Exclude<SpecAgentJobError, 'turn_failed'>): Promise<void>
 }
 
@@ -109,12 +129,21 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   const sessions = deps.sessionManager as AgentJobSessions
   const pollMs = options.pollMs ?? AGENT_JOB_COST_POLL_MS
   const now = options.now ?? Date.now
+  const probe = options.probe ?? probeSpecsMcp
   const running = new Map<string, RunningJob>()
   runningJobs = running
   /** Jobs whose checkout is being made (a second call of the same job waits for the first). */
   const starting = new Map<string, Promise<SpecAgentJobStart>>()
   /** Jobs canceled while starting: no turn runs for them. */
   const canceledWhileStarting = new Set<string>()
+  /** Workspace folders whose leftover job sources were removed. */
+  const swept = new Set<string>()
+  const slugOf = (jobId: string) => specAgentJobSourceSlug(jobId)
+  /** Sources of turns that ended, until they are removed. */
+  const closing = new Set<string>()
+  /** A source another job's turn uses, is setting up or is removing. */
+  const sourceInUse = (slug: string, except?: string) =>
+    closing.has(slug) || [...running].some(([id, j]) => id !== except && j.slug === slug) || [...starting.keys()].some((id) => id !== except && slugOf(id) === slug)
   const checkoutConfig = deps.specAgentCheckouts
   const checkouts: AgentJobCheckoutDeps | null = checkoutConfig
     ? {
@@ -131,13 +160,13 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const req: SpecAgentJobRequest = checkSpecAgentJobRequest(raw)
     const existing = running.get(req.jobId)
-    if (existing) return { sessionId: existing.sessionId, ...(existing.commit ? { checkout: { commit: existing.commit } } : {}) }
+    if (existing) return startOf(existing)
     const pending = starting.get(req.jobId)
     if (pending) return pending
     if (req.workingDirectory && !(existsSync(req.workingDirectory) && statSync(req.workingDirectory).isDirectory())) {
       throw new Error('The agent job\'s working directory does not exist on this runner.')
     }
-    const start = startJob(ctx.clientId, workspace.id, workspaceId, req)
+    const start = startJob(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req)
     starting.set(req.jobId, start)
     try {
       return await start
@@ -147,7 +176,45 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     }
   })
 
-  async function startJob(clientId: string, engineWorkspaceId: string, workspaceId: string, req: SpecAgentJobRequest): Promise<SpecAgentJobStart> {
+  function startOf(job: RunningJob): SpecAgentJobStart {
+    return {
+      sessionId: job.sessionId,
+      ...(job.commit ? { checkout: { commit: job.commit } } : {}),
+      ...(job.toolsReachable !== undefined ? { toolsReachable: job.toolsReachable } : {}),
+    }
+  }
+
+  /**
+   * KB-1.2: the job's Specs source when the server answers the token; null without `mcp`, when it does not answer, or
+   * when the source cannot be made (the job then runs without tools, as before).
+   */
+  async function specsSource(root: string, req: SpecAgentJobRequest): Promise<string | null> {
+    if (!req.mcp) return null
+    if (!swept.has(root)) {
+      swept.add(root)
+      await sweepSpecsMcpSources(root, SOURCE_PREFIX, (slug) => sourceInUse(slug, req.jobId), log, TAG)
+    }
+    const slug = slugOf(req.jobId)
+    if (sourceInUse(slug, req.jobId)) {
+      // two job ids that end alike on one runner: the second runs without tools rather than share a token
+      log.warn(`${TAG}: job ${req.jobId} runs without the Specs tools: its source name is in use`)
+      return null
+    }
+    if (!(await probe(req.mcp, AGENT_JOB_PROBE_MS))) {
+      log.info(`${TAG}: job ${req.jobId} runs without the Specs tools: the server did not answer`)
+      return null
+    }
+    try {
+      await makeSpecsMcpSource(root, slug, req.mcp, { name: 'Specs (agent job)', icon: '📝', patterns: SPEC_AGENT_READ_TOOL_PATTERNS }, now(), log, TAG)
+      return slug
+    } catch (err) {
+      log.warn(`${TAG}: job ${req.jobId} runs without the Specs tools: its source was not made: ${err instanceof Error ? err.name : 'error'}`)
+      await removeSpecsMcpSource(root, slug, log, TAG).catch(() => {})
+      return null
+    }
+  }
+
+  async function startJob(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentJobRequest): Promise<SpecAgentJobStart> {
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
     if (req.checkout) {
@@ -172,6 +239,20 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       await removeCheckout()
       throw canceled()
     }
+    const slug = await specsSource(root, req)
+    const removeSource = async () => {
+      if (!slug) return
+      try {
+        await removeSpecsMcpSource(root, slug, log, TAG)
+      } catch (err) {
+        log.warn(`${TAG}: job ${req.jobId} source not removed: ${err instanceof Error ? err.name : 'error'}`)
+      }
+    }
+    if (canceledWhileStarting.has(req.jobId)) {
+      await removeSource()
+      await removeCheckout()
+      throw canceled()
+    }
 
     let session: { id: string }
     try {
@@ -181,8 +262,9 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
           name: `Specs agent: ${req.jobId}`,
           hidden: true,
           unattended: true,
+          // Explore mode: files and commands stay read-only, and of the source only the read tools are allowed
           permissionMode: 'safe',
-          enabledSourceSlugs: [],
+          enabledSourceSlugs: slug ? [slug] : [],
           memoryEnabled: false,
           workingDirectory: checkout?.path ?? req.workingDirectory ?? 'none',
           ...(req.llmConnection ? { llmConnection: req.llmConnection } : {}),
@@ -191,6 +273,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         { emitCreatedEvent: false },
       )
     } catch (err) {
+      await removeSource()
       await removeCheckout()
       throw err
     }
@@ -198,6 +281,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     if (canceledWhileStarting.has(req.jobId)) {
       await removeCheckout()
       await sessions.deleteSession(sessionId).catch(() => {})
+      await removeSource()
       throw canceled()
     }
     const started = now()
@@ -211,8 +295,9 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} could not stop session ${sessionId}: ${err instanceof Error ? err.name : 'error'}`)
       }
     }
-    running.set(req.jobId, { sessionId, stop, ...(checkout ? { commit: checkout.commit } : {}) })
-    log.info(`SPECS_AGENT_JOB: job ${req.jobId} started in session ${sessionId}`)
+    const job: RunningJob = { sessionId, stop, slug, ...(checkout ? { commit: checkout.commit } : {}), ...(req.mcp ? { toolsReachable: slug !== null } : {}) }
+    running.set(req.jobId, job)
+    log.info(`SPECS_AGENT_JOB: job ${req.jobId} started in session ${sessionId}${req.mcp ? ` (${slug ? 'with' : 'without'} the Specs tools)` : ''}`)
 
     const poll = setInterval(() => {
       const cost = sessions.getSessionSnapshot(sessionId)?.tokenUsage?.costUsd ?? 0
@@ -248,6 +333,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} checkout not removed: ${err instanceof Error ? err.name : 'error'}`)
       }
+      if (slug) closing.add(slug)
       running.delete(req.jobId)
       log.info(
         `SPECS_AGENT_JOB: job ${req.jobId} ${result.ok ? 'answered' : `ended ${result.error}${result.detail ? ` (${result.detail})` : ''}`} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD`,
@@ -262,9 +348,13 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} session ${sessionId} not deleted: ${err instanceof Error ? err.name : 'error'}`)
       }
+      // the session first: its MCP connection goes with it, then the source and its credential (platform-api revokes
+      // the token itself when the result arrives)
+      await removeSource()
+      if (slug) closing.delete(slug)
     })()
 
-    return { sessionId, ...(checkout ? { checkout: { commit: checkout.commit } } : {}) }
+    return startOf(job)
   }
 
   server.handle(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, async (_ctx, workspaceId: string, jobId: unknown): Promise<{ stopped: boolean }> => {

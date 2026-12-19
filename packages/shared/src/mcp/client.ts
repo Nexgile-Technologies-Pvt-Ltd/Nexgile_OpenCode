@@ -185,6 +185,25 @@ const SPAWN_ERROR_WAIT_MS = 250;
  * `CallDeadline`): a server asking for input is not a slow server. It runs
  * out with the SDK's own timeout error.
  */
+/**
+ * KB-1.2: the SDK's `callTool` checks a result's `structuredContent` against the tool's output schema even when the
+ * result is an error (its own comment says error results are not checked). A server that answers a refusal as
+ * `isError` with `structuredContent: { code, message }` (the Specs MCP server, HND-01) then reached the agent as
+ * "MCP error -32602: Structured content does not match the tool's output schema" instead of its own words ("Not
+ * found, or you cannot open it."). An error result's structured content is taken off before that check; its text is
+ * kept (or, when it has none, the structured content becomes its text). A result that is not an error is checked as
+ * before.
+ */
+export function withoutErrorStructuredContent(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const r = result as { isError?: unknown; structuredContent?: unknown; content?: unknown };
+  if (r.isError !== true || r.structuredContent === undefined) return result;
+  const { structuredContent, ...rest } = r;
+  const content = Array.isArray(r.content) ? r.content : [];
+  const hasText = content.some((block) => !!block && typeof block === 'object' && (block as { type?: unknown }).type === 'text');
+  return hasText ? rest : { ...rest, content: [...content, { type: 'text', text: JSON.stringify(structuredContent) }] };
+}
+
 export class CallDeadline {
   private readonly controller = new AbortController();
   private remaining: number;
@@ -268,6 +287,13 @@ export class CraftMcpClient implements PoolClient {
       { name: 'nexgile-code', version: '1.0.0' },
       options.onElicitation ? { capabilities: { elicitation: { form: {}, url: {} } } } : undefined,
     );
+    // KB-1.2: an error result's structured content is not checked against the tool's success schema
+    // (withoutErrorStructuredContent): the SDK's callTool asks this.request, which answers it without
+    const request = this.client.request.bind(this.client) as (req: { method: string }, ...rest: unknown[]) => Promise<unknown>;
+    (this.client as unknown as { request: typeof request }).request = (req, ...rest) => {
+      const answer = request(req, ...rest);
+      return req.method === 'tools/call' ? answer.then(withoutErrorStructuredContent) : answer;
+    };
     const onElicitation = options.onElicitation;
     if (onElicitation) {
       const server = options.serverName ?? options.logSource ?? 'MCP server';
