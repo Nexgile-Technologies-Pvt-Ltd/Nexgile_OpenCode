@@ -16,6 +16,9 @@
  * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
  * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
  * person sends it). Another organisation's project, or one the person cannot view, answers 404.
+ *
+ * `checklist` (ACC-4) holds the five steps of {@link PROJECT_CHECKLIST_STEPS}, in that order, each done or not from the
+ * project's state now; it is empty for people who may not create specs (viewers), who cannot act on it.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -32,6 +35,8 @@ export const PROJECT_HOME_LIMITS = {
   traceSpecs: 5,
   /** The newest specs with approved requirements whose design `requirements_without_design` reads. */
   designSpecs: 20,
+  /** The newest specs whose requirements (or bug report) the checklist's `first_feature` reads. */
+  featureSpecs: 20,
 } as const
 
 /**
@@ -121,6 +126,21 @@ export const ProjectHomeBlockedItem = z.strictObject({
 })
 export type ProjectHomeBlockedItem = z.infer<typeof ProjectHomeBlockedItem>
 
+/**
+ * ACC-4's getting-started steps, in the order they show:
+ * - `knowledge`: a knowledge file or note of the project is in (processing or ready);
+ * - `repository`: a repository is connected;
+ * - `first_feature`: a spec's requirements (or bug report) hold text of their own with no template placeholder left,
+ *   or are approved, or GRN-1's Get started workflow finished;
+ * - `work_items`: the project has a work item;
+ * - `coding_agent`: a coding agent's call of a Specs MCP tool on the project succeeded.
+ */
+export const PROJECT_CHECKLIST_STEPS = ['knowledge', 'repository', 'first_feature', 'work_items', 'coding_agent'] as const
+export type ProjectChecklistStep = (typeof PROJECT_CHECKLIST_STEPS)[number]
+
+export const ProjectChecklistItem = z.strictObject({ step: z.enum(PROJECT_CHECKLIST_STEPS), done: z.boolean() })
+export type ProjectChecklistItem = z.infer<typeof ProjectChecklistItem>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -132,6 +152,7 @@ export const ProjectHome = z.strictObject({
     blockedItems: list(ProjectHomeBlockedItem),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
+  checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']

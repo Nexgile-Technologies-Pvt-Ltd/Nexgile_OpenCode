@@ -104,8 +104,24 @@ admins also see a link to invite someone new to the organisation.
 
 ## The project's home
 
-A project opens on its home (ACC-3). Above the project's specs and its recent activity it shows four things.
+A project opens on its home (ACC-3). Above the project's specs and its recent activity it shows five things.
 
+- **Get started** (ACC-4). A checklist of the five steps that set a project up, in the order that works best. It shows
+  to editors and above while one of its steps is open; viewers and commenters do not see it. Each step is checked from
+  the project's state, for everyone at once, so a step done by a colleague (or by the agent) is checked for you too.
+
+  | Step | Checked when | Its link |
+  | --- | --- | --- |
+  | **Add knowledge** | The project has a knowledge file or note that is processing or ready ([knowledge](knowledge.md)). A file still uploading, one that failed or was refused, and the organisation's own files do not count. | **Open Knowledge** |
+  | **Connect a repository** | A repository is connected. | **Open the Repositories settings** (owners and admins; others read that a project admin connects one) |
+  | **Write the first feature** | Among the 20 newest specs, one has requirements (or a bug report) with no template placeholder such as `<trigger>` left and a line of its own beyond the starter text; or a spec's requirements (or bug report) are approved; or the agent's **Get started** workflow finished. | **Start a spec**, which opens **New spec** |
+  | **Create work items** | The project has a work item. | **Open Work items** |
+  | **Connect a coding agent** | A coding agent's call of a Specs tool on this project succeeded ([connect a coding agent](connect-coding-agents.md)). A refused or failed call does not count. | **Set up the connection**, which opens **Connect a coding agent** |
+
+  A step that stops being true opens again: a deleted spec or work item, or a repository disconnected. The heading
+  collapses and opens the steps. **Hide checklist** hides it for you, in this project, in this browser: your
+  colleagues still see it. **Show checklist**, in its place, brings it back. Once every step is done, the checklist
+  no longer shows.
 - **Ask the agent.** Type a question about the project and press Enter. A new chat with the project's agent starts with
   your question, and the agent panel opens on it. Shift+Enter starts a new line. The question is not sent at once in
   two cases: the panel already holds items or a skill for the next question, or the question is longer than 4,000

@@ -21,6 +21,14 @@
  *   bug report are approved and whose design is not, one has a design with no text of its own) and
  *   `uncovered_criteria` (`document.edit`: of the 5 newest specs with tasks, one has criteria no task names, from
  *   SPC-08's cached checks run; a run that cannot be had leaves the chip out).
+ * - `checklist` (ACC-4, people with `spec.create`; empty for others): the five getting-started steps, each from the
+ *   project's state now, in one query of `exists` tests: `knowledge` (a project knowledge file or note processing or
+ *   ready, or a new version uploading over one), `repository` (one connected), `work_items` (one exists), `coding_agent`
+ *   (a successful `mcp.tool_called` audit event whose project is this one, from 0127's partial index) and
+ *   `first_feature` (a live spec's requirements or bug report approved, or GRN-1's Get started run at `done`); when
+ *   neither holds, of the 20 newest live specs one whose requirements or bug report hold no template placeholder and a
+ *   line of their own beyond the starter text (built-in, with the project's writing standard, or the project's
+ *   template).
  *
  * Nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
@@ -30,6 +38,7 @@ import type { OrgTx } from '@nexgile/db'
 import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
+import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
@@ -42,6 +51,7 @@ import { policyOf, roleMayApprove } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { actorOf, projectResource, READS } from './http.ts'
+import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 
 const ITEMS = PROJECT_HOME_LIMITS.items
 
@@ -288,6 +298,83 @@ export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, 
   return out.slice(0, PROJECT_HOME_LIMITS.prompts)
 }
 
+// ---- the getting-started checklist (ACC-4) ----
+
+interface ChecklistRow {
+  knowledge: boolean
+  repository: boolean
+  workItems: boolean
+  codingAgent: boolean
+  /** A spec's requirements or bug report approved, or Get started finished. */
+  featureSettled: boolean
+}
+
+interface FeatureDocumentRow {
+  title: string
+  type: 'feature' | 'bugfix'
+  kind: 'requirements' | 'bugfix'
+  markdown: string
+}
+
+/**
+ * Of the newest live specs, one whose requirements (or bug report) hold no template placeholder and a line of their
+ * own: not one of the starter text's (built-in, with the project's writing standard, or the project's own template).
+ */
+async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.home.feature_documents')<FeatureDocumentRow>`
+    select s.title, s.type, d.kind, left(d.markdown, 65536) as markdown
+    from specs s
+    join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind in ('requirements', 'bugfix') and d.deleted_at is null
+    where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
+    order by s.updated_at desc, s.id
+    limit ${PROJECT_HOME_LIMITS.featureSpecs}`
+  const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
+  if (unfilled.length === 0) return false
+  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix'])
+  const standard = await projectWritingStandard(tx, projectId)
+  return unfilled.some((r) => {
+    const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
+    const starters = [buildStarterDocument(r.kind, r.title, undefined, r.type)]
+    if (r.kind === 'requirements') starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard }))
+    if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
+    return hasOwnText(r.markdown, starters)
+  })
+}
+
+/** The five steps, done or not, in `PROJECT_CHECKLIST_STEPS` order. */
+export async function checklistFor(tx: OrgTx, projectId: string): Promise<ProjectHome['checklist']> {
+  // `action` and `outcome` are written in the text, not bound, so that the planner takes 0127's partial index
+  const rows = await tx.named('specs.home.checklist')<ChecklistRow>`
+    select
+      exists (
+        select 1 from knowledge_files
+        where org_id = ${tx.orgId} and project_id = ${projectId}
+          and (status in ('processing', 'ready') or (status = 'uploading' and current_version > 1))) as knowledge,
+      exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}) as repository,
+      exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
+      exists (
+        select 1 from audit_events
+        where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as "codingAgent",
+      (
+        exists (
+          select 1 from specs
+          where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+            and (workflow -> 'approvals' -> 'requirements' is not null or workflow -> 'approvals' -> 'bugfix' is not null))
+        or exists (
+          select 1 from spec_workflow_runs
+          where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done')
+      ) as "featureSettled"`
+  const row = rows[0]!
+  const firstFeature = row.featureSettled || (await hasWrittenRequirements(tx, projectId))
+  return [
+    { step: 'knowledge', done: row.knowledge },
+    { step: 'repository', done: row.repository },
+    { step: 'first_feature', done: firstFeature },
+    { step: 'work_items', done: row.workItems },
+    { step: 'coding_agent', done: row.codingAgent },
+  ]
+}
+
 // ---- the route ----
 
 const EMPTY = { count: 0, items: [] }
@@ -315,6 +402,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
+          checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
         }
       },
     },

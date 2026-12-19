@@ -3,11 +3,14 @@
  * rights of each role (owner, admin, editor, commenter, viewer, an organisation member outside a private project,
  * another organisation, signed out) and how an entry leaves the list; each prompt rule and the role it needs; the
  * limits of a list; and the time of the answer on a project of 500 specs (1,500 documents) and 2,000 work items made
- * by SPC-11's large-data seed, measured and printed. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * by SPC-11's large-data seed, measured and printed. ACC-4: the getting-started checklist's five steps, each from the
+ * project's state (and back when that state goes), for the people who may create specs, and its time with 100,000 MCP
+ * calls of other projects in the organisation. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpus, totalmem } from 'node:os'
-import { PROJECT_HOME_LIMITS, ProjectHome } from '@nexgile/platform-client'
+import { PROJECT_CHECKLIST_STEPS, PROJECT_HOME_LIMITS, ProjectHome } from '@nexgile/platform-client'
+import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -381,6 +384,173 @@ describe('needs attention', () => {
   })
 })
 
+describe('checklist', () => {
+  const OPEN = { knowledge: false, repository: false, first_feature: false, work_items: false, coding_agent: false }
+  async function stepsOf(projectId: string, who: Person = P.editor): Promise<Record<string, boolean>> {
+    return Object.fromEntries((await homeOf(who, projectId)).checklist.map((s) => [s.step, s.done]))
+  }
+  async function connectRepository(projectId: string): Promise<string> {
+    const inst = Bun.randomUUIDv7()
+    const repo = Bun.randomUUIDv7()
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, private, html_url, clone_url, synced_at)
+      values (${repo}, ${A}, ${inst}, 'github', ${`r-${repo}`}, ${`acme/c-${repo.slice(-8)}`}, true, 'https://github.com/acme/c', 'https://github.com/acme/c.git', now())`
+    const link = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${A}, ${projectId}, ${repo})`
+    return link
+  }
+  /** One `mcp.tool_called` event as mcp/audit.ts writes it, through the audit sink (its catalogue check included). */
+  async function mcpCall(orgId: string, projectId: string | null, outcome: 'success' | 'denied' | 'failure', who: Person = P.editor) {
+    await w.deps.auditSink.record({
+      action: 'mcp.tool_called',
+      orgId,
+      actor: { type: 'user', id: who.userId },
+      outcome,
+      details: {
+        tool: 'get_work_item',
+        code: outcome === 'success' ? 'ok' : outcome === 'denied' ? 'forbidden' : 'internal',
+        durationMs: 12,
+        clientId: 'api_token',
+        clientName: 'Claude Code',
+        clientVersion: null,
+        grantId: null,
+        ...(projectId ? { projectId } : {}),
+      },
+      ip: null,
+      userAgent: null,
+      requestId: null,
+    })
+  }
+
+  test('a new project: five open steps in order for owner, admin and editors; none for a commenter or viewer, who cannot act on them', async () => {
+    const p = await newProject()
+    expect((await homeOf(P.owner, p.id)).checklist).toEqual(PROJECT_CHECKLIST_STEPS.map((step) => ({ step, done: false })))
+    const counts = Object.fromEntries(await Promise.all(ROLES.map(async (who) => [who, (await homeOf(P[who], p.id)).checklist.length])))
+    expect(counts).toEqual({ owner: 5, admin: 5, editor: 5, mia: 5, commenter: 0, victor: 0 })
+  })
+
+  test('knowledge: a note of the project checks it; an organisation note, or files uploading, failed, refused or deleted, do not; a new version uploading over one keeps it', async () => {
+    const p = await newProject()
+    const orgNote = await w.call(P.admin, 'POST', `${org()}/knowledge/notes`, { name: `org-${p.key}.md`, markdown: '# Glossary\n\nA ledger is the yearly archive.' })
+    expect(orgNote.status).toBe(201)
+    const file = async (status: string, version = 1) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
+        values (${id}, ${A}, ${p.id}, ${`f-${id}.pdf`}, 'file', ${version}, ${status}, ${P.editor.userId})`
+      return id
+    }
+    for (const status of ['uploading', 'failed', 'refused', 'deleted']) await file(status)
+    expect(await stepsOf(p.id)).toEqual(OPEN)
+    const note = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/knowledge/notes`, { name: 'decisions.md', markdown: '# Decisions\n\nInvoices are kept for ten years.' })
+    expect([note.status, note.body?.error?.code]).toEqual([201, undefined])
+    expect(await stepsOf(p.id)).toEqual({ ...OPEN, knowledge: true })
+    // the note deleted: open again; a ready file's second version uploading still counts
+    await w.t.admin`update knowledge_files set status = 'deleted' where project_id = ${p.id} and kind = 'note'`
+    expect((await stepsOf(p.id)).knowledge).toBe(false)
+    const second = await file('uploading', 2)
+    expect((await stepsOf(p.id)).knowledge).toBe(true)
+    await w.t.admin`update knowledge_files set status = 'ready', current_version = 1 where id = ${second}`
+    expect((await stepsOf(p.id)).knowledge).toBe(true)
+  })
+
+  test('repository and work items: a connected repository and one work item check theirs; disconnecting or deleting the item opens them again', async () => {
+    const p = await newProject()
+    const link = await connectRepository(p.id)
+    expect(await stepsOf(p.id)).toEqual({ ...OPEN, repository: true })
+    const made = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/work-items`, { title: 'First item' })
+    expect(made.status).toBe(201)
+    expect(await stepsOf(p.id)).toEqual({ ...OPEN, repository: true, work_items: true })
+    // a canceled item is still a work item
+    expect((await w.call(P.editor, 'POST', `${org()}/work-items/${made.body.key}/cancel`, { version: made.body.version })).status).toBe(200)
+    expect((await stepsOf(p.id)).work_items).toBe(true)
+    expect((await w.call(P.owner, 'DELETE', `${org()}/work-items/${made.body.key}`)).status).toBe(204)
+    await w.t.admin`delete from spec_project_repositories where id = ${link}`
+    expect(await stepsOf(p.id)).toEqual(OPEN)
+  })
+
+  test('first feature: starter requirements, or text with placeholders left, do not; written requirements, approved ones or Get started done do; a deleted spec opens it again', async () => {
+    const p = await newProject()
+    const spec = await newSpec(p.id)
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+    // the starter text with every placeholder line taken out is still the starter's
+    const starter = (await one<{ markdown: string }>(w.t.admin`select markdown from spec_documents where id = ${spec.docs.requirements!}`)).markdown
+    const stripped = starter.split('\n').filter((line) => findTemplatePlaceholders(line).length === 0).join('\n')
+    expect(findTemplatePlaceholders(stripped)).toEqual([])
+    await store(spec.docs.requirements!, stripped)
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+    // one criterion written, one placeholder left
+    await store(spec.docs.requirements!, `${TRACE_REQUIREMENTS}3. WHEN <trigger> THEN THE <system> SHALL <response>\n`)
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+    await store(spec.docs.requirements!, TRACE_REQUIREMENTS)
+    expect(await stepsOf(p.id)).toEqual({ ...OPEN, first_feature: true })
+    expect((await w.call(P.owner, 'DELETE', `${org()}/specs/${spec.id}`)).status).toBe(204)
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+
+    // approved starter requirements count (the team decided they are done)
+    const approvedSpec = await newSpec(p.id)
+    const revision = (await one<{ n: number }>(w.t.admin`select revision::int as n from spec_documents where id = ${approvedSpec.docs.requirements!}`)).n
+    const approved = await w.call(P.owner, 'POST', `${org()}/specs/${approvedSpec.id}/phases/requirements/approve`, { revision })
+    expect([approved.status, approved.body?.error?.code]).toEqual([200, undefined])
+    expect((await stepsOf(p.id)).first_feature).toBe(true)
+    expect((await w.call(P.owner, 'DELETE', `${org()}/specs/${approvedSpec.id}`)).status).toBe(204)
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+
+    // GRN-1's Get started finished; a run at another step does not count
+    await w.t.admin`insert into spec_workflow_runs (org_id, project_id, workflow, state) values (${A}, ${p.id}, 'get_started', ${{ step: 'work_items' }}::jsonb)`
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+    await w.t.admin`update spec_workflow_runs set state = ${{ step: 'done' }}::jsonb where project_id = ${p.id}`
+    expect((await stepsOf(p.id)).first_feature).toBe(true)
+  })
+
+  test('first feature: a bug report written counts; the starter text of the project’s writing standard or of its own template does not', async () => {
+    const p = await newProject()
+    const base = `${org()}/spec-projects/${p.id}`
+    expect((await w.call(P.owner, 'PUT', `${base}/writing-standard`, { requirementIds: 'stable', terminology: true, behaviourRules: true })).status).toBe(200)
+    const standardSpec = await newSpec(p.id)
+    const starter = (await one<{ markdown: string }>(w.t.admin`select markdown from spec_documents where id = ${standardSpec.docs.requirements!}`)).markdown
+    expect(starter).toContain('Terminology')
+    await store(standardSpec.docs.requirements!, starter.split('\n').filter((line) => findTemplatePlaceholders(line).length === 0).join('\n'))
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+
+    const template = '# {{title}}\n\n## Goal\n\nWhat the feature is for, in one sentence.\n\n## Rules\n\nEach rule on its own line.\n'
+    expect((await w.call(P.owner, 'PUT', `${base}/templates/spec-requirements`, { markdown: template })).status).toBe(200)
+    const templated = await newSpec(p.id)
+    expect((await one<{ markdown: string }>(w.t.admin`select markdown from spec_documents where id = ${templated.docs.requirements!}`)).markdown).toContain('What the feature is for')
+    expect((await stepsOf(p.id)).first_feature).toBe(false)
+    const text = (await one<{ markdown: string }>(w.t.admin`select markdown from spec_documents where id = ${templated.docs.requirements!}`)).markdown
+    await store(templated.docs.requirements!, text.replace('Each rule on its own line.', 'A room is booked for 30 minutes at least.'))
+    expect((await stepsOf(p.id)).first_feature).toBe(true)
+
+    const q = await newProject()
+    const bug = await inA<{ id: string; docs: Record<string, string> }>(async (tx) => {
+      const made = await createSpec(tx, sctx, owner(), q.id, { name: 'Login loop', type: 'bugfix', flow: 'requirements-first' })
+      return { id: made.spec.id, docs: Object.fromEntries(made.documents.map((d) => [d.kind, d.id])) }
+    })
+    expect((await stepsOf(q.id)).first_feature).toBe(false)
+    const report = (await one<{ markdown: string }>(w.t.admin`select markdown from spec_documents where id = ${bug.docs.bugfix!}`)).markdown
+    await store(bug.docs.bugfix!, report.replace('<Describe the bug in one or two sentences.>', 'Signing in with SSO sends the person back to the sign-in page.'))
+    expect((await stepsOf(q.id)).first_feature).toBe(true)
+  })
+
+  test('coding agent: a successful MCP call on this project checks it; a refused or failed call, one on another project or none, or another organisation’s, do not', async () => {
+    const p = await newProject()
+    const other = await newProject()
+    await mcpCall(A, p.id, 'denied')
+    await mcpCall(A, p.id, 'failure')
+    await mcpCall(A, other.id, 'success')
+    await mcpCall(A, null, 'success')
+    await mcpCall(c.orgB.id, p.id, 'success', P.outsider)
+    expect(await stepsOf(p.id)).toEqual(OPEN)
+    await mcpCall(A, p.id, 'success', P.mia)
+    expect(await stepsOf(p.id)).toEqual({ ...OPEN, coding_agent: true })
+    // every person who may create specs sees the project's state, whoever called
+    expect((await stepsOf(p.id, P.owner)).coding_agent).toBe(true)
+    expect((await stepsOf(other.id)).coding_agent).toBe(true)
+  })
+})
+
 describe('time', () => {
   test('500 specs (1,500 documents) and 2,000 work items: the home answers within 500 ms at the 95th percentile', async () => {
     const started = performance.now()
@@ -403,6 +573,13 @@ describe('time', () => {
       for (const starter of STARTER_PROJECT_DOCS) await createProjectDoc(tx, sctx, owner(), projectId, { kind: starter.kind, name: starter.name, title: starter.title, template: starter.name })
     })
     await w.t.admin`update work_items set status = 'blocked', blocked_reason = 'Load', assignee_user_id = ${P.mia.userId} where project_id = ${projectId} and number % 50 = 0`
+    // ACC-4: 100,000 MCP calls of another project of the organisation, none of this one (the coding-agent step's worst case)
+    const elsewhere = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into audit_events (id, org_id, occurred_at, actor_type, actor_id, action, outcome, details)
+      select gen_random_uuid(), ${A}, now() - make_interval(secs => g), 'user', ${P.mia.userId}, 'mcp.tool_called', 'success',
+        jsonb_build_object('tool', 'get_work_item', 'code', 'ok', 'durationMs', 5, 'clientId', 'api_token', 'clientName', 'Load', 'clientVersion', null, 'grantId', null, 'projectId', ${elsewhere}::text)
+      from generate_series(1, 100000) g`
     await w.t.admin`analyze`
     const counted = await one<{ specs: number; documents: number; items: number }>(w.t.admin`
       select (select count(*)::int from specs where project_id = ${projectId}) as specs,
@@ -419,6 +596,20 @@ describe('time', () => {
     const coldMs = performance.now() - cold
     expect(warm.prompts).toEqual(['write_product_overview', 'items_without_phase', 'requirements_without_design', 'uncovered_criteria'])
     expect(warm.needsAttention.blockedItems.count).toBe(40)
+    expect(warm.checklist).toEqual([
+      { step: 'knowledge', done: false },
+      { step: 'repository', done: false },
+      { step: 'first_feature', done: true },
+      { step: 'work_items', done: true },
+      { step: 'coding_agent', done: false },
+    ])
+    // the coding-agent test is one probe of 0127's partial index, not a walk of the organisation's MCP calls
+    const plan = await one<{ 'QUERY PLAN': Array<{ Plan: unknown; 'Execution Time': number }> }>(w.t.admin`
+      explain (analyze, format json) select exists (
+        select 1 from audit_events
+        where org_id = ${A} and action = 'mcp.tool_called' and outcome = 'success' and details ->> 'projectId' = ${projectId}::text) as found`)
+    expect(JSON.stringify(plan['QUERY PLAN'][0]!.Plan)).toContain('audit_events_mcp_project_idx')
+    const agentMs = plan['QUERY PLAN'][0]!['Execution Time']
     const times: number[] = []
     for (let i = 0; i < 40; i++) {
       const who = i % 2 === 0 ? P.mia : P.owner
@@ -435,6 +626,7 @@ describe('time', () => {
     console.log(`[acc3-home] seeded ${counted.specs} specs, ${counted.documents} documents, ${counted.items} work items in ${seededIn.toFixed(0)} s`)
     console.log(`[acc3-home] first call (checks threads starting, 5 specs checked): ${coldMs.toFixed(1)} ms`)
     console.log(`[acc3-home] 40 calls through HTTP: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${sorted.at(-1)!.toFixed(1)} ms`)
+    console.log(`[acc4-checklist] coding-agent step with 100,000 MCP calls of another project: index probe, ${agentMs.toFixed(3)} ms in PostgreSQL`)
     expect(p95).toBeLessThan(500)
   }, 600_000)
 })

@@ -266,6 +266,12 @@
  * (`feature`, `before`, `after`), which the Features page and the chat's proposal card use, add 1,567 bytes minified
  * and 363 gzip (372,892 and 88,034 on Linux before them, with SSK-2.2; 374,459 and 88,397 with them), past 86 KB by
  * 333 bytes. The gzip budget is now 87 KB.
+ *
+ * ACC-4 (2026-12-19): the project home's getting-started checklist (`PROJECT_CHECKLIST_STEPS` and the home's
+ * `checklist`), which the home's checklist block reads, add 242 bytes minified and 103 gzip (374,459 and 88,397 on
+ * Linux before them, with DOC-2.1; 374,701 and 88,500 with them). `main` with TST-5.2 and EDT-2 measured 375,421 and
+ * 88,546 without them, past 366 KB by 637 bytes already; 375,663 and 88,657 with them. The minified budget is now
+ * 368 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -281,7 +287,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 366 * 1024, gzipBytes: 87 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 368 * 1024, gzipBytes: 87 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

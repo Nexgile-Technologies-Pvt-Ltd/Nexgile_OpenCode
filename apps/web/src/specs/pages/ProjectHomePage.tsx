@@ -14,6 +14,9 @@
  * ACC-3: above the list, the question box to the project's agent with the prompt chips for what the project needs
  * next, **Needs attention** (what waits for the person) and **Continue where you left off** (what they opened last in
  * this browser): `home/ProjectHomeBlocks.tsx`. They are read again with the list.
+ *
+ * ACC-4: at the top, the **Get started** checklist for people who may create specs, while one of its five steps is
+ * open (`home/ChecklistBlock.tsx`); **Show checklist** in its place brings it back once hidden.
  */
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +40,8 @@ import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } 
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
 import { chatStoreFor } from '../agent/chat/store'
+import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
+import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
 import { ContinueView, HomeAsk, NeedsAttentionView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
@@ -193,6 +198,16 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const userId = session?.user.id ?? null
   const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
+  // ACC-4: how the person left the checklist, in this browser; the focus follows Hide and Show
+  const checklistScope = useMemo(() => (userId ? { userId, orgId: org.orgId, projectId: project.id } : null), [userId, org.orgId, project.id])
+  const [checklistState, setChecklistState] = useChecklistState(checklistScope)
+  const [checklistFocus, setChecklistFocus] = useState<'show' | 'checklist' | null>(null)
+  const changeChecklist = (next: ChecklistState) => {
+    if (next === 'hidden') setChecklistFocus('show')
+    else if (checklistState === 'hidden') setChecklistFocus('checklist')
+    setChecklistState(next)
+  }
+  const checklist = home.status === 'ready' ? home.home.checklist : null
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
@@ -229,6 +244,16 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs">
+      <ChecklistBlock
+        items={checklist}
+        place={place}
+        rights={{ repositories: projectAllows(project, 'repositories.manage') }}
+        state={checklistState}
+        onState={changeChecklist}
+        onNewSpec={() => setCreating(true)}
+        focusOnShow={checklistFocus === 'checklist'}
+      />
+      <ShowChecklistButton items={checklist} state={checklistState} onShow={() => changeChecklist('open')} focusOnMount={checklistFocus === 'show'} />
       <HomeAsk
         place={place}
         prompts={home.status === 'ready' ? home.home.prompts : null}
