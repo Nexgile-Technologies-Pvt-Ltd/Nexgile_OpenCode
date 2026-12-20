@@ -113,6 +113,21 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(3)
   })
 
+  it('allows WebKit\'s report of an app event stream a navigation cut off, not of another site or another error (#829)', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const cut = (url: string) => new Error(`EventSource cannot load ${url} due to access control checks.`)
+    // as WebKit wrote it in Cloud CI run 50561286389 (specs-features.e2e.ts:85) and 50556246796 (specs-design-registry.e2e.ts:227)
+    p.emit('pageerror', cut('http: /localhost:5180/api/v1/orgs/01a29143-40df-7298-934c-c70c01cb7c55/spec-projects/01a29143-6f37-7672-a5c0-1bc68180dbe4/events'))
+    p.emit('pageerror', cut('http://127.0.0.1:5180/api/v1/me/notifications/stream'))
+    expect(guard.problems()).toEqual([])
+    p.emit('pageerror', cut('https://evil.example/api/v1/orgs/01a2/spec-projects/01a3/events'))
+    p.emit('pageerror', cut('http://localhost:5180/other/events'))
+    p.emit('pageerror', new Error('EventSource cannot load http://localhost:5180/api/v1/orgs/01a2/spec-projects/01a3/events. The server responded with a status of 500.'))
+    p.emit('pageerror', new Error('EventSource cannot load http://localhost:5180/api/v1/x due to access control checks. And then the app threw'))
+    expect(guard.problems()).toHaveLength(4)
+  })
+
   it('allows the cancelled load Playwright\'s Firefox instrumentation logs, only from its own chrome:// file', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

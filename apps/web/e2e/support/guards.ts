@@ -90,10 +90,21 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
   {
     // An event stream of the app (`EventSource`: notifications, a spec project's events) still open when the page
     // navigates or closes: Firefox reports the cut stream as an error, "The connection to … was interrupted while
-    // the page was loading", although the app closes it on its own next page and nothing failed. Chromium and
-    // WebKit say nothing. Only the app's own /api/v1/ streams (same origin), with Firefox's own wrapper.
+    // the page was loading", although the app closes it on its own next page and nothing failed. Chromium says
+    // nothing; WebKit has words of its own (next). Only the app's own /api/v1/ streams (same origin), with Firefox's
+    // own wrapper.
     pattern: /^\[JavaScript Error: "The connection to https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S+ was interrupted while the page was loading\." \{file: "[^"]*" line: \d+\}\]$/,
     reason: 'Firefox reports an app event stream that a navigation cut off as an error',
+  },
+  {
+    // The same in WebKit, in its words for a cancelled `fetch` above: an event stream of the app that a navigation
+    // cut off (a test opening the next page while the last one still listened) is reported as an uncaught
+    // "EventSource cannot load … due to access control checks", although the stream is same-origin and the next page
+    // opens its own. WebKit writes "due to access control checks" only for an access-control error; a stream the
+    // server refuses with an error status is reported in other words and stays caught. Only the web app's /api/v1/
+    // (WebKit writes the address as `http: /localhost:5180/…`).
+    pattern: /^EventSource cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S+ due to access control checks\.$/,
+    reason: 'WebKit reports an app event stream that a navigation cut off as an access control error',
   },
   {
     // Playwright's own Firefox instrumentation (Juggler) logs a cancelled load of its worker script into the page's
