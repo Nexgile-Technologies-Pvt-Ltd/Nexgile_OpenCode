@@ -352,8 +352,10 @@ describe('changing a case', () => {
     // "smoke" is the project's "Smoke"
     const again = await create(P.editor, p, { title: 'Same label', steps: steps2, labels: ['SMOKE'] })
     expect(again.body.testCase.labels.map((l: { id: string }) => l.id)).toEqual([tc.labels.find((l: { name: string }) => l.name === 'Smoke').id])
-    const labelRows = (await w.t.admin`select name from work_item_labels where project_id = ${p.id} order by name`) as Array<{ name: string }>
-    expect(labelRows.map((r) => r.name)).toEqual(['Smoke', 'checkout'])
+    // by lower(name), as the routes list them: a plain `order by name` follows the database's collation, which puts
+    // `Smoke` first under "C" (a local cluster) and last under en_US (CI's) (#818)
+    const labelRows = (await w.t.admin`select name from work_item_labels where project_id = ${p.id} order by lower(name)`) as Array<{ name: string }>
+    expect(labelRows.map((r) => r.name)).toEqual(['checkout', 'Smoke'])
     // another project's work item or spec, an unknown spec, a work item of another organisation's key form
     const theirs = `${other.key}-${items.theirs.number}`
     expect((await create(P.editor, p, { title: 'x', steps: steps2, workItems: [theirs] })).body.error.details).toMatchObject({ field: 'body.workItems.0', rule: 'not_in_project' })
