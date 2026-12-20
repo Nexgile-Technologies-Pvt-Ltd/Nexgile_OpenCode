@@ -147,13 +147,17 @@ async function ensureCustomer(deps: AccountDeps, caller: Caller, billingEmail?: 
   return deps.db.withOrg(
     caller.orgId,
     async (tx) => {
+      // No conflict target: two first checkouts at once insert the same customer (the provider's idempotency key is
+      // the organisation's), and the second may meet the first's row on (provider, customer_ref) before org_id, which
+      // `on conflict (org_id)` does not cover (a 500 for one of three checkouts at once, 20 Dec)
       const inserted = await tx.named('billing.customer_insert')`
         insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${tx.orgId}, ${deps.billing.provider.id}, ${customerRef}, ${email})
-        on conflict (org_id) do nothing returning org_id`
+        on conflict do nothing returning org_id`
       if (inserted.length === 0 && billingEmail !== undefined) {
         await tx.named('billing.customer_email')`update billing_customers set billing_email = ${email}, updated_at = now() where org_id = ${tx.orgId}`
       }
-      const row = (await customerOf(tx))!
+      const row = await customerOf(tx)
+      if (!row) throw new Error(`the provider's customer ${customerRef} is stored for another organisation`)
       return { customerRef: row.customer_ref, billingEmail: row.billing_email, created: inserted.length > 0 }
     },
     { name: 'billing.customer_save' },

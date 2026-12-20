@@ -116,11 +116,13 @@ describe('worker processes', () => {
     const b = worker()
     await Promise.all([a.waitForListening(), b.waitForListening()])
     await Bun.sleep(1000)
-    const rows = await t.admin`select kind, count(*)::int as n from jobs where kind in ('retention.sweep', 'rate_limit.cleanup') group by kind order by kind`
-    expect(rows as unknown).toEqual([
-      { kind: 'rate_limit.cleanup', n: 1 },
-      { kind: 'retention.sweep', n: 1 },
-    ])
+    // Once per period: no period of a kind has two jobs. Its dedupe key names the period, and two workers that start
+    // across a period's end (rate_limit.cleanup's is 5 minutes; CI ran this from 20:59:58 to 21:00:00 on 20 Dec)
+    // rightly enqueue the next period's job too, so a kind may hold two periods, each once
+    const rows = (await t.admin`select kind, dedupe_key, count(*)::int as n from jobs where kind in ('retention.sweep', 'rate_limit.cleanup') group by kind, dedupe_key order by kind, dedupe_key`) as unknown as Array<{ kind: string; dedupe_key: string; n: number }>
+    expect(rows.filter((r) => r.n !== 1)).toEqual([])
+    expect([...new Set(rows.map((r) => r.kind))]).toEqual(['rate_limit.cleanup', 'retention.sweep'])
+    for (const kind of ['rate_limit.cleanup', 'retention.sweep']) expect(rows.filter((r) => r.kind === kind).length).toBeLessThanOrEqual(2)
     a.kill('SIGTERM')
     b.kill('SIGTERM')
     expect(await Promise.all([a.exited, b.exited])).toEqual([0, 0])
