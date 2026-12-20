@@ -733,6 +733,17 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
+          {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: message.repositoriesNotRead.map(r => r.fullName).join(', ') })}
+          {message.repositoriesNotRead.some(r => r.reason === 'not_linked') && (
+            <>
+              {' '}
+              <a href="/account/git-accounts" className="font-medium underline" data-answer-not-read-link="">{t('specs.agent.chat.notReadLink')}</a>
+            </>
+          )}
+        </p>
+      )}
       {!streaming && message.modelFallback && (
         <p className="text-label-sm text-foreground/70" data-answer-model-fallback="">
           {t('specs.agent.chat.model.fallback')}

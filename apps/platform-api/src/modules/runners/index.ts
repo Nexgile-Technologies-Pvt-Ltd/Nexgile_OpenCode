@@ -36,7 +36,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
-import { createAgentWorkspace, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
+import { createAgentWorkspace, retireAccessWorkspaces, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -139,6 +139,8 @@ export interface RunnerServices {
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
   setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
+  /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
+  retireAccessWorkspaces(orgId: string, by: { userId: string; requestId?: string | null }): Promise<number>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
   idle(): Promise<void>
   /** Stops listening for `workspace_state` notifications (shutdown). */
@@ -441,6 +443,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds) {
       return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds)
+    },
+    retireAccessWorkspaces(orgId, by) {
+      return retireAccessWorkspaces(agentDeps, orgId, by)
     },
     async idle() {
       while (background.size > 0) await Promise.allSettled([...background])

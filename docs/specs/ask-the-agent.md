@@ -173,6 +173,34 @@ the question box's **Model**, beside **Ask**:
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
+### Whose access the agent reads with
+
+BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
+it. An owner or admin can turn on **Settings → Git → Agents read only repositories the person can open on the Git
+host**. Then, for each answer, agent job and test run that a person starts:
+
+- a public GitHub repository is read for everyone;
+- a private GitHub repository is read only when the person linked their GitHub account (**Account → Git accounts**)
+  and GitHub says that account can open it (any permission: read, triage, write, maintain or admin);
+- a GitLab or other repository is not read.
+
+What was not read is not in the agent's working folder, its prompt tells it never to guess that code, and the answer
+says so under its text ("Not read for you: octo-org/alpha. Your organisation lets the agent read only the
+repositories you can open on GitHub."), with a link to Git accounts when linking would help. A citation of code in
+a repository the answer did not read is dropped. The project's MCP tools that coding agents use apply the same rule
+to the person whose token they use: `get_code_coverage` leaves those repositories out and says which,
+`get_push_changes` refuses one with `forbidden` (`reason: person_access`).
+
+Limits, on purpose:
+
+- GitHub's answer is kept 10 minutes, so access gained or lost on GitHub can take up to 10 minutes to reach the
+  agent. When GitHub does not answer, the repository is not read for that answer.
+- Jobs that no person started (automations, drift checks, scheduled jobs) read every repository, as before.
+- The web app's pages (code coverage, push changes, the repository list) still show every repository of the
+  project to anyone with a role on it; the setting is about what the agent reads.
+- People with the same readable repositories share one agent workspace that holds only those; turning the setting
+  off deletes those workspaces. [The GitHub App](../cloud/github-app.md#a-persons-github-account) has the details.
+
 ### Pointing the agent at items and files
 
 Besides what you are looking at, a question can point the agent at more (AGT-4). Each item and file is a chip above

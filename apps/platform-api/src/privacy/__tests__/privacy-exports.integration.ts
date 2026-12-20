@@ -615,6 +615,8 @@ describe("a person's export", () => {
     await w.t.admin`insert into notification_preferences (user_id, org_id, type, channel, enabled) values (${q.userId}, ${orgA.id}, 'workspace.ready', 'in_app', false)`
     // OPS-14: the versions of the legal documents each accepted
     await w.t.admin`insert into legal_acceptances (user_id, document, version) values (${p.userId}, 'terms', '2026-12-02'), (${p.userId}, 'privacy', '2026-12-02'), (${q.userId}, 'terms', '2026-12-02')`
+    // BRN-4: the GitHub account each linked
+    await w.t.admin`insert into user_git_identities (user_id, provider, host_user_id, login) values (${p.userId}, 'github', ${7_000_001}, 'p-on-github'), (${q.userId}, 'github', ${7_000_002}, 'q-on-github')`
   })
 
   test('holds the person and their items from both organisations, and no other person\'s', async () => {
@@ -634,8 +636,11 @@ describe("a person's export", () => {
     const manifest = json(files, 'manifest.json')
     expect(manifest).toMatchObject({ kind: 'personal', org: null, person: { id: p.userId }, counts: { memberships: 2, notifications: 2, notificationPreferences: 2, legalAcceptances: 2 } })
     expect(Object.keys(manifest.notes).sort()).toEqual(['agent_chats', 'attachments', 'comments', 'feedback', 'oauth_grants', 'saved_views'])
-    expect(Object.keys(files).sort()).toEqual(['identities.json', 'legal-acceptances.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'sign-in-sessions.json'])
+    expect(Object.keys(files).sort()).toEqual(['git-identities.json', 'identities.json', 'legal-acceptances.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'sign-in-sessions.json'])
     expect(json(files, 'profile.json')).toMatchObject({ id: p.userId, email: p.email })
+    expect(json(files, 'git-identities.json')).toEqual([{ userId: p.userId, provider: 'github', hostUserId: '7000001', login: 'p-on-github', linkedAt: expect.any(String), updatedAt: expect.any(String) }])
+    expect(manifest.counts.gitIdentities).toBe(1)
+    expect(allText(files).includes('q-on-github')).toBe(false)
     expect(json(files, 'legal-acceptances.json').map((a: { userId: string; document: string; version: string }) => [a.userId, a.document, a.version]).sort()).toEqual([
       [p.userId, 'privacy', '2026-12-02'],
       [p.userId, 'terms', '2026-12-02'],

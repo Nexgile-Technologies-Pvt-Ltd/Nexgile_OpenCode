@@ -257,13 +257,17 @@ const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageErr
   error,
 })
 
-/** The code coverage of the project's connected repositories (see the file comment). */
-export async function projectCoverage(env: CoverageEnv, orgId: string, projectId: string): Promise<CodeCoverage> {
+/**
+ * The code coverage of the project's connected repositories (see the file comment). BRN-4: `opts.skip` leaves out
+ * repositories (by their Git repository id, `repositories.id`, not the connection's) that the agent may not read for
+ * the person who asks (the MCP tool's caller).
+ */
+export async function projectCoverage(env: CoverageEnv, orgId: string, projectId: string, opts: { skip?: ReadonlySet<string> } = {}): Promise<CodeCoverage> {
   const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.read' })
   const enabled = env.enabled(orgId)
   const covering = new Set<string>()
   const repositories = await Promise.all(
-    project.repositories.map(async (repo): Promise<RepositoryCoverage> => {
+    project.repositories.filter((repo) => !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
       if (!enabled) return unread(repo, links.length, 'paused')
       if (repo.provider !== 'github') return unread(repo, links.length, 'not_supported')

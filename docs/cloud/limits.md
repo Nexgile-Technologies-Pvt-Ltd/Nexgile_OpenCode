@@ -51,6 +51,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `git.install` (POST /api/v1/orgs/:orgId/git/github/install) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.detach` (DELETE /api/v1/orgs/:orgId/git/installations/:id) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.settings.get` (GET /api/v1/orgs/:orgId/git/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `git.settings.update` (PUT /api/v1/orgs/:orgId/git/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -74,6 +76,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.export.get` (GET /api/v1/me/export/:exportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.export.list` (GET /api/v1/me/export) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.get` (GET /api/v1/me) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `me.gitIdentities.link` (POST /api/v1/me/git-identities/github) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `me.gitIdentities.list` (GET /api/v1/me/git-identities) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `me.gitIdentities.unlink` (DELETE /api/v1/me/git-identities/github) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -422,6 +427,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.setSecret` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.testBugs.attachments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.comment` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.comments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |

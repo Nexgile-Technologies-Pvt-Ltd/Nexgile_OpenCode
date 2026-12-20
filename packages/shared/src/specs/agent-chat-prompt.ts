@@ -629,6 +629,11 @@ export interface AgentChatPromptInput {
   documents: AgentChatPromptDocument[];
   /** `<owner>/<repo>` of the repositories the agent's working folder holds (read only). */
   repositories: string[];
+  /**
+   * BRN-4: `<owner>/<repo>` of the project's repositories that are not read for this person (their organisation lets
+   * the agent read only what the person can open on GitHub). Absent or empty: every connected repository is read.
+   */
+  repositoriesNotRead?: string[];
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
   /** SAG-02's `search_knowledge` and `read_knowledge_file`, and KB-1's `view_knowledge_image`, are there. */
@@ -983,6 +988,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   }
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
+  }
+  if ((input.repositoriesNotRead?.length ?? 0) > 0) {
+    lines.push(`- Not for this person: ${input.repositoriesNotRead!.map((r) => oneLine(r)).join(', ')}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
   }
   const writes = input.toolsAvailable && input.writesAvailable === true;
   const limits = input.writeLimits ?? AGENT_CHAT_WRITE_LIMITS;

@@ -108,6 +108,7 @@ import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAge
 import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
+import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
@@ -463,6 +464,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         runners: deps.runners,
         toolFlag: (key, ctx) => deps.flags.isEnabled(key, ctx),
         mcpUrl: config.specsAgent.mcpUrl,
+        // BRN-4: an organisation may limit the agent to the repositories the person can open on GitHub
+        personScope: personScopeCheck({ db: deps.db, git: deps.git }),
       }),
     )
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())

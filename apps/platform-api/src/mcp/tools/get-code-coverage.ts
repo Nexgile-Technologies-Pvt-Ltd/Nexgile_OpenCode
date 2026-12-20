@@ -9,6 +9,7 @@
  */
 import { coveredPercent, type CodeCoverage, type CodeCoverageError } from '@nexgile/platform-client'
 import { projectCoverage } from '../../specs/design-docs/coverage.ts'
+import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -25,6 +26,11 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
   installation_suspended: 'the GitHub App installation is suspended',
   installation_removed: 'the GitHub App was uninstalled',
   repository_removed: 'the repository or its default branch is gone',
+}
+
+/** BRN-4: the repositories a tool did not read for the caller, by name. */
+export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {
+  return `Not read for you: ${notRead.map((n) => n.fullName).join(', ')} (the organisation lets the agent read only the repositories you can open on GitHub).`
 }
 
 /** `text` as a Markdown code span that no backtick in it can close. */
@@ -71,8 +77,12 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'get_code_coverage', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
-  const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id)
+  // BRN-4: with the organisation's setting on, only the repositories the caller can open on GitHub are read
+  const scope = await personScopeCheck({ db: deps.app.db, git: deps.app.git })({ orgId: found.org.id, projectId: found.hit.id, userId: ctx.principal.userId })
+  const skip = new Set(scope?.notRead.map((n) => n.id.toLowerCase()) ?? [])
+  const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id, { skip })
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
   const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url }
-  return { result, text: coverageText(found.hit.key, coverage, url) }
+  const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
+  return { result, text: coverageText(found.hit.key, coverage, url) + notRead }
 })

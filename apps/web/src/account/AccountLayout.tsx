@@ -4,6 +4,7 @@
  *
  * - "Profile and sessions" (`/account`, also `/account/profile`) is WEB-03's page, unchanged; "Notifications" and
  *   "API tokens" are WEB-15's; "Connected apps" (`/account/connected-apps`, the person's OAuth grants) is HND-06's;
+ *   "Git accounts" (`/account/git-accounts`, the person's own GitHub account) is BRN-4's;
  *   "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's
  *   `ROUTES` has PLT-14's `me.apiTokens.list`, and Connected apps while it has `me.oauthGrants.list`; without the
  *   route the tab's path is the not-found page, as any unknown tab.
@@ -41,6 +42,8 @@ export const ACCOUNT_TABS: AccountTab[] = [
   { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
   // HND-06: the OAuth apps the person allowed (MCP clients, the desktop app)
   { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },
+  // BRN-4: the person's own GitHub account, which agents read with where the organisation asks for it
+  { id: 'git-accounts', labelKey: 'web.account.tabs.gitAccounts', load: () => import('./GitAccountsTab'), available: () => hasRoute('me.gitIdentities.list') },
   // OPS-07: Download my data, the error-report switch and Delete account
   { id: 'privacy', labelKey: 'web.account.tabs.privacy', load: () => import('./PrivacyTab') },
 ]

@@ -13,6 +13,13 @@
  *
  * The three functions are on `deps.runners` (`createAgentWorkspace`, `transferAgentWorkspace`,
  * `setAgentWorkspaceRepositories`).
+ *
+ * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
+ * who may read only some of the project's repositories gets a second agent workspace of the project, made by
+ * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
+ * holds, modules/git/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
+ * it. It is never `spec_projects.agent_workspace_id` and never follows the project's repositories (another set is
+ * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
@@ -27,13 +34,16 @@ import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
-import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
+import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 
 /** The actor of these functions' audit rows and events. */
 export const AGENT_WORKSPACE_ACTOR = { type: 'system' as const, id: 'runners.agent_workspace' }
 
 /** The name of a project agent workspace unless SAG-01 gives one. */
 export const AGENT_WORKSPACE_DEFAULT_NAME = 'Project agent'
+/** BRN-4: the name of an agent workspace that holds only the repositories some people may read. */
+export const AGENT_ACCESS_WORKSPACE_NAME = 'Project agent (limited repositories)'
 
 const Uuid = z.uuid()
 
@@ -48,6 +58,11 @@ export const AgentWorkspaceInput = z.strictObject({
     .max(WORKSPACE_REPOSITORIES_MAX)
     .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
   name: WorkspaceName.optional(),
+  /** BRN-4: a workspace for the people who may read exactly `repositoryIds` (person-access.ts `accessKeyOf`). */
+  accessKey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
   timeZone: TimeZone.optional(),
   idleStopMinutes: IdleStopMinutes.optional(),
@@ -97,8 +112,10 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
     async (tx) => {
       if (!(await lockMembership(tx, v.ownerUserId))) throw ownerNotMember()
       await lockOrgLimits(tx)
+      const accessKey = v.accessKey ?? null
       const existing = await tx.named('runners.agent_workspace_existing')<{ id: string }>`
         select id from workspaces where org_id = ${tx.orgId} and kind = 'specs_agent' and spec_project_id = ${v.specProjectId}
+          and spec_access_key is not distinct from ${accessKey}::text
           and desired_state <> 'deleted' and state <> 'deleted'
         order by created_at limit 1`
       if (existing[0]) return { ws: (await getWorkspace(tx, existing[0].id)) as WorkspaceRow, created: false }
@@ -117,7 +134,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       const idleStopMinutes = v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT
       await insertWorkspace(tx, {
         id,
-        name: v.name ?? AGENT_WORKSPACE_DEFAULT_NAME,
+        name: v.name ?? (accessKey ? AGENT_ACCESS_WORKSPACE_NAME : AGENT_WORKSPACE_DEFAULT_NAME),
         ownerUserId: v.ownerUserId,
         kind: 'specs_agent',
         specProjectId: v.specProjectId,
@@ -130,6 +147,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
         desiredReason: 'created',
         at,
       })
+      if (accessKey) await tx.named('runners.agent_workspace_access_key')`update workspaces set spec_access_key = ${accessKey} where id = ${id}`
       await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
       await deps.auditSink.record(
         {
@@ -266,4 +284,40 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
     },
     { name: 'runners.agent_workspace_repositories' },
   )
+}
+
+/**
+ * BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (`spec_access_key`), when
+ * an owner or admin turns "Agents read only repositories the person can open on the Git host" off: the project's own
+ * agent workspace serves everyone again. Each writes `workspace.deleted` (the person who turned it off as the actor)
+ * and its deletion request, due at once (it held only checkouts). Returns how many were deleted.
+ */
+export async function retireAccessWorkspaces(deps: AgentWorkspaceDeps, orgId: string, by: { userId: string; requestId?: string | null }): Promise<number> {
+  const at = new Date(deps.now())
+  const actor = { type: 'user' as const, id: by.userId }
+  const retired = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('runners.agent_access_workspaces')<{ id: string }>`
+        select id from workspaces where org_id = ${tx.orgId} and kind = 'specs_agent' and spec_access_key is not null
+          and desired_state <> 'deleted' and state <> 'deleted' order by created_at`
+      const done: string[] = []
+      for (const row of rows) {
+        await lockWorkspace(tx, row.id)
+        const ws = await getWorkspace(tx, row.id, { forUpdate: true })
+        if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') continue
+        await setDesiredState(tx, ws.id, 'deleted', 'person_access_off')
+        await deps.auditSink.record(
+          { action: 'workspace.deleted', orgId: tx.orgId, actor, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { from_state: ws.state, volume_retention_days: 0 }, requestId: by.requestId ?? null },
+          tx,
+        )
+        await createWorkspaceDeletionRequest(tx, ws.id, { requestedBy: by.userId, source: 'api', at, hardDeleteAfter: at, audit: deps.auditSink, who: { actor, requestId: by.requestId ?? null } })
+        done.push(ws.id)
+      }
+      return done
+    },
+    { name: 'runners.agent_access_workspaces_retire' },
+  )
+  for (const id of retired) await deps.kick(orgId, id)
+  return retired.length
 }

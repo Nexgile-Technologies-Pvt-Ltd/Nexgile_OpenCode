@@ -1586,6 +1586,29 @@ two people at once, first text p95 under 5 s, 200 open streams under 100 MB) and
 `packages/server-core/src/handlers/rpc/spec-agent-chat.test.ts` (the runner's session, source, follow-ups, stops and
 cleanup).
 
+### Whose access the agent reads with
+
+BRN-4 (`src/modules/git/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
+`src/specs/agent-jobs/person-scope.ts`; [docs/cloud/github-app.md](../../docs/cloud/github-app.md#a-persons-github-account),
+[docs/specs/ask-the-agent.md](../../docs/specs/ask-the-agent.md#whose-access-the-agent-reads-with)). Schemas and ids in
+`packages/platform-client/src/schemas/git-identities.ts`:
+
+| Route | Id | Rights and limits |
+|---|---|---|
+| `GET /api/v1/me/git-identities` | `me.gitIdentities.list` (`{ identities, github: { available } }`) | the signed-in person (a session, not a token); 120 a minute |
+| `POST /api/v1/me/git-identities/github` | `me.gitIdentities.link` (`{ url }`) | the signed-in person; 10 in 10 minutes; 503 without the GitHub App; GitHub sends the person back to PLT-05's callback |
+| `DELETE /api/v1/me/git-identities/github` | `me.gitIdentities.unlink` (204) | the signed-in person; 30 a minute; 404 when none is linked |
+| `GET /api/v1/orgs/:orgId/git/settings` | `git.settings.get` (`{ agentReadsPersonAccess, updatedAt }`) | every member (`repo.list`); 120 a minute |
+| `PUT /api/v1/orgs/:orgId/git/settings` `{ agentReadsPersonAccess }` | `git.settings.update` | owners and admins (`git.installation.manage`); 30 a minute; audited `git.settings_changed` once per change; turning it off deletes the limited agent workspaces |
+
+While the setting is on, Ask the agent turns (`turns.ts`), person-started agent jobs (`dispatcher.ts`), test agent
+runs (`testing/agent-run.ts`) and the MCP tools `get_code_coverage` and `get_push_changes` read only the repositories
+`personRepositoryAccess` gives the person (GitHub's collaborator permission with a `person_access` installation token,
+kept 10 minutes per person and repository, failing closed); the rest are named in the prompt and in the answer's
+`repositoriesNotRead`, and their code citations are dropped. Logs: `github_link_refused`,
+`specs.agent_chat.repositories_not_read`. Tests: `test/git-person-access.integration.ts` (PostgreSQL and the fake
+GitHub), `apps/web/e2e/git-accounts.e2e.ts`.
+
 ## Drift checks
 
 `src/drift/` is SAG-06: a pull request on a connected repository that names a project's work items gets the GitHub

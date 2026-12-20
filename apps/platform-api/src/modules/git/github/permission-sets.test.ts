@@ -28,6 +28,7 @@ describe('permission sets', () => {
     expect(PERMISSION_SETS.spec_link_check).toEqual({ contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.repository_sync).toEqual({ metadata: 'read' })
     expect(PERMISSION_SETS.repository_read).toEqual({ contents: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.person_access).toEqual({ metadata: 'read' })
   })
 
   test('only the runner set goes to a runner; it has no checks write and no workflows', () => {

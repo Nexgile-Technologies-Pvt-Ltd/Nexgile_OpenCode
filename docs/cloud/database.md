@@ -640,6 +640,18 @@ The base tables:
   null`) and 0144 (SYNC-4: `spec_suggestions_answers_thread` on `(org_id, answers_thread_id) where answers_thread_id is
   not null`) concurrently, each dropped concurrently first: the earlier copies of 0142 and 0144 built them inside
   their transactions, which `migrate verify` refuses on existing tables. Expand only.
+- `0148_brn4_person_repository_access.sql` (BRN-4, [github-app.md](github-app.md#a-persons-github-account)) adds
+  `user_git_identities` (the GitHub account a person linked: GitHub's numeric user id and login, never a token; one
+  account per person and one person per account) and `user_git_link_attempts` (the SHA-256 of a link's state, single
+  use, 15 minutes), both global with a `user_isolation` policy on `app.user_id` and `on delete cascade` from `users`;
+  `org_git_settings` on the tenant convention (`agent_reads_person_access`, off by default; no row is off);
+  `workspaces.spec_access_key` (the SHA-256 of the sorted repository ids of an agent workspace that holds only the
+  repositories a person may read; null for the project's own); and `spec_agent_chat_messages.workspace_id` (the
+  workspace an answer ran on, `on delete set null`) and `repositories_not_read` (at most 20 `{id, fullName,
+  reason}`). Checks are added `not valid` and validated afterwards. Expand only.
+- `0149_brn4_indexes.sql` (BRN-4, no transaction) builds `workspaces_spec_access_idx` on `(org_id, spec_project_id,
+  spec_access_key) where spec_access_key is not null` and `spec_agent_chat_messages_workspace` on `(workspace_id)
+  where workspace_id is not null` concurrently, each dropped concurrently first. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

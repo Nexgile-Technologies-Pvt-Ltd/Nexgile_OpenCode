@@ -198,6 +198,8 @@ describe('readGlobalTables', () => {
       'sso_saml_assertions',
       'subprocessor_notices',
       'subprocessor_subscribers',
+      'user_git_identities',
+      'user_git_link_attempts',
       'user_identities',
       'user_sessions',
       'users',

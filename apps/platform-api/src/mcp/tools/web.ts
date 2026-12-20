@@ -90,8 +90,10 @@ async function reserve(
   if (!(await orgWebSearchOn(tx))) throw new McpToolFailure('feature_disabled', WEB_OFF_ORG)
   const message = await readMessage(tx, turn.messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming' || message.chatId !== turn.chatId) throw new McpToolFailure('forbidden', ENDED)
+  // BRN-4: the runner the answer runs on (an agent workspace of only the person's repositories, or the project's)
   const [chat] = await tx.named('mcp.web.chat')<{ projectId: string; workspaceId: string | null }>`
-    select c.project_id as "projectId", p.agent_workspace_id as "workspaceId"
+    select c.project_id as "projectId",
+      coalesce((select m.workspace_id from spec_agent_chat_messages m where m.id = ${message.id} and m.org_id = c.org_id), p.agent_workspace_id) as "workspaceId"
     from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
     where c.id = ${turn.chatId} and c.org_id = ${tx.orgId} and c.deleted_at is null`
   if (!chat) throw new McpToolFailure('forbidden', ENDED)

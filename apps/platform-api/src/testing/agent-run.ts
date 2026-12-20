@@ -109,6 +109,8 @@ import { recordSpecsEvent } from '../specs/activity.ts'
 import { shippedSkillOf } from '../specs/builtin-skills.ts'
 import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
+import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck } from '../specs/agent-jobs/person-scope.ts'
+import type { PersonAccessDeps } from '../modules/git/person-access.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
 import { mayOnTests } from './authz.ts'
@@ -161,6 +163,11 @@ export interface TestAgentEnv {
   runnerCalls: RunnerCallDeps
   /** PLT-07's project agent workspace. */
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  /**
+   * BRN-4: the repositories the person who started the run may have the agent read, when their organisation limits the
+   * agent to them (specs/agent-jobs/person-scope.ts). Absent: every connected repository, as before.
+   */
+  personScope?: PersonScopeCheck
   /** PLT-17's objects (the evidence). */
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
   /** TST-3's service context (the Blocked results, the evidence's activity and audit rows, this module's events). */
@@ -560,6 +567,8 @@ interface Turn {
   ownerUserId: string | null
   repositoryIds: string[]
   workspaceRepositoryIds: string[]
+  /** BRN-4: the agent workspace of only the repositories the person who started the run may read (null: the project's). */
+  accessKey: string | null
   maxCostUsd: number
   /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
   skill: string
@@ -592,6 +601,8 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
     ctx.log.warn('Agent run job without an agent run', { event: 'tests.agent_run.invalid_payload' })
     return
   }
+  // BRN-4: before the transaction (it may ask GitHub): the run reads what the person who started it may read
+  const scope = await runScopeOf(env, orgId, agentRunId)
   const one: PhaseOne = await env.db.withOrg(
     orgId,
     async (tx): Promise<PhaseOne> => {
@@ -632,7 +643,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       row = (await readAgentRun(tx, agentRunId)) as AgentRunRow
       const [names] = await tx.named('tests.agent_run_names')<{ orgSlug: string; projectKey: string }>`
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
-      const facts = await projectRunnerFacts(tx, row.projectId)
+      const facts = narrowFacts(await projectRunnerFacts(tx, row.projectId), scope?.startedBy === row.startedBy ? scope.scope : null)
       const skill = await runTestsInstructions(tx, row.projectId)
       const testAccounts = await testAccountsForTurn(tx, env.keys, row.projectId)
       return {
@@ -646,6 +657,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        accessKey: facts.accessKey,
         maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
         skill,
         ...(testAccounts ? { testAccounts } : {}),
@@ -656,6 +668,14 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
   if (one.kind === 'ended') return logEnded(env, one.row)
   if (one.kind !== 'go') return
   await runTurn(env, ctx, one)
+}
+
+/** BRN-4: the person who started the run, and what they may have the agent read (null scope: every repository). */
+async function runScopeOf(env: TestAgentEnv, orgId: string, agentRunId: string): Promise<{ startedBy: string; scope: PersonScope | null } | null> {
+  if (!env.personScope) return null
+  const row = await env.db.withOrg(orgId, (tx) => readAgentRun(tx, agentRunId), { name: 'tests.agent_run.scope_run' })
+  if (!row || FINAL.has(row.status) || !row.startedBy) return null
+  return { startedBy: row.startedBy, scope: await env.personScope({ orgId, projectId: row.projectId, userId: row.startedBy }) }
 }
 
 /**
@@ -686,7 +706,15 @@ async function unreachable(env: TestAgentEnv, ctx: JobContext, turn: Turn, err: 
 async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
   const { row } = turn
   let workspaceId = turn.workspaceId
-  if (!workspaceId) {
+  if (turn.accessKey) {
+    // BRN-4: the agent workspace of only the repositories the person who started the run may read
+    if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
+    try {
+      workspaceId = (await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, accessKey: turn.accessKey })).id
+    } catch (err) {
+      return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
+    }
+  } else if (!workspaceId) {
     if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
     try {
       const ws = await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds })
@@ -1243,6 +1271,8 @@ export function testAgentEnvOf(deps: {
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
   tests: () => TestsEnv
   keys?: Pick<KeyServices, 'decryptForOrg'>
+  /** BRN-4: the GitHub App, to ask which repositories a person can open (null: nothing private is read with the setting on). */
+  git?: PersonAccessDeps['git']
 }): TestAgentEnv {
   return {
     db: deps.db,
@@ -1252,6 +1282,7 @@ export function testAgentEnvOf(deps: {
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
+    personScope: personScopeCheck({ db: deps.db, git: deps.git ?? null }),
     objects: deps.objects,
     tests: deps.tests,
     mcpUrl: deps.config.specsAgent.mcpUrl,

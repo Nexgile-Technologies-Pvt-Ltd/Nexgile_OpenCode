@@ -1,0 +1,182 @@
+/**
+ * BRN-4: which of a spec project's repositories a person may have the agent read, when their organisation turned on
+ * "Agents read only repositories the person can open on the Git host" (`org_git_settings`, git-settings.ts).
+ *
+ * - A public GitHub repository: readable by everyone.
+ * - A private GitHub repository: readable when the person linked their GitHub account (`user_git_identities`,
+ *   github/identity-link.ts) and GitHub answers `GET /repos/{owner}/{name}/collaborators/{login}/permission` with a
+ *   permission other than `none` (read, triage, write, maintain or admin; an organisation's base permission counts).
+ *   The question is asked with an installation token of the `person_access` set (metadata read), narrowed to the
+ *   person's private repositories of that installation. A 404 (an unknown or renamed login) is no access.
+ * - A GitLab or generic repository: not read (no person identity on those hosts yet).
+ *
+ * The answer is kept 10 minutes in this process, per person, GitHub account and repository, so a turn started within
+ * 10 minutes of a change on GitHub may still see the old answer. When GitHub does not answer (rate limit, 5xx, a
+ * suspended installation, no App configured), the repository is not read: the check fails closed, and that answer is
+ * not kept.
+ */
+import { createHash } from 'node:crypto'
+import type { Db } from '@nexgile/db'
+import type { RepositoryNotRead, RepositoryNotReadReason } from '@nexgile/platform-client'
+import type { GitServices } from './index.ts'
+import { GitHubNotFoundError } from './github/client.ts'
+
+/** How long one answer of GitHub is kept. */
+export const PERSON_ACCESS_CACHE_MS = 10 * 60_000
+/** Most answers one process keeps (the oldest go first). */
+export const PERSON_ACCESS_CACHE_MAX = 20_000
+
+export type { RepositoryNotRead }
+type NotReadReason = RepositoryNotReadReason
+
+export interface PersonRepositoryAccess {
+  /** The repositories the agent may read for the person, in the order asked. */
+  readable: string[]
+  notRead: RepositoryNotRead[]
+}
+
+export interface PersonAccessDeps {
+  db: Db
+  /** Null when this service has no Git hosting configured: every private repository is then not read. */
+  git: Pick<GitServices, 'app' | 'tokens' | 'client' | 'logger'> | null
+  now?: () => number
+}
+
+interface RepositoryFacts {
+  id: string
+  fullName: string
+  provider: 'github' | 'gitlab' | 'generic'
+  private: boolean
+  installationId: string | null
+}
+
+const cache = new Map<string, { at: number; readable: boolean }>()
+
+/** Tests: forget every kept answer. */
+export function clearPersonAccessCache(): void {
+  cache.clear()
+}
+
+function remember(key: string, readable: boolean, at: number): void {
+  if (cache.size >= PERSON_ACCESS_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.delete(key)
+  cache.set(key, { at, readable })
+}
+
+/**
+ * The key of an agent workspace that holds exactly these repositories (`workspaces.spec_access_key`): the SHA-256 of
+ * their sorted lower-case ids, so people who may read the same repositories share one workspace.
+ */
+export function accessKeyOf(repositoryIds: readonly string[]): string {
+  const ids = [...new Set(repositoryIds.map((id) => id.toLowerCase()))].sort()
+  return createHash('sha256').update(ids.join(','), 'utf8').digest('hex')
+}
+
+/** GitHub's answer for one person and one repository: true, false (no access), or null (GitHub did not answer). */
+async function askGitHub(git: NonNullable<PersonAccessDeps['git']>, token: string, fullName: string, login: string): Promise<boolean | null> {
+  const [owner, name] = fullName.split('/')
+  if (!owner || !name) return false
+  try {
+    const res = await git.client.request<{ permission?: unknown }>({
+      endpoint: 'repos.collaborator_permission',
+      path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/collaborators/${encodeURIComponent(login)}/permission`,
+      auth: { kind: 'token', token },
+    })
+    const permission = res.data?.permission
+    if (typeof permission !== 'string') return null
+    return permission !== 'none'
+  } catch (err) {
+    // an unknown login (renamed on GitHub since it was linked) or a repository GitHub no longer shows the App
+    if (err instanceof GitHubNotFoundError) return false
+    return null
+  }
+}
+
+/**
+ * Which of `repositoryIds` (the organisation's) the agent may read for `userId`. Unknown ids are left out of both
+ * lists. Never throws for GitHub's answers: a repository GitHub did not answer for is `github_unavailable`.
+ */
+export async function personRepositoryAccess(deps: PersonAccessDeps, input: { orgId: string; userId: string; repositoryIds: readonly string[] }): Promise<PersonRepositoryAccess> {
+  const now = deps.now ?? Date.now
+  if (input.repositoryIds.length === 0) return { readable: [], notRead: [] }
+  const ids = input.repositoryIds.map((id) => id.toLowerCase())
+  const repos = await deps.db.withOrg(
+    input.orgId,
+    (tx) => tx.named('git.person_access.repositories')<RepositoryFacts>`
+      select id, full_name as "fullName", provider, private, installation_id as "installationId"
+      from repositories where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[])`,
+    { name: 'git.person_access.repositories' },
+  )
+  // the person's own row (`user_git_identities` has user_isolation, so it is read as the person)
+  const linked = await deps.db.withUser(
+    input.userId,
+    async (tx) =>
+      (
+        await tx.named('git.person_access.account')<{ hostUserId: string; login: string }>`
+          select host_user_id::text as "hostUserId", login from user_git_identities where user_id = ${input.userId} and provider = 'github'`
+      )[0] ?? null,
+    { name: 'git.person_access.account' },
+  )
+  const byId = new Map(repos.map((r) => [r.id, r]))
+  const verdict = new Map<string, boolean | NotReadReason>()
+  // the private GitHub repositories GitHub must be asked about, by installation
+  const ask = new Map<string, RepositoryFacts[]>()
+  const at = now()
+  for (const id of ids) {
+    const r = byId.get(id)
+    if (!r || verdict.has(id)) continue
+    if (r.provider !== 'github') verdict.set(id, 'not_github')
+    else if (!r.private) verdict.set(id, true)
+    else if (!linked) verdict.set(id, 'not_linked')
+    else {
+      const kept = cache.get(`${input.userId}:${linked.hostUserId}:${id}`)
+      if (kept && at - kept.at < PERSON_ACCESS_CACHE_MS) verdict.set(id, kept.readable || 'no_access')
+      else if (!deps.git?.tokens || !r.installationId) verdict.set(id, 'github_unavailable')
+      else ask.set(r.installationId, [...(ask.get(r.installationId) ?? []), r])
+    }
+  }
+  for (const [installationId, list] of ask) {
+    let token: string | null = null
+    try {
+      token = (
+        await deps.git!.tokens!.installationToken({
+          orgId: input.orgId,
+          installationId,
+          repositoryIds: list.map((r) => r.id),
+          permissionSet: 'person_access',
+          purpose: 'platform',
+        })
+      ).token
+    } catch (err) {
+      deps.git!.logger.warn('No GitHub token to ask whose repositories a person may read', {
+        event: 'git.person_access_token_failed',
+        org_id: input.orgId,
+        installation_id: installationId,
+        detail: err instanceof Error ? err.name : 'error',
+      })
+    }
+    for (const r of list) {
+      const answer = token ? await askGitHub(deps.git!, token, r.fullName, linked!.login) : null
+      if (answer === null) {
+        verdict.set(r.id, 'github_unavailable')
+        continue
+      }
+      remember(`${input.userId}:${linked!.hostUserId}:${r.id}`, answer, at)
+      verdict.set(r.id, answer || 'no_access')
+    }
+  }
+  const out: PersonRepositoryAccess = { readable: [], notRead: [] }
+  for (const id of ids) {
+    const v = verdict.get(id)
+    const r = byId.get(id)
+    if (v === undefined || !r) continue
+    if (v === true) out.readable.push(id)
+    else if (v !== false) out.notRead.push({ id, fullName: r.fullName, reason: v })
+    // a repeated id was counted once
+    verdict.delete(id)
+  }
+  return out
+}

@@ -107,6 +107,7 @@ import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
@@ -897,6 +898,11 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /**
+   * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
+   * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
+   */
+  repositoriesNotRead: z.array(RepositoryNotRead).max(20).optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).

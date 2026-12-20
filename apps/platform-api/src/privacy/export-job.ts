@@ -424,7 +424,7 @@ async function objectsPart(ctx: ExportPartContext): Promise<void> {
 // A person's parts
 
 async function profilePart(ctx: ExportPartContext): Promise<void> {
-  const { user, identities, sessions } = await ctx.db.withUser(
+  const { user, identities, gitIdentities, sessions } = await ctx.db.withUser(
     ctx.userId,
     async (tx: Tx) => ({
       user: (
@@ -433,6 +433,9 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       )[0],
       identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
         select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
+      // BRN-4: the Git host accounts the person linked (GitHub's user id and login; no token is ever kept)
+      gitIdentities: await tx.named('privacy.export_git_identities')<{ user_id: string; provider: string; host_user_id: string; login: string; linked_at: Date; updated_at: Date }>`
+        select user_id, provider, host_user_id::text as host_user_id, login, linked_at, updated_at from user_git_identities where user_id = ${ctx.userId} order by provider`,
       sessions: await tx.named('privacy.export_sign_in_sessions')<{
         id: string
         created_at: Date
@@ -480,6 +483,13 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       authenticatedAt: iso(s.authenticated_at),
     })),
   )
+  if (gitIdentities.length > 0) {
+    ctx.archive.addJson(
+      'git-identities.json',
+      gitIdentities.map((g) => ({ userId: g.user_id, provider: g.provider, hostUserId: g.host_user_id, login: g.login, linkedAt: iso(g.linked_at), updatedAt: iso(g.updated_at) })),
+    )
+    ctx.count('gitIdentities', gitIdentities.length)
+  }
   ctx.count('identities', identities.length)
   ctx.count('signInSessions', sessions.length)
 }

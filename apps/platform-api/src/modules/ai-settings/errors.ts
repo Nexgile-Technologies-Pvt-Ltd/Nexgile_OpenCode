@@ -16,6 +16,7 @@
 import { AI_CONNECTION_ERROR_WARNING, type RunnerEventData } from '@nexgile/platform-client/internal'
 import { ORG_CONNECTION_SLUG_PREFIX } from '@nexgile/platform-client'
 import type { RunnerEventSink } from '../runners/event-sinks.ts'
+import { connectionScopeWorkspace } from './service.ts'
 
 /** The runner event types this sink reads. */
 export const AI_CONNECTION_ERROR_EVENT_TYPES = ['runner.warning'] as const
@@ -30,6 +31,8 @@ export function aiConnectionErrorSink(now: () => number): RunnerEventSink {
     const reported = Date.parse(event.at)
     const at = new Date(Number.isFinite(reported) ? Math.min(reported, now()) : now())
     const { tx } = ctx
+    // BRN-4: a limited agent workspace reports for its project's own agent workspace's place in a `selected` list
+    const scoped = await connectionScopeWorkspace(tx, ctx.workspaceId)
     await tx.named('ai_settings.connection_error')`
       update org_ai_connections c
       set last_error_code = ${data.errorCode}, last_error_at = ${at}, last_error_workspace_id = ${ctx.workspaceId}
@@ -37,6 +40,6 @@ export function aiConnectionErrorSink(now: () => number): RunnerEventSink {
         and c.errors_from_version <= ${data.settingsVersion}
         and (c.last_error_at is null or c.last_error_at <= ${at})
         and (c.workspace_scope = 'all' or exists (
-          select 1 from org_ai_connection_workspaces w where w.org_id = c.org_id and w.connection_id = c.id and w.workspace_id = ${ctx.workspaceId}))`
+          select 1 from org_ai_connection_workspaces w where w.org_id = c.org_id and w.connection_id = c.id and w.workspace_id = ${scoped}))`
   }
 }

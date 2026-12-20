@@ -4,7 +4,7 @@
  *
  * - invitations 7 days after they expired, were revoked or were accepted (PLT-04's `invitations.cleanup` keeps 30);
  * - used or expired sign-in state 7 days after it ended: `sign_in_attempts` (PLT-03 deletes them after a day) and
- *   `git_install_attempts` (PLT-05);
+ *   `git_install_attempts` (PLT-05), and `user_git_link_attempts` (BRN-4's "Link your GitHub account");
  * - webhook payloads after 7 days (`webhook_deliveries.payload`; the row stays for PLT-05's 14-day replay check);
  * - waitlist entries after 12 months (OPS-16);
  * - workspaces nobody opened for 90 days: their owner is warned at 60 and 83 days (`workspace.retention_warning`,
@@ -63,6 +63,7 @@ export interface RetentionSummary {
   invitations: number
   signInAttempts: number
   installAttempts: number
+  gitLinkAttempts: number
   webhookPayloads: number
   waitlist: number
   workspacesWarned: number
@@ -112,6 +113,8 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         delete from sign_in_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning id`
       const installs = await tx.named('privacy.retention_install_attempts')`
         delete from git_install_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning state_hash`
+      const links = await tx.named('privacy.retention_git_link_attempts')`
+        delete from user_git_link_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning state_hash`
       const payloads = await tx.named('privacy.retention_webhook_payloads')`
         update webhook_deliveries set payload = null where payload is not null and received_at < ${short} returning delivery_id`
       const waitlist = await tx.named('privacy.retention_waitlist')`delete from waitlist where created_at < ${waitlistBefore} returning id`
@@ -132,6 +135,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         invitations: invitations.length,
         signIns: signIns.length,
         installs: installs.length,
+        links: links.length,
         payloads: payloads.length,
         waitlist: waitlist.length,
         exportsExpired: exportsExpired.length,
@@ -148,6 +152,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   count('invitations', deleted.invitations)
   count('sign_in_attempts', deleted.signIns)
   count('git_install_attempts', deleted.installs)
+  count('git_link_attempts', deleted.links)
   count('webhook_payloads', deleted.payloads)
   count('waitlist', deleted.waitlist)
   count('exports_expired', deleted.exportsExpired)
@@ -172,6 +177,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     invitations: deleted.invitations,
     signInAttempts: deleted.signIns,
     installAttempts: deleted.installs,
+    gitLinkAttempts: deleted.links,
     webhookPayloads: deleted.payloads,
     waitlist: deleted.waitlist,
     workspacesWarned: warned,
@@ -186,6 +192,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     invitations_deleted: summary.invitations,
     sign_in_attempts_deleted: summary.signInAttempts,
     install_attempts_deleted: summary.installAttempts,
+    git_link_attempts_deleted: summary.gitLinkAttempts,
     webhook_payloads_emptied: summary.webhookPayloads,
     waitlist_deleted: summary.waitlist,
     workspaces_warned: warned,

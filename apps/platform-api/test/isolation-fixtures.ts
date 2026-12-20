@@ -245,6 +245,16 @@ function providerFixture(): IsolationFixture {
 }
 
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
+/** BRN-4: a GitHub account A's owner linked (a row, as the link's callback writes it); its login. */
+async function aGitIdentity(ctx: TwoOrgContext): Promise<string> {
+  const login = `iso-a-gh-${++n}`
+  await ctx.world.t.admin`
+    insert into user_git_identities (user_id, provider, host_user_id, login, linked_at, updated_at)
+    values (${ctx.members.A.owner.userId}, 'github', ${900_000_000 + n}, ${login}, now(), now())
+    on conflict (user_id, provider) do update set login = excluded.login, host_user_id = excluded.host_user_id`
+  return login
+}
+
 async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
   const hash = createHash('sha256').update(state).digest()
@@ -1739,6 +1749,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'git.install': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // BRN-4: a person's own GitHub account (B's member sees only theirs: none) and the organisation's Git settings
+  'me.gitIdentities.list': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 200 }) },
+  'me.gitIdentities.link': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 200 }) },
+  'me.gitIdentities.unlink': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 404 }) },
+  'git.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'git.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { agentReadsPersonAccess: true } }, ids: [] }) },
   'git.installations.list': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)

@@ -360,6 +360,19 @@ export const AUDIT_ACTIONS = {
     description: 'A person changed their own name (the name itself is not kept in the event).',
     sample: {},
   },
+  // BRN-4: a person's own GitHub account (never its login or a token in the event)
+  'user.git_identity_linked': {
+    targetType: 'user',
+    details: z.strictObject({ provider: z.enum(['github']), relinked: z.boolean() }),
+    description: 'A person linked their GitHub account (GitHub\'s user id and login are kept, never a token), or linked another one in its place (BRN-4).',
+    sample: { provider: 'github', relinked: false },
+  },
+  'user.git_identity_unlinked': {
+    targetType: 'user',
+    details: z.strictObject({ provider: z.enum(['github']) }),
+    description: 'A person unlinked their GitHub account; with "Agents read only repositories the person can open" on, their agent reads only public repositories from then on (BRN-4).',
+    sample: { provider: 'github' },
+  },
   'auth.sign_in.succeeded': {
     targetType: 'session',
     details: z.strictObject({ provider: Code, user_id: Uuid }),
@@ -624,6 +637,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ provider: GitProvider, reason: z.enum(GIT_INSTALL_ERRORS), external_id: GitExternalId.optional() }),
     description: 'An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached.',
     sample: { provider: 'github', reason: 'not_owner', external_id: '42' },
+  },
+  // BRN-4: the organisation's Git settings
+  'git.settings_changed': {
+    targetType: ORG,
+    details: z.strictObject({ agent_reads_person_access: z.boolean() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4).',
+    sample: { agent_reads_person_access: true },
   },
   'git.installation.detached': {
     targetType: 'git_installation',

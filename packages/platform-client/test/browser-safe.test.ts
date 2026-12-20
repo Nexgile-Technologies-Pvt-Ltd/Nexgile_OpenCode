@@ -387,6 +387,12 @@
  * account values, `TEST_ACCOUNT_LIMITS`) and their three error codes, which the settings tab reads, add 3,522 bytes
  * minified and 745 gzip (403,903 and 94,421 on Linux before them, with SYNC-5; 407,425 and 95,166 with them), past
  * 395 KB by 2,945 bytes. The budget is now 398 KB minified; 93 KB gzip holds.
+ *
+ * BRN-4 (2026-12-19): a person's linked Git host accounts and the organisation's Git settings (the five
+ * `me.gitIdentities` and `git.settings` routes, their answers and bodies, `GIT_LINK_ERRORS`, and an answer's
+ * `repositoriesNotRead`), which Account settings' Git accounts tab, the organisation's Git page and Ask the agent read,
+ * add 1,859 bytes minified and 430 gzip (407,425 and 95,166 on Linux before them, with TST-4 #793; 409,284 and 95,596
+ * with them), past 398 KB by 1,732 bytes and past 93 KB gzip by 364. The budget is now 400 KB minified and 94 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -402,7 +408,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 398 * 1024, gzipBytes: 93 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 400 * 1024, gzipBytes: 94 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

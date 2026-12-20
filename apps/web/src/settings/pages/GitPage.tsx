@@ -19,7 +19,9 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { PersonAccessPanel } from '../PersonAccessPanel'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
@@ -132,6 +134,9 @@ export default function GitPage() {
       {installations?.map(inst => (
         <InstallationSection key={inst.id} inst={inst} canManage={canManage} onRemove={() => setRemoving(inst)} />
       ))}
+
+      {/* BRN-4: whose access the agent reads with */}
+      {hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
 
       {removing && (
         <ConfirmByTyping

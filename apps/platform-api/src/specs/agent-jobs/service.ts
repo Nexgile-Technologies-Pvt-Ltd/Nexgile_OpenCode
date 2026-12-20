@@ -31,6 +31,7 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { PersonScopeCheck } from './person-scope.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
@@ -106,6 +107,11 @@ export interface AgentJobsEnv {
   searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  /**
+   * BRN-4: the repositories the person who asked may have a job read, when their organisation limits the agent to them
+   * (person-scope.ts). Absent: every connected repository, as before.
+   */
+  personScope?: PersonScopeCheck
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
   /** GRN-6.2: SPC-05's comments (a draft's guesses become comment threads); without it no job comments. */

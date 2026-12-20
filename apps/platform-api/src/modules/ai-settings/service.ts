@@ -183,6 +183,18 @@ export async function defaultConnectionFacts(
   return { name: row.name, reachesWorkspace, lastError }
 }
 
+/**
+ * BRN-4: the workspace whose place in a `selected` connection's list counts for `workspaceId`: for an agent workspace of
+ * only some people's repositories (`workspaces.spec_access_key`), its spec project's own agent workspace (the one an
+ * admin picks in the list); for any other, itself.
+ */
+export async function connectionScopeWorkspace(tx: OrgTx, workspaceId: string): Promise<string> {
+  const rows = await tx.named('ai_settings.connection_scope_workspace')<{ id: string | null }>`
+    select p.agent_workspace_id as id from workspaces w join spec_projects p on p.id = w.spec_project_id and p.org_id = w.org_id
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.spec_access_key is not null`
+  return rows[0]?.id ?? workspaceId
+}
+
 /** The organisation's `aiSettingsVersion` (0 before its first change), in the caller's transaction. */
 export async function aiSettingsVersion(tx: OrgTx): Promise<number> {
   const rows = await tx.named('ai_settings.version')<{ version: number }>`select version from org_ai_settings where org_id = ${tx.orgId}`
@@ -431,12 +443,14 @@ export class AiSettingsService {
    */
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
+    // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
+    const scoped = await connectionScopeWorkspace(tx, workspaceId)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
       select c.id, c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.key_ciphertext
       from org_ai_connections c
       where c.org_id = ${tx.orgId}
         and (c.workspace_scope = 'all' or exists (
-          select 1 from org_ai_connection_workspaces w where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId}))
+          select 1 from org_ai_connection_workspaces w where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${scoped}))
       order by c.slug`
     const decoder = new TextDecoder()
     const connections: RunnerAiConnection[] = []

@@ -237,6 +237,7 @@ expires, and concurrent requests for one key share one call. It is never written
 | `spec_link_check` | contents and metadata read | SPC-09 |
 | `repository_sync` | metadata read | this module's sync job |
 | `repository_read` | contents and metadata read | the branch list |
+| `person_access` | metadata read | BRN-4: which permission a person's linked GitHub account has on a private repository ([A person's GitHub account](#a-persons-github-account)) |
 
 Refused before GitHub is called (`GitHubTokenRefusedError`): a permission the App is not
 registered with (such as `workflows`) or more than the registration, the installation's grant or
@@ -247,6 +248,66 @@ installation and repositories are read again on every call, cached token or not,
 detach seen by another instance stops the hand-out at once. Each hand-out writes `git.token.issued`
 (repository count, set, purpose, cached; never the token). Since April 2026 GitHub rolls out
 stateless tokens (`ghs_<app id>_<JWT>`); the log redaction masks both shapes.
+
+## A person's GitHub account
+
+BRN-4. An organisation can choose that its agents read only the repositories the asking person can open on GitHub.
+For that, a person links their GitHub account to their Nexgile account once; nothing else changes for them.
+
+**Linking** (Account → Git accounts, `/account/git-accounts`). The App's own user authorization, the same App and
+the same callback URL as an install:
+
+1. `POST /api/v1/me/git-identities/github` (the signed-in person) → `{ url }`:
+   `<GITHUB_WEB_URL>/login/oauth/authorize?client_id=<the App's>&state=<state>&allow_signup=false`. The state is 32
+   random bytes, stored as its SHA-256 in `user_git_link_attempts` for 15 minutes, single use, bound to the person.
+   A person may start 10 in 10 minutes; without the App it answers 503 (`github_app_not_configured`).
+2. GitHub asks the person to authorize the App and sends them to `GET /api/v1/git/github/callback` with `code` and
+   `state` (or `error=access_denied` when they cancel).
+3. The callback asks first whether the state is one of **this person's** open link attempts. If so, it is a link;
+   anything else is an install, as above, unchanged. The attempt is consumed, the code is exchanged for a user token
+   that reads `GET /user` once and is then dropped (never stored, never logged), and GitHub's numeric user id and
+   current login are kept in `user_git_identities`.
+
+It ends at `/account/git-accounts?linked=github`, or `?error=<code>`:
+
+| `error` | When |
+|---|---|
+| `cancelled` | the person did not authorize the App on GitHub |
+| `state_invalid` | the link was not this person's, was used, or is older than 15 minutes; or GitHub refused the code |
+| `github_unavailable` | GitHub did not answer the exchange or `/user` |
+| `already_linked` | that GitHub account is linked to another Nexgile account (one GitHub account per person, and one person per GitHub account) |
+
+Every refusal logs `github_link_refused` with its reason and the names of the parameters that arrived. A link writes
+`user.git_identity_linked`, an unlink (`DELETE /api/v1/me/git-identities/github`, 404 when none is linked)
+`user.git_identity_unlinked`, both on the platform's audit chain. The rows are the person's (`Db.withUser`), part of
+their data export (`git-identities.json`), and deleted with their account; an unused link attempt is pruned by the
+retention job 7 days after it expires or is used.
+
+**The organisation's setting.** Settings → Git → "Agents read only repositories the person can open on the Git
+host" (`GET`/`PUT /api/v1/orgs/:orgId/git/settings`, `{ agentReadsPersonAccess }`). Off by default: agents read every
+repository connected to the project, as before. Members see it; owners and admins (`git.installation.manage`)
+change it, and a change writes `git.settings_changed`. It is a restriction, so it has no kill switch of its own:
+turning it off is the way back.
+
+**What "can open" means.** For each repository of the project, when the agent starts working for a person:
+
+- a public GitHub repository: read;
+- a private GitHub repository: read when the person linked their GitHub account and GitHub answers
+  `GET /repos/{owner}/{name}/collaborators/{login}/permission` with a permission other than `none` (an
+  organisation's base permission counts). The question is asked with an installation token of the `person_access`
+  set (metadata read). A 404 (an unknown or renamed login) is no access;
+- a GitLab or generic repository: not read (there is no person identity on those hosts yet).
+
+GitHub's answer is kept 10 minutes in the process, per person, GitHub account and repository, so a change on GitHub
+can take up to 10 minutes to reach the agent. When GitHub does not answer (rate limit, 5xx, a suspended
+installation, no App configured) the repository is not read and that answer is not kept: the check fails closed.
+[Ask the agent](../specs/ask-the-agent.md#whose-access-the-agent-reads-with) says what the person sees.
+
+**Where the agent runs.** A person who may read every repository uses the project's agent workspace, as before.
+Someone who may read only some of them gets a workspace that holds only those, shared by everyone in the
+organisation with the same set (`workspaces.spec_access_key`, a SHA-256 of the sorted repository ids), named
+"Project agent (limited repositories)". Turning the setting off deletes those workspaces at once (their volumes
+are not kept; `workspace.deleted` with reason `person_access_off`).
 
 ## Repositories, syncs and branches
 

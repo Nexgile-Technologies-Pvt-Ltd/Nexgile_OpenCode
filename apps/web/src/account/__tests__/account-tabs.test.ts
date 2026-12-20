@@ -10,12 +10,13 @@ import { ROUTES } from '@nexgile/platform-client'
 import { ACCOUNT_TABS, accountTabOf, accountTabPath, hasRoute, visibleAccountTabs, type AccountTab } from '../AccountLayout'
 
 describe('ACCOUNT_TABS', () => {
-  test("profile, notifications, api-tokens, HND-06's connected-apps and OPS-07's privacy, each with its label key and page", () => {
+  test("profile, notifications, api-tokens, HND-06's connected-apps, BRN-4's git-accounts and OPS-07's privacy, each with its label key and page", () => {
     expect(ACCOUNT_TABS.map(tab => [tab.id, tab.labelKey])).toEqual([
       ['profile', 'web.account.tabs.profile'],
       ['notifications', 'web.account.tabs.notifications'],
       ['api-tokens', 'web.account.tabs.apiTokens'],
       ['connected-apps', 'web.account.tabs.connectedApps'],
+      ['git-accounts', 'web.account.tabs.gitAccounts'],
       ['privacy', 'web.account.tabs.privacy'],
     ])
     for (const tab of ACCOUNT_TABS) expect(typeof tab.load).toBe('function')
@@ -37,7 +38,7 @@ describe('ACCOUNT_TABS', () => {
     const withoutPlt14 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.apiTokens.')))
     expect(hasRoute('me.apiTokens.list', withoutPlt14)).toBe(false)
     const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'api-tokens' ? { ...tab, available: () => hasRoute('me.apiTokens.list', withoutPlt14) } : tab))
-    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'connected-apps', 'privacy'])
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'connected-apps', 'git-accounts', 'privacy'])
     expect(accountTabOf('api-tokens', tabs)).toBeNull()
   })
 
@@ -47,7 +48,7 @@ describe('ACCOUNT_TABS', () => {
     expect(accountTabPath('connected-apps')).toBe('/account/connected-apps')
     const withoutHnd06 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.oauthGrants.')))
     const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'connected-apps' ? { ...tab, available: () => hasRoute('me.oauthGrants.list', withoutHnd06) } : tab))
-    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'api-tokens', 'privacy'])
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'api-tokens', 'git-accounts', 'privacy'])
     expect(accountTabOf('connected-apps', tabs)).toBeNull()
   })
 

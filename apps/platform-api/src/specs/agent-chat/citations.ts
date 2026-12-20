@@ -8,7 +8,9 @@
  *   (`agentChatHeadingSlugs`); a slug the document has no heading for keeps the citation, pointing at the document;
  * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted;
  * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
- *   file on its host at the commit the turn read, else the repository's default branch;
+ *   file on its host at the commit the turn read, else the repository's default branch. BRN-4: never one the answer
+ *   did not read for the person (`repositories_not_read`, when the organisation limits the agent to the repositories
+ *   the person can open on GitHub);
  * - a work item (AGT-1, `[item:NC-12]`): an item of the chat's project, by its key, while the person has a role there;
  * - a web page (AGT-8, `[web:<address>]`): only a result or page this answer's web tools listed or read (`web_reads`,
  *   web-reads.ts), with the title found there (else the address's host); the agent cannot cite an address it made up.
@@ -21,6 +23,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
+import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
 export interface CitationReader {
@@ -93,6 +96,7 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
   const items = new Map<string, { id: string; title: string } | null>()
   let viewsProject: boolean | null = null
   let webPages: Map<string, { url: string; title: string }> | null = null
+  let notRead: Set<string> | null = null
 
   for (const c of parsed) {
     if ('invalid' in c) {
@@ -153,8 +157,9 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
       citations.push({ kind: 'web', marker: c.marker, url: page.url, title: fitText(page.title || new URL(page.url).hostname, 300) })
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
+      notRead ??= who.messageId ? await answerNotRead(tx, who.messageId) : new Set()
       const repo = repos.get(c.repository.toLowerCase())
-      const url = repo ? codeUrl(repo, c.path, c.line, opts.commits?.get(c.repository.toLowerCase()) ?? null) : null
+      const url = repo && !notRead.has(repo.fullName.toLowerCase()) ? codeUrl(repo, c.path, c.line, opts.commits?.get(c.repository.toLowerCase()) ?? null) : null
       if (!repo || !url) {
         dropped.add(c.marker)
         continue
@@ -163,6 +168,13 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     }
   }
   return { citations, dropped }
+}
+
+/** BRN-4: the `<owner>/<name>` (lower case) of the repositories the answer did not read for the person. */
+async function answerNotRead(tx: OrgTx, messageId: string): Promise<Set<string>> {
+  const rows = await tx.named('specs.agent_chat.citation_not_read')<{ notRead: unknown }>`
+    select repositories_not_read as "notRead" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
+  return new Set(storedNotRead(rows[0]?.notRead).map((n) => n.fullName.toLowerCase()))
 }
 
 /** AGT-8: the web results and pages the answer's tools listed or read, by `webCitationKey`. */

@@ -37,7 +37,7 @@
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { AgentJobErrorCode } from '@nexgile/platform-client'
+import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
@@ -52,6 +52,7 @@ import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.t
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
+import { narrowFacts, type PersonScope } from './person-scope.ts'
 import { agentReadiness } from './readiness.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
 import {
@@ -172,6 +173,10 @@ interface Prepared {
   repositoryIds: string[]
   /** The repositories the project's agent workspace has now (empty without one). */
   workspaceRepositoryIds: string[]
+  /** BRN-4: the agent workspace of only the repositories the person who asked may read (null: the project's own). */
+  accessKey: string | null
+  /** BRN-4: the project's repositories not read for that person. */
+  notRead: RepositoryNotRead[]
   /** ACC-5: the turn runs on Nexgile's own model (the request names its connection). */
   hostedModel?: boolean
 }
@@ -197,6 +202,23 @@ export async function projectRunnerFacts(
         select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position`
     : []
   return { workspaceId, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName), workspaceRepositoryIds: held.map((r) => r.id) }
+}
+
+/**
+ * BRN-4: the repositories the person who asked for a job may have it read, when their organisation limits the agent
+ * to them (person-scope.ts); null for an automation's job, a drift check, or with the setting off.
+ */
+async function jobScopeOf(env: AgentJobsEnv, orgId: string, jobId: string): Promise<PersonScope | null> {
+  if (!env.personScope) return null
+  const job = await env.db.withOrg(orgId, (tx) => readJob(tx, jobId), { name: 'specs.agent_jobs.scope_job' })
+  if (!job || job.status !== 'queued' || job.source !== 'person' || !job.requestedBy) return null
+  return env.personScope({ orgId, projectId: job.projectId, userId: job.requestedBy })
+}
+
+/** BRN-4: the job prompt's last lines when some repositories are not read for the person who asked. */
+export function notReadNote(notRead: readonly RepositoryNotRead[]): string {
+  const names = notRead.map((n) => n.fullName.replace(/[^A-Za-z0-9._/-]/g, '')).join(', ')
+  return `\n\nNot read for the person who asked: ${names}. The organisation lets you read only the repositories that person can open on GitHub, so their code is not in your working folder. Never guess or describe their code.`
 }
 
 /** Whether the project's agent workspace holds other repositories than the project's connected ones. */
@@ -237,6 +259,8 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
     return
   }
   const wait = Number.isInteger(payload.wait) ? Number(payload.wait) : 0
+  // BRN-4: before the transaction (it may ask GitHub): a job a person asked for reads what that person may read
+  const scope = await jobScopeOf(env, orgId, jobId)
   const one: PhaseOne = await env.db.withOrg(
     orgId,
     async (tx): Promise<PhaseOne> => {
@@ -262,7 +286,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         )
         return { kind: 'requeued' }
       }
-      const facts = await projectRunnerFacts(tx, job.projectId)
+      const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId), job.source === 'person' ? scope : null)
       let plan: AgentJobRequestPlan
       try {
         const specsTools = await specsToolsOf(env, tx, job)
@@ -475,9 +499,17 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   // SAG-06: before any runner is woken (a pull request that is gone ends the job here)
   const prepared = p.plan.prepare ? await preparedPrompt(env, ctx, job, p.plan.prepare) : undefined
   if (prepared === null) return
-  // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories).
+  // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories);
+  // BRN-4: or the one of only the repositories the person who asked may read
   let workspaceId = p.workspaceId
-  if (!workspaceId) {
+  if (p.accessKey) {
+    if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
+    try {
+      workspaceId = (await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+    } catch (err) {
+      return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
+    }
+  } else if (!workspaceId) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
       const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds })
@@ -501,7 +533,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))
+  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
   let waiting = false

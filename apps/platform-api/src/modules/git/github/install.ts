@@ -75,7 +75,7 @@ export interface CallbackQuery {
   error_description?: string | undefined
 }
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(
     readonly reason: GitInstallError,
     readonly detail: string,
@@ -100,7 +100,7 @@ function unavailableOr(err: unknown, step: string): never {
   throw err
 }
 
-async function exchangeCode(client: GitHubClient, clientId: string, clientSecret: string, code: string): Promise<string> {
+export async function exchangeCode(client: GitHubClient, clientId: string, clientSecret: string, code: string): Promise<string> {
   let res
   try {
     res = await client.request<{ access_token?: unknown; error?: unknown }>({

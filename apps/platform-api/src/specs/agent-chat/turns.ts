@@ -35,7 +35,7 @@
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -62,6 +62,7 @@ import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
+import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -122,6 +123,11 @@ export interface AgentChatTurnsDeps {
   model?: string
   /** AGT-9: how long before a send the runner refused as busy is sent again (default 1 s; tests lower it). */
   busyRetryMs?: number
+  /**
+   * BRN-4: the repositories the person may have the agent read, when their organisation limits the agent to them
+   * (person-scope.ts). Absent: every connected repository, as before.
+   */
+  personScope?: PersonScopeCheck
 }
 
 interface HeldTurn {
@@ -300,6 +306,9 @@ type Prepared =
       ownerUserId: string | null
       repositoryIds: string[]
       workspaceRepositoryIds: string[]
+      /** BRN-4: the agent workspace of the repositories the person may read (null: the project's own). */
+      accessKey: string | null
+      notRead: RepositoryNotRead[]
       /** AGT-3: the chosen skill whose instructions are in the prompt; the answer records it once the runner took the turn. */
       chosenSkillId: string | null
       /** SSK-2.2: the skills whose whole text the prompt carries, at the revision read: the answer holds them as read. */
@@ -323,6 +332,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
+  // BRN-4: before the transaction (it may ask GitHub, at most once per repository and 10 minutes)
+  const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
   return env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
@@ -336,7 +347,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
-      const facts = await projectRunnerFacts(tx, project.id)
+      const facts = narrowFacts(await projectRunnerFacts(tx, project.id), scope)
       // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
       const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
       const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
@@ -446,6 +457,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         context,
         documents: docs.others,
         repositories: facts.repositoryNames,
+        ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
         knowledgeAvailable: knowledge,
         attachmentsAvailable,
         skills,
@@ -515,6 +527,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        accessKey: facts.accessKey,
+        notRead: facts.notRead,
         chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
         skillReads,
       }
@@ -541,8 +555,12 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
     const workspaceId = await env.db.withOrg(
       turn.orgId,
       async (tx) => {
+        // BRN-4: the workspace the answer ran on, else (an answer that has not reached one yet) the project's
         const [row] = await tx.named('specs.agent_chat.workspace')<{ workspaceId: string | null }>`
-          select p.agent_workspace_id as "workspaceId" from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
+          select coalesce(
+            (select m.workspace_id from spec_agent_chat_messages m where m.id = ${turn.messageId} and m.org_id = c.org_id and m.chat_id = c.id),
+            p.agent_workspace_id) as "workspaceId"
+          from spec_agent_chats c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
           where c.id = ${turn.chatId} and c.org_id = ${tx.orgId}`
         return row?.workspaceId ?? null
       },
@@ -627,9 +645,17 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       env.logger.info('Ask the agent turn ended before it started', { event: 'specs.agent_chat.turn_gone', org_id: turn.orgId, chat_id: turn.chatId, detail: p.detail })
       return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
     }
-    // the project's agent workspace, made on its first job or chat (owned by the project's owner, with its repositories)
+    // the project's agent workspace, made on its first job or chat (owned by the project's owner, with its repositories);
+    // BRN-4: or the one of the repositories the person may read
     let workspaceId = p.workspaceId
-    if (!workspaceId) {
+    if (p.accessKey) {
+      if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
+      try {
+        workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+      } catch (err) {
+        return void (await unavailable(`workspace:${detailOf(err)}`))
+      }
+    } else if (!workspaceId) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
         const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds })
@@ -644,6 +670,18 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
     } else {
       await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
+    }
+    // BRN-4: the answer names its runner (a stop, a steer and the web tools reach it) and what it did not read (its note)
+    const ranOn = workspaceId
+    const notRead = p.notRead.length > 0 ? JSON.stringify(p.notRead) : null
+    await env.db.withOrg(
+      turn.orgId,
+      (tx) => tx.named('specs.agent_chat.turn_workspace')`
+        update spec_agent_chat_messages set workspace_id = ${ranOn}, repositories_not_read = ${notRead}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`,
+      { name: 'specs.agent_chat.turn_workspace' },
+    )
+    if (p.notRead.length > 0) {
+      env.logger.info('Ask the agent: some repositories are not read for this person', { event: 'specs.agent_chat.repositories_not_read', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, repositories: p.notRead.length, reasons: [...new Set(p.notRead.map((n) => n.reason))].join(',') })
     }
     const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
     let runnerWsId: string

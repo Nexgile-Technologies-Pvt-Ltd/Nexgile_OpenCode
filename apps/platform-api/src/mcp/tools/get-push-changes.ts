@@ -20,6 +20,7 @@
  * have. Paths and diffs are never logged: the call's audit event holds the arguments' ids only.
  */
 import { PUSH_COMPARE_STATUSES, SPECS_MCP_LIMITS, type PUSH_FILE_STATUSES, type PUSH_PATCH_OMITTED } from '@nexgile/platform-client/mcp-tools'
+import type { RepositoryNotRead } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { GitHubError, GitHubRateLimitError, isGitHubUnavailable, type CommitChanges, type ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
@@ -30,6 +31,7 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
 import type { McpOrganisation } from '../store.ts'
 import { findVisibleRepository } from './repositories.ts'
+import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
 
 type FileStatus = (typeof PUSH_FILE_STATUSES)[number]
 type Omitted = (typeof PUSH_PATCH_OMITTED)[number]
@@ -134,6 +136,14 @@ function githubFailure(err: unknown): McpToolFailure | null {
   return null
 }
 
+/** BRN-4: why a repository is not read for the caller, in a refusal. */
+export const NOT_READ_WHY: Record<RepositoryNotRead['reason'], string> = {
+  not_linked: 'link your GitHub account under Account, Git accounts',
+  no_access: 'GitHub says your account cannot open it',
+  not_github: 'only GitHub repositories are read for a person',
+  github_unavailable: 'GitHub did not answer; try again later',
+}
+
 export const getPushChangesTool = defineSpecsTool('get_push_changes', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const before = input.before.toLowerCase()
@@ -147,6 +157,11 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   requireRepoSync(deps, ctx, found.org)
   if (repo.provider !== 'github') throw new McpToolFailure('unavailable', 'The changes of a push are read from GitHub repositories only.', { reason: 'not_github' })
   if (repo.removed) throw new McpToolFailure('repository_not_connected', `${repo.fullName} was removed from the organisation's GitHub App installation: a project admin connects it again in the web app.`)
+  // BRN-4: with the organisation's setting on, only a repository the caller can open on GitHub is read
+  const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId: ctx.principal.userId, repositoryId: repo.id })
+  if (notRead) {
+    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open on GitHub (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
+  }
   const ref = { orgId: found.org.id, repositoryId: repo.connectionId, owner: repo.connected.owner, name: repo.connected.name }
   let comparison: CommitChanges | null
   try {

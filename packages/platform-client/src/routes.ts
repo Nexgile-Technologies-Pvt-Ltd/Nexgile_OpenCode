@@ -13,6 +13,7 @@ import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
+import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
@@ -83,6 +84,7 @@ export const ROUTES = {
   ...ACTIVITY_ROUTES,
   ...GIT_ROUTES,
   ...GIT_CONNECTION_ROUTES,
+  ...GIT_IDENTITY_ROUTES,
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
   ...CODE_INDEX_ROUTES,

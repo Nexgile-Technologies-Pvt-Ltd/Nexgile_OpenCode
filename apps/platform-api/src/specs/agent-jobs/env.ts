@@ -9,6 +9,7 @@ import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { commentsEnv } from '../comments.ts'
 import { dailyCostRefusedOrgs } from './limits.ts'
+import { personScopeCheck } from './person-scope.ts'
 import type { AgentJobsEnv } from './service.ts'
 
 export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
@@ -35,6 +36,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
     }),
     runners: deps.runners,
+    // BRN-4: an organisation may limit the agent to the repositories the person who asked can open on GitHub
+    personScope: personScopeCheck({ db: deps.db, git: deps.git }),
     suggestions: suggestionsEnv(deps),
     // GRN-6.2: a draft's guesses become comment threads
     comments: commentsEnv(deps),

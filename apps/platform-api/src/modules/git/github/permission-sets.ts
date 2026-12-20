@@ -12,6 +12,8 @@
  * - `spec_link_check` (SPC-09, Proposed): contents and metadata read.
  * - `repository_sync` (this issue's sync job, `GET /installation/repositories`): metadata read.
  * - `repository_read` (the branch list of `GET …/repositories/:id/branches`): contents and metadata read.
+ * - `person_access` (BRN-4, person-access.ts): metadata read, to ask GitHub which permission a person's linked
+ *   account has on a private repository (`GET /repos/{owner}/{name}/collaborators/{login}/permission`).
  *
  * `workflows` is not in the registration: agents cannot change `.github/workflows`, and GitHub refuses such pushes.
  */
@@ -45,6 +47,7 @@ export const PERMISSION_SETS = {
   spec_link_check: { contents: 'read', metadata: 'read' },
   repository_sync: { metadata: 'read' },
   repository_read: { contents: 'read', metadata: 'read' },
+  person_access: { metadata: 'read' },
 } as const satisfies Record<string, PermissionMap>
 
 export type PermissionSetName = keyof typeof PERMISSION_SETS

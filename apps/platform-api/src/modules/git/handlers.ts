@@ -3,6 +3,7 @@
  *
  * POST   /api/v1/orgs/:orgId/git/github/install                       git.install                  git.installation.manage
  * GET    /api/v1/git/github/callback                                  git.callback                 the person who started it
+ *        (an install, or BRN-4's link of the person's own GitHub account: identity-link.ts)
  * GET    /api/v1/orgs/:orgId/git/installations                        git.installations.list       repo.list
  * DELETE /api/v1/orgs/:orgId/git/installations/:id                    git.installations.detach     git.installation.manage
  * POST   /api/v1/webhooks/github                                      webhooks.github              signed by GitHub (HMAC)
@@ -23,6 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
+import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { tokenBranches } from './connections.ts'
@@ -215,7 +217,9 @@ export function gitHandlers(deps: AppDeps): {
       rateLimit: { key: 'user', limit: 20, windowSeconds: 600 },
       audit: null,
       async handle(ctx, { query }) {
-        const location = await completeInstall(git, deps.authorizer, ctx, query)
+        // BRN-4: a state of one of this person's GitHub account links is a link, anything else an install
+        const linking = ctx.principal.kind === 'user' && (await isLinkCallback(git, ctx.principal.userId, query.state))
+        const location = linking ? await completeLink(git, ctx, query) : await completeInstall(git, deps.authorizer, ctx, query)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { location }
       },
