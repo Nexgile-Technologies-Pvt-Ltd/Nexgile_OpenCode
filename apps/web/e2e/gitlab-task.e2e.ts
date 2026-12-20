@@ -24,7 +24,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabMergeRequests, fakeGitlabToken, NEEDS_FAKE_GITLAB, type FakeMergeRequest } from './support/gitlab.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { askedBy, cardState, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { askedBy, cardState, landingPush, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, deleteWorkspaces, trustAndOpen, type ModelEndpoint } from './support/workspace.ts'
@@ -90,7 +90,10 @@ async function expectMergeRequest(page: Page, testInfo: TestInfo, timeout: numbe
   return mr!
 }
 
-/** The coordinator starts one thread on the person's cue; the thread adds `file`, commits, pushes and reports. */
+/**
+ * The coordinator starts one thread on the person's cue; the thread adds `file` and commits, pushes its own branch in a
+ * call of its own (#811: Auto mode leaves a push chained after the commit with the person) and reports.
+ */
 function gitlabTaskModel(cue: string, title: string, file: string) {
   let started = false
   return (body: unknown): FakeTurn | undefined => {
@@ -105,12 +108,13 @@ function gitlabTaskModel(cue: string, title: string, file: string) {
     if (who !== 'thread') return undefined
     const results = ((body as { messages?: Array<{ role?: string }> }).messages ?? []).filter(m => m?.role === 'tool').length
     const role = lastMessageRole(body)
+    const bash = offeredToolName(body, /(^|_)bash$/)
+    if (!bash) throw new Error('the thread was not offered its shell')
     if (role === 'user' && results === 0) {
-      const bash = offeredToolName(body, /(^|_)bash$/)
-      if (!bash) throw new Error('the thread was not offered its shell')
-      return { toolCalls: [{ name: bash, arguments: { command: `printf '%s\\n' '# ${title}' > ${file} && git add ${file} && git commit -m "Add ${file}" && git push origin HEAD` } }] }
+      return { toolCalls: [{ name: bash, arguments: { command: `printf '%s\\n' '# ${title}' > ${file} && git add ${file} && git commit -m "Add ${file}" && ${SHOW_BRANCH}` } }] }
     }
-    if (role === 'tool' && results === 1) {
+    if (role === 'tool' && results === 1) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
+    if (role === 'tool' && results === 2) {
       return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: `Added ${file} and pushed the branch.`, did: `One commit with ${file}, pushed.` } }] }
     }
     return { content: 'Reported.' }

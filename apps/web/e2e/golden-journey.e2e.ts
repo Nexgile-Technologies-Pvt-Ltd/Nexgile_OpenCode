@@ -31,6 +31,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { cleanUp, connectModel, createWorkspace, GREET_BROKEN, GREET_PATH, pushedBranch, reviewPrOpensTab, signUp } from './support/golden.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { landingPush, SHOW_BRANCH } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon } from './support/workspace.ts'
 
@@ -62,8 +63,10 @@ function goldenModel(pageClosed: Promise<void>) {
     const role = lastMessageRole(body)
     // The first turn waits until the page is closed, so the thread is still working when it goes
     if (role === 'user' && results === 0) return { toolCalls: [{ name: edit, arguments: { path: GREET_PATH, edits: [{ oldText: GREET_BROKEN, newText: GREET_FIXED }] } }], holdUntil: pageClosed }
-    if (role === 'tool' && results === 1) return { toolCalls: [{ name: bash, arguments: { command: 'git add -A && git commit -m "Fix the failing test" && git push origin HEAD' } }] }
-    if (role === 'tool' && results === 2) {
+    // #811: the commit, then the push of its own branch in a call of its own (Auto mode leaves a chained push with the person)
+    if (role === 'tool' && results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "Fix the failing test" && ${SHOW_BRANCH}` } }] }
+    if (role === 'tool' && results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
+    if (role === 'tool' && results === 3) {
       return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Fixed greet so an empty or blank name greets the world, and pushed the branch.', did: 'Changed src/greet.ts, one commit, pushed.' } }] }
     }
     return { content: 'Reported.' }

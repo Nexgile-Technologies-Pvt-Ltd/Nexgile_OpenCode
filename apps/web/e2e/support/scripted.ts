@@ -12,9 +12,13 @@
  * - `startThreadsWithoutAsking(page, route)`: the project's `startPolicy` set to `start`, as a person who chose
  *   "Start without asking" in Project settings (a new project proposes threads first).
  * - `threadCard(page, title)`, `cardState(page, title)`: a thread's card in the project chat and its state.
+ * - `SHOW_BRANCH`, `threadBranchIn(texts)`, `landingPush(body)` (#811): a scripted thread commits in one shell call that
+ *   ends with `git branch --show-current`, and pushes in the next with `git push -u origin <its own branch>` alone,
+ *   the only push Auto mode passes on to its reviewer (HND-07). A push chained after the commit, or to `HEAD`, is
+ *   left with the person, and the thread waits at "Needs you".
  */
 import type { Page } from '@playwright/test'
-import { isAutoModeReview, lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 
 /** A promise the test settles when it chooses: a scripted reply holds its stream open until then. */
 export function gate(): { promise: Promise<void>; open: () => void } {
@@ -65,3 +69,31 @@ export async function startThreadsWithoutAsking(page: Page, route: string): Prom
 
 export const threadCard = (page: Page, title: string) => page.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })
 export const cardState = (page: Page, title: string) => threadCard(page, title).locator('[data-thread-state]').first()
+
+/**
+ * #811: what a scripted thread's commit call ends with, so that its result names the thread's own branch. Auto mode
+ * passes a thread's push on to its reviewer only as its landing push alone (`isOwnBranchPush` in
+ * `packages/shared/src/agent/core/guarded-mode.ts`): `git push [-u] origin <its own branch>`, nothing chained before
+ * it, and never `HEAD`. Any other push is left with the person.
+ */
+export const SHOW_BRANCH = 'git branch --show-current'
+
+/** A thread's own branch: `nexgile/thread-<project8>/<slug>` (`threadBranch` in `packages/shared/src/threads/worktrees.ts`). */
+const THREAD_BRANCH = /nexgile\/thread-[0-9a-z]{8}\/[0-9a-z-]+/g
+
+/** The thread's own branch that its newest shell result names (the last name in it), or undefined when none does. */
+export function threadBranchIn(texts: readonly string[]): string | undefined {
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const names = texts[i]!.match(THREAD_BRANCH)
+    if (names?.length) return names.at(-1)
+  }
+  return undefined
+}
+
+/** The thread's landing push, `git push -u origin <its own branch>`, for the branch its shell results name; throws when none does. */
+export function landingPush(body: unknown): string {
+  const texts = toolResultTexts(body)
+  const branch = threadBranchIn(texts)
+  if (!branch) throw new Error(`no shell result of the thread names its own branch (end the commit call with \`${SHOW_BRANCH}\`); the last: ${JSON.stringify((texts.at(-1) ?? '').slice(0, 300))}`)
+  return `git push -u origin ${branch}`
+}
