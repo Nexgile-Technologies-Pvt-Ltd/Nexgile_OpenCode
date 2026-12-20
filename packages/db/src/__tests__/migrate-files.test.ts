@@ -144,9 +144,9 @@ describe('planMigrations', () => {
     expect(plan.changed).toEqual([])
   })
 
-  test('SUPERSEDED_SHA256 lists only earlier copies, and 0145 repairs the one copy of 0140 it lists', () => {
+  test('SUPERSEDED_SHA256 lists only earlier copies; 0145 repairs the copy of 0140 it lists, 0147 those of 0142 and 0144', () => {
     const files = new Map(readMigrationFiles().map((f) => [f.id, f]))
-    expect(Object.keys(SUPERSEDED_SHA256)).toEqual(['140'])
+    expect(Object.keys(SUPERSEDED_SHA256)).toEqual(['140', '142', '144'])
     for (const [id, earlier] of Object.entries(SUPERSEDED_SHA256)) {
       const current = files.get(Number(id))
       expect(current).toBeDefined()
@@ -157,6 +157,13 @@ describe('planMigrations', () => {
     expect(repair.noTransaction).toBe(true)
     expect(repair.sql).toContain('drop index concurrently if exists spec_agent_chat_messages_waiting_idx')
     expect(repair.sql).toContain('create index concurrently spec_agent_chat_messages_waiting_idx')
+    // The first 0142 and 0144 built these two in their transactions; 0147 drops them and builds them again (#803, #817).
+    const indexes = files.get(147)!
+    expect(indexes.noTransaction).toBe(true)
+    for (const name of ['spec_attachments_wireframe_version', 'spec_suggestions_answers_thread']) {
+      expect(indexes.sql).toContain(`drop index concurrently if exists ${name}`)
+      expect(indexes.sql).toMatch(new RegExp(`create (unique )?index concurrently ${name}\\b`))
+    }
   })
 })
 

@@ -115,6 +115,10 @@ export function pad(id: number): string {
 export const SUPERSEDED_SHA256: Readonly<Record<number, readonly string[]>> = {
   // AGT-9's first 0140 built its partial index inside the transaction (#800); 0145 drops it and builds it concurrently.
   140: ['e6456a1a8867c294a9d9c1225c637feaab95d4694f3d13fb1dfbd84f52e28cea'],
+  // UX-1's first 0142 and SYNC-4's first 0144 built their partial indexes inside the transaction (#803); 0147 drops
+  // them and builds them concurrently. A database that ran those copies (a developer's stack, staging) goes on (#817).
+  142: ['6a61238296600f95dad45020598a4e8fb4ff3cb57b7a0d59146a5f27ce695842'],
+  144: ['b0cc8ed7b3d7e61080334f67b3efc39cb8400fe8c2dd58a9547df4f0cbdb370f'],
 }
 
 export interface MigrationPlan {
