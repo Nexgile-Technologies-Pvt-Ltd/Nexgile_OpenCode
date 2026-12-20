@@ -34,6 +34,13 @@ import { stack } from './support/stack.ts'
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const auditPage = (org: TestOrg) => `/o/${org.slug}/settings/audit`
 const rows = (page: Page) => page.locator('[data-settings-table="audit"] tbody tr')
+/**
+ * CAG-2 (#789): just after an organisation is made, a job publishes Nexgile's built-in skill in its Skills Library,
+ * which records the bundle's upload and the skill's version. Those rows may or may not be there when the page loads,
+ * so these tests look at the organisation's own creation, and allow only the seed's rows beside it (#812).
+ */
+const SEEDED_ACTIONS = ['object.uploaded', 'skills.version_published']
+const created = (page: Page) => rows(page).filter({ hasText: 'org.created' })
 const shownActions = (page: Page) => page.locator('[data-settings-table="audit"] [data-audit-action]').allTextContents()
 const XSS = '<img src=x onerror=alert(1)>'
 
@@ -353,9 +360,9 @@ async function pageThroughGeneratedEvents(page: Page, org: TestOrg): Promise<{ p
 
 test('a new organisation lists only its own creation; 10,000 events page by cursor, each row once and in order', async ({ page, org }) => {
   await page.goto(auditPage(org))
-  await expect(rows(page)).toHaveCount(1)
-  expect(await shownActions(page)).toEqual(['org.created'])
-  await expect(rows(page).locator('[data-audit-actor]')).toHaveText('Olivia Owner')
+  await expect(created(page)).toHaveCount(1)
+  expect((await shownActions(page)).filter(action => !SEEDED_ACTIONS.includes(action))).toEqual(['org.created'])
+  await expect(created(page).locator('[data-audit-actor]')).toHaveText('Olivia Owner')
 
   const { pages } = await pageThroughGeneratedEvents(page, org)
   await expect(rows(page)).toHaveCount(pages * 25)
@@ -370,7 +377,7 @@ test('@perf 10,000 events: each page of 25 shows within 300 ms of its answer', a
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   await page.goto(auditPage(org))
   test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
-  await expect(rows(page)).toHaveCount(1)
+  await expect(created(page)).toHaveCount(1)
   const { pages, msAfterAnswer } = await pageThroughGeneratedEvents(page, org)
   await writeFile(testInfo.outputPath('audit-paging-ms.json'), JSON.stringify({ pages, rows: pages * 25, msAfterAnswer }))
   console.log(`[web-18] audit paging (${testInfo.project.name}): slowest page ${Math.max(...msAfterAnswer)} ms after its answer over ${pages - 1} pages`)
@@ -424,11 +431,11 @@ test.describe('at 390 px', () => {
 
   test('the page and the details pass axe; the action shows under who did it', async ({ page, org }) => {
     await page.goto(auditPage(org))
-    await expect(rows(page)).toHaveCount(1)
-    await expect(rows(page).locator('[data-audit-action-narrow]')).toHaveText('org.created')
+    await expect(created(page)).toHaveCount(1)
+    await expect(created(page).locator('[data-audit-action-narrow]')).toHaveText('org.created')
     await expectNoSeriousViolations(page)
     await shot(page, 'audit-owner-390')
-    await rows(page).locator('[data-audit-details]').click()
+    await created(page).locator('[data-audit-details]').click()
     await expect(page.locator('dialog[data-settings-dialog="audit-details"]')).toBeVisible()
     await expectNoSeriousViolations(page, { include: 'dialog[data-settings-dialog="audit-details"]' })
   })
@@ -455,11 +462,11 @@ test.describe('at 390 px', () => {
       await r.fulfill({ response: answer, json: body })
     })
     await page.goto(auditPage(org))
-    await expect(rows(page).locator('[data-audit-actor]')).toHaveText(name)
-    await expect(rows(page).locator('[data-audit-summary]')).toContainText('🧪')
+    await expect(created(page).locator('[data-audit-actor]')).toHaveText(name)
+    await expect(created(page).locator('[data-audit-summary]')).toContainText('🧪')
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the list: no sideways scroll').toBeLessThanOrEqual(390)
     await shot(page, 'audit-long-names-390')
-    await rows(page).locator('[data-audit-details]').click()
+    await created(page).locator('[data-audit-details]').click()
     const details = page.locator('dialog[data-settings-dialog="audit-details"]')
     await expect(details.locator('[data-audit-detail-json]')).toContainText(note)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the details: no sideways scroll').toBeLessThanOrEqual(390)
