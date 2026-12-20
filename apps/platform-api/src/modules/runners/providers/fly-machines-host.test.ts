@@ -7,7 +7,7 @@
  * Fly.io itself.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import * as dockerEgress from '../../../../../../infra/runner/security/docker-egress.ts'
@@ -1047,11 +1047,17 @@ describe('the Machines API', () => {
     expect(await host.getVolume(volumeNameOf(Bun.randomUUIDv7()), call())).toBeNull()
 
     const other = make()
-    writeFileSync(other.fake.tokenFile(RUNNERS), `${unknown}\n`)
+    const file = other.fake.tokenFile(RUNNERS)
+    writeFileSync(file, `${unknown}\n`)
+    // The file keeps one modification time through both writes, as a file system with coarse times (Windows) can
+    // show it (#837): after a 401 the file is read again whatever its time says.
+    const at = new Date(Date.now() - 60_000)
+    utimesSync(file, at, at)
     const err = await rejection(other.host.getVolume(volumeNameOf(Bun.randomUUIDv7()), call()))
     expect(err.code).toBe('unauthorized')
     expect(err.message).not.toContain(unknown.slice(6))
-    writeFileSync(other.fake.tokenFile(RUNNERS), '\n')
+    writeFileSync(file, '\n')
+    utimesSync(file, at, at)
     expect((await rejection(other.host.getVolume(volumeNameOf(Bun.randomUUIDv7()), call()))).message).toContain("the API token's file holds no token")
   })
 
