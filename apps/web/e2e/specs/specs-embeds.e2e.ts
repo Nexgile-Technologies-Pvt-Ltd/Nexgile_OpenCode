@@ -306,9 +306,13 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   const video = twentyMegabyteVideo()
   console.log(`[edt-3] video: ${video.buffer.length} bytes, ${video.encoded ? 'encoded by ffmpeg' : 'the committed clip, padded'}`)
   expect(video.buffer.length).toBeGreaterThanOrEqual(20 * MiB)
-  const media: Array<{ url: string; status: number }> = []
+  // the answers of object storage to the page, whatever type the browser gives the request: Chromium and Firefox say
+  // "media" for the player's, but Playwright's WebKit has no such type and says "other" (#826); the upload is a PUT
+  // answered 200, so a 206 is the player's ranged read
+  const fromStorage: Array<{ type: string; method: string; status: number }> = []
   editor.on('response', (response) => {
-    if (response.request().resourceType() === 'media') media.push({ url: response.url(), status: response.status() })
+    if (originOf(response.url()) !== originOf(stack.objectStorage)) return
+    fromStorage.push({ type: response.request().resourceType(), method: response.request().method(), status: response.status() })
   })
 
   await openDocument(editor, team, target, 'requirements')
@@ -341,7 +345,10 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   expect(editorSaw.width).toBeGreaterThan(0)
   expect(editorSaw.duration).toBeGreaterThanOrEqual(3)
   // the bytes come from object storage, a range at a time
-  expect(media.some(m => originOf(m.url) === originOf(stack.objectStorage) && m.status === 206)).toBe(true)
+  const counted: Record<string, number> = {}
+  for (const r of fromStorage) counted[`${r.type} ${r.method} ${r.status}`] = (counted[`${r.type} ${r.method} ${r.status}`] ?? 0) + 1
+  console.log(`[edt-3] object storage's answers to the Editor's page: ${JSON.stringify(counted)}`)
+  expect(fromStorage.some(r => r.method === 'GET' && r.status === 206)).toBe(true)
 
   // full screen shows the player itself
   await embed(editor, 'video').locator('[data-embed-fullscreen]').click()
