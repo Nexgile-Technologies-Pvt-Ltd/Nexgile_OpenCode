@@ -1168,17 +1168,27 @@ async function checklistSteps(page: Page): Promise<Record<string, boolean>> {
 }
 const ACC4_OPEN = { knowledge: false, repository: false, first_feature: false, work_items: false, coding_agent: false }
 
-/** One call of a Specs MCP tool on the project, as a coding agent connected with the person's API token makes it. */
+/**
+ * One call of a Specs MCP tool on the project, as a coding agent connected with the person's API token makes it. A
+ * personal token needs a sign-in within 15 minutes (PLT-14), and the run's cached session of the owner can be older in
+ * a CI shard (#820): the token is made and revoked in a request context of the owner's own, signed in now.
+ */
 async function codingAgentCall(team: SpecsTeam, projectKey: string): Promise<void> {
-  const made = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: [...API_TOKEN_SCOPE_NAMES], expiresInDays: 1 } })
-  const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
-  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))
+  const owner = await signedInRequestContext(team.owner.email)
   try {
-    const listed = (await client.callTool({ name: 'list_work_items', arguments: { organisation: team.orgSlug, project: projectKey } })) as { isError?: boolean }
-    expect(listed.isError ?? false).toBe(false)
+    const tokens = platformClient(owner.request)
+    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: [...API_TOKEN_SCOPE_NAMES], expiresInDays: 1 } })
+    const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))
+      const listed = (await client.callTool({ name: 'list_work_items', arguments: { organisation: team.orgSlug, project: projectKey } })) as { isError?: boolean }
+      expect(listed.isError ?? false).toBe(false)
+    } finally {
+      await client.close()
+      await tokens.call('me.apiTokens.revoke', { params: { orgId: team.orgId, tokenId: made.apiToken.id } })
+    }
   } finally {
-    await client.close()
-    await clientOf(team).call('me.apiTokens.revoke', { params: { orgId: team.orgId, tokenId: made.apiToken.id } })
+    await owner.request.dispose()
   }
 }
 
