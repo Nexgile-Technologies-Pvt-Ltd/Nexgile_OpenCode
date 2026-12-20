@@ -125,6 +125,16 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Chromium fails the requests in flight when another runner\'s Docker network comes or goes on the machine',
   },
   {
+    // WebKit's words for a request whose connection closed under it before any answer came: "Connection terminated
+    // unexpectedly". In CI (20 Dec, combined download) it was the notifications count, a background read of the
+    // shell, which the app read again 226 ms later (200); the dev server logged nothing, so the connection, not the
+    // app, failed. A page that breaks from it still fails the test's own checks. Only the app's own /api/v1/
+    // addresses.
+    pattern: /^Failed to load resource: Connection terminated unexpectedly$/,
+    where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\//,
+    reason: 'WebKit fails a request of the app whose connection closed before it was answered',
+  },
+  {
     // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
     // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
     // page's request as an error of their own; the app logs nothing. Only this address and status.

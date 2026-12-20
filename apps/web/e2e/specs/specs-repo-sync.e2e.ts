@@ -121,12 +121,15 @@ test('export names the changed files, import first resolves them, the pull reque
   await exporting.locator('[data-export-close]').click()
   await expect(row.locator(`[data-pull-request="${number}"]`)).toHaveText(en('specs.repo.status.pullRequest', { number }))
 
-  // The merge: main holds the files, and the spec is in sync with main
+  // The merge: main holds the files, and the spec is in sync with main. The page reads the status when it loads, so
+  // each load first shows the row, then the status has 2 s: in CI's WebKit a reload took 4 to 5 s to show the row, so
+  // with 2 s for both the page said "In sync" each time just after the check had given up (trace of 20 Dec)
   await fakeGithub.mergePullRequest(repo.fullName, number)
   await expect(async () => {
     await page.reload()
+    await expect(row).toBeVisible({ timeout: 15_000 })
     await expect(row.locator('[data-repo-status="inSync"]')).toContainText('In sync with main at', { timeout: 2_000 })
-  }).toPass({ timeout: 30_000 })
+  }).toPass({ timeout: 60_000 })
 
   // Download spec
   const download = page.waitForEvent('download')

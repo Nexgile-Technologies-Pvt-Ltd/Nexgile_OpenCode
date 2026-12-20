@@ -203,6 +203,18 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(3)
   })
 
+  it('allows WebKit\'s note about an app request whose connection closed before its answer, only on the app\'s /api/v1/', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', 'Failed to load resource: Connection terminated unexpectedly', 'http://localhost:5180/api/v1/me/notifications/unread-count?orgId=o1'))
+    expect(guard.problems()).toEqual([])
+    // the same words for a module of the app or another origin, and other connection errors, still fail
+    p.emit('console', message('error', 'Failed to load resource: Connection terminated unexpectedly', 'http://localhost:5180/src/main.tsx'))
+    p.emit('console', message('error', 'Failed to load resource: Connection terminated unexpectedly', 'https://example.test/api/v1/me'))
+    p.emit('console', message('error', 'Failed to load resource: Could not connect to the server.', 'http://localhost:5180/api/v1/me'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('OFFLINE_ERRORS covers Chromium\'s and WebKit\'s notes for a request made offline, not other failures', () => {
     const offline = ['Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'Failed to load resource: WebKit encountered an internal error']
     expect(offline.every(text => OFFLINE_ERRORS.test(text))).toBe(true)
