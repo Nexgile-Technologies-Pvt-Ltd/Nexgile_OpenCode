@@ -111,11 +111,16 @@ test.describe('single sign-on (PLT-18)', () => {
     expect((await memberPage.request.get(`${stack.web}/api/v1/orgs/${org.id}`, { failOnStatusCode: false })).status()).toBe(200)
     await memberContext.close()
 
-    // The sign-in page: "Continue with work email" with the member's address goes to the organisation's provider
+    // The sign-in page: the member's address goes to the organisation's provider. With sign-in by email on (the local
+    // and CI stacks), its form asks discovery first (ADR 0013); without, "Continue with work email" does (#816)
     const freshContext = await browser.newContext()
     const freshPage = await freshContext.newPage()
+    const methods = (await (await freshPage.request.get(`${stack.web}/api/v1/auth/methods`)).json()) as { email?: boolean }
+    const form = methods.email
+      ? { label: en('web.signIn.email.label'), button: en('web.signIn.email.continue') }
+      : { label: en('web.signIn.workEmail.label'), button: en('web.signIn.workEmail.continue') }
     await freshPage.goto('/sign-in')
-    await freshPage.getByLabel(en('web.signIn.workEmail.label'), { exact: true }).fill(memberEmail)
+    await freshPage.getByLabel(form.label, { exact: true }).fill(memberEmail)
     // Discovery, then the sign-in start with the address as hint, which the server sends to the organisation's
     // provider (its callback is the single sign-on one); the tab leaves at once, so the requests are what is checked
     const discovered = freshPage.waitForResponse(r => r.url().endsWith('/api/v1/auth/sso/discover'))
@@ -123,7 +128,7 @@ test.describe('single sign-on (PLT-18)', () => {
       const url = new URL(r.url())
       return url.origin === stack.oidc && url.pathname === '/authorize' && url.searchParams.get('login_hint') === memberEmail
     })
-    await freshPage.getByRole('button', { name: en('web.signIn.workEmail.continue') }).click()
+    await freshPage.getByRole('button', { name: form.button, exact: true }).click()
     expect((await discovered).status()).toBe(200)
     expect(new URL((await atOrgProvider).url()).searchParams.get('redirect_uri')).toBe(`${stack.web}/api/v1/auth/sso/oidc/callback`)
     // The provider signs the hinted address in without its page; the organisation's sign-in lands on the app

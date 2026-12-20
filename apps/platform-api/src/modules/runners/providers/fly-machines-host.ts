@@ -672,7 +672,7 @@ function errorOf(what: string, status: number, body: string): RunnerHostError {
 
 export interface FlyApiOptions {
   url: string
-  /** The API token's file (read again when it changes). */
+  /** The API token's file (read again when it changes and after a 401). */
   tokenFile: string
   fetch?: typeof fetch
 }
@@ -724,6 +724,9 @@ export class FlyApi {
         continue
       }
       if (res.status === 404 && missing === 'null') return null
+      // A refused token is read from its file again on the next call, whatever the file's time says: a file system
+      // with coarse times (Windows) can show a rotation written right after the last read with the same time.
+      if (res.status === 401) this.readAt = -1
       if (!res.ok) throw errorOf(what, res.status, text)
       return json<T | null>(text, null)
     }
