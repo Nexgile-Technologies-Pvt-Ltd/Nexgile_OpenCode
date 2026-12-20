@@ -13,6 +13,7 @@
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -444,10 +445,12 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const draftButton = useRef<HTMLElement | null>(null)
 
   function draftFrom(spec: DraftableSpec) {
-    setDrafting(false)
+    // the dialog is gone, and has given the focus back to the button, before the drawer opens: so closing the drawer
+    // returns it there, and the box can take it (a modal dialog makes the page inert, and a focus() into it does
+    // nothing). A timer was not enough: WebKit can run it before React has removed the dialog (#818)
+    flushSync(() => setDrafting(false))
     const request = t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug })
-    // after the dialog has given the focus back, so that closing the drawer returns it to the button
-    setTimeout(() => void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference: criteriaReference(spec, spec.document), from: draftButton.current }), 0)
+    void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference: criteriaReference(spec, spec.document), from: draftButton.current })
   }
 
   const remember = (items: readonly TestCaseSummary[]) => {
