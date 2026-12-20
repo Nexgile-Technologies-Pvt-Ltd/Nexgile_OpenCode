@@ -694,6 +694,11 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     // version 3 while the owner looks at 2: Update to version 2 is refused, the review shows 3 (its skill goes)
     const refusals = new RegExp(`/automations/${reviewId}/recommended-update$`)
     consoleGuard.allow(refusals)
+    // the page's own answers from that route, as every browser sees them (only Chromium logs a refused fetch's status)
+    const answers: Array<[string, number]> = []
+    page.on('response', (r) => {
+      if (refusals.test(new URL(r.url()).pathname)) answers.push([r.request().method(), r.status()])
+    })
     write(review(3, V3, { comment_on_document: 'confirm', suggest_spec_change: 'deny' }, null))
     await reviewing.locator('[data-automation-update-confirm]').click()
     await expect(notice.locator('[data-automation-update-problem]')).toHaveText(en('specs.automations.recommended.errors.versionChanged', { version: 3 }))
@@ -753,8 +758,8 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await expect(card(`${tag}-review-design`)).toHaveCount(0)
     await expect(row.locator('[data-automation-state]')).toHaveAttribute('data-automation-state', 'active')
     await expect(row.locator('[data-automation-update-available]')).toHaveCount(0)
-    // the two refusals the page showed, and no other
-    expect(consoleGuard.seen.filter((p) => p.where !== undefined && refusals.test(p.where)).map((p) => p.text.match(/status of (\d+)/)?.[1])).toEqual(['409', '409'])
+    // the two refusals the page showed, and no other: version 2 refused, version 3 made, version 4 refused
+    expect(answers).toEqual([['POST', 409], ['POST', 200], ['POST', 409]])
     console.log(`[auto-2] e2e: ${tag}: added the review entry once and the code push entry for two repositories, updated 1 → 3 through a refused 2, a Viewer saw no Add and no Review, an entry no longer offered`)
   } finally {
     for (const file of files) rmSync(file, { force: true })
