@@ -316,11 +316,11 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   expect(video.buffer.length).toBeGreaterThanOrEqual(20 * MiB)
   // the answers of object storage to the page, whatever type the browser gives the request: Chromium and Firefox say
   // "media" for the player's, but Playwright's WebKit has no such type and says "other" (#826); the upload is a PUT
-  // answered 200, so a 206 is the player's ranged read
-  const fromStorage: Array<{ type: string; method: string; status: number }> = []
+  const fromStorage: Array<{ url: string; type: string; method: string; ranged: boolean; status: number }> = []
   editor.on('response', (response) => {
     if (originOf(response.url()) !== originOf(stack.objectStorage)) return
-    fromStorage.push({ type: response.request().resourceType(), method: response.request().method(), status: response.status() })
+    const request = response.request()
+    fromStorage.push({ url: response.url(), type: request.resourceType(), method: request.method(), ranged: 'range' in request.headers(), status: response.status() })
   })
 
   await openDocument(editor, team, target, 'requirements')
@@ -352,11 +352,21 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   expect(editorSaw.ready).toBeGreaterThanOrEqual(3)
   expect(editorSaw.width).toBeGreaterThan(0)
   expect(editorSaw.duration).toBeGreaterThanOrEqual(3)
-  // the bytes come from object storage, a range at a time
+  // the bytes come from object storage (the API's address answers the player with a redirect to it), as ranges or whole:
+  // that is the engine's choice. Chromium and Firefox ask for ranges, answered 206; Playwright's WebKit asks for the
+  // whole file, with no Range, answered 200 (#826)
   const counted: Record<string, number> = {}
-  for (const r of fromStorage) counted[`${r.type} ${r.method} ${r.status}`] = (counted[`${r.type} ${r.method} ${r.status}`] ?? 0) + 1
+  for (const r of fromStorage) {
+    const key = `${r.type} ${r.method}${r.ranged ? ' (Range)' : ''} ${r.status}`
+    counted[key] = (counted[key] ?? 0) + 1
+  }
   console.log(`[edt-3] object storage's answers to the Editor's page: ${JSON.stringify(counted)}`)
-  expect(fromStorage.some(r => r.method === 'GET' && r.status === 206)).toBe(true)
+  const reads = fromStorage.filter(r => r.method === 'GET')
+  expect(reads.length, 'the player reads the video from object storage').toBeGreaterThan(0)
+  expect(reads.filter(r => r.status !== 200 && r.status !== 206)).toEqual([])
+  // and object storage answers a range in every engine, so the player can seek
+  const range = await editor.request.get(reads[0]!.url, { headers: { Range: 'bytes=0-1023' } })
+  expect([range.status(), range.headers()['content-range'], (await range.body()).length]).toEqual([206, `bytes 0-1023/${video.buffer.length}`, 1024])
 
   // full screen shows the player itself
   await embed(editor, 'video').locator('[data-embed-fullscreen]').click()
