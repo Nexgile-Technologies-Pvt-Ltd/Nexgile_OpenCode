@@ -114,7 +114,7 @@ test('a criterion shows "1 test" once a linked case is Active, live; "2 tests"; 
   await expect.poll(() => shown(owner), { timeout: 10_000 }).toEqual(['1.1=0', '1.2=0', '2.1=0', '2.2=0', '2.3=0'])
 })
 
-test('the count leads to the cases of its criterion, by mouse and by keyboard; typing keeps the counts on their criteria; a new criterion says "No test"', async ({ browser, specsTeam }) => {
+test('the count leads to the cases of its criterion, by mouse and by keyboard; typing keeps the counts on their criteria; a new criterion says "No test"', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await setUp(team)
   const slug = target.spec.slug
@@ -140,11 +140,17 @@ test('the count leads to the cases of its criterion, by mouse and by keyboard; t
   expect(stored).toContain('4. WHEN a notice fails THEN THE system SHALL retry')
   expect(stored).not.toMatch(/No test|1 test/)
 
-  // the keyboard: the link takes the focus and Enter follows it through the router (no full reload)
+  // the keyboard: the link takes the focus and Enter follows it through the router (no full reload). Firefox focuses
+  // no link inside editable content (`focus()` leaves the editor focused, with or without a tabindex), so there the
+  // link is followed by a click, and Enter only in Chromium and WebKit
   const marker = await editor.evaluate(() => ((window as unknown as { __edtMarker: number }).__edtMarker = Math.random()))
   const wanted = `${specsPaths.project(team.orgSlug, target.project.key)}/tests?criterion=${encodeURIComponent(`${slug}:1.2`)}`
-  await countOf(editor, '1.2').focus()
-  await editor.keyboard.press('Enter')
+  if (browserName === 'firefox') {
+    await countOf(editor, '1.2').click()
+  } else {
+    await countOf(editor, '1.2').focus()
+    await editor.keyboard.press('Enter')
+  }
   await expect.poll(() => new URL(editor.url()).pathname + new URL(editor.url()).search).toBe(wanted)
   expect(await editor.evaluate(() => (window as unknown as { __edtMarker?: number }).__edtMarker)).toBe(marker)
   // TST-1.2's list, filtered to the criterion: its chip, and the one case that checks it

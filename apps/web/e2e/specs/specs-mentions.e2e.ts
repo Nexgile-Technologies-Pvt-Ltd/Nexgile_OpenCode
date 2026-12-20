@@ -137,6 +137,9 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await page.locator('[data-mention-choice="feedback"]').first().dblclick()
     await expect(picker(page)).toHaveCount(0)
     await expect(chip(page, 'feedback', 'FB-1')).toHaveCount(1)
+    // the double click's second click lands where the picker was, after it closed: in WebKit that is the page around
+    // the editor, which takes the focus. The caret goes back after the link, where the next step types
+    await caretAtEndOf(page, 'FB-1')
     await untilStored(team, docs.requirements!, md => md.includes(`and [THM-1](${stack.web}/o/${team.orgSlug}/specs/${KEY}/feedback/themes/THM-1) or [FB-1](${stack.web}/o/${team.orgSlug}/specs/${KEY}/feedback/FB-1)`), 'the theme and the feedback item')
   })
 

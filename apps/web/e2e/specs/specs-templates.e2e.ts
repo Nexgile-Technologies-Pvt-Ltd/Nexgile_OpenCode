@@ -217,7 +217,8 @@ test('corner cases: a slow save while the person moves on, typing during a save,
   // Typing while a save is on its way stays, still unsaved; what was saved is the text at the click.
   await text(page).fill('# Saved {{title}}\n')
   await page.locator('[data-template-save]').click()
-  await text(page).press('End')
+  // the caret at the end of the text: after fill() Firefox leaves it on the first line, where End stops
+  await text(page).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(box.value.length, box.value.length))
   await text(page).pressSequentially('More.')
   await expect(page.getByText(en('specs.project.templates.saved'))).toBeVisible({ timeout: 10_000 })
   await expect(text(page)).toHaveValue('# Saved {{title}}\nMore.')
