@@ -30,11 +30,11 @@
  *   `editPullRequest`, `setChecks`, `reviewPullRequest`, `closePullRequest` and `mergePullRequest(repo, number)`.
  *   `repo` is `owner/name`, such as the `specs-demo` copy `fakeGithub.installApp` made.
  */
-import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
 import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
-import { loadUntilShown } from '../../support/load.ts'
+import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../../support/load.ts'
 import { signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 
@@ -125,7 +125,16 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         const consoleGuard = new ConsoleGuard().attach(memberPage)
         const person: SpecsPerson = { email: member.email, userId, orgRole: member.orgRole, context, page: memberPage, consoleGuard }
         opened.push(person)
-        const me = await signInAs(memberPage, member.email, specsPaths.home(org.slug))
+        // The sign-in lands on the Specs home, and a runner's network change can cut that load short
+        // (net::ERR_NETWORK_CHANGED): signInAs loads it again, but the page's console keeps the cut module's note
+        // ("Failed to fetch dynamically imported module: …/specs/routes.tsx"), which failed WI-1's and WI-2's journeys
+        // at their end, every check passed, with Docker networks added and removed locally (#818). So the note is let
+        // through, only when a request of this sign-in was cut that way.
+        const cut = (request: Request) => {
+          if (request.failure()?.errorText === NETWORK_CHANGED) consoleGuard.allow(CUT_IMPORT)
+        }
+        context.on('requestfailed', cut)
+        const me = await signInAs(memberPage, member.email, specsPaths.home(org.slug)).finally(() => context.off('requestfailed', cut))
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }

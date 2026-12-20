@@ -23,7 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'member@acme.test'
@@ -138,7 +138,8 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   // the first answer: the numbered list and the card
   const first = await askedChat(team, ANA, target, 'Extract work items from the design.')
   await finish(first, `From ${target.spec.title}: Design, six work items:\n\n${PARTS.map((p, i) => `${i + 1}. ${p.title}: ${p.purpose}`).join('\n')}`, { questions: ASK })
-  await ana.goto(askPage)
+  // a page load that a runner's network change cut short loads again (openShown, as WI-2's did in CI, #818)
+  await openShown(ana, team, askPage, ana.locator(`[data-chat-item="${first}"]`))
   await ana.locator(`[data-chat-item="${first}"]`).click()
   await expect(card(ana)).toHaveAttribute('data-questions-state', 'open', { timeout: 15_000 })
   // the numbered list (Markdown, so the answer shows it as a list)
@@ -175,9 +176,12 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   // at 320 px the list fits the width, nothing scrolls sideways
   const wide = ana.viewportSize()!
   await ana.setViewportSize({ width: 320, height: 720 })
-  const box = await proposal(ana).boundingBox()
-  expect(box!.x + box!.width, 'the proposal fits 320 px').toBeLessThanOrEqual(320)
-  expect(await ana.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1)
+  // the page lays out at the new width a frame or more later: read until it has (once read at the old width, 1,127 px)
+  await expect.poll(async () => {
+    const box = await proposal(ana).boundingBox()
+    return box ? box.x + box.width : Number.POSITIVE_INFINITY
+  }, { message: 'the proposal fits 320 px' }).toBeLessThanOrEqual(320)
+  await expect.poll(() => ana.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'no sideways scroll' }).toBeLessThanOrEqual(1)
   await expectNoSeriousViolations(ana)
   await ana.setViewportSize(wide)
 
@@ -197,7 +201,7 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   await expect(proposal(ana).locator('[data-proposal-apply]')).toHaveCount(0)
 
   // a reload keeps what was made
-  await ana.reload()
+  await reloadShown(ana, team, ana.locator(`[data-chat-item="${first}"]`))
   await ana.locator(`[data-chat-item="${first}"]`).click()
   await expect(proposal(ana).locator('[data-proposal-applied]')).toHaveText(en('specs.agent.chat.proposal.created', { keys: made.map((m) => m.key).join(', ') }), { timeout: 15_000 })
 
@@ -221,8 +225,8 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   await clientOf(team).call('specs.specs.delete', { params: { orgId: team.orgId, specId: doomed.id } })
   team.people[ANA]!.consoleGuard.allow(new RegExp(`/agent-chats/${goneChat}/messages/[^/]+/apply`))
   // the list shows a chat made elsewhere after a reload
-  await ana.reload()
-  await ana.locator(`[data-chat-item="${goneChat}"]`).click({ timeout: 15_000 })
+  await reloadShown(ana, team, ana.locator(`[data-chat-item="${goneChat}"]`))
+  await ana.locator(`[data-chat-item="${goneChat}"]`).click()
   await proposal(ana).locator('[data-proposal-apply]').click()
   await expect(chat(ana).locator('[data-chat-problem="specs.agent.chat.errors.applyGone"]')).toHaveText(en('specs.agent.chat.errors.applyGone'), { timeout: 15_000 })
   await expect(proposal(ana).locator('[data-proposal-applied]')).toHaveCount(0)
@@ -233,7 +237,7 @@ test('WI-1: Ana answers Create on the card; the list names the design; a double 
   await addProjectMember(team, target.project.id, VIC, 'viewer')
   const vic = team.people[VIC]!.page
   team.people[VIC]!.consoleGuard.allow(new RegExp(`/agent-chats/${vicChat}/messages/[^/]+/apply`))
-  await vic.goto(askPage)
+  await openShown(vic, team, askPage, vic.locator(`[data-chat-item="${vicChat}"]`))
   await vic.locator(`[data-chat-item="${vicChat}"]`).click()
   await expect(proposal(vic).locator('[data-proposal-apply]')).toBeVisible({ timeout: 15_000 })
   await proposal(vic).locator('[data-proposal-apply]').click()

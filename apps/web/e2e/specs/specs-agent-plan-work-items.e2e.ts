@@ -160,9 +160,12 @@ test('WI-2: the list names each change with its reason; a double click applies t
   // at 320 px the list fits the width, nothing scrolls sideways
   const wide = ana.viewportSize()!
   await ana.setViewportSize({ width: 320, height: 720 })
-  const box = await proposal(ana).boundingBox()
-  expect(box!.x + box!.width, 'the proposal fits 320 px').toBeLessThanOrEqual(320)
-  expect(await ana.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1)
+  // the page lays out at the new width a frame or more later: read until it has (once read at the old width, 1,127 px)
+  await expect.poll(async () => {
+    const box = await proposal(ana).boundingBox()
+    return box ? box.x + box.width : Number.POSITIVE_INFINITY
+  }, { message: 'the proposal fits 320 px' }).toBeLessThanOrEqual(320)
+  await expect.poll(() => ana.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'no sideways scroll' }).toBeLessThanOrEqual(1)
   await expectNoSeriousViolations(ana)
   await ana.setViewportSize(wide)
 
