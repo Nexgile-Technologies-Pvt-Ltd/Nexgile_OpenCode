@@ -269,9 +269,10 @@ test('the picker at 320 px, a failed search, the longest query, and two tabs at 
     await expect(page.locator('[data-mention-status]')).toHaveText(en('specs.mentions.picker.none'))
     await query(page).press('Escape')
     await expect(picker(page)).toHaveCount(0)
-    // the caret is back after the @: the @ and the space go
+    // the caret is back after the @ at once: the @ and the space go, with no wait between Escape and the keys
     await page.keyboard.press('Backspace')
     await page.keyboard.press('Backspace')
+    await expect(editorContent(page).getByText(/^First line\./)).toHaveText('First line.')
     await untilStored(team, docs.requirements!, md => md.includes('First line.\n'), 'the @ removed')
   })
 

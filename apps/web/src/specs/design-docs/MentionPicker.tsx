@@ -269,6 +269,15 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     if (dialog && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
     return () => dialog?.close()
   }, [])
+  /**
+   * Escape and Cancel: the dialog closes now, not when React removes it, so the page is no longer inert and the
+   * editor takes the focus back at once (`focusAfterDialog`). Before, a key pressed in the frame after Escape went to
+   * the page's body and was lost (a Backspace meant to remove the `@` left it).
+   */
+  const cancel = () => {
+    if (ref.current?.open) ref.current.close()
+    onClose()
+  }
 
   useEffect(() => {
     let stale = false
@@ -356,7 +365,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       aria-labelledby={`${id}-title`}
       onCancel={event => {
         event.preventDefault()
-        onClose()
+        cancel()
       }}
       className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
       data-mention-picker={mode}
@@ -431,7 +440,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         <p className="text-label-sm text-foreground/70" aria-live="polite" data-mention-status="">{status}</p>
         <div className="flex justify-end gap-2">
           {chosen && <SecondaryButton onClick={() => setChosen(null)}>{t('specs.mentions.picker.back')}</SecondaryButton>}
-          <SecondaryButton onClick={onClose}>{t('specs.mentions.picker.cancel')}</SecondaryButton>
+          <SecondaryButton onClick={cancel}>{t('specs.mentions.picker.cancel')}</SecondaryButton>
         </div>
       </div>
     </dialog>
