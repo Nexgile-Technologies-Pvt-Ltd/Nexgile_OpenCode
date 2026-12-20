@@ -112,9 +112,10 @@ describe('infra/dev/github-app-manifest.json', () => {
   const manifest = JSON.parse(readFileSync(join(ROOT, 'infra', 'dev', 'github-app-manifest.json'), 'utf8'))
   const fixtures = JSON.parse(readFileSync(join(ROOT, 'infra', 'dev', 'fake-github', 'fixtures.json'), 'utf8'))
 
-  it('has PLT-05 step 1\'s permissions and events, and no workflows permission', () => {
+  it('has PLT-05 step 1\'s permissions and events, SYNC-6\'s issue_comment, and no workflows permission', () => {
     expect(manifest.default_permissions).toEqual({ metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read' })
-    expect([...manifest.default_events].sort()).toEqual(['check_run', 'check_suite', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'])
+    // SYNC-6: "/nexgile drift" in a pull request comment re-runs the drift check (docs/cloud/github-app.md)
+    expect([...manifest.default_events].sort()).toEqual(['check_run', 'check_suite', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'])
     expect(manifest.default_permissions.workflows).toBeUndefined()
   })
 

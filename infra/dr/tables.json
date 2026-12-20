@@ -208,6 +208,9 @@
   "org_domains": {
     "optional": true
   },
+  "org_git_settings": {
+    "optional": true
+  },
   "org_identity_providers": {
     "optional": true
   },
@@ -475,6 +478,13 @@
   },
   "usage_events": {
     "optional": true
+  },
+  "user_git_identities": {
+    "optional": true
+  },
+  "user_git_link_attempts": {
+    "optional": true,
+    "counts": false
   },
   "user_identities": {
     "optional": false

@@ -54,7 +54,7 @@ describe('whose access the agent reads with (BRN-4)', () => {
     const on = view({ canEdit: false, enabled: true })
     expect(on).not.toContain('role="switch"')
     expect(textOf(on)).toContain('On: the agent reads only the repositories you can open on GitHub. Only owners and admins can change this.')
-    expect(textOf(view({ canEdit: false }))).toContain('Off: the agent reads every repository connected to a project. Only owners and admins can change this.')
+    expect(textOf(view({ canEdit: false }))).toContain('Off: the Specs agent reads every connected repository. Only owners and admins can change this.')
   })
 
   test('everyone gets the link to their own Git accounts tab', () => {

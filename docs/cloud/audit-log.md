@@ -261,6 +261,8 @@ audit rows until retention or OPS-07 removes them.
 | `user.created` | `user` | `provider` |  | A person signed in for the first time and their account was made. |
 | `user.disabled` | `user` | `reason` |  | A person was disabled; their sessions end and they cannot sign in. |
 | `user.name_changed` | `user` | (none) |  | A person changed their own name (the name itself is not kept in the event). |
+| `user.git_identity_linked` | `user` | `provider`, `relinked` |  | A person linked their GitHub account (GitHub's user id and login are kept, never a token), or linked another one in its place (BRN-4). |
+| `user.git_identity_unlinked` | `user` | `provider` |  | A person unlinked their GitHub account; with "Agents read only repositories the person can open" on, their agent reads only public repositories from then on (BRN-4). |
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
 | `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
@@ -297,6 +299,7 @@ audit rows until retention or OPS-07 removes them.
 | `git.installation.started` | `organization` | `provider` |  | An admin started installing the GitHub App for the organisation (the install URL was handed out). |
 | `git.installation.attached` | `git_installation` | `provider`, `external_id`, `account_type`, `repository_selection`, `reattached` |  | A GitHub App installation was attached to the organisation, after the installer proved they can see it. |
 | `git.installation.attach_refused` | `organization` | `provider`, `reason`, `external_id` |  | An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached. |
+| `git.settings_changed` | `organization` | `agent_reads_person_access` |  | An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4). |
 | `git.installation.detached` | `git_installation` | `provider`, `external_id`, `repositories_removed` |  | An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub). |
 | `git.connection.created` | `git_installation` | `provider`, `host`, `kind`, `scopes`, `expires_at`, `repositories`, `validation_path` |  | An admin connected a GitLab project or group, or a Git server, with an access token, after it was validated (PLT-06). |
 | `git.connection.token_rotated` | `git_installation` | `provider`, `host`, `scopes`, `expires_at` |  | An admin replaced a connection's token with a new one that was validated first (PLT-06). |

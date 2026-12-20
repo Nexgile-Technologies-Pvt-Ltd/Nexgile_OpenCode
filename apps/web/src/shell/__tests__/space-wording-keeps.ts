@@ -90,6 +90,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // The header, the account pages and the pages that create or join an organisation
   'web.a11y.organisations': 'organisations',
+  // BRN-4: Git accounts is the person's own page, about each of their organisations that asks for a linked account
+  'web.account.gitAccounts.intro': 'organisations',
+  'web.account.gitAccounts.notLinked': 'organisations',
+  'web.account.gitAccounts.unlinkBody': 'organisations',
   'web.account.name.hint': 'organisations',
   'web.apiTokens.noOrganisation': 'organisations',
   'web.invite.missing': 'organisations',
@@ -156,6 +160,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.general.leaveTitle': 'team',
   'web.settings.general.transferDescription': 'team',
   'web.settings.git.askAdmin': 'team',
+  // BRN-4: the read-only words are for roles below admin; the owner of a personal space gets the switch
+  'web.settings.git.personAccess.offReadOnly': 'team',
+  'web.settings.git.personAccess.onReadOnly': 'team',
   'web.settings.git.type.githubOrganization': 'thirdParty',
   'web.settings.members.description': 'team',
   'web.settings.members.lastOwner': 'team',
