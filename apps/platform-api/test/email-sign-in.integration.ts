@@ -510,6 +510,13 @@ describe('accounts that exist', () => {
 
 describe('limits, the suppression list and emails that cannot be sent', () => {
   test(`one address gets ${EMAIL_CODES_PER_ADDRESS} codes in 15 minutes, whoever asks; the next request answers 429 with Retry-After and sends nothing`, async () => {
+    // The limit counts in a sliding window (docs/cloud/limits.md): the codes of the fixed window before count in
+    // proportion to how much of it the sliding window still covers. So a burst at the start of a fixed window waits
+    // longest, up to the window and a `1 / limit` part of it (1,080 s here), and one at its end about one window. The
+    // burst starts a second into a fixed window, the longest wait, so the result does not depend on the time the
+    // file started at (it failed about one CI run in five when it did).
+    const windowMs = EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS * 1000
+    clock.now = Math.ceil(clock.now / windowMs) * windowMs + 1000
     const email = person('flood')
     // every request comes from another caller address: the limit is the email address's
     const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now })
@@ -518,16 +525,21 @@ describe('limits, the suppression list and emails that cannot be sent', () => {
     const last = callers.at(-1)!
     const over = await last.start(email.toUpperCase())
     expect(over.res.status).toBe(429)
-    expect(Number(over.res.headers.get('retry-after'))).toBeGreaterThan(0)
-    expect(Number(over.res.headers.get('retry-after'))).toBeLessThanOrEqual(EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS)
-    expect(await errorOf(over.res)).toMatchObject({ code: 'rate_limited' })
+    const retryAfter = Number(over.res.headers.get('retry-after'))
+    expect(retryAfter).toBeGreaterThan(EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS)
+    expect(retryAfter).toBeLessThanOrEqual(EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS * (1 + 1 / EMAIL_CODES_PER_ADDRESS))
+    expect(await errorOf(over.res)).toMatchObject({ code: 'rate_limited', details: { retryAfterSeconds: retryAfter } })
     expect(callers.flatMap((c) => c.mail.to(email))).toHaveLength(EMAIL_CODES_PER_ADDRESS)
     expect(last.deps.metrics.rateLimitRefusals.get({ route: 'auth.email.codes' })).toBe(1)
     // Another address is not held back by it
     expect((await last.start(person('other'))).res.status).toBe(200)
-    // After the window the address gets a code again
-    clock.now += EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS * 1000 + 1000
+    // Retry-After is exact: a second before it the address is still held back and gets no email; at it, a code again
+    clock.now += (retryAfter - 1) * 1000
+    expect((await last.start(email)).res.status).toBe(429)
+    expect(callers.flatMap((c) => c.mail.to(email))).toHaveLength(EMAIL_CODES_PER_ADDRESS)
+    clock.now += 1000
     expect((await last.start(email)).res.status).toBe(200)
+    expect(callers.flatMap((c) => c.mail.to(email))).toHaveLength(EMAIL_CODES_PER_ADDRESS + 1)
     // The limit's key holds a hash of the address, never the address
     expect(addressKey(email)).toMatch(/^[0-9a-f]{32}$/)
     expect(addressKey(` ${email.toUpperCase()} `)).toBe(addressKey(normalEmail(email)))

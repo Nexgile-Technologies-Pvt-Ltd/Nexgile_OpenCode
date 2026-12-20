@@ -359,12 +359,20 @@ describe('timings', () => {
     const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: designId, markdown: edited, actorUserId: owner.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), { userId: owner.userId })
     expect(out.status).toBe('changed')
     // the table's own counters for the indexing transaction (pg_stat_user_tables' n_tup_* as this transaction moves
-    // them: the shared view is flushed by each connection when it goes idle, up to 10 s later)
+    // them: the shared view is flushed by each connection when it goes idle, up to 10 s later). Read before and after
+    // the indexing, in the same transaction: since PostgreSQL 15 pg_stat_xact_* also holds what earlier transactions
+    // of this connection wrote and have not flushed yet (32 rows of them in a CI run made this read 33 for 1 insert).
     const { write1, counted } = await w.t.db.withOrg(A, async (tx) => {
+      const read = async () => {
+        const [row] = await tx.named('test.pg_stat_xact')<{ ins: number; upd: number; del: number }>`
+          select coalesce(sum(n_tup_ins), 0)::int as ins, coalesce(sum(n_tup_upd), 0)::int as upd, coalesce(sum(n_tup_del), 0)::int as del
+          from pg_stat_xact_user_tables where relid = 'spec_search_chunks'::regclass`
+        return row!
+      }
+      const before = await read()
       const write1 = await indexDocument(tx, designId)
-      const [counted] = await tx.named('test.pg_stat_xact')<{ ins: number; upd: number; del: number }>`
-        select n_tup_ins::int as ins, n_tup_upd::int as upd, n_tup_del::int as del from pg_stat_xact_user_tables where relname = 'spec_search_chunks'`
-      return { write1, counted: counted! }
+      const after = await read()
+      return { write1, counted: { ins: after.ins - before.ins, upd: after.upd - before.upd, del: after.del - before.del } }
     })
     console.log(`[spc-14] one paragraph changed in a ${(big.length / 1024).toFixed(0)} KB document of ${total} chunks: indexer ${JSON.stringify(write1)}; the indexing transaction's n_tup_ins +${counted.ins}, n_tup_upd +${counted.upd}, n_tup_del +${counted.del} (${machine})`)
     expect(wrote(write1)).toBeLessThanOrEqual(4)
