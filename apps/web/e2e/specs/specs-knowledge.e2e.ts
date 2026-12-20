@@ -222,8 +222,9 @@ const HOSTILE_HTML = [
 
 test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is isolated; refusals say why; a Viewer previews too', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(300_000)
-  // the HTML's own script, handler and image are refused inside its frame, as they should be
-  const refusedInFrame = /Content Security Policy|Refused to execute|Blocked script execution|sandboxed|missing\.png|net::ERR_|Blocked form submission|Unsafe attempt to initiate navigation/i
+  // the HTML's own script, handler and image are refused inside its frame, as they should be (Firefox words the policy
+  // "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy": #825)
+  const refusedInFrame = /Content[- ]Security[- ]Policy|Refused to execute|Blocked script execution|sandboxed|missing\.png|net::ERR_|Blocked form submission|Unsafe attempt to initiate navigation/i
   consoleGuard.allow(refusedInFrame)
   // the refusals this test answers in place of the API
   // (matched on the address: each earlier preview must still load, or its own check fails)
