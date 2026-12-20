@@ -305,7 +305,7 @@ test('AC1: checkout.html is inserted and drawn on the frames origin; its scripts
 
 // ---- the video ----
 
-test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, for the Editor and a Viewer; the Viewer has no Replace', async ({ browser, specsTeam }) => {
+test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, for the Editor and a Viewer; the Viewer has no Replace', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'VD')
@@ -314,9 +314,10 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   const video = twentyMegabyteVideo()
   console.log(`[edt-3] video: ${video.buffer.length} bytes, ${video.encoded ? 'encoded by ffmpeg' : 'the committed clip, padded'}`)
   expect(video.buffer.length).toBeGreaterThanOrEqual(20 * MiB)
-  const media: Array<{ url: string; status: number }> = []
+  const media: Array<{ url: string; status: number; type: string }> = []
   editor.on('response', (response) => {
-    if (response.request().resourceType() === 'media') media.push({ url: response.url(), status: response.status() })
+    const type = response.request().resourceType()
+    if (type === 'media' || type === 'other') media.push({ url: response.url(), status: response.status(), type })
   })
 
   await openDocument(editor, team, target, 'requirements')
@@ -335,6 +336,9 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   const plays = async (page: Page) => {
     const player = embed(page, 'video').locator('video[data-embed-video]')
     await expect(player).toHaveAttribute('controls', '')
+    // in view, as a person sees it before pressing play: WebKit holds a muted video a script plays while it is partly
+    // out of the window (its time stays at 0), and the Viewer's page opens with the player below the fold (#826)
+    await player.evaluate((v: HTMLVideoElement) => v.scrollIntoView({ block: 'center' }))
     await player.evaluate(async (v: HTMLVideoElement) => {
       v.muted = true
       await v.play()
@@ -348,8 +352,21 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   expect(editorSaw.ready).toBeGreaterThanOrEqual(3)
   expect(editorSaw.width).toBeGreaterThan(0)
   expect(editorSaw.duration).toBeGreaterThanOrEqual(3)
-  // the bytes come from object storage, a range at a time
-  expect(media.some(m => originOf(m.url) === originOf(stack.objectStorage) && m.status === 206)).toBe(true)
+  // the bytes come from object storage: the player's address is the attachment's, which sends it there
+  expect(await embed(editor, 'video').locator('video[data-embed-video]').evaluate((v: HTMLVideoElement) => new URL(v.currentSrc).pathname)).toBe(info.url)
+  const fromStorage = media.filter(m => originOf(m.url) === originOf(stack.objectStorage))
+  console.log(`[edt-3] the player's reads from object storage (${browserName}): ${JSON.stringify(fromStorage.map(m => `${m.type} ${m.status}`))}`)
+  expect(fromStorage.length).toBeGreaterThan(0)
+  // a range at a time: Chromium and Firefox show the player's ranged reads (206). WebKit's player reads through its
+  // media stack, which Playwright reports as one read of type "other" with a 200 (#826): there, object storage is asked
+  // for a range directly
+  if (browserName !== 'webkit') expect(fromStorage.some(m => m.type === 'media' && m.status === 206)).toBe(true)
+  const sent = await editor.request.get(new URL(info.url, stack.web).href, { maxRedirects: 0 })
+  expect(sent.status()).toBe(302)
+  const storage = sent.headers().location!
+  expect(originOf(storage)).toBe(originOf(stack.objectStorage))
+  const ranged = await editor.request.get(storage, { headers: { Range: 'bytes=0-1023' } })
+  expect([ranged.status(), ranged.headers()['content-range'], (await ranged.body()).length]).toEqual([206, `bytes 0-1023/${video.buffer.length}`, 1024])
 
   // full screen shows the player itself
   await embed(editor, 'video').locator('[data-embed-fullscreen]').click()
