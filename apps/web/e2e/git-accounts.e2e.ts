@@ -109,7 +109,9 @@ test.describe('Git accounts (BRN-4)', () => {
       const back = new URL(res.headers().location!)
       back.searchParams.delete('code')
       back.searchParams.set('error', 'access_denied')
-      await route.fulfill({ status: 302, headers: { location: back.toString() } })
+      // A page that sends the browser on, not a 302: Playwright's WebKit cannot fulfil a request with a redirect (#822)
+      const to = back.toString().replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+      await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>GitHub</title><meta http-equiv="refresh" content="0;url=${to}">` })
     })
     const starts: string[] = []
     page.on('request', (r) => {
