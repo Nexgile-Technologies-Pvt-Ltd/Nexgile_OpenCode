@@ -58,7 +58,7 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
         data-help-menu=""
         // The ids of its items, so a test can tell which build it runs against without opening the menu
         data-help-links={links.map((link) => link.id).join(' ')}
-        className="rounded-md px-2 py-1 text-label text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-md px-1.5 py-1 text-label text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring sm:px-2"
       >
         {t('web.help.menu')}
       </DropdownMenuTrigger>

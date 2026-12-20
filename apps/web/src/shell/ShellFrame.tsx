@@ -48,7 +48,9 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
       >
         {t('web.a11y.skipToMain')}
       </a>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/50 px-4 sm:gap-3">
+      {/* px-3 and gap-1.5 on a phone: at 320 px with a wider system font (DejaVu Sans, as on Linux) the row ran 4 px over
+          the window (#821); sm and up keep px-4 and gap-3 */}
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border/50 px-3 sm:gap-3 sm:px-4">
         <a href="/" className="text-label font-semibold text-foreground no-underline">
           {t('web.shell.productName')}
         </a>
