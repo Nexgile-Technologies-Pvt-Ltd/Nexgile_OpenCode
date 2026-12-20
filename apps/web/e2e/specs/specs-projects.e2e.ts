@@ -59,7 +59,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -968,9 +968,12 @@ async function shareConnection(team: SpecsTeam, model: { baseUrl: string; model:
   })
 }
 
+/** ACC-3: the home once its answer is in (what `openShown` and `reloadShown` wait for). */
+const homeAnswered = (page: Page) => page.locator('[data-home-attention][data-attention-total]')
+
 /** ACC-3: the home's prompt chips, once its answer is in. */
 async function homeChips(page: Page): Promise<string[]> {
-  await expect(page.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  await expect(homeAnswered(page)).toBeVisible()
   return page.locator('[data-home-prompt]').evaluateAll(els => els.map(e => e.getAttribute('data-home-prompt') ?? ''))
 }
 
@@ -990,13 +993,14 @@ test('ACC-3: a new project\'s chips follow each role; a chip fills the agent dra
   const chats = async () => (await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items
 
   // the chips each role may act on
-  await page.goto(home)
+  // through openShown and reloadShown: the CI machine's Docker networks can cut a load short (support/load.ts)
+  await openShown(page, team, home, homeAnswered(page))
   expect(await homeChips(page)).toEqual(['write_product_overview', 'first_spec', 'connect_repository'])
   const editor = team.people[EDITOR]!.page
-  await editor.goto(home)
+  await openShown(editor, team, home, homeAnswered(editor))
   expect(await homeChips(editor)).toEqual(['write_product_overview', 'first_spec'])
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(home)
+  await openShown(viewer, team, home, homeAnswered(viewer))
   expect(await homeChips(viewer)).toEqual([])
   await expect(viewer.locator('[data-home-question]')).toBeVisible()
   await expect(page.locator('[data-home-prompt="connect_repository"]')).toHaveAttribute('href', specsPaths.settings(team.orgSlug, 'HS', 'repositories'))
@@ -1044,9 +1048,9 @@ test('ACC-3: a new project\'s chips follow each role; a chip fills the agent dra
 
   // the first spec: first_spec goes, for everyone
   await createSpec(team, project.id, { name: 'Sign-in links', type: 'feature' })
-  await page.reload()
+  await reloadShown(page, team, homeAnswered(page))
   expect(await homeChips(page)).toEqual(['write_product_overview', 'connect_repository'])
-  await editor.reload()
+  await reloadShown(editor, team, homeAnswered(editor))
   expect(await homeChips(editor)).toEqual(['write_product_overview'])
 })
 
