@@ -67,11 +67,16 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
  * Spec documents and their versions count by id and `xmin` instead of their text: any write to a row, even one of the
  * same values, gives it a new `xmin`, and their Markdown is most of A's data (every project starts with the three
  * writing-rules skills, SSK-2), which reading twice a call for thousands of fixture projects made the suite overrun.
+ *
+ * The rows are hashed without an order (#832): the count, and the XOR of each row's 64-bit `hashtextextended`. It
+ * hashes the same rows and the same text as an md5 of the sorted rows did, and any change to one of them still changes
+ * the snapshot, but it needs no sort and no string of all of A: about 6 times faster once A holds tens of thousands
+ * of rows, which it does by the end of the passes (most of the suite's time was this snapshot, twice a call).
  */
 export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
   const a = ctx.orgA.id
   const [row] = await ctx.world.t.admin`
-    select md5(coalesce(string_agg(t, '|' order by t), '')) as h from (
+    select count(*)::text || ':' || coalesce(bit_xor(hashtextextended(t, 0)), 0)::text as h from (
       select 'o' || row_to_json(o)::text as t from organizations o where id = ${a}
       union all select 'm' || row_to_json(m)::text from memberships m where org_id = ${a}
       union all select 'i' || row_to_json(i)::text from invitations i where org_id = ${a}

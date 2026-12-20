@@ -105,7 +105,9 @@ jobs:
 
   stack:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The integration files took about 31 minutes at 22af9eda, and the tenant-isolation suite about 11 more once it
+    # had room for its 551 routes (#832): 45 minutes left no margin
+    timeout-minutes: 60
 
     steps:
       - name: Checkout

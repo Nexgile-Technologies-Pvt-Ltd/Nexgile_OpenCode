@@ -7,6 +7,7 @@
  * - signed out: no cookie, and the cookie of a session that signed out;
  * - role matrix: A's own members call each organisation route their role may not use.
  *
+ * Each pass is a test of its own, with its own time limit (#832); they run in this order on the same two organisations.
  * A call must answer the expected status, hold none of A's values, and leave every row of A as it was. The meta
  * tests show that the suite catches a route without a fixture and a route that reads by id through `Db.system`.
  * Every new route adds its fixture (the type of ISOLATION_FIXTURES makes a missing one a compile error).
@@ -22,7 +23,7 @@ import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
 import { unreachableGitHubConfig } from './helpers/github.ts'
-import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput } from './helpers/isolation.ts'
+import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput, type PassResult } from './helpers/isolation.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -64,41 +65,69 @@ async function signedOutPerson(): Promise<Person> {
 }
 
 describe('tenant isolation over every route', () => {
+  const ids = Object.keys(ROUTES)
+  const exempt = ids.filter((id) => typeof (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt === 'string')
+  /**
+   * Each pass is a test of its own with its own limit (#832): one limit for all five passes was 600 s, sized for about
+   * 300 routes, and 551 routes overran it. About 1 s a route for each pass leaves room for the routes still to come;
+   * the passes run in this order, on the same two organisations, as they did in one test.
+   */
+  const PASS_LIMIT = Math.max(300_000, ids.length * 1_000)
+  const counts: Record<string, number> = {}
+  const started = performance.now()
+  async function pass<T extends PassResult>(name: string, run: () => Promise<T>): Promise<T> {
+    const at = performance.now()
+    const result = await run()
+    counts[name] = result.calls
+    console.info(`tenant isolation, ${name}: ${result.calls} calls, ${result.problems.length} problems, ${Math.round(performance.now() - at)} ms`)
+    return result
+  }
+
   test('every route of ROUTES has a fixture or an exemption with a reason', () => {
     expect(missingFixtures(ROUTES, ISOLATION_FIXTURES)).toEqual([])
     // and no fixture names a route that no longer exists
     expect(Object.keys(ISOLATION_FIXTURES).filter((id) => !(id in ROUTES))).toEqual([])
   })
 
-  test('cross-organisation, mixed ids, signed out and role matrix: no route answers or changes anything of A', async () => {
-    const started = performance.now()
-    const cross = await crossOrgPass(input())
-    const mixed = await mixedIdsPass(input())
-    const signedOut = await signedOutPass(input(), await signedOutPerson())
-    const matrix = await roleMatrixPass(input())
-    const tokens = await tokenPass(input(), await tokensOfB())
-    const problems = [...cross.problems, ...mixed.problems, ...signedOut.problems, ...matrix.problems, ...tokens.problems]
-    const ids = Object.keys(ROUTES)
-    const exempt = ids.filter((id) => typeof (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt === 'string')
-    const summary =
-      `tenant isolation: ${ids.length} routes, ${ids.length - exempt.length} with fixtures, ${exempt.length} exempt; ` +
-      `calls: cross-org ${cross.calls}, mixed ids ${mixed.calls}, signed out ${signedOut.calls}, role matrix ${matrix.calls}, API tokens ${tokens.calls} ` +
-      `(${matrix.pairs.length} route:role pairs refused); ${problems.length} problems; ${Math.round(performance.now() - started)} ms`
-    console.info(summary)
-    for (const id of exempt) console.info(`  exempt ${id}: ${(ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt}`)
-    expect(problems).toEqual([])
-    // every pass ran over what it should
+  test("cross-organisation: B's members of every role call every route with A's ids", async () => {
+    const cross = await pass('cross-org', () => crossOrgPass(input()))
+    expect(cross.problems).toEqual([])
     expect(cross.calls).toBe((ids.length - exempt.length) * 4)
+  }, PASS_LIMIT)
+
+  test("mixed ids: B's owner calls each route that takes a resource id with B's organisation and A's resource", async () => {
+    const mixed = await pass('mixed ids', () => mixedIdsPass(input()))
+    expect(mixed.problems).toEqual([])
     expect(mixed.calls).toBeGreaterThanOrEqual(5)
+  }, PASS_LIMIT)
+
+  test('signed out: no cookie, and the cookie of a session that signed out', async () => {
+    const signedOut = await pass('signed out', async () => signedOutPass(input(), await signedOutPerson()))
+    expect(signedOut.problems).toEqual([])
     expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public' && responseKind(ROUTES[id as keyof typeof ROUTES]) !== 'websocket').length * 2)
+  }, PASS_LIMIT)
+
+  test("role matrix: A's own members call each organisation route their role may not use", async () => {
+    const matrix = await pass('role matrix', () => roleMatrixPass(input()))
+    expect(matrix.problems).toEqual([])
+    expect(matrix.pairs).toContain('orgs.delete:admin')
+    expect(matrix.pairs).toContain('orgs.update:viewer')
+    console.info(`tenant isolation, role matrix: ${matrix.pairs.length} route:role pairs refused`)
+  }, PASS_LIMIT)
+
+  test("API tokens: B's personal and service tokens call every session_or_token route with A's ids", async () => {
+    const tokens = await pass('API tokens', async () => tokenPass(input(), await tokensOfB()))
+    expect(tokens.problems).toEqual([])
     // every session_or_token route with a fixture, with both tokens of B
     const tokenRoutes = ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth === 'session_or_token' && !exempt.includes(id))
     expect(tokens.calls).toBe(tokenRoutes.length * 2)
     expect(tokenRoutes.length).toBeGreaterThanOrEqual(19)
-    expect(matrix.pairs).toContain('orgs.delete:admin')
-    expect(matrix.pairs).toContain('orgs.update:viewer')
-    // about 1 s a route here (300 routes by SPC-17): room for the routes still to come
-  }, 600_000)
+    console.info(
+      `tenant isolation: ${ids.length} routes, ${ids.length - exempt.length} with fixtures, ${exempt.length} exempt; ` +
+      `calls: ${Object.entries(counts).map(([name, n]) => `${name} ${n}`).join(', ')}; ${Math.round(performance.now() - started)} ms`,
+    )
+    for (const id of exempt) console.info(`  exempt ${id}: ${(ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt}`)
+  }, PASS_LIMIT)
 })
 
 // A route that reads an invitation by id with the system connection and no organisation filter: the bug the
