@@ -312,22 +312,29 @@ export function createEmbedView(node: ProseMirrorNode, view: EditorView, getPos:
 
   // ── resizing ──────────────────────────────────────────────────────────────
 
+  // The drag is followed on the document, not on the handle alone: with the pointer captured the handle's events bubble
+  // up to it, and where the capture does not hold, the moves and the release over the rest of the page reach it too
+  // (in a Firefox run in CI the handle got the press but none of the moves, so the stage kept its height: #825)
   handle.addEventListener('pointerdown', (event) => {
     event.preventDefault()
+    const pointerId = event.pointerId
     const startY = event.clientY
     const startHeight = stage.getBoundingClientRect().height
-    handle.setPointerCapture?.(event.pointerId)
+    try { handle.setPointerCapture?.(pointerId) } catch { /* the document below follows the drag */ }
     dom.setAttribute('data-resizing', '')
-    const move = (e: PointerEvent) => setHeight(startHeight + (e.clientY - startY))
-    const up = () => {
-      dom.removeAttribute('data-resizing')
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-      handle.removeEventListener('pointercancel', up)
+    const move = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) setHeight(startHeight + (e.clientY - startY))
     }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-    handle.addEventListener('pointercancel', up)
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      dom.removeAttribute('data-resizing')
+      doc.removeEventListener('pointermove', move)
+      doc.removeEventListener('pointerup', up)
+      doc.removeEventListener('pointercancel', up)
+    }
+    doc.addEventListener('pointermove', move)
+    doc.addEventListener('pointerup', up)
+    doc.addEventListener('pointercancel', up)
   })
   handle.addEventListener('keydown', (event) => {
     const now = stage.getBoundingClientRect().height || Number(handle.getAttribute('aria-valuenow'))

@@ -7,6 +7,13 @@
  * `evaluate`, which the three engines run outside the page's Content Security Policy (checked in
  * Chromium, Firefox and WebKit by `harness.e2e.ts`, "axe under a strict policy"). It reads the
  * budgets file itself instead of importing the desktop helper, which pulls in the Electron launcher.
+ *
+ * axe reads the page's own document only (`iframes: false`). The web app's frames are on the frames origin,
+ * sandboxed without `allow-same-origin` (WEB-13), and axe is put into the page alone, so no frame could answer. With
+ * frames on, axe still asks each one, with `postMessage(…, <the app's origin>)` to a window of origin `null`: Chromium
+ * logs the dropped message as a warning, but Firefox and WebKit log it as an error ("Failed to execute 'postMessage'
+ * on 'DOMWindow'…", "Unable to post message to … Recipient has origin null"), which failed every test with a prototype,
+ * a wireframe or an HTML preview on the page (#825). Each frame also cost 500 ms of waiting for an answer.
  */
 import { expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -70,7 +77,8 @@ function runAxe(page: Page, options: ScanOptions): Promise<AxeViolation[]> {
   return page.evaluate(async ({ tags, include, exclude, allow }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
     const context = include || exclude.length ? { ...(include ? { include: [include] } : {}), ...(exclude.length ? { exclude: exclude.map(s => [s]) } : {}) } : document
-    const result = await axe.run(context, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
+    // the page's own document only: its frames are sandboxed on another origin (see the file's comment)
+    const result = await axe.run(context, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], iframes: false })
     // A node is allowed when its element matches an allowed selector for this rule (axe's target is a selector path)
     const allowed = (rule: string, node: any): boolean => allow.some((a) => {
       if (a.rule !== rule || node.target.length !== 1) return false

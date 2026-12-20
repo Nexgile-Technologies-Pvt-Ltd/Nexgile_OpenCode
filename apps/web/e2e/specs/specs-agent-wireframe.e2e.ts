@@ -123,8 +123,11 @@ function signInPage(button: string): string {
 `
 }
 
-/** What the frame's policy and sandbox make the browser log; the probes cause them on purpose. */
-const PROBE_ERRORS = /Content Security Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks|attacker\.example/i
+/**
+ * What the frame's policy and sandbox make the browser log; the probes cause them on purpose. Firefox words a refusal
+ * "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy" (#825).
+ */
+const PROBE_ERRORS = /Content[- ]Security[- ]Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks|attacker\.example/i
 
 const embed = (page: Page) => editorContent(page).locator('[data-spec-embed="prototype"]')
 const chip = (page: Page) => embed(page).locator('[data-embed-version]')

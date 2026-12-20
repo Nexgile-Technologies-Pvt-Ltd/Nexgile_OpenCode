@@ -81,8 +81,11 @@ const CHECKOUT = `<!doctype html>
 </html>
 `
 
-/** What the frame's policy and sandbox make the browser log; the probes cause them on purpose. */
-const PROBE_ERRORS = /Content Security Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks/i
+/**
+ * What the frame's policy and sandbox make the browser log; the probes cause them on purpose. Firefox words a refusal
+ * "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy" (#825).
+ */
+const PROBE_ERRORS = /Content[- ]Security[- ]Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks/i
 
 const EMBED_LINK = /\[([^\]]*)\]\(\/api\/v1\/orgs\/([0-9a-f-]{36})\/attachments\/([0-9a-f-]{36})\)\{embed\}/g
 /** The attachment ids of the embed lines of the Markdown, of the organisation `orgId` only. */
@@ -282,16 +285,21 @@ test('AC1: checkout.html is inserted and drawn on the frames origin; its scripts
   await editor.keyboard.press('End')
   await expect.poll(() => stageHeight(editor, 'prototype')).toBe(2000)
   await editor.keyboard.press('Home')
+  await expect.poll(() => stageHeight(editor, 'prototype')).toBe(160)
+  // the pointer stays inside the window (a drag of 150 px ended below its bottom edge, at 738 of 720 px: #825)
   const grip = await middleOf(handle)
+  const DRAG = 100
+  expect(grip.y + DRAG, 'room in the window under the handle for the drag').toBeLessThan(editor.viewportSize()!.height)
   await editor.mouse.move(grip.x, grip.y)
   await editor.mouse.down()
-  await editor.mouse.move(grip.x, grip.y + 150, { steps: 5 })
+  await editor.mouse.move(grip.x, grip.y + DRAG, { steps: 5 })
   await editor.mouse.up()
-  await expect.poll(() => stageHeight(editor, 'prototype')).toBe(310)
+  await expect.poll(() => stageHeight(editor, 'prototype')).toBe(160 + DRAG)
+  await expect(embed(editor, 'prototype')).not.toHaveAttribute('data-resizing', '')
   // the height is the person's own: the document did not change
   await holds(async () => embedIds(await untilStored(team, documentId, () => true, 'the document')).length, 1, 500, 'one embed')
-  // (the embed line's ids left out: a random id may hold the digits 310)
-  expect((await untilStored(team, documentId, () => true, 'the document')).replace(EMBED_LINK, '[embed]')).not.toMatch(/height|310/)
+  // (the embed line's ids left out: a random id may hold the digits 260)
+  expect((await untilStored(team, documentId, () => true, 'the document')).replace(EMBED_LINK, '[embed]')).not.toMatch(new RegExp(`height|${160 + DRAG}`))
   await expectNoSeriousViolations(editor)
 })
 
