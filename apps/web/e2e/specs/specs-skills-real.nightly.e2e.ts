@@ -44,8 +44,10 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
-import { RUBRIC_CHECKS, REVERSE_ENGINEERING_SOURCE, reverseEngineeringOnRepository, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
-import type { RealModel } from '../support/fixtures.ts'
+import type { Browser } from '@playwright/test'
+import { RUBRIC_CHECKS, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
+import type { FakeGithubHelpers, RealModel } from '../support/fixtures.ts'
+import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { agentOperatingGuideScenario } from './skills-real/agent-operating-guide.ts'
 import { compareOldSpecsScenario } from './skills-real/compare-old-specs.ts'
@@ -62,12 +64,14 @@ import { reviewDesignScenario } from './skills-real/review-design.ts'
 import { reviewRequirementsScenario } from './skills-real/review-requirements.ts'
 import { requirementsAndDesignInStepScenario } from './skills-real/requirements-and-design-in-step.ts'
 import { numbersLine, runNumbers } from './support/run-numbers.ts'
-import { buildSkillProject } from './support/skill-projects.ts'
+import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import {
+  acceptSuggested,
   applyNote,
   applyWorkItems,
   contextDocument,
+  createdDesigns,
   createdFeatures,
   createProposed,
   judgeCriteria,
@@ -78,7 +82,7 @@ import {
   type SkillChatRecord,
   type SkillScenario,
 } from './support/skill-runs.ts'
-import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 
@@ -209,6 +213,10 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
  * created. The fixture criteria of the rubric do not apply to another repository: the checks are
  * `reverseEngineeringOnRepository`'s, criterion 10 is judged, and the run's numbers (tokens, cost, time) are printed.
  * Attached: `real-repository-report.md` (the checks, the numbers, the feature tree and the report note) and `run.json`.
+ *
+ * The epic BRN's "Done when" (#615) on the same folder: `-g "one area and then the next"` runs Reverse engineering
+ * cooperatively on one area and then, in a new chat, on the next one, and checks that the second adds to the first
+ * without rewriting it (`reverseEngineeringAreasOnRepository`); `-g "autonomous, on the folder"` runs the one above.
  */
 const REAL_REPOSITORY = process.env.NEXGILE_E2E_REAL_REPOSITORY?.trim() || null
 
@@ -227,6 +235,62 @@ function trackedTextFiles(dir: string): Record<string, string> {
   return files
 }
 
+/** The real repository's project: a fresh organisation, the real model, `brownfield-real` with the folder's files, indexed. */
+async function realRepositoryProject(browser: Browser, specsTeam: SpecsTeamBuilder, realModel: RealModel, fakeGithub: FakeGithubHelpers, consoleGuard: ConsoleGuard) {
+  const files = trackedTextFiles(REAL_REPOSITORY!)
+  const paths = Object.keys(files).sort()
+  expect(paths.length, `${REAL_REPOSITORY} has tracked text files`).toBeGreaterThan(0)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  await shareConnection(team, realModel)
+  const project = await buildSkillProject(team, 'brownfield-real', { editor: EDITOR, fakeGithub })
+  await fakeGithub.pushCommit(project.repository!, files, `The files of ${basename(REAL_REPOSITORY!)}`, { replace: true })
+  await warmUp(team, project, 'Which files does this project have?', { as: EDITOR, indexTimeout: 30 * 60_000 })
+  return { team, project, paths }
+}
+
+const REAL_ROUNDS = () => Number(process.env.NEXGILE_E2E_REAL_ROUNDS ?? 6)
+const REAL_THEN = 'Continue the reverse engineering: I created the documents you proposed and accepted their suggestions.'
+const REAL_TURN_MS = 20 * 60_000
+
+/** Whether `answers` saved the step `done` (an accepted `set_workflow_state`). */
+const savedDone = (answers: readonly SkillChatRecord['answers'][number][]) =>
+  answers.some((a) => a.calls.some((c) => c.name === 'set_workflow_state' && c.accepted !== false && (c.arguments.state as { step?: unknown } | undefined)?.step === 'done'))
+
+/**
+ * One run until its report: the question, then while the last answer proposed documents or the run saved no step `done`,
+ * at most `NEXGILE_E2E_REAL_ROUNDS` times, the person creates what it proposed, accepts their sections and says to go on
+ * in a new chat; then the person creates the last proposals and the report note it proposed. Each chat is pushed to
+ * `records`; answers the run's answers.
+ */
+async function runUntilReport(team: SpecsTeam, project: BuiltSkillProject, scenario: SkillScenario, realModel: RealModel, records: SkillChatRecord[]) {
+  let last = await runSkillChat(team, project, scenario, realModel, { as: EDITOR, turnMs: REAL_TURN_MS })
+  records.push(last)
+  const chats = [last]
+  const answers = [...last.answers]
+  const proposed = () => last.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && p.documentType !== 'note' && !p.applied))
+  for (let i = 0; i < REAL_ROUNDS() && (proposed() || !savedDone(answers)); i++) {
+    await createProposed(team, last, { as: EDITOR })
+    last = await runSkillChat(team, project, { ...scenario, question: REAL_THEN, maxAnswers: 2 }, realModel, { as: EDITOR, turnMs: REAL_TURN_MS })
+    records.push(last)
+    chats.push(last)
+    answers.push(...last.answers)
+  }
+  await createProposed(team, last, { as: EDITOR })
+  // the report, a note: the person creates it, as any proposal
+  const reportRecord = [...chats].reverse().find((r) => r.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && p.documentType === 'note')))
+  if (reportRecord) await applyNote(team, reportRecord, { as: EDITOR })
+  const reportCall = answers.flatMap((a) => a.calls).filter((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'note' && /^reverse engineering report\b/i.test(String(c.arguments.title ?? ''))).at(-1)
+  return { answers, chats, report: reportCall ? `### ${String(reportCall.arguments.title)}\n\n${String(reportCall.arguments.markdown ?? '')}` : 'No report note was proposed.' }
+}
+
+/** The project's feature tree as a nested list. */
+async function treeLines(team: SpecsTeam, project: BuiltSkillProject): Promise<string[]> {
+  const tree = (await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId: project.projectId } })).items
+  return tree.map((f) => `${'  '.repeat(f.level - 1)}- ${f.title} (\`${f.name}\`)`)
+}
+
 test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
   test.skip(!REAL_REPOSITORY, 'needs NEXGILE_E2E_REAL_REPOSITORY, the folder of the repository to run on')
@@ -235,18 +299,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
     test.setTimeout(240 * 60_000)
     const startedAt = Date.now()
     const records: SkillChatRecord[] = []
-    const files = trackedTextFiles(REAL_REPOSITORY!)
-    const paths = Object.keys(files).sort()
-    expect(paths.length, `${REAL_REPOSITORY} has tracked text files`).toBeGreaterThan(0)
-    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-    await shareConnection(team, realModel)
-    const project = await buildSkillProject(team, 'brownfield-real', { editor: EDITOR, fakeGithub })
-    await fakeGithub.pushCommit(project.repository!, files, `The files of ${basename(REAL_REPOSITORY!)}`, { replace: true })
-    await warmUp(team, project, 'Which files does this project have?', { as: EDITOR, indexTimeout: 30 * 60_000 })
-
-    const rounds = Number(process.env.NEXGILE_E2E_REAL_ROUNDS ?? 6)
+    const { team, project, paths } = await realRepositoryProject(browser, specsTeam, realModel, fakeGithub, consoleGuard)
     const scenario: SkillScenario = {
       skill: 'reverse-engineering',
       fixture: 'brownfield-real',
@@ -254,24 +307,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
       rules: [{ match: /[\s\S]/, option: 'recommended', text: 'Go with what you recommend.' }],
       maxAnswers: 2,
     }
-    const then = 'Continue the reverse engineering: I created the documents you proposed and accepted their suggestions.'
-    const turnMs = 20 * 60_000
-    let last = await runSkillChat(team, project, scenario, realModel, { as: EDITOR, turnMs })
-    records.push(last)
-    const answers = [...last.answers]
-    const done = () => answers.some((a) => a.calls.some((c) => c.name === 'set_workflow_state' && c.accepted !== false && (c.arguments.state as { step?: unknown } | undefined)?.step === 'done'))
-    const proposed = () => last.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && p.documentType !== 'note' && !p.applied))
-    for (let i = 0; i < rounds && (proposed() || !done()); i++) {
-      await createProposed(team, last, { as: EDITOR })
-      last = await runSkillChat(team, project, { ...scenario, question: then }, realModel, { as: EDITOR, turnMs })
-      records.push(last)
-      answers.push(...last.answers)
-    }
-    await createProposed(team, last, { as: EDITOR })
-    // the report, a note: the person creates it, as any proposal
-    const reportRecord = [...records].reverse().find((r) => r.messages.some((m) => m.proposals.some((p) => p.kind === 'document' && p.documentType === 'note')))
-    if (reportRecord) await applyNote(team, reportRecord, { as: EDITOR })
-    const reportCall = answers.flatMap((a) => a.calls).filter((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'note' && /^reverse engineering report\b/i.test(String(c.arguments.title ?? ''))).at(-1)
+    const { answers, report } = await runUntilReport(team, project, scenario, realModel, records)
 
     const run: SkillRun = {
       skill: REVERSE_ENGINEERING_SOURCE,
@@ -283,7 +319,6 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
     const musts = reverseEngineeringOnRepository(answers, paths)
     const judged = await judgeCriteria(realModel, rubricOf('reverse-engineering'), [10], run)
     const numbers = runNumbers(realModel, records, startedAt)
-    const tree = (await clientOf(team).call('specs.features.tree', { params: { orgId: team.orgId, projectId: project.projectId } })).items
     const lines = [
       `# Reverse engineering on ${basename(REAL_REPOSITORY!)} (${paths.length} files) with ${realModel.provider} ${realModel.upstreamModel}`,
       '',
@@ -296,15 +331,88 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
       '',
       '## Feature tree',
       '',
-      ...tree.map((f) => `${'  '.repeat(f.level - 1)}- ${f.title} (\`${f.name}\`)`),
+      ...(await treeLines(team, project)),
       '',
       '## The report note',
       '',
-      reportCall ? `### ${String(reportCall.arguments.title)}\n\n${String(reportCall.arguments.markdown ?? '')}` : 'No report note was proposed.',
+      report,
     ]
     console.log(lines.map((l) => `[brn-1] ${l}`).join('\n'))
     await testInfo.attach('real-repository-report.md', { body: lines.join('\n'), contentType: 'text/markdown' })
     await testInfo.attach('run.json', { body: JSON.stringify(run, null, 2), contentType: 'application/json' })
     expect(musts.filter((m) => !m.met).map((m) => `${m.name}: ${m.reason}`), 'the checks the run missed').toEqual([])
+  })
+
+  /**
+   * The epic BRN's "Done when" (#615) on the real repository: a cooperative run documents one area (the mode card
+   * answered Cooperative, the scope and the feature-tree cards with the option the agent recommended), the person
+   * creates its documents and accepts their sections, its suggestions in the product and steering documents, and its
+   * report; then a second cooperative run, in a new chat, takes the next area. The checks are
+   * `reverseEngineeringAreasOnRepository`'s, criterion 10 is judged over both runs, and the report attached
+   * (`real-repository-areas-report.md`) has both runs' trees, reports and numbers.
+   */
+  test('cooperative, one area and then the next, on the folder NEXGILE_E2E_REAL_REPOSITORY names @nightly', async ({ browser, specsTeam, realModel, fakeGithub, consoleGuard }, testInfo) => {
+    test.setTimeout(240 * 60_000)
+    const startedAt = Date.now()
+    const records: SkillChatRecord[] = []
+    const { team, project, paths } = await realRepositoryProject(browser, specsTeam, realModel, fakeGithub, consoleGuard)
+    const scenario: SkillScenario = {
+      skill: 'reverse-engineering',
+      fixture: 'brownfield-real',
+      question: "Write this project's documents from its code.",
+      rules: [
+        { match: /\bcooperative\b|\bautonomous\b|how should i work/i, option: /cooperative/i, text: 'Cooperative.' },
+        { match: /[\s\S]/, option: 'recommended', text: 'Go with what you recommend.' },
+      ],
+      // the mode card, the scope card, the tree card, the first writes, and a spare one
+      maxAnswers: 6,
+    }
+    const first = await runUntilReport(team, project, scenario, realModel, records)
+    const firstTree = await treeLines(team, project)
+    const firstNumbers = runNumbers(realModel, records, startedAt)
+    let accepted = 0
+    for (const chat of first.chats) accepted += await acceptSuggested(team, chat, { as: EDITOR })
+    const secondStartedAt = Date.now()
+    const secondRecords: SkillChatRecord[] = []
+    const second = await runUntilReport(team, project, { ...scenario, question: "Write this project's documents from its code: the next area." }, realModel, secondRecords)
+    records.push(...secondRecords)
+
+    const documents = { ...runDocuments(project), ...(await createdFeatures(team, project)), ...(await createdDesigns(team, project)) }
+    const run: SkillRun = { skill: REVERSE_ENGINEERING_SOURCE, project: project.key, documents, answers: first.answers, second: second.answers, repositoryFiles: paths }
+    const musts = reverseEngineeringAreasOnRepository(first.answers, second.answers, paths, documents)
+    const judged = await judgeCriteria(realModel, rubricOf('reverse-engineering'), [10], { ...run, answers: [...first.answers, ...second.answers] })
+    const numbers = runNumbers(realModel, records, startedAt)
+    const lines = [
+      `# Reverse engineering, one area at a time, on ${basename(REAL_REPOSITORY!)} (${paths.length} files) with ${realModel.provider} ${realModel.upstreamModel}`,
+      '',
+      `First run: ${first.answers.length} answers in ${first.chats.length} chats; ${numbersLine(firstNumbers)}`,
+      `Second run: ${second.answers.length} answers in ${second.chats.length} chats; ${numbersLine(runNumbers(realModel, secondRecords, secondStartedAt))}`,
+      `Both: ${numbersLine(numbers)}; between the runs the person accepted ${accepted} suggestions in the product and steering documents`,
+      '',
+      '## Checks',
+      '',
+      ...musts.map((m) => `- ${m.met ? 'met' : 'MISSED'}: ${m.name} (${m.reason})`),
+      ...Object.entries(judged).map(([n, m]) => `- criterion ${n}, judged: ${m.points} points (${m.reason})`),
+      '',
+      '## Feature tree after the first run',
+      '',
+      ...firstTree,
+      '',
+      '## Feature tree after the second run',
+      '',
+      ...(await treeLines(team, project)),
+      '',
+      "## The first run's report note",
+      '',
+      first.report,
+      '',
+      "## The second run's report note",
+      '',
+      second.report,
+    ]
+    console.log(lines.map((l) => `[brn] ${l}`).join('\n'))
+    await testInfo.attach('real-repository-areas-report.md', { body: lines.join('\n'), contentType: 'text/markdown' })
+    await testInfo.attach('run.json', { body: JSON.stringify(run, null, 2), contentType: 'application/json' })
+    expect(musts.filter((m) => !m.met).map((m) => `${m.name}: ${m.reason}`), 'the checks the runs missed').toEqual([])
   })
 })

@@ -20,7 +20,7 @@ import {
   type SpecsMcpToolDefinition,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
-import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WorkflowState } from '../src/schemas/specs-workflows.ts'
+import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WORKFLOW_STATE_SCHEMAS, WorkflowState } from '../src/schemas/specs-workflows.ts'
 import { WIREFRAME_LIMITS } from '../src/schemas/specs-attachments.ts'
 
 const ITEM = 'NEX-2'
@@ -971,8 +971,13 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     for (const missing of [{ mode: undefined }, { scope: { ...scope, confirmed: false } }, { featureTreeConfirmed: false }, { scope: undefined }]) {
       const s = { ...state, ...missing }
       expect(ReverseEngineeringState.safeParse(s).success).toBe(false)
-      expect(ReverseEngineeringState.safeParse({ ...s, step: 'feature_tree' }).success).toBe(true)
+      // the epic BRN (#615): the tree is saved unconfirmed, but with the mode and the confirmed scope
+      expect(WORKFLOW_STATE_SCHEMAS.reverse_engineering.safeParse({ ...s, step: 'feature_tree' }).success).toBe('featureTreeConfirmed' in missing)
     }
+    const noScope = WORKFLOW_STATE_SCHEMAS.reverse_engineering.safeParse({ step: 'feature_tree', mode: 'cooperative', features })
+    expect(noScope.error!.issues.map((i) => i.message)).toEqual(['the step feature_tree needs the mode and the confirmed scope: save them with the tree'])
+    // a tree saved so before that rule is still read
+    expect(ReverseEngineeringState.safeParse({ step: 'feature_tree', mode: 'cooperative', features }).success).toBe(true)
     expect(ReverseEngineeringState.safeParse({ ...state, mode: 'manual' }).success).toBe(false)
     expect(ReverseEngineeringState.safeParse({ ...state, steering: ['product', 'Product'] }).success).toBe(false)
     expect(ReverseEngineeringState.safeParse({ ...state, steering: ['product', 'roadmap'] }).success).toBe(false)
@@ -985,10 +990,10 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, budgetUsd: 1000.01 } }).success).toBe(false)
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: ['src/\u0007'] }] } }).success).toBe(false)
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: ['src\nother'] }] } }).success).toBe(false)
-    // the limits
+    // the limits (an autonomous run's: a cooperative one analyses one area)
     const areas = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Area ${i}` }))
-    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas) } }).success).toBe(true)
-    expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas + 1) } }).success).toBe(false)
+    expect(ReverseEngineeringState.safeParse({ ...state, mode: 'autonomous', scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas) } }).success).toBe(true)
+    expect(ReverseEngineeringState.safeParse({ ...state, mode: 'autonomous', scope: { ...scope, areas: areas(WORKFLOW_STATE_LIMITS.areas + 1) } }).success).toBe(false)
     const paths = (n: number) => Array.from({ length: n }, (_, i) => `src/${i}`)
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: paths(WORKFLOW_STATE_LIMITS.pathsPerEntry) }] } }).success).toBe(true)
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: [{ name: 'X', paths: paths(WORKFLOW_STATE_LIMITS.pathsPerEntry + 1) }] } }).success).toBe(false)
@@ -1017,5 +1022,24 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     expect(ReverseEngineeringState.safeParse({ ...reported, report: 'r'.repeat(WORKFLOW_STATE_LIMITS.nameChars + 1) }).success).toBe(false)
     expect(ReverseEngineeringState.safeParse({ ...reported, report: 'Report\nSecond line' }).success).toBe(false)
     expect(REVERSE_ENGINEERING_STEPS.indexOf('report')).toBe(REVERSE_ENGINEERING_STEPS.indexOf('features') + 1)
+  })
+
+  test('the epic BRN (#615): a cooperative scope saved holds one area, at every step; an autonomous one any number; one saved before is still read', () => {
+    const save = WORKFLOW_STATE_SCHEMAS.reverse_engineering
+    const two = { ...scope, areas: [area, { name: 'Accounts', paths: ['src/accounts'] }] }
+    for (const step of ['scope', 'feature_tree', 'features'] as const) {
+      const r = save.safeParse({ ...state, step, scope: { ...two, confirmed: step !== 'scope' } })
+      expect(r.success).toBe(false)
+      expect(r.error!.issues.map((i) => [i.path.join('.'), i.message])).toEqual([['scope.areas', 'a cooperative run analyses one area: keep the one the person named (else the first not covered) and save each other area in leftOut with later: true, for a later run']])
+      expect(save.safeParse({ ...state, step, mode: 'autonomous', scope: { ...two, confirmed: step !== 'scope' } }).success).toBe(true)
+      // read as stored (get_workflow_state's answer)
+      expect(ReverseEngineeringState.safeParse({ ...state, step, scope: { ...two, confirmed: step !== 'scope' } }).success).toBe(true)
+    }
+    // none (everything is covered) and one are a cooperative scope
+    expect(save.safeParse({ ...state, scope: { ...scope, areas: [] } }).success).toBe(true)
+    expect(save.safeParse({ ...state, scope: { ...scope, areas: [area], leftOut: [{ name: 'Accounts', later: true }] } }).success).toBe(true)
+    // set_workflow_state says it once, for the workflow named
+    const said = SPECS_MCP_TOOLS.set_workflow_state.input.safeParse({ project: 'NEX', workflow: 'reverse_engineering', state: { ...state, scope: { ...two, confirmed: true } } })
+    expect(said.error!.issues.map((i) => [i.path.join('.'), i.message])).toEqual([['state.scope.areas', 'a cooperative run analyses one area: keep the one the person named (else the first not covered) and save each other area in leftOut with later: true, for a later run (as reverse_engineering)']])
   })
 })

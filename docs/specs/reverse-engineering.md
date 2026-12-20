@@ -69,14 +69,17 @@ It holds:
 | Step | `preconditions`, `mode`, `scope`, `feature_tree`, `steering`, `features`, `report` or `done` |
 | Mode | `cooperative` (you confirm the scope and the feature tree) or `autonomous` (no cards; questions become comments) |
 | Scope | the areas analysed (a name, paths and file count each), what the project's documents already cover, what is left out (each marked `later` when it is an area left for a later run), the estimated cost, and whether it is confirmed |
-| Feature tree | each feature's name, its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
+| Feature tree | each feature's name (the name of its feature document, which its design document's name starts with), its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
 | Steering documents | which of product, tech, structure, problem and users were proposed |
 | Note | what the next chat should know |
 | Report | the name of the run's report note, once proposed (BRN-2.2) |
 
 Nothing is written before the scope and the feature tree are confirmed: the steps `steering`, `features`, `report`
-and `done` are refused without the mode, a confirmed scope and a confirmed tree. A feature's parent must be a feature of the
-tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
+and `done` are refused without the mode, a confirmed scope and a confirmed tree, and the step `feature_tree` without the
+mode and a confirmed scope. A cooperative scope holds one area: one of several is refused, with what to do instead (keep
+the area you named, else the first not covered, and leave the others for a later run). The epic's real-repository runs
+(#615) found a real model taking five areas on its own card and saving its tree without the scope. A feature's parent
+must be a feature of the tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
 all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
 
 A saved document is found by its name or its title, so a run that saved "Billing design" for `billing-design` does not
@@ -97,7 +100,7 @@ After the check, the agent asks how to work, in a Questions card with two option
   A Mermaid flowchart of the areas comes with it, which the chat draws under the text once the answer is complete
   (**Diagram source** shows the text it was drawn from). The card asks "Is this the scope to analyse?": **Yes, go on**
   or **Change it** with your words. Then the **feature tree**: the product's features in its users' words, at most
-  three levels deep, each with the files and folders that implement it, and a second card, "Is this the feature tree to
+  three levels deep, each with its title, its name and the files and folders that implement it, and a second card, "Is this the feature tree to
   write?". The agent writes nothing until you have confirmed both, and a skipped card is not a confirmation: it waits
   for your word. Its questions are listed at the end of an answer, by document.
 - **Autonomous.** No card is shown. The agent settles the scope and the tree itself, saves them as confirmed and goes
@@ -132,6 +135,22 @@ document or approves anything.
   BRN-2.2, and the rubric's criterion 8 reads the links of both runs as the platform does). Since BRN-1, the answer to
   a design proposal that names paths in backticks and links no code says so, and the agent proposes the design again
   under the same name: create the later one.
+
+  Since the epic's real-repository runs (#615, skill version 5): a feature's name in the tree is its feature document's
+  name, and its design document is `<name>-design`, so the tree and the documents never name a feature two ways (a
+  real model saved `identity-and-teams` for the document `identity-orgs-teams`, and the run's check called it
+  unwritten). The design's scope is always Module, also for a feature that is a service or an app of its own (the
+  same run gave four designs the scope Service). And a link's path is one the agent's file tools list in the checkout,
+  never one copied from a README: on a folder of a monorepo, its README names paths from the monorepo's root
+  (`apps/platform-api/scripts`), which are not the repository's.
+
+  The answer to a design proposal also names each code link that is no file or folder of the default branch of the
+  project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
+  repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
+  out of the repository. The agent corrects or drops them and proposes the design again under the same name: create
+  the later one. The links are read as the created document's would be, against the repository's tree as the Code
+  coverage panel reads it (once a head commit); nothing is said when that cannot be told (no repository, repository
+  sync off, GitHub not answering, or the agent may not read the repository for you).
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
@@ -147,7 +166,11 @@ An answer holds at most 30 proposals, so after about five features the agent sav
 
 A real codebase is too big for one run (BRN-2.2). A cooperative run takes **one area**: the one you name ("Reverse
 engineer the checkout, step by step with me"), else the first one no document covers yet. The other areas not covered
-are shown under **Left out**, as left for a later run. An autonomous run takes every area not covered.
+are shown under **Left out**, as left for a later run. An autonomous run takes every area not covered. An area is what
+one run finishes in a few answers, at most about 100 files of code and six features (skill version 5): the agent splits
+a larger part by what it does, so a folder of many modules is several areas. A real model's cooperative run on
+`apps/platform-api` (#615) made one area of 190 files and seven broad features, and had not reached its report after
+six "continue"s.
 
 - **What is covered already.** Before the scope, the agent reads the project's code coverage with `get_code_coverage`
   ([mcp.md](mcp.md#get_code_coverage)), the numbers of the **Code coverage** panel on the Design page: which folders
@@ -167,9 +190,11 @@ are shown under **Left out**, as left for a later run. An autonomous run takes e
   stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created
   yet** (press **Create** on it in the answer that proposed it), or **missing**, when the answer that proposed it was
   stopped or failed (such an answer keeps no proposals) or the document was deleted. In the per-feature step the
-  agent proposes again the documents of the features it lists as missing, then goes on with the first feature not
-  done, and never proposes again what is created or waiting for **Create**. Once a run is `done`, "continue reverse
-  engineering" starts the next run, on the next area.
+  agent proposes again the documents of the features it lists as missing, then those of the features it lists as
+  still to write, and never proposes again what is created or waiting for **Create**. A feature's documents are found
+  under their names (`<name>` and `<name>-design`) also when the run did not save them (#615: a real model's later
+  answers spent themselves searching the project for documents it had proposed and not saved). Once a run is `done`,
+  "continue reverse engineering" starts the next run, on the next area.
 
 ## Cost and limits
 
@@ -244,8 +269,25 @@ times more.
 
   ```sh
   NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> NEXGILE_E2E_REAL_REPOSITORY=<folder> \
-    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "real repository"
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "autonomous, on the folder"
   ```
+
+  The epic's "Done when" (#615) on the same folder: `-g "one area and then the next"` runs it cooperatively on one
+  area (the mode card answered Cooperative, the scope and tree cards with the option the agent recommends), the person
+  creates its documents, accepts their sections and its suggestions in the product and steering documents, and creates
+  its report; then a second cooperative run, in a new chat, takes the next area. `reverseEngineeringAreasOnRepository`
+  checks that neither run decides anything; that each confirms its scope and then its tree on cards before it writes;
+  that each analyses one area, the second another one, and the first leaves areas for later; that each feature of each
+  run gets its two documents; that every design links code on the default branch; that each run ends with its report;
+  that the second run names what is covered, proposes nothing of the first run again and changes none of its documents;
+  and that the second report counts more covered files. The scope is read as the person confirmed it (a real model
+  later saved it without its areas left for later). It attaches `real-repository-areas-report.md`. `-g "real
+  repository"` runs both.
+
+  On `apps/platform-api` with DeepSeek (20 December 2026, #615): the autonomous run met every check (19 features, 512
+  code links, 81% of 1,343 files covered; about 30 minutes and 1.40 USD); the cooperative pair met every check (the
+  Specs documents area, then the MCP endpoint: 6 features each, 188 code links, 340 then 484 files covered; about an
+  hour and 3 USD, most of it in the per-feature answers).
 
 ## Coming from Jira
 

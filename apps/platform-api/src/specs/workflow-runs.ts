@@ -41,7 +41,8 @@ interface RunRow {
 const person = (id: string | null, name: string | null) => (id === null ? null : { id, name: name ?? '' })
 
 function runOf(workflow: SpecAgentWorkflow, row: RunRow): SpecAgentWorkflowRun {
-  // a stored state this release cannot read (written by a later one) is answered as it is stored
+  // a stored state this release cannot read (written by a later one), or one saved before a rule of saving (the epic
+  // BRN, #615: a cooperative scope of several areas), is answered as it is stored
   const parsed = WORKFLOW_STATE_SCHEMAS[workflow].safeParse(row.state)
   return {
     workflow,

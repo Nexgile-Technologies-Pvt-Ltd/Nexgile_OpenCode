@@ -218,6 +218,35 @@ export async function createdFeatures(team: SpecsTeam, project: BuiltSkillProjec
   return Object.fromEntries(items.map((f) => [f.id, { kind: 'feature', spec: null, title: f.title, name: f.name }]))
 }
 
+/** The epic BRN (#615): the project's design documents, as a run record names them (a second run's calls name them by id). */
+export async function createdDesigns(team: SpecsTeam, project: BuiltSkillProject): Promise<Record<string, SkillRunDocument>> {
+  const { items } = await clientOf(team).call('specs.designDocs.list', { params: { orgId: team.orgId, projectId: project.projectId } })
+  return Object.fromEntries(items.map((d) => [d.id, { kind: 'system_design', spec: null, title: d.title, name: d.name }]))
+}
+
+/**
+ * The epic BRN (#615): the person accepts, as `as`, the agent's pending suggestions in the documents the record's
+ * answers suggested in (the product and steering documents of a Reverse engineering run), as someone who reviewed them
+ * would before the next run; one that no longer applies (its text changed under it) is left. Answers how many it accepted.
+ */
+export async function acceptSuggested(team: SpecsTeam, record: SkillChatRecord, options: { as: string }): Promise<number> {
+  const client = clientOf(team, team.people[options.as])
+  const documentIds = [...new Set(record.answers.flatMap((a) => a.calls.filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false).map((c) => String(c.arguments.document ?? ''))).filter(Boolean))]
+  let accepted = 0
+  for (const documentId of documentIds) {
+    const { items } = await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })
+    for (const suggestion of items.filter((x) => x.source === 'agent')) {
+      try {
+        await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
+        accepted++
+      } catch {
+        // outdated by an earlier one: the person leaves it
+      }
+    }
+  }
+  return accepted
+}
+
 /**
  * BRN-1.3: a plain question as `as` in a chat of its own (no skill, no document), which makes the project's agent
  * workspace; then waits until that workspace has indexed the connected repositories.

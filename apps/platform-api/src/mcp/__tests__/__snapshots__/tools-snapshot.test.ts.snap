@@ -8680,7 +8680,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "name": {
-                                "description": "The feature's name, as people say it",
+                                "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                                 "maxLength": 200,
                                 "minLength": 1,
                                 "type": "string",
@@ -9094,7 +9094,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "name": {
-                        "description": "The feature's name, as people say it",
+                        "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                         "maxLength": 200,
                         "minLength": 1,
                         "type": "string",
@@ -9548,7 +9548,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "name": {
-                                "description": "The feature's name, as people say it",
+                                "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                                 "maxLength": 200,
                                 "minLength": 1,
                                 "type": "string",

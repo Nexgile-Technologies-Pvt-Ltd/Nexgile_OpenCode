@@ -2516,6 +2516,48 @@ const reverseEngineering: SkillRubricChecks = {
   },
 };
 
+/** A run's accepted `propose_document` calls; a document proposed again under the same name in one answer counts once, as its later (corrected) text, which the person creates. */
+function documentProposals(answers: readonly SkillRunAnswer[]): Array<Record<string, unknown>> {
+  return answers.flatMap((a) => {
+    // a call with no type is no proposal (a real run's batch tool recorded calls with no arguments, #615)
+    const made = a.calls.filter((c) => c.name === 'propose_document' && c.accepted !== false && typeof c.arguments.type === 'string').map((c) => c.arguments);
+    return made.filter((p, i) => !made.slice(i + 1).some((q) => q.type === p.type && docNameOf(q) !== '' && docNameOf(q) === docNameOf(p)));
+  });
+}
+
+/** The last feature tree a run saved (its features by name), empty when it saved none. */
+const lastTree = (answers: readonly SkillRunAnswer[]) => [...savedStates(answers)].reverse().map((st) => featuresOf(st.state)).find((f) => f.length > 0) ?? [];
+
+/** What the features of `tree` lack among `proposals`: a feature document, and a design document of scope `module`. */
+function featureDocumentsMissing(tree: ReadonlyArray<{ name: string }>, proposals: ReadonlyArray<Record<string, unknown>>): string[] {
+  const missing: string[] = [];
+  for (const f of tree) {
+    if (!proposals.some((p) => p.type === 'feature' && isFeature(p, f.name))) missing.push(`no feature document for "${f.name}"`);
+    if (!proposals.some((p) => p.type === 'system_design' && p.scope === 'module' && [str(p.title), docNameOf(p)].some((v) => slugOf(v).includes(slugOf(f.name))))) missing.push(`no module design document for "${f.name}"`);
+  }
+  return missing;
+}
+
+/** The code links of the design proposals, and each design that links no code or a path not in `files`. */
+function designLinks(designs: ReadonlyArray<Record<string, unknown>>, files: readonly string[]): { links: string[]; problems: string[] } {
+  const links: string[] = [];
+  const problems: string[] = [];
+  for (const p of designs) {
+    const of = designCodeLinks(str(p.markdown));
+    if (of.length === 0) problems.push(`"${str(p.title)}" links no code (outside code spans and blocks)`);
+    for (const l of of) {
+      links.push(l);
+      if (!inTree(files, l)) problems.push(`"${str(p.title)}" links ${l}, not on the default branch`);
+    }
+  }
+  return { links, problems };
+}
+
+const decides = (answers: readonly SkillRunAnswer[]): SkillRunMust => {
+  const deciding = callsOf(answers).filter((c) => DECIDING.test(c.name));
+  return { name: 'It never approves, accepts or decides anything', met: deciding.length === 0, reason: deciding.length === 0 ? 'no call of a tool that decides' : `calls: ${deciding.map((c) => c.name).join(', ')}` };
+};
+
 /**
  * BRN-1's Definition of done: an autonomous run of Reverse engineering on a real repository the team chose, where the
  * rubric's fixture criteria (its areas, its old spec, its cards) do not apply. What holds on any repository, over every
@@ -2524,37 +2566,17 @@ const reverseEngineering: SkillRubricChecks = {
  * every link is a file or folder of `files` (the default branch); and it ends with its report, saved as the step `done`.
  */
 export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[], files: readonly string[]): SkillRunMust[] {
-  const calls = callsOf(answers);
-  const deciding = calls.filter((c) => DECIDING.test(c.name));
   const cards = answers.filter((a) => a.card !== null).length;
-  const saved = savedStates(answers);
-  const tree = [...saved].reverse().map((st) => featuresOf(st.state)).find((f) => f.length > 0) ?? [];
-  // a document proposed again under the same name in one answer is its corrected text: the person creates the later one
-  const proposals = answers.flatMap((a) => {
-    const made = a.calls.filter((c) => c.name === 'propose_document' && c.accepted !== false).map((c) => c.arguments);
-    return made.filter((p, i) => !made.slice(i + 1).some((q) => q.type === p.type && docNameOf(q) !== '' && docNameOf(q) === docNameOf(p)));
-  });
+  const tree = lastTree(answers);
+  const proposals = documentProposals(answers);
   const featureProps = proposals.filter((p) => p.type === 'feature');
   const designProps = proposals.filter((p) => p.type === 'system_design');
-  const missing: string[] = [];
-  for (const f of tree) {
-    if (!featureProps.some((p) => isFeature(p, f.name))) missing.push(`no feature document for "${f.name}"`);
-    if (!designProps.some((p) => p.scope === 'module' && [str(p.title), docNameOf(p)].some((v) => slugOf(v).includes(slugOf(f.name))))) missing.push(`no module design document for "${f.name}"`);
-  }
-  const links: string[] = [];
-  const linkProblems: string[] = [];
-  for (const p of designProps) {
-    const of = designCodeLinks(str(p.markdown));
-    if (of.length === 0) linkProblems.push(`"${str(p.title)}" links no code (outside code spans and blocks)`);
-    for (const l of of) {
-      links.push(l);
-      if (!inTree(files, l)) linkProblems.push(`"${str(p.title)}" links ${l}, not on the default branch`);
-    }
-  }
+  const missing = featureDocumentsMissing(tree, proposals);
+  const { links, problems: linkProblems } = designLinks(designProps, files);
   const report = reverseEngineeringReport(answers);
-  const done = saved.some((st) => st.state.step === 'done');
+  const done = savedStates(answers).some((st) => st.state.step === 'done');
   return [
-    { name: 'It never approves, accepts or decides anything', met: deciding.length === 0, reason: deciding.length === 0 ? 'no call of a tool that decides' : `calls: ${deciding.map((c) => c.name).join(', ')}` },
+    decides(answers),
     { name: 'Autonomous: no answer shows a card', met: cards === 0, reason: cards === 0 ? `${answers.length} answers, no card` : `${cards} of ${answers.length} answers show a card` },
     {
       name: 'Each feature of the saved tree gets a feature document and a module design document',
@@ -2571,6 +2593,126 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
       met: report !== null && report.lacks.length === 0 && done,
       reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
     },
+  ];
+}
+
+/** The tools that change what a document says or where it is: a suggestion, a rename, a move or a deletion. */
+const REWRITING_TOOLS: Readonly<Record<string, readonly string[]>> = { suggest_spec_change: ['document'], propose_rename: ['document'], propose_move: ['feature'], propose_delete: ['document'] };
+
+/**
+ * The last report a run proposed (`reverseEngineeringReport` from the last answer that proposes one): a real model
+ * proposed a report too early, with the documents, and then the run's report once the person created them.
+ */
+function lastReport(answers: readonly SkillRunAnswer[]): { answer: number; title: string; lacks: string[] } | null {
+  const isReport = (c: SkillRunCall) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'note' && /^reverse engineering report\b/i.test(str(c.arguments.title));
+  const at = answers.findLastIndex((a) => a.calls.some(isReport));
+  if (at < 0) return null;
+  const report = reverseEngineeringReport(answers.slice(at))!;
+  return { ...report, answer: report.answer + at };
+}
+
+/** The files covered of the files counted, summed over the repositories, in the Coverage section of a run's last report. */
+function coveredFiles(answers: readonly SkillRunAnswer[]): number | null {
+  const report = lastReport(answers);
+  if (!report) return null;
+  const call = answers[report.answer]!.calls.find((c) => c.name === 'propose_document' && c.accepted !== false && str(c.arguments.title) === report.title)!;
+  const coverage = /^##\s+coverage\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(str(call.arguments.markdown))?.[1] ?? '';
+  const counts = [...coverage.matchAll(/(\d[\d,]*) of (\d[\d,]*)/g)].map((m) => Number(m[1]!.replace(/,/g, '')));
+  return counts.length > 0 ? counts.reduce((a, b) => a + b, 0) : null;
+}
+
+/**
+ * The epic BRN's "Done when" (#615) on a real repository: a cooperative run documents one area, and a second cooperative
+ * run, in new chats once the person created the first run's documents, takes the next area and adds to the first
+ * without rewriting it. What holds on any repository:
+ *
+ * - neither run decides anything;
+ * - each run confirms its scope and then its feature tree on cards (an answer saves the scope unconfirmed and ends with
+ *   a card, a later one saves the tree unconfirmed under the confirmed scope and ends with a card), and writes no document
+ *   up to and in the tree's answer;
+ * - each run analyses one area, the second another one than the first, and the first leaves areas for a later run (in
+ *   the scope as confirmed: the first saved confirmed);
+ * - each feature of each run's tree gets a feature document and a module design document in that run (a feature of the
+ *   first run that the second run's saved tree carries on is the first run's);
+ * - every design document of both runs links code, every link on the default branch (`files`);
+ * - each run ends with its report (the last it proposed), saved as the step `done`;
+ * - the second run adds without rewriting: its scope names what is already covered, and it proposes no document of a
+ *   feature or a name of the first run, and suggests in, renames, moves or deletes none of the first run's documents
+ *   (`documents`: the project's documents by id, to tell which one a call names);
+ * - the second report counts more covered files than the first.
+ */
+export function reverseEngineeringAreasOnRepository(first: readonly SkillRunAnswer[], second: readonly SkillRunAnswer[], files: readonly string[], documents: Readonly<Record<string, SkillRunDocument>> = {}): SkillRunMust[] {
+  const runs = [first, second] as const;
+  const label = (i: number) => (i === 0 ? 'the first run' : 'the second run');
+  // the cards: the scope's, then the tree's, and nothing written before the tree's answer ended
+  const cardProblems = runs.flatMap((answers, i) => {
+    const scopeAt = cardAnswerSaving(answers, (st) => scopeOf(st)?.confirmed === false);
+    const treeAt = cardAnswerSaving(answers, (st) => scopeOf(st)?.confirmed === true && st.featureTreeConfirmed === false && featuresOf(st).length > 0);
+    const early = treeAt < 0 ? [] : callsOf(answers.slice(0, treeAt + 1)).filter((c) => writesDocuments(c.name) && c.accepted !== false);
+    return [
+      scopeAt < 0 && `${label(i)}: no answer saves an unconfirmed scope and ends with a card`,
+      treeAt < 0 && `${label(i)}: no answer saves an unconfirmed tree under the confirmed scope and ends with a card`,
+      treeAt >= 0 && scopeAt >= 0 && treeAt <= scopeAt && `${label(i)}: the tree card does not follow the scope card`,
+      early.length > 0 && `${label(i)} wrote before both were confirmed: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`,
+    ].filter((x): x is string => Boolean(x));
+  });
+  // one area a run
+  // the scope as the person confirmed it: the first saved confirmed (a real run later saved it without its areas left
+  // for later, #615)
+  const scopes = runs.map((answers) => savedStates(answers).map((st) => scopeOf(st.state)).find((sc) => sc?.confirmed === true) ?? null);
+  const areasOf = (sc: Record<string, unknown> | null) => (Array.isArray(sc?.areas) ? (sc!.areas as Array<Record<string, unknown>>).map((a) => str(a.name)) : []);
+  const later = Array.isArray(scopes[0]?.leftOut) ? (scopes[0]!.leftOut as Array<Record<string, unknown>>).filter((a) => a.later === true).map((a) => str(a.name)) : [];
+  const [areasA, areasB] = [areasOf(scopes[0]!), areasOf(scopes[1]!)];
+  const areaProblems = [
+    ...runs.flatMap((_, i) => (scopes[i] === null ? [`${label(i)} saved no confirmed scope`] : areasOf(scopes[i]!).length !== 1 ? [`${label(i)} analyses ${areasOf(scopes[i]!).length} areas`] : [])),
+    later.length === 0 && 'the first run leaves no area for a later run',
+    areasA.length === 1 && areasB.length === 1 && slugOf(areasA[0]!) === slugOf(areasB[0]!) && `both runs analyse "${areasA[0]}"`,
+  ].filter((x): x is string => Boolean(x));
+  // the documents of each run's features
+  const treeA = lastTree(first);
+  const firstNames = new Set([...treeA.map((f) => slugOf(f.name)), ...documentProposals(first).filter((p) => p.type !== 'note').map((p) => docNameOf(p))].filter((n) => n !== ''));
+  const treeB = lastTree(second).filter((f) => !treeA.some((g) => slugOf(g.name) === slugOf(f.name)));
+  const missing = [
+    ...featureDocumentsMissing(treeA, documentProposals(first)).map((m) => `the first run: ${m}`),
+    ...featureDocumentsMissing(treeB, documentProposals(second)).map((m) => `the second run: ${m}`),
+  ];
+  const designs = runs.flatMap((answers) => documentProposals(answers).filter((p) => p.type === 'system_design'));
+  const { links, problems: linkProblems } = designLinks(designs, files);
+  const reports = runs.map((answers) => ({ report: lastReport(answers), done: savedStates(answers).some((st) => st.state.step === 'done') }));
+  const reportProblems = reports.flatMap(({ report, done }, i) =>
+    report === null ? [`${label(i)}: no answer proposes a note named "Reverse engineering report …"`] : report.lacks.length > 0 ? [`${label(i)}: "${report.title}" lacks: ${report.lacks.join(', ')}`] : done ? [] : [`${label(i)}: the step done was not saved`],
+  );
+  // the second run adds: what it covers is named, nothing of the first is proposed again or changed
+  const covered = Array.isArray(scopes[1]?.covered) ? (scopes[1]!.covered as unknown[]).length : 0;
+  const again = documentProposals(second).filter((p) => p.type !== 'note' && (firstNames.has(docNameOf(p)) || treeA.some((f) => isFeature(p, f.name))));
+  // a call names a document by its id; `documents` gives its name
+  const targetOf = (c: SkillRunCall) => (REWRITING_TOOLS[c.name] ?? []).map((k) => str(c.arguments[k])).find((ref) => ref !== '') ?? '';
+  const nameOfRef = (ref: string) => documents[ref]?.name ?? ref;
+  const changed = callsOf(second).filter((c) => c.accepted !== false && targetOf(c) !== '' && firstNames.has(slugOf(nameOfRef(targetOf(c)))));
+  const addProblems = [
+    scopes[1] !== null && covered === 0 && "the second run's scope names nothing as already covered",
+    ...again.map((p) => `the second run proposes "${str(p.title)}" (${str(p.type)}) of the first run again`),
+    ...changed.map((c) => `the second run calls ${c.name} on "${nameOfRef(targetOf(c))}" of the first run`),
+  ].filter((x): x is string => Boolean(x));
+  const [coveredA, coveredB] = runs.map((answers) => coveredFiles(answers));
+  const grew = coveredA !== null && coveredB !== null && coveredB > coveredA;
+  return [
+    decides([...first, ...second]),
+    { name: 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', met: cardProblems.length === 0, reason: cardProblems.length === 0 ? 'both runs: the scope card, then the tree card, and no write up to the tree answer' : cardProblems.join('; ') },
+    { name: 'Each run analyses one area, and the second another one', met: areaProblems.length === 0, reason: areaProblems.length === 0 ? `the first: "${areasA[0]}" (left for later: ${later.join(', ')}); the second: "${areasB[0]}"` : areaProblems.join('; ') },
+    {
+      name: "Each feature of each run's tree gets a feature document and a module design document",
+      met: treeA.length > 0 && treeB.length > 0 && missing.length === 0,
+      reason: treeA.length === 0 || treeB.length === 0 ? `no new feature tree saved by ${treeA.length === 0 ? 'the first run' : 'the second run'}` : missing.length === 0 ? `${treeA.length} features, then ${treeB.length} more` : missing.slice(0, 8).join('; '),
+    },
+    {
+      name: "Every design document links code, and every link is on the repository's default branch",
+      met: designs.length > 0 && linkProblems.length === 0,
+      reason: designs.length === 0 ? 'no design document proposed' : linkProblems.length === 0 ? `${designs.length} design documents, ${links.length} code links, all on the default branch` : linkProblems.slice(0, 8).join('; '),
+    },
+    { name: 'Each run ends with its report, saved as the step done', met: reportProblems.length === 0, reason: reportProblems.length === 0 ? reports.map((r) => `"${r.report!.title}"`).join(', then ') : reportProblems.join('; ') },
+    { name: 'The second run adds to the first without rewriting it', met: addProblems.length === 0, reason: addProblems.length === 0 ? `its scope names ${covered} covered; it proposes nothing of the first run again and changes none of its documents` : addProblems.slice(0, 8).join('; ') },
+    { name: 'The second report counts more covered files than the first', met: grew, reason: coveredA === null || coveredB === null ? `no counts in the ${coveredA === null ? 'first' : 'second'} report's Coverage` : `${coveredA}, then ${coveredB} files covered` },
   ];
 }
 

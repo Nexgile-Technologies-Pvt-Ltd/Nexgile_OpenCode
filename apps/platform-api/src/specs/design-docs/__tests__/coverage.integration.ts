@@ -14,6 +14,11 @@
  *   (`github_unavailable`), the other is still counted. A removed repository: `repository_removed`, no GitHub call.
  *   A project with no repository: no repositories, zeros. A second read within 30 seconds asks GitHub nothing. The 31st
  *   read of a minute is 429 with Retry-After. No path is ever in a log line.
+ * - The epic BRN (#615): `propose_document`'s answer to a system design names the code links that are no file or folder
+ *   of the default branch of the project's first repository (a monorepo's path, a path behind the repository's name, a
+ *   file not there, a link out of the repository), at most eight of them; nothing for a design whose links are all
+ *   there, for another type of document, with repository sync off, with no repository, or (BRN-4) when the agent may
+ *   not read the repository for the person. A second proposal within 30 seconds reads the tree from the cache.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -26,6 +31,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
+import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -344,6 +350,103 @@ describe('get_code_coverage', () => {
       const out = await callTool(who, { project: m.key })
       expect(out.isError).toBe(true)
       expect(out.structuredContent).toMatchObject({ code: 'not_found' })
+    }
+  })
+})
+
+// ---- the epic BRN (#615): a proposed design's links off the default branch ----
+
+/** A streaming answer of the editor's chat in `projectId`, with the project's skills read, and its turn token. */
+async function turnToken(projectId: string): Promise<string> {
+  await ensureInternalAgentClient(w.t.db)
+  const chatId = Bun.randomUUIDv7()
+  const messageId = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${P.editor.userId})`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  // SSK-2.2: the writing rules count as read
+  await w.t.admin`
+    update spec_agent_chat_messages set skill_reads = (
+      select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
+      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null)
+    where id = ${messageId}`
+  const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  return issued.accessToken
+}
+
+/** `propose_document` as the turn of `token`, through `via`; the answer's text. */
+async function propose(token: string, args: Record<string, unknown>, via: WorldApp = w): Promise<string> {
+  const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => via.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  try {
+    const out = (await client.callTool({ name: 'propose_document', arguments: { summary: 'From the code', ...args } })) as ToolAnswer
+    expect(out.isError).toBeUndefined()
+    return out.content[0]!.text
+  } finally {
+    await client.close()
+  }
+}
+
+const OFF_MARKDOWN = [
+  '## Overview',
+  '',
+  'The module is #[[folder:src/billing]]; its main file is #[[file:src/billing/invoice.ts]], next to #[[file:src/auth/login.ts]].',
+  'From the monorepo: #[[folder:apps/platform-api/src]]; behind the name: #[[file:octo-org/alpha/src/billing/tax.ts]].',
+  'Not there: #[[file:src/billing/rounding.ts]]; out of the repository: #[[file:../shared/util.ts]]. See [GitHub](https://github.com/octo-org/alpha).',
+  '',
+].join('\n')
+const NOTE = "code links of the design are no file or folder of"
+
+describe('propose_document: the links of a design off the default branch (the epic BRN, #615)', () => {
+  test("names each link that is no file or folder of the first repository's default branch, once a head commit", async () => {
+    const m = await aProject()
+    const token = await turnToken(m.projectId)
+    const before = githubCalls()
+    const text = await propose(token, { type: 'system_design', scope: 'module', title: 'Billing design', name: `billing-design-${n}`, markdown: OFF_MARKDOWN })
+    expect(text).toContain(
+      ` Note: 4 code links of the design are no file or folder of ${ALPHA}'s default branch: \`apps/platform-api/src\`, \`octo-org/alpha/src/billing/tax.ts\`, \`src/billing/rounding.ts\`, \`../shared/util.ts\`. A link's path is from the repository's root`,
+    )
+    expect(text).toEndWith('propose the design again under the same name in this answer, telling the person to create only the later one.')
+    expect(githubCalls()).toBeGreaterThan(before)
+    // corrected: no note, and the tree of the same head comes from the cache
+    const calls = githubCalls()
+    const fixed = await propose(token, { type: 'system_design', scope: 'module', title: 'Billing design', name: `billing-design-${n}`, markdown: '## Overview\n\nThe module is #[[folder:src/billing]]; its main file is #[[file:src/billing/invoice.ts]], and [the readme](/README.md).\n' })
+    expect(fixed).not.toContain(NOTE)
+    expect(fixed).not.toContain('Note: one code link')
+    expect(githubCalls()).toBe(calls)
+  })
+
+  test('a design bound to the second repository is still read against the first; at most eight paths are named', async () => {
+    const m = await aProject([git.beta, git.alpha])
+    const token = await turnToken(m.projectId)
+    const many = Array.from({ length: 10 }, (_, i) => `#[[file:lib/f${i}.ts]]`).join(', ')
+    const text = await propose(token, { type: 'system_design', scope: 'module', title: 'Greeter design', markdown: `## Overview\n\n#[[file:src/greet.ts]], ${many}.\n` })
+    expect(text).toContain(` Note: 10 ${NOTE} ${BETA}'s default branch: \`lib/f0.ts\`, `)
+    expect(text).toContain('`lib/f7.ts`, and 2 more. ')
+    expect(text).not.toContain('src/greet.ts`')
+  })
+
+  test('nothing is said for another type, with repository sync off, with no repository, or when the agent may not read it', async () => {
+    const m = await aProject([git.alpha])
+    const token = await turnToken(m.projectId)
+    const before = githubCalls()
+    const feature = await propose(token, { type: 'feature', title: `Billing ${n}`, markdown: OFF_MARKDOWN })
+    expect(feature).not.toContain(NOTE)
+    const paused = await propose(token, { type: 'system_design', scope: 'module', title: 'Paused design', markdown: OFF_MARKDOWN }, off)
+    expect(paused).not.toContain(NOTE)
+    const none = await aProject([])
+    const alone = await propose(await turnToken(none.projectId), { type: 'system_design', scope: 'module', title: 'Lonely design', markdown: OFF_MARKDOWN })
+    expect(alone).not.toContain(NOTE)
+    expect(githubCalls()).toBe(before)
+    // the same design, with sync on and the repository readable, is told
+    expect(await propose(token, { type: 'system_design', scope: 'module', title: 'Told design', markdown: OFF_MARKDOWN })).toContain(` Note: 4 ${NOTE} ${ALPHA}'s`)
+    // BRN-4: agents read with the person's access, and the editor has no GitHub identity linked
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now())
+      on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      const unread = await propose(token, { type: 'system_design', scope: 'module', title: 'Unread design', markdown: OFF_MARKDOWN })
+      expect(unread).not.toContain(NOTE)
+    } finally {
+      await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
     }
   })
 })

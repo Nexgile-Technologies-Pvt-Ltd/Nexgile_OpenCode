@@ -646,6 +646,14 @@ text. Needs the person's right to create a spec (an Editor or above), or to mana
 use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
 `request_id_reused`.
 
+The epic BRN (#615): for a `system_design`, the answer adds a note naming each code link that is no file or folder of
+the default branch of the project's first connected repository (at most eight, then how many more), and asks for the
+design again under the same name with the paths corrected. The links resolve as the created document's would (a
+reference from the repository's root, a link from the document's default file), against the tree the Code coverage
+panel reads (`spec_link_check`, once a head commit). Nothing is added when it cannot be told: no link, no repository, not
+GitHub, a removed repository, `specs.repo_sync` off, GitHub not answering, or (BRN-4) a repository the agent may not
+read for the person. The proposal is made either way.
+
 ### `propose_work_items`
 
 Write, Ask the agent turns only (AGT-2.2). Proposes 1 to 20 new work items (`title`, optional `purpose` and `type`) in
@@ -827,7 +835,9 @@ and `updatedAt`.
   so far: `product`, `tech`, `structure`, `problem`, `users`), `report` (BRN-2.2: the name of the run's report, a
   knowledge note, once proposed) and a `note`. The steps `steering`, `features`, `report` and `done` need the `mode`, a
   confirmed scope and a confirmed feature tree, so nothing is written before both are confirmed; a feature's `parent`
-  must be a feature of the tree, and no feature may lead back to itself.
+  must be a feature of the tree, and no feature may lead back to itself. A run saved before a rule of
+  `set_workflow_state` (#615: one area in a cooperative scope, the tree with its confirmed scope) is answered as it is
+  stored.
 - **Where a Reverse engineering run's documents are** (BRN-2.2, `get_workflow_state` only): `held` has each feature and
   design document the run's features name, once (`documents`: `name` and `status`), and the `report`'s status (null
   when the run names none). `created`: a project document of that name, not deleted (names compared without case), or
@@ -836,7 +846,13 @@ and `updatedAt`.
   **Create** on it there. `missing`: neither, because the answer that proposed it was stopped or failed (such an answer
   keeps no proposals) or the document was deleted. The text says the same after each name, adds "Features to propose
   again" with the features whose documents are missing, and says where the report is. `set_workflow_state`'s answer
-  carries none of it: it says what was saved.
+  carries none of it: it says what was saved. Since the epic BRN (#615), a feature whose `featureDocument` or
+  `designDocument` the run did not save is looked for under `<name>` and `<name>-design` (the names the skill gives
+  them since its version 5; an older title-like name gives the name its title makes): a document or proposal of that
+  name is listed in `held` and after the feature, as `created` or `proposed` (never `missing`, since the feature may
+  not be written yet). At the steps `steering` and `features` of a confirmed tree, the text adds "Features still to
+  write", in the tree's order: those of whose two documents one is neither in the project nor proposed (the features
+  to propose again aside).
 
 Only the Ask the agent chat's own client (`nexgile-specs-agent`) lists and calls it, with any of its
 tokens, never in an automation's turn (an automation's settings cannot name it, and a call is refused). Needs the
@@ -851,7 +867,9 @@ Write (GRN-1.1). Saves where a guided workflow stands in a `project`, replacing 
 `get_workflow_state` answers it for that `workflow`, at most 50 features, each named once, a name at most 200
 characters, a note at most 2,000; with `reverse_engineering` also at most 30 areas in the scope, covered and left out
 each, 20 paths an area or feature, a path at most 300 characters; the whole at most 16 KB as JSON; a state that fits
-another workflow only is refused with `invalid_input`, naming the workflow it was checked as) and `requestId`, with `organisation` optional. The first save starts the run
+another workflow only is refused with `invalid_input`, naming the workflow it was checked as; since the epic BRN (#615)
+a Reverse engineering state is also refused when its step is `feature_tree` without the mode and a confirmed scope, or
+when a `cooperative` scope holds more than one area) and `requestId`, with `organisation` optional. The first save starts the run
 and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
 does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
 token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
@@ -1127,6 +1145,14 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (BRN, #615):** the description of a feature's `name` in `set_workflow_state`'s Reverse engineering state
+  (and in both tools' answers): the name of the feature's document, in lower case with dashes, which its design
+  document's name starts with, no longer "as people say it". A real model saved its tree under other names than its
+  documents'. `set_workflow_state` refuses a Reverse engineering state at the step `feature_tree` without the mode and a
+  confirmed scope, and a `cooperative` scope of more than one area (`invalid_input`, saying what to do instead).
+  `propose_document`'s answer to a system design names the code links that are no file or folder of the default
+  branch. `get_workflow_state` finds a feature's documents under `<name>` and `<name>-design` when the run did not save
+  their names, and its text lists the features still to write.
 - **2026-12 (BRN-7):** the addresses that `comment_on_document`, `suggest_spec_change` and `list_document_comments`
   answer for a feature, product, steering, system design or skill document are that document's own page
   (`…/features/<name>`, `…/product/<name>`, `…/design/<name>`, `…/skills/<name>`), not the project's. No tool's name,

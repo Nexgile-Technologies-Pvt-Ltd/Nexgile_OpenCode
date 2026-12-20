@@ -42,6 +42,10 @@
  * phase of an item it waits for is refused (`invalid_input` naming the dependencies), as is a change that changes
  * nothing. Like `propose_work_items` it needs `workItem.write`; while `specs.agent_work_item_changes` is off it is not
  * listed and a call answers `feature_disabled`.
+ *
+ * The epic BRN (#615): the answer to a system design proposal names its code links that are no file or folder of the
+ * default branch of the project's first connected repository (`designLinksOffBranch`, design-docs/proposal-links.ts),
+ * so the agent proposes it again with the right paths; nothing is said when that cannot be told.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -70,6 +74,8 @@ import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
+import { designLinksOffBranch, offBranchLinksNote } from '../../specs/design-docs/proposal-links.ts'
+import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
@@ -221,7 +227,7 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   if (sections.length > SPECS_MCP_LIMITS.proposalSections) {
     throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
   }
-  return propose(
+  const proposed = await propose(
     deps,
     ctx,
     'propose_document',
@@ -233,6 +239,14 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     },
     async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : ''),
   )
+  // the epic BRN (#615): links off the default branch, told at once (outside the transaction: it may ask GitHub)
+  const name = input.name ?? docNameOf(input.title)
+  if (input.type !== 'system_design' || !name) return proposed
+  const off = await designLinksOffBranch(
+    { ...coverageEnv(deps.app), access: { db: deps.app.db, git: deps.app.git } },
+    { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown },
+  )
+  return off && off.paths.length > 0 ? { ...proposed, text: proposed.text + offBranchLinksNote(off.fullName, off.paths) } : proposed
 
   async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }

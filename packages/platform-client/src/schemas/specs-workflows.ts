@@ -136,7 +136,7 @@ export const ReverseEngineeringScope = z.strictObject({
 export type ReverseEngineeringScope = z.infer<typeof ReverseEngineeringScope>
 
 export const ReverseEngineeringFeature = z.strictObject({
-  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name, as people say it"),
+  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with"),
   parent: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the feature it belongs under in the tree; none for a top-level feature'),
   paths: Paths,
   step: z.enum(REVERSE_ENGINEERING_FEATURE_STEPS).describe('How far the feature got: feature_document, design or done'),
@@ -201,8 +201,25 @@ export const ReverseEngineeringState = z
   .refine((s) => new TextEncoder().encode(JSON.stringify(s)).length <= WORKFLOW_STATE_LIMITS.bytes, { message: `is over ${WORKFLOW_STATE_LIMITS.bytes} bytes as JSON` })
 export type ReverseEngineeringState = z.infer<typeof ReverseEngineeringState>
 
-/** Each workflow's state. */
-export const WORKFLOW_STATE_SCHEMAS = { get_started: GetStartedState, reverse_engineering: ReverseEngineeringState } as const satisfies Record<SpecAgentWorkflow, z.ZodType>
+/**
+ * The epic BRN (#615): what a save of a Reverse engineering state must also be, after a real model's runs put five
+ * areas in one cooperative scope and saved its tree without the scope. Only a save is checked: a run saved before these
+ * rules is still read (`get_workflow_state` answers `ReverseEngineeringState`), and its next save says what to change.
+ */
+export const ReverseEngineeringSave = ReverseEngineeringState
+  // the tree follows the confirmed scope
+  .refine((s) => s.step !== 'feature_tree' || (s.mode !== undefined && s.scope?.confirmed === true), {
+    message: 'the step feature_tree needs the mode and the confirmed scope: save them with the tree',
+    path: ['step'],
+  })
+  // BRN-2: a cooperative run analyses one area
+  .refine((s) => s.mode !== 'cooperative' || (s.scope?.areas.length ?? 0) <= 1, {
+    message: 'a cooperative run analyses one area: keep the one the person named (else the first not covered) and save each other area in leftOut with later: true, for a later run',
+    path: ['scope', 'areas'],
+  })
+
+/** Each workflow's state as a save must be (`set_workflow_state`); a stored state is read as `WorkflowState`. */
+export const WORKFLOW_STATE_SCHEMAS = { get_started: GetStartedState, reverse_engineering: ReverseEngineeringSave } as const satisfies Record<SpecAgentWorkflow, z.ZodType>
 
 /** The `path: message` lines of a refused state (at most 3). */
 const firstIssues = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>

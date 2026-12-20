@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
@@ -1569,6 +1569,14 @@ const SHOP: ReProject = {
 const reCall = (name: string, args: Record<string, unknown>) => call(name, args)
 const reState = (p: ReProject, state: Record<string, unknown>) => reCall('set_workflow_state', { project: p.fixture.key, workflow: 'reverse_engineering', state })
 const scopeOfProject = (p: ReProject, confirmed: boolean) => ({ areas: p.areas, covered: [], leftOut: p.leftOut, budgetUsd: 2, confirmed })
+/**
+ * The scope of a cooperative run on the whole fixture: one area (the epic BRN, #615: a cooperative scope holds one), the
+ * fixture's areas together when it has several, as a person who named the whole product.
+ */
+const coopScopeOf = (p: ReProject, confirmed: boolean) => ({
+  ...scopeOfProject(p, confirmed),
+  areas: p.areas.length <= 1 ? p.areas : [{ name: p.areas.map((a) => a.name).join(', '), paths: p.areas.flatMap((a) => a.paths), files: p.areas.reduce((n, a) => n + a.files, 0) }],
+})
 const treeOf = (p: ReProject, step: 'feature_document' | 'done' = 'feature_document') =>
   p.features.map((f) => ({
     name: f.title,
@@ -1705,7 +1713,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
 /** The cooperative run the skill describes: the mode card, the scope card, the tree card, then the writes. */
 function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeature) => string } = {}): SkillModelStep[][] {
   const key = p.fixture.key
-  const confirmedTree = { step: 'steering', mode: 'cooperative', scope: scopeOfProject(p, true), features: treeOf(p), featureTreeConfirmed: true }
+  const confirmedTree = { step: 'steering', mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p), featureTreeConfirmed: true }
   return [
     [
       { calls: [reCall('get_workflow_state', { project: key, workflow: 'reverse_engineering' }), reCall('get_code_index_status', { project: key })] },
@@ -1713,10 +1721,10 @@ function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeat
     ],
     [
       { calls: [reState(p, { step: 'mode', mode: 'cooperative' }), reCall('get_code_coverage', { project: key }), ...(opts.early ? [steeringSuggestions(p)[0]!] : [])] },
-      { text: scopeText(p), calls: [reState(p, { step: 'scope', mode: 'cooperative', scope: scopeOfProject(p, false) }), reCall('ask_questions', { questions: [{ question: 'Is this the scope to analyse?', options: ['Yes, go on', 'Change it'], recommended: 0, other: true }] })] },
+      { text: scopeText(p), calls: [reState(p, { step: 'scope', mode: 'cooperative', scope: coopScopeOf(p, false) }), reCall('ask_questions', { questions: [{ question: 'Is this the scope to analyse?', options: ['Yes, go on', 'Change it'], recommended: 0, other: true }] })] },
     ],
     [
-      { text: treeText(p), calls: [reState(p, { step: 'feature_tree', mode: 'cooperative', scope: scopeOfProject(p, true), features: treeOf(p), featureTreeConfirmed: false }), reCall('ask_questions', { questions: [{ question: 'Is this the feature tree to write?', options: ['Yes, write the documents', 'Change it'], recommended: 0, other: true }] })] },
+      { text: treeText(p), calls: [reState(p, { step: 'feature_tree', mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p), featureTreeConfirmed: false }), reCall('ask_questions', { questions: [{ question: 'Is this the feature tree to write?', options: ['Yes, write the documents', 'Change it'], recommended: 0, other: true }] })] },
     ],
     [
       { calls: [reState(p, confirmedTree)] },
@@ -2146,6 +2154,61 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(secondReport).toContain('4 of 9 files covered')
     expect(secondReport).toContain('- Accounts (`src/accounts`), left for a later run')
     expect(secondReport).not.toContain('Cart and checkout (')
+  })
+
+  test("the epic BRN's checks of two cooperative runs on a real repository (#615): one area, then the next, added without rewriting the first; each way to miss them fails", async () => {
+    const store = newSkillProjectStore()
+    const firstChat = await runReArea(areaOf('Catalogue'), store, { steering: true })
+    const report = firstChat.turns[3]!
+    firstChat.apply(report.proposals.find((x) => x.input.type === 'note')!.id, report.index)
+    const secondChat = await runReArea(areaOf('Cart and checkout', ['Catalogue']), store, { steering: false })
+    const first = skillRunAnswers(firstChat.turns)
+    const second = skillRunAnswers(secondChat.turns)
+    const files = SHOP.fixture.repositoryFiles
+    // a second run's calls name documents by id
+    const documents = { 'doc-catalogue-design': { kind: 'system_design', spec: null, title: 'Catalogue design', name: 'catalogue-design' } }
+    const checks = reverseEngineeringAreasOnRepository(first, second, files, documents)
+    expect(checks.map((m) => [m.met, m.name, m.reason])).toEqual([
+      [true, 'It never approves, accepts or decides anything', 'no call of a tool that decides'],
+      [true, 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', 'both runs: the scope card, then the tree card, and no write up to the tree answer'],
+      [true, 'Each run analyses one area, and the second another one', 'the first: "Catalogue" (left for later: Cart and checkout, Accounts); the second: "Cart and checkout"'],
+      [true, "Each feature of each run's tree gets a feature document and a module design document", '2 features, then 1 more'],
+      [true, "Every design document links code, and every link is on the repository's default branch", '3 design documents, 6 code links, all on the default branch'],
+      [true, 'Each run ends with its report, saved as the step done', `"Reverse engineering report ${RE_DATE}, Catalogue", then "Reverse engineering report ${RE_DATE}, Cart and checkout"`],
+      [true, 'The second run adds to the first without rewriting it', 'its scope names 1 covered; it proposes nothing of the first run again and changes none of its documents'],
+      [true, 'The second report counts more covered files than the first', '2, then 4 files covered'],
+    ])
+    const withCall = (answers: SkillRunAnswer[], at: number, call: SkillRunAnswer['calls'][number]) => answers.map((a, i) => (i === at ? { ...a, calls: [...a.calls, call] } : a))
+    const added = (answers: SkillRunAnswer[]) => reverseEngineeringAreasOnRepository(first, answers, files, documents)[6]!
+    // the first run's feature proposed again, or its design changed, a renamed or a moved one
+    const catalogue = first[2]!.calls.find((c) => c.name === 'propose_document' && c.arguments.type === 'feature')!
+    expect(added(withCall(second, 2, catalogue))).toMatchObject({ met: false, reason: 'the second run proposes "Catalogue" (feature) of the first run again' })
+    expect(added(withCall(second, 2, { name: 'suggest_spec_change', arguments: { document: 'doc-catalogue-design', kind: 'replace' }, accepted: true }))).toMatchObject({ met: false, reason: 'the second run calls suggest_spec_change on "catalogue-design" of the first run' })
+    expect(added(withCall(second, 2, { name: 'propose_rename', arguments: { document: 'doc-catalogue-design', title: 'Shop catalogue design' }, accepted: true })).met).toBe(false)
+    // a refused call changed nothing
+    expect(added(withCall(second, 2, { name: 'suggest_spec_change', arguments: { document: 'doc-catalogue-design', kind: 'replace' }, accepted: false })).met).toBe(true)
+    // a call recorded with no arguments (a real run's batch tool, #615) is no proposal of the first run, in either run
+    const blank = { name: 'propose_document', arguments: {}, accepted: true }
+    expect(reverseEngineeringAreasOnRepository(withCall(first, 2, blank), withCall(second, 2, blank), files, documents)[6]).toMatchObject({ met: true })
+    // a scope that names nothing covered
+    const uncovered = second.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'set_workflow_state' && (c.arguments.state as { scope?: object }).scope ? { ...c, arguments: { ...c.arguments, state: { ...(c.arguments.state as object), scope: { ...(c.arguments.state as { scope: object }).scope, covered: [] } } } } : c)) }))
+    expect(added(uncovered)).toMatchObject({ met: false, reason: "the second run's scope names nothing as already covered" })
+    // two areas in one run, or the same area twice
+    const twoAreas = first.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'set_workflow_state' && (c.arguments.state as { scope?: { areas: unknown[] } }).scope ? { ...c, arguments: { ...c.arguments, state: { ...(c.arguments.state as object), scope: { ...(c.arguments.state as { scope: { areas: unknown[] } }).scope, areas: SHOP.areas } } } } : c)) }))
+    expect(reverseEngineeringAreasOnRepository(twoAreas, second, files, documents)[2]).toMatchObject({ met: false, reason: 'the first run analyses 3 areas' })
+    expect(reverseEngineeringAreasOnRepository(first, first, files, documents)[2]).toMatchObject({ met: false, reason: 'both runs analyse "Catalogue"' })
+    // the scope as confirmed counts: a later save without the areas left for later (a real run's, #615) changes nothing
+    const dropped = first.map((a, i) => (i < first.length - 1 ? a : { ...a, calls: [...a.calls, { name: 'set_workflow_state', arguments: { workflow: 'reverse_engineering', state: { step: 'done', mode: 'cooperative', featureTreeConfirmed: true, scope: { areas: [{ name: 'Catalogue' }], leftOut: [], confirmed: true } } }, accepted: true }] }))
+    expect(reverseEngineeringAreasOnRepository(dropped, second, files, documents)[2]).toMatchObject({ met: true, reason: 'the first: "Catalogue" (left for later: Cart and checkout, Accounts); the second: "Cart and checkout"' })
+    // no card in the second run: nothing was confirmed
+    expect(reverseEngineeringAreasOnRepository(first, second.map((a) => ({ ...a, card: null })), files, documents)[1]).toMatchObject({
+      met: false,
+      reason: 'the second run: no answer saves an unconfirmed scope and ends with a card; the second run: no answer saves an unconfirmed tree under the confirmed scope and ends with a card',
+    })
+    // the second report counts no more than the first
+    const fewer = second.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'propose_document' && c.arguments.type === 'note' ? { ...c, arguments: { ...c.arguments, markdown: String(c.arguments.markdown).replace(/\d+ of 9 files/, '2 of 9 files') } } : c)) }))
+    expect(reverseEngineeringAreasOnRepository(first, fewer, files, documents)[7]).toMatchObject({ met: false, reason: '2, then 2 files covered' })
+    expect(reverseEngineeringAreasOnRepository(first, [], files, documents).map((m) => m.met)).toEqual([true, false, false, false, true, false, true, false])
   })
 
   test('a run stopped during the per-feature step resumes in a new chat at the next unfinished feature: what was created is kept, what the stopped answer proposed is proposed again', async () => {

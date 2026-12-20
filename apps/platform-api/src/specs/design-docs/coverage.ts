@@ -196,12 +196,8 @@ export interface ProjectLinks {
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
-/**
- * The project's connected repositories, the code links of its live documents with the connection each resolves into,
- * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
- */
-export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
-  // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
+/** The project's connected repositories, the first connected first (the one a document's links resolve into by default). */
+export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ConnectedRepository[]> {
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
@@ -210,10 +206,19 @@ export async function readProject(tx: OrgTx, projectId: string): Promise<Project
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by c.created_at, c.id
     limit ${CODE_COVERAGE_LIMITS.repositories}`
-  const repositories = rows.map((r) => {
+  return rows.map((r) => {
     const [owner, name] = r.fullName.split('/')
     return { ...r, owner: owner ?? '', name: name ?? '' }
   })
+}
+
+/**
+ * The project's connected repositories, the code links of its live documents with the connection each resolves into,
+ * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
+ */
+export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
+  // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
+  const repositories = await projectRepositories(tx, projectId)
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
   const first = repositories[0]!.id
   const links = await tx.named('specs.design_docs.coverage.links')<CoverageLink & { repositoryId: string | null }>`
