@@ -522,6 +522,29 @@ function specTableResizing(t: Translate): AnyExtension {
   })
 }
 
+/**
+ * Over this many top-level blocks a document is large: the page lays out and paints only the blocks near the screen
+ * (`is-large-document`, editor.css). Without it every key and every remote caret's move laid out and painted the
+ * whole document: typing in 200 KB with 20 carets moving kept the page's main thread busy 94 % of the time, and
+ * SPC-03's input-to-paint target (p95 under 50 ms) was missed on CI's runners.
+ */
+export const LARGE_DOCUMENT_BLOCKS = 400
+
+/** Marks a large document's editor element (`is-large-document`); `childCount` is kept by the document, so this is free. */
+export const SpecLargeDocument = Extension.create({
+  name: 'specLargeDocument',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('specLargeDocument'),
+        props: {
+          attributes: (state): Record<string, string> => (state.doc.childCount > LARGE_DOCUMENT_BLOCKS ? { class: 'is-large-document' } : {}),
+        },
+      }),
+    ]
+  },
+})
+
 /** A remote caret: the person's colour behind a readable label with their name (text only). */
 export function renderCaret(user: Record<string, unknown>, doc: Document = document): HTMLElement {
   const name = typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
@@ -553,6 +576,7 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
     ...specTableEditing(),
     specTableResizing(setup.t),
     SpecPageBehaviour(setup),
+    SpecLargeDocument,
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),

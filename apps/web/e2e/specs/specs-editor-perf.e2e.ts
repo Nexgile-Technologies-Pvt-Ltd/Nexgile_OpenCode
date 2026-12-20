@@ -12,20 +12,26 @@
  * paging budget). They skip on a development server. The stack jobs serve the Vite development server's unbundled
  * modules and run two tests at once; there the same journeys run in every browser and log their numbers only (CI's
  * Chromium on the development server: AC8 p95 87 to 117 ms, AC16 3.6 to 4.9 s; on the built app here, 4 CPUs: 22 to
- * 26 ms and 1.4 to 1.7 s). Locally, run the `@perf` tests against `cloud:dev --web=dist`.
+ * 26 ms and 1.4 to 1.7 s when SPC-03 shipped; by 20 Dec, with more of the editor drawn per block, CI's runners measured
+ * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it). Locally, run the `@perf` tests against `cloud:dev --web=dist`.
+ *
+ * A document of over 400 top-level blocks draws only the blocks near the screen (`is-large-document`, editor.css). It clips each block at its edge and places
+ * absolute children from the block, so a test checks that a remote caret's name above its line and a comment's marker in
+ * the document's margin still show where they did.
  *
  * The opens wait with `page.waitForFunction`, not `expect(locator)`: each failed try of an `expect` takes an aria
  * snapshot of the whole page for its message, about 400 ms of the page's main thread with a 512 KB document on it,
  * which would hold up the very paint being measured.
  */
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Locator, Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { expect, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
-import { caretAtEndOf, collabStatus, documentText, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, documentText, editorContent, editorSpec, openDocument, p95, remoteCarets, seedDocument, selectText, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
+const INTRODUCTION = 'A large document for the performance checks.'
 const VIEWER = 'viewer@acme.test'
 
 /** A requirements document of about `bytes` UTF-8 bytes (never more). */
@@ -70,7 +76,7 @@ async function typeAmongTwentyCarets(page: Page, browser: Browser, browserName: 
     // the carets keep moving while the person types
     const where = () => editorContent(page).locator('.collaboration-carets__caret').evaluateAll(els => els.map(e => e.parentElement?.textContent?.slice(0, 40)).join('|'))
     const before = await where()
-    await caretAtEndOf(page, 'A large document for the performance checks.')
+    await caretAtEndOf(page, INTRODUCTION)
     await page.evaluate(() => (window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.reset())
     for (let i = 0; i < 12; i++) await page.keyboard.type(' typing words', { delay: 40 })
     await expect.poll(where, { message: 'the remote carets moved while typing' }).not.toBe(before)
@@ -132,7 +138,7 @@ test('AC16: a 512 KB document opens synced and drawn (times logged; its target i
 
   // a 300 KB paste: refused, nothing changes
   const shown = await documentText(page)
-  await caretAtEndOf(page, 'A large document for the performance checks.')
+  await caretAtEndOf(page, INTRODUCTION)
   const paste = (text: string) => page.evaluate((text) => {
     const data = new DataTransfer()
     data.setData('text/plain', text)
@@ -159,4 +165,71 @@ test('@perf AC16: a 512 KB document is synced and drawn in under 3 s, p95 of 10 
   const { team, target } = await largeDocument(browser, specsTeam)
   const opened = await opens(page, browserName, team, target, 10)
   expect(p95(opened), 'open p95 (ms)').toBeLessThan(3_000)
+})
+
+/**
+ * How much of `locator`'s box shows its own background colour on the screen (0 to 1): a block that clips what is
+ * drawn outside it shows the page behind instead. Read from a screenshot of the box, decoded in the page.
+ */
+async function drawnShare(locator: Locator): Promise<number> {
+  const png = (await locator.screenshot({ animations: 'disabled' })).toString('base64')
+  return locator.evaluate(async (element, png) => {
+    const paint = (colour: string) => {
+      const canvas = new OffscreenCanvas(1, 1)
+      const context = canvas.getContext('2d')!
+      context.fillStyle = colour
+      context.fillRect(0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    }
+    const [r, g, b] = paint(getComputedStyle(element).backgroundColor)
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const data = context.getImageData(0, 0, image.width, image.height).data
+    let same = 0
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - r!) + Math.abs(data[i + 1]! - g!) + Math.abs(data[i + 2]! - b!) < 40) same++
+    return same / (data.length / 4)
+  }, png)
+}
+
+test('a large document draws only the blocks near the screen; a remote caret\'s name above its line and a comment\'s marker in the margin still show', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  await seedDocument(team, target.documents.requirements!, requirementsOfSize(200 * 1024))
+  const editor = team.people[EDITOR]!.page
+  for (const person of [page, editor]) {
+    await openDocument(person, team, target, 'requirements')
+    await expect(collabStatus(person)).toHaveAttribute('data-collab-status', 'synced')
+  }
+  await expect(editorContent(page)).toHaveClass(/\bis-large-document\b/)
+
+  // the Editor's caret at the end of the one-line introduction: its name is drawn above the line, outside the paragraph
+  await caretAtEndOf(editor, INTRODUCTION)
+  const name = editorContent(page).locator('.collaboration-carets__label')
+  await expect(name).toHaveCount(1)
+  // on the screen (the editor starts below the fold at 1280 x 720), where hit testing can see it
+  await editorContent(page).getByText(INTRODUCTION).evaluate(e => e.scrollIntoView({ block: 'center' }))
+  await expect.poll(async () => (await name.boundingBox())!.y < (await editorContent(page).getByText(INTRODUCTION).boundingBox())!.y).toBe(true)
+  await expect.poll(() => drawnShare(name), { message: 'the remote caret\'s name is drawn' }).toBeGreaterThan(0.4)
+
+  // a comment on the introduction's words: its marker sits in the document's left padding, 0.2rem from its edge
+  await selectText(page, 'performance checks')
+  await page.keyboard.press('Control+Alt+KeyM')
+  const form = page.locator('[data-new-comment]')
+  await expect(form.locator('[data-comment-input]')).toBeFocused()
+  await form.locator('[data-comment-input]').fill('Is 200 KB large enough?')
+  await form.locator('[data-comment-send]').click()
+  const marker = editorContent(page).locator('[data-comment-marker]')
+  await expect(marker).toHaveCount(1)
+  const offset = await marker.evaluate((element) => {
+    const content = element.closest<HTMLElement>('[data-spec-editor-content]')!
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    return (element.getBoundingClientRect().left - content.getBoundingClientRect().left - content.clientLeft) / rem
+  })
+  expect(offset).toBeCloseTo(0.2, 1)
+  // posting the comment scrolls the editor's container to the document's end (it does without content-visibility too)
+  await marker.evaluate(e => e.scrollIntoView({ block: 'center' }))
+  expect(await drawnShare(marker), 'the comment\'s marker is drawn').toBeGreaterThan(0.4)
 })

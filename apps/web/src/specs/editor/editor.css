@@ -280,6 +280,24 @@
 }
 .spec-editor .spec-text-block .spec-comment-marker,
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
+
+/*
+ * A large document (over LARGE_DOCUMENT_BLOCKS top-level blocks, extensions.ts) lays out and paints only the blocks
+ * near the screen; the others keep the height they last had (2.5rem before they were ever drawn). Typing in 200 KB with
+ * 20 remote carets moving went from p95 52 ms to about 33 ms on the built app (SPC-03's AC8 target is 50 ms).
+ * content-visibility contains each block: it clips what is drawn outside it, so the clip margin keeps a remote caret's
+ * name above its line, a suggestion's bar and a comment's marker beside it; and it holds absolute descendants, so the
+ * comment marker is placed from the block as in a labelled block. Browsers without overflow-clip-margin draw every
+ * block, as before.
+ */
+@supports (overflow-clip-margin: 1rem) {
+  .spec-editor .spec-editor-content.is-large-document > * {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 2.5rem;
+    overflow-clip-margin: 1.5rem;
+  }
+  .spec-editor .spec-editor-content.is-large-document > * .spec-comment-marker { inset-inline-start: -1.05rem; }
+}
 .spec-editor .spec-comment-marker[aria-pressed="true"] { background: var(--accent-solid); }
 .spec-editor .spec-comment-marker:hover { background: var(--accent-solid); }
 .spec-editor .spec-comment-marker:focus-visible {
