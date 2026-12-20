@@ -179,12 +179,9 @@ const UNBOUNDED_REQUEST_TIMEOUT_MS = 2_147_483_647;
 /** How long a failed stdio start waits for the command's start-up error (Windows sends it late). */
 const SPAWN_ERROR_WAIT_MS = 250;
 
-/**
- * A tool call's timeout, kept by the client rather than the SDK so it can stop
- * while the server waits on the user (MCP-07, the Coding Agent's
- * `CallDeadline`): a server asking for input is not a slow server. It runs
- * out with the SDK's own timeout error.
- */
+/** The structured content `withoutErrorStructuredContent` took off an error result, by the result it gave instead. */
+const takenOffStructuredContent = new WeakMap<object, unknown>();
+
 /**
  * KB-1.2: the SDK's `callTool` checks a result's `structuredContent` against the tool's output schema even when the
  * result is an error (its own comment says error results are not checked). A server that answers a refusal as
@@ -192,7 +189,9 @@ const SPAWN_ERROR_WAIT_MS = 250;
  * "MCP error -32602: Structured content does not match the tool's output schema" instead of its own words ("Not
  * found, or you cannot open it."). An error result's structured content is taken off before that check; its text is
  * kept (or, when it has none, the structured content becomes its text). A result that is not an error is checked as
- * before.
+ * before. The structured content taken off is kept beside the result, and `withErrorStructuredContent` gives it back
+ * after the check (#805): a caller that reads the error's code (the desktop's work items client, HND-01's
+ * `not_found` and `assigned_to_other`) still gets it.
  */
 export function withoutErrorStructuredContent(result: unknown): unknown {
   if (!result || typeof result !== 'object') return result;
@@ -201,9 +200,27 @@ export function withoutErrorStructuredContent(result: unknown): unknown {
   const { structuredContent, ...rest } = r;
   const content = Array.isArray(r.content) ? r.content : [];
   const hasText = content.some((block) => !!block && typeof block === 'object' && (block as { type?: unknown }).type === 'text');
-  return hasText ? rest : { ...rest, content: [...content, { type: 'text', text: JSON.stringify(structuredContent) }] };
+  const unchecked = hasText ? rest : { ...rest, content: [...content, { type: 'text', text: JSON.stringify(structuredContent) }] };
+  takenOffStructuredContent.set(unchecked, structuredContent);
+  return unchecked;
 }
 
+/**
+ * #805: gives an error result the structured content `withoutErrorStructuredContent` took off it before the SDK's
+ * output schema check (the SDK's `callTool` answers the very result `request` gave it). Any other value comes back
+ * as it is.
+ */
+export function withErrorStructuredContent(result: unknown): unknown {
+  if (!result || typeof result !== 'object' || !takenOffStructuredContent.has(result)) return result;
+  return { ...result, structuredContent: takenOffStructuredContent.get(result) };
+}
+
+/**
+ * A tool call's timeout, kept by the client rather than the SDK so it can stop
+ * while the server waits on the user (MCP-07, the Coding Agent's
+ * `CallDeadline`): a server asking for input is not a slow server. It runs
+ * out with the SDK's own timeout error.
+ */
 export class CallDeadline {
   private readonly controller = new AbortController();
   private remaining: number;
@@ -288,7 +305,8 @@ export class CraftMcpClient implements PoolClient {
       options.onElicitation ? { capabilities: { elicitation: { form: {}, url: {} } } } : undefined,
     );
     // KB-1.2: an error result's structured content is not checked against the tool's success schema
-    // (withoutErrorStructuredContent): the SDK's callTool asks this.request, which answers it without
+    // (withoutErrorStructuredContent): the SDK's callTool asks this.request, which answers it without;
+    // callTool below gives it back (#805)
     const request = this.client.request.bind(this.client) as (req: { method: string }, ...rest: unknown[]) => Promise<unknown>;
     (this.client as unknown as { request: typeof request }).request = (req, ...rest) => {
       const answer = request(req, ...rest);
@@ -441,10 +459,10 @@ export class CraftMcpClient implements PoolClient {
     const deadline = new CallDeadline(options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MSEC);
     this.inFlight.add(deadline);
     try {
-      return await this.client.callTool({ name, arguments: args }, undefined, {
+      return withErrorStructuredContent(await this.client.callTool({ name, arguments: args }, undefined, {
         timeout: UNBOUNDED_REQUEST_TIMEOUT_MS,
         signal: options?.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal,
-      });
+      }));
     } finally {
       deadline.dispose();
       this.inFlight.delete(deadline);
