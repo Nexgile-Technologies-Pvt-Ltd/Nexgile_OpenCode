@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gotoReady } from './load.ts'
 import { newRequestContext } from './platform.ts'
 import { stack } from './stack.ts'
 import { readStagingCookies, type StoredCookie } from './staging-state.ts'
@@ -127,6 +128,15 @@ async function landed(page: Page): Promise<void> {
   await page.locator('h1').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
 }
 
+/**
+ * `page.goto(url)`, then `landed`. A runner's Docker network that comes or goes on the machine cuts the load short
+ * (`page.goto: net::ERR_NETWORK_CHANGED`, support/load.ts), which failed a Specs journey's sign-in while networks
+ * changed every second or two: the page loads again then, at most twice.
+ */
+async function openLanded(page: Page, url: string): Promise<void> {
+  await gotoReady(page, url, () => landed(page))
+}
+
 /** Signs `email` in on `page` (see the file header); resolves with their user id. */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
@@ -136,8 +146,7 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   if (staging) {
     await page.context().addCookies(readStagingCookies(staging, email))
     const me = await waitForSignedIn(page.request, email)
-    await page.goto(returnTo)
-    await landed(page)
+    await openLanded(page, returnTo)
     return me
   }
   if (!options.fresh) {
@@ -147,8 +156,7 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
       const r = await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })
       const body = r.status() === 200 ? ((await r.json()) as { user: { id: string; email: string | null } }) : null
       if (body && (body.user.email ?? '').toLowerCase() === email.toLowerCase()) {
-        await page.goto(returnTo)
-        await landed(page)
+        await openLanded(page, returnTo)
         return { id: body.user.id, email: body.user.email! }
       }
       // The cached session ended (someone signed it out): sign in again below
@@ -161,8 +169,8 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   const { me, accepted } = await signedInMe(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))
   // Someone signed in for the first time landed on the acceptance screen: the page they asked for, now
-  if (accepted) await page.goto(returnTo)
-  await landed(page)
+  if (accepted) await openLanded(page, returnTo)
+  else await landed(page)
   return me
 }
 

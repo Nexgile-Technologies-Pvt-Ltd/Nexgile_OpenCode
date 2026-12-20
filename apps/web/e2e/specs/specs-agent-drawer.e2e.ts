@@ -28,7 +28,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -138,8 +138,7 @@ test.describe('the agent drawer', () => {
       { what: 'the skills page', path: `${project}/skills`, chip: 'page', label: en('specs.project.tabs.skills') },
     ]
     for (const p of pages) {
-      await page.goto(p.path)
-      await expect(toggle(page), `the Agent button on ${p.what}`).toBeVisible({ timeout: 15_000 })
+      await openShown(page, team, p.path, toggle(page))
       await opensAndCloses(page, p.what)
       await toggle(page).click()
       await expect(chip(page), `the chip on ${p.what}`).toHaveAttribute('data-agent-chip', p.chip)
@@ -165,14 +164,12 @@ test.describe('the agent drawer', () => {
     await expect(tab).toBeFocused()
 
     // the project's Ask the agent page has the same chats in full: no drawer, no button
-    await page.goto(`${project}/ask`)
-    await expect(page.locator('[data-agent-chat]')).toBeVisible()
+    await openShown(page, team, `${project}/ask`, page.locator('[data-agent-chat]'))
     await expect(toggle(page)).toHaveCount(0)
     await altJ(page)
     await expect(drawer(page)).toHaveCount(0)
     // outside a project (the Specs home), nothing either
-    await page.goto(specsPaths.home(team.orgSlug))
-    await expect(page.locator('[data-specs-area]')).toBeVisible()
+    await openShown(page, team, specsPaths.home(team.orgSlug), page.locator('[data-specs-area]'))
     await altJ(page)
     await expect(drawer(page)).toHaveCount(0)
   })
@@ -187,7 +184,7 @@ test.describe('the agent drawer', () => {
     const project = specsPaths.project(team.orgSlug, f.target.project.key)
 
     // a work item: the chat starts on it and the question carries it
-    await page.goto(`${project}/items/${f.item.key}`)
+    await openShown(page, team, `${project}/items/${f.item.key}`, toggle(page))
     await toggle(page).click()
     await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(`${f.item.key} ${f.item.title}`)
     await ask(page, 'What is missing from this item?')
@@ -287,8 +284,8 @@ test.describe('the agent drawer', () => {
     }
 
     // the old address opens the page; its tab reads Agent; no drawer and no Agent button here
-    await page.goto(`${project}/ask`)
     const tab = page.locator('[data-project-tab="ask"]')
+    await openShown(page, team, `${project}/ask`, tab)
     await expect(tab).toHaveText(en('specs.project.tabs.ask'))
     expect(en('specs.project.tabs.ask')).toBe('Agent')
     await expect(tab).toHaveAttribute('aria-current', 'page')
@@ -336,7 +333,7 @@ test.describe('the agent drawer', () => {
 
     // a phone: one column, the list above the chat
     await page.setViewportSize({ width: 360, height: 780 })
-    await page.goto(`${project}/ask`)
+    await openShown(page, team, `${project}/ask`, agentPage.locator('[data-chat-list]'))
     const phoneList = (await agentPage.locator('[data-chat-list]').boundingBox())!
     const phoneChat = (await agentPage.locator('[data-chat-column]').boundingBox())!
     expect(phoneList.y + phoneList.height).toBeLessThanOrEqual(phoneChat.y)
@@ -354,7 +351,7 @@ test.describe('the agent drawer', () => {
     const box = async (l: Locator) => (await l.boundingBox())!
 
     await page.setViewportSize({ width: 360, height: 780 })
-    await page.goto(itemPath)
+    await openShown(page, team, itemPath, toggle(page))
     await toggle(page).click()
     await expect(drawer(page)).toBeVisible()
     expect(await box(drawer(page))).toEqual({ x: 0, y: 0, width: 360, height: 780 })
@@ -401,8 +398,7 @@ test.describe('the agent drawer', () => {
     await expect(edge).toHaveAttribute('aria-valuenow', '720')
     await page.keyboard.press('ArrowRight')
     await expect(edge).toHaveAttribute('aria-valuenow', '704')
-    await page.reload()
-    await expect(drawer(page)).toBeVisible()
+    await reloadShown(page, team, drawer(page))
     expect((await box(drawer(page))).width).toBe(704)
     // a reload opens it without taking the focus from the page
     await expect(question(page)).not.toBeFocused()

@@ -20,6 +20,9 @@
  * - `createProject`, `addProjectMember`, `createSpec`: SPC-01's routes through `@nexgile/platform-client`'s `client.call`
  *   as the organisation's owner (the owner's `page.request`), or as `as` (a member's page) when given.
  * - `openSpec(page, team, projectKey, specSlug, doc?)`: the spec's page, once it shows the spec.
+ * - `openShown(page, team, url, ready)` and `reloadShown(page, team, ready)`: a load of a page until `ready` shows,
+ *   loaded again when a runner's network change on the machine cut a module short (`../../support/load.ts`), with the
+ *   page's own console guard (`guardOf`) told so. Every load of a Specs page goes through one of them or `openSpec`.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
@@ -27,10 +30,11 @@
  *   `editPullRequest`, `setChecks`, `reviewPullRequest`, `closePullRequest` and `mergePullRequest(repo, number)`.
  *   `repo` is `owner/name`, such as the `specs-demo` copy `fakeGithub.installApp` made.
  */
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
+import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
 import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
+import { loadUntilShown } from '../../support/load.ts'
 import { signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 
@@ -57,8 +61,8 @@ export interface SpecsTeam {
   org: TestOrg
   orgId: string
   orgSlug: string
-  /** The organisation's owner: the person signed in on the test's `page`. */
-  owner: { email: string; userId: string; page: Page; request: APIRequestContext }
+  /** The organisation's owner: the person signed in on the test's `page`, with WEB-11's `consoleGuard` of it. */
+  owner: { email: string; userId: string; page: Page; request: APIRequestContext; consoleGuard: ConsoleGuard }
   /** The members, by email as given. */
   people: Record<string, SpecsPerson>
 }
@@ -102,7 +106,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
   specsPrs: async ({ fakeGithub }, use) => {
     await use(specsPrHelpers(fakeGithub))
   },
-  specsTeam: async ({ page, org, addMember }, use) => {
+  specsTeam: async ({ page, org, addMember, consoleGuard }, use) => {
     const opened: SpecsPerson[] = []
     await use(async (browser, members) => {
       const ownerRequest = page.request
@@ -110,7 +114,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         org,
         orgId: org.id,
         orgSlug: org.slug,
-        owner: { email: org.owner.email, userId: org.owner.userId, page, request: ownerRequest },
+        owner: { email: org.owner.email, userId: org.owner.userId, page, request: ownerRequest, consoleGuard },
         people: {},
       }
       for (const member of members) {
@@ -186,9 +190,34 @@ export async function createSpec(team: SpecsTeam, projectId: string, spec: NewSp
   return clientOf(team, options.as).call('specs.specs.create', { params: { orgId: team.orgId, projectId }, body })
 }
 
-/** Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows. */
-export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'>, projectKey: string, specSlug: string, doc?: string): Promise<void> {
-  await page.goto(specsPaths.spec(team.orgSlug, projectKey, specSlug, doc))
-  await expect(page.locator(`[data-spec-page="${specSlug}"]`)).toBeVisible()
+/** The people of a team whose pages have a console guard: the owner and the members. */
+export type GuardedTeam = Partial<Pick<SpecsTeam, 'owner' | 'people'>>
+
+/** The console guard of `page`: the owner's (WEB-11's `consoleGuard`) or a member's; none for another page (a second tab). */
+export function guardOf(team: GuardedTeam, page: Page): ConsoleGuard | undefined {
+  if (team.owner?.page === page) return team.owner.consoleGuard
+  return Object.values(team.people ?? {}).find((person) => person.page === page)?.consoleGuard
+}
+
+/**
+ * `page.goto(url)` until `ready` shows. The stack's runners start and stop behind Docker networks of their own, and
+ * Chromium then cuts the requests in flight short (`net::ERR_NETWORK_CHANGED`): a lazily loaded module of the Specs
+ * area that was cut never arrives, the page stays on the shell's error ("Failed to fetch dynamically imported module:
+ * …/specs/routes.tsx", which failed GRN-3.1's and the agent drawer's journeys in CI), and only a new load shows it. So
+ * the page loads again (`loadUntilShown`, `../../support/load.ts`) and the page's console guard lets that note through,
+ * only once a load was cut. Without a cut, `ready` has 15 s, as an `expect` has.
+ */
+export async function openShown(page: Page, team: GuardedTeam, url: string, ready: Locator): Promise<void> {
+  await loadUntilShown(page, () => page.goto(url), ready, { guard: guardOf(team, page) })
+}
+
+/** `page.reload()` until `ready` shows, the same way as `openShown`. */
+export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator): Promise<void> {
+  await loadUntilShown(page, () => page.reload(), ready, { guard: guardOf(team, page) })
+}
+
+/** Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). */
+export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & GuardedTeam, projectKey: string, specSlug: string, doc?: string): Promise<void> {
+  await openShown(page, team, specsPaths.spec(team.orgSlug, projectKey, specSlug, doc), page.locator(`[data-spec-page="${specSlug}"]`))
   if (doc) await expect(page.locator(`[data-document-tab="${doc}"]`)).toHaveAttribute('aria-current', 'page')
 }

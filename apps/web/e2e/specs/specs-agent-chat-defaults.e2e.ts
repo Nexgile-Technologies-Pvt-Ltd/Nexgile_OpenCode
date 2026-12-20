@@ -20,7 +20,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWithCard } from './support/chat-turns.ts'
 import { editorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -73,8 +73,9 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
   await finishWithCard(made.id, 'A few simple ones: the defaults are already chosen.', CARD)
 
   const askPage = `${specsPaths.project(team.orgSlug, target.project.key)}/ask`
-  await ana.goto(askPage)
-  await ana.locator(`[data-chat-item="${made.id}"]`).click()
+  const chatItem = (page: Page) => page.locator(`[data-chat-item="${made.id}"]`)
+  await openShown(ana, team, askPage, chatItem(ana))
+  await chatItem(ana).click()
   await expect(card(ana)).toHaveAttribute('data-questions-state', 'open', { timeout: 15_000 })
   // the defaults chosen and marked, the line that says so, Submit ready; q3's recommendation not chosen
   await expect(card(ana).locator('[data-questions-defaults]')).toHaveText(en('specs.agent.chat.questions.defaultsChosen'))
@@ -107,8 +108,8 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
 
   // a second tab of Ana's has the same card open, its defaults chosen
   const second = await ana.context().newPage()
-  await second.goto(askPage)
-  await second.locator(`[data-chat-item="${made.id}"]`).click()
+  await openShown(second, team, askPage, chatItem(second))
+  await chatItem(second).click()
   await expect(card(second)).toHaveAttribute('data-questions-state', 'open')
   await expect(radio(second, 'q1', 'a')).toBeChecked()
 
@@ -145,8 +146,8 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
   await second.close()
 
   // a reload keeps the card answered, with the default marked
-  await ana.reload()
-  await ana.locator(`[data-chat-item="${made.id}"]`).click()
+  await reloadShown(ana, team, chatItem(ana))
+  await chatItem(ana).click()
   await expect(card(ana)).toHaveAttribute('data-questions-state', 'answered', { timeout: 15_000 })
   await expect(card(ana).locator('[data-question="q1"]')).toContainText(en('specs.agent.chat.questions.default'))
 })

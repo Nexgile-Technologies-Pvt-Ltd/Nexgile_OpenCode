@@ -27,7 +27,7 @@ import { platformScript } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
 import { stack } from '../../support/stack.ts'
 import { steady } from '../../support/waits.ts'
-import { addProjectMember, createProject, createSpec, expect, openSpec, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, createProject, createSpec, expect, openShown, openSpec, type SpecsTeam } from './specs-fixtures.ts'
 
 export const SPEC_NAME = 'Dark mode toggle'
 
@@ -63,8 +63,7 @@ export const editorArea = (page: Page) => page.locator('[data-editor-ready]')
 /** Opens the document and waits until the editor is ready (`?perf=1` and others with `query`). */
 export async function openDocument(page: Page, team: SpecsTeam, target: EditorSpec, kind: SpecDocumentKind, query = ''): Promise<void> {
   if (query) {
-    await page.goto(`/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}/${kind}${query}`)
-    await expect(page.locator(`[data-spec-page="${target.spec.slug}"]`)).toBeVisible()
+    await openShown(page, team, `/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}/${kind}${query}`, page.locator(`[data-spec-page="${target.spec.slug}"]`))
   } else {
     await openSpec(page, team, target.project.key, target.spec.slug, kind)
   }

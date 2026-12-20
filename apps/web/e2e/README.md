@@ -72,7 +72,10 @@ returns once it runs (or failed), so its own networks are made before a page loa
 `support/load.ts`'s `loadUntilShown(page, load, ready, { guard })` is for a load that is not a `goto` (a click that opens a lazily loaded
 page, a reload) and for pages whose own lazy modules may be cut: it loads again 2 s after a module was cut short rather
 than at the end of the check's timeout, at most four times, and lets the console guard through the cut-short import;
-`createReadyWorkspace` and `trustAndOpen` load the workspace page through it.
+`createReadyWorkspace` and `trustAndOpen` load the workspace page through it. In the Specs journeys,
+`specs/support/specs-fixtures.ts`'s `openShown(page, team, url, ready)`, `reloadShown(page, team, ready)` and `openSpec`
+load through it with the page's own console guard (the owner's or a member's), and `signInAs` loads the page it lands
+on through `gotoReady`.
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
