@@ -27,8 +27,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import type { DecideSuggestionsResult, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
-import { suggestionsIn } from '@nexgile/spec-editor'
+import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -438,8 +439,12 @@ export function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, M
       setMarks(next)
     }
     read()
-    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) read()
+    const onTransaction = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
+      const changes = [transaction, ...appendedTransactions].filter((tr) => tr.docChanged)
+      if (changes.length === 0) return
+      // a document without suggestions that steps without any changed (as typing does) still has none
+      if (last === '[]' && !changes.some(mayAddSuggestions)) return
+      read()
     }
     editor.on('transaction', onTransaction)
     return () => {

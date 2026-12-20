@@ -66,6 +66,7 @@ export {
   blockSuggestionOf,
   decideSuggestion,
   isSuggestionMark,
+  mayAddSuggestions,
   proposeBlockSuggestion,
   proposeSuggestion,
   suggestionIdOf,

@@ -247,6 +247,33 @@ describe('installSuggestionMarks and the records', () => {
   })
 })
 
+describe('installSuggestionMarks while the person types (SPC-03 AC8)', () => {
+  test('a document without suggestions is not walked again for typing; a suggestion that comes is drawn; one there moves with the text', () => {
+    const records = createSuggestionRecords({ list: async () => [], now: () => 10_000 })
+    const doc = schema.nodeFromJSON(parseSpecMarkdown('# Design\n\nThe session expires after 15 minutes.\n\nNothing here.\n', KIND).doc)
+    const { editor, view } = fakeEditor(EditorState.create({ schema, doc }))
+    const off = installSuggestionMarks(editor as never, { records, t })
+    const none = suggestionMarksKey.getState(view.state)!
+    expect([none.ids.size, none.decorations.find().length]).toEqual([0, 0])
+    // typing and deleting: the same state, not a new walk
+    view.dispatch(view.state.tr.insertText(' More', 30))
+    view.dispatch(view.state.tr.delete(30, 32))
+    expect(suggestionMarksKey.getState(view.state)).toBe(none)
+    // a suggestion that comes (as a remote change brings it): drawn
+    const tr = view.state.tr
+    proposeSuggestion(tr, { id: 'ben1', kind: 'insert', from: 12, to: 12, text: 'new ' })
+    view.dispatch(tr)
+    const drawn = suggestionMarksKey.getState(view.state)!
+    expect([...drawn.ids]).toEqual(['ben1'])
+    const at = (state: EditorState) => suggestionMarksKey.getState(state)!.decorations.find().map((d) => [d.from, d.to])
+    const before = at(view.state)
+    // typing before it: its decorations move with the text
+    view.dispatch(view.state.tr.insertText('ab', 3))
+    expect(at(view.state)).toEqual(before.map(([from, to]) => [from! + 2, to! + 2]))
+    off()
+  })
+})
+
 describe('suggestionErrorKey', () => {
   test('each code has its sentence; anything else is notApplied (with Retry)', () => {
     for (const [code, key] of Object.entries(SUGGESTION_ERROR_KEYS)) {

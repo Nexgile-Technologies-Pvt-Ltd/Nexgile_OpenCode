@@ -127,6 +127,14 @@ export function nextAnnouncement(announcer: CaretAnnouncer, carets: ReadonlyArra
 /** The carets are drawn again, and the person's own caret is sent, at most this often (ms). */
 export const CARET_REDRAW_MS = 50
 
+/**
+ * While the person types (their own caret moved less than `quietMs` ago), the others' carets are drawn again at most
+ * once per `redrawMs`, and at once when they pause. Each drawing finds all 20 carets in the document and draws the
+ * page's decorations again (about 12 ms in a 200 KB document, twice that on CI's machines); 20 a second while typing
+ * took a quarter of the page's time and delayed the keys that came during one (SPC-03 AC8's p95, 99 ms on CI, 20 Dec).
+ */
+export const CARET_TYPING = { quietMs: 300, redrawMs: 1_000 }
+
 /** What TipTap's CollaborationCaret and y-tiptap's caret plugin use of SPC-02's awareness. */
 export interface CaretAwareness {
   readonly clientID: number
@@ -158,7 +166,9 @@ function changedClients(args: unknown[]): number[] {
  * - In: y-tiptap draws every caret again, and finds where each one is in the document, on each awareness `change`;
  *   20 carets that move every 100 ms would redraw 200 times a second and slow the person's own typing (SPC-03 AC8).
  *   Here each event reaches its listeners at once and then at most once per `wait` ms with the latest arguments, and
- *   a `change` that is only the person's own caret (which is not drawn) is not passed on.
+ *   a `change` that is only the person's own caret (which is not drawn) is not passed on. While the person types
+ *   (`typing`: they wrote their own caret less than `quietMs` ago), an event waits, and reaches the listeners when
+ *   they pause, or `redrawMs` after it came if they do not.
  * - Out: y-tiptap writes the person's caret on every keystroke, and each write is a message on SPC-02's socket next to
  *   the keystroke's own; a fast typist or a held key would pass the socket's 60 messages a second and be cut off
  *   (4429). Here the first write goes out at once, later ones at most once per `wait` ms with the latest state, and
@@ -167,11 +177,12 @@ function changedClients(args: unknown[]): number[] {
  *
  * Everything else goes straight to `awareness`.
  */
-export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRAW_MS, timers: CaretTimers = realTimers): CaretAwareness {
+export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRAW_MS, timers: CaretTimers = realTimers, typing: { quietMs: number; redrawMs: number } = CARET_TYPING): CaretAwareness {
   type Listener = (...args: unknown[]) => void
   interface Channel {
     listeners: Set<Listener>
     forward: Listener
+    settle: () => void
     timer: unknown
     waiting: unknown[] | null
   }
@@ -179,20 +190,32 @@ export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRA
   const deliver = (channel: Channel, args: unknown[]) => {
     for (const listener of [...channel.listeners]) listener(...args)
   }
+  // the person is typing: their own caret was written less than `typing.quietMs` ago
+  let typingTimer: unknown = null
+  const stopTyping = () => {
+    if (typingTimer !== null) timers.clear(typingTimer)
+    typingTimer = null
+  }
   const open = (event: 'change' | 'update'): Channel => {
-    const channel: Channel = { listeners: new Set(), timer: null, waiting: null, forward: () => undefined }
+    const channel: Channel = { listeners: new Set(), timer: null, waiting: null, forward: () => undefined, settle: () => undefined }
     const settle = () => {
       channel.timer = null
       if (channel.waiting === null) return
       const args = channel.waiting
       channel.waiting = null
-      channel.timer = timers.set(settle, wait)
+      channel.timer = timers.set(settle, typingTimer !== null ? typing.redrawMs : wait)
       deliver(channel, args)
     }
+    channel.settle = settle
     channel.forward = (...args: unknown[]) => {
       if (event === 'change' && changedClients(args).every(client => client === awareness.clientID)) return
       if (channel.timer !== null) {
         channel.waiting = args
+        return
+      }
+      if (typingTimer !== null) {
+        channel.waiting = args
+        channel.timer = timers.set(settle, typing.redrawMs)
         return
       }
       channel.timer = timers.set(settle, wait)
@@ -220,7 +243,18 @@ export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRA
     awareness.setLocalState(state)
   }
   const localState = () => unsent ?? awareness.getLocalState()
+  // a pause in the person's typing: what waited is drawn now
+  const paused = () => {
+    typingTimer = null
+    for (const channel of channels.values()) {
+      if (channel.waiting === null) continue
+      if (channel.timer !== null) timers.clear(channel.timer)
+      channel.settle()
+    }
+  }
   const setLocalState = (state: Record<string, unknown> | null) => {
+    stopTyping()
+    if (state !== null) typingTimer = timers.set(paused, typing.quietMs)
     if (state === null) {
       if (sendTimer !== null) timers.clear(sendTimer)
       sendTimer = null
@@ -266,7 +300,10 @@ export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRA
       awareness.off(event, channel.forward)
       if (channel.timer !== null) timers.clear(channel.timer)
       channels.delete(event)
-      if (channels.size === 0) flushUnsent()
+      if (channels.size === 0) {
+        stopTyping()
+        flushUnsent()
+      }
     },
   }
 }

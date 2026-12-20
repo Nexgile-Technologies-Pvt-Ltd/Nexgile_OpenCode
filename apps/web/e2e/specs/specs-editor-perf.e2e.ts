@@ -13,7 +13,10 @@
  * modules and run two tests at once; there the same journeys run in every browser and log their numbers only (CI's
  * Chromium on the development server: AC8 p95 87 to 117 ms, AC16 3.6 to 4.9 s; on the built app here, 4 CPUs: 22 to
  * 26 ms and 1.4 to 1.7 s when SPC-03 shipped; by 20 Dec, with more of the editor drawn per block, CI's runners measured
- * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it). Locally, run the `@perf` tests against `cloud:dev --web=dist`.
+ * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it; CI then
+ * measured 51 and 99 ms, and since remote carets wait while the person types (`CARET_TYPING`, presence.ts) and typing no
+ * longer walks a document without suggestions for them (`mayAddSuggestions`), the cloud session measures 30 to 38 ms).
+ * Locally, run the `@perf` tests against `cloud:dev --web=dist`.
  *
  * A document of over 400 top-level blocks draws only the blocks near the screen (`is-large-document`, editor.css). It clips each block at its edge and places
  * absolute children from the block, so a test checks that a remote caret's name above its line and a comment's marker in

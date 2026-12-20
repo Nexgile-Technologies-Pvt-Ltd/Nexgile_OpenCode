@@ -13,7 +13,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Suggestion } from '@nexgile/platform-client'
-import { blockSuggestionOf, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
+import { blockSuggestionOf, mayAddSuggestions, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import type { SuggestionRecords } from './records'
 
@@ -129,7 +129,8 @@ export function installSuggestionMarks(editor: Pick<Editor, 'view' | 'registerPl
     key: suggestionMarksKey,
     state: {
       init: (_config, state) => read(state),
-      apply: (tr, value, _old, state) => (tr.docChanged || tr.getMeta(suggestionMarksKey) ? read(state) : value),
+      // without suggestions there are no decorations to move, and a change without any (typing) brings none
+      apply: (tr, value, _old, state) => (tr.getMeta(suggestionMarksKey) || (tr.docChanged && (value.ids.size > 0 || mayAddSuggestions(tr))) ? read(state) : value),
     },
     props: {
       decorations: (state) => suggestionMarksKey.getState(state)?.decorations ?? DecorationSet.empty,

@@ -9,7 +9,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { perfRequested } from '../editor-perf'
 import { forgetSpecsPerson, isPersonSignOut, noteSpecsPerson, OFFLINE_PERSON_KEY } from '../offline-copies'
 import { SESSION_ENDED_MESSAGE, SIGNED_OUT_MESSAGE } from '../../../shell/session'
-import { ANNOUNCE_EVERY_MS, CARET_REDRAW_MS, coalescedAwareness, createAnnouncer, initialsOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, type CaretAwareness } from '../presence'
+import { ANNOUNCE_EVERY_MS, CARET_REDRAW_MS, CARET_TYPING, coalescedAwareness, createAnnouncer, initialsOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, type CaretAwareness } from '../presence'
 import { outlineKeys } from '../Outline'
 import { editorReportOf } from '../report'
 import { closingWhenOffline, EARLY_TICKET_MS, earlyTicket } from '../useCollabDocument'
@@ -254,6 +254,84 @@ describe('the remote carets', () => {
       },
     }
   }
+
+  /** Timers that run when `advance` passes their time, in the order of their times. */
+  function timedClock() {
+    let now = 0
+    let next = 1
+    const pending = new Map<number, { at: number; run: () => void }>()
+    return {
+      timers: { set: (run: () => void, ms: number) => { pending.set(next, { at: now + ms, run }); return next++ }, clear: (id: unknown) => void pending.delete(id as number) },
+      pending,
+      now: () => now,
+      advance(to: number) {
+        for (;;) {
+          const due = [...pending].filter(([, t]) => t.at <= to).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0]
+          if (!due) break
+          pending.delete(due[0])
+          now = due[1].at
+          due[1].run()
+        }
+        now = to
+      },
+    }
+  }
+
+  test('while the person types, the others\' carets are drawn at most once a second with the latest states, and at once when they pause (SPC-03 AC8)', () => {
+    expect(CARET_TYPING).toEqual({ quietMs: 300, redrawMs: 1_000 })
+    const { awareness, fire } = fakeAwareness(99)
+    const clock = timedClock()
+    const carets = coalescedAwareness(awareness, CARET_REDRAW_MS, clock.timers)
+    const drawn: Array<[number, number[]]> = []
+    carets.on('change', (...args: never[]) => void drawn.push([clock.now(), (args[0] as { updated: number[] }).updated]))
+    // before the typing: at once; then a key every 40 ms from 100 to 2540 ms; another caret moves every 70 ms
+    const events: Array<{ t: number; key?: true; client?: number }> = [{ t: 50, client: 1 }]
+    for (let t = 100; t <= 2_540; t += 40) events.push({ t, key: true })
+    for (let t = 130, client = 2; t <= 3_000; t += 70, client++) events.push({ t, client })
+    for (const e of events.sort((a, b) => a.t - b.t)) {
+      clock.advance(e.t)
+      if (e.key) carets.setLocalStateField('cursor', { head: e.t })
+      else fire('change', { updated: [e.client!] })
+    }
+    clock.advance(10_000)
+    expect(drawn).toEqual([
+      [50, [1]],
+      // typing: the move at 130 waits a second, and the latest (1110's) is drawn; then once a second
+      [1_130, [16]],
+      [2_130, [30]],
+      // the last key at 2540, a pause at 2840: the latest is drawn at once, then every 50 ms again
+      [2_840, [40]],
+      [2_890, [41]],
+      [2_940, [42]],
+      [3_000, [43]],
+    ])
+    expect(clock.pending.size).toBe(0)
+  })
+
+  test('the typing ends with the editor (no caret) and with the last listener: nothing waits on it', () => {
+    const { awareness, fire } = fakeAwareness(99)
+    const clock = timedClock()
+    const carets = coalescedAwareness(awareness, CARET_REDRAW_MS, clock.timers)
+    let drawn = 0
+    const listener = () => void drawn++
+    carets.on('change', listener)
+    carets.setLocalStateField('cursor', { head: 1 })
+    fire('change', { updated: [2] })
+    expect(drawn).toBe(0)
+    // the editor lets go: no typing any more, and the waiting move is drawn when its second is up
+    carets.setLocalState(null)
+    clock.advance(1_000)
+    expect(drawn).toBe(1)
+    fire('change', { updated: [3] })
+    clock.advance(1_100)
+    expect(drawn).toBe(2)
+    // back in the editor and typing again, then the last listener leaves: every timer goes with it
+    carets.setLocalState({ user: { name: 'Me' }, cursor: { head: 2 } })
+    fire('change', { updated: [4] })
+    carets.off('change', listener)
+    expect(clock.pending.size).toBe(0)
+    expect(drawn).toBe(2)
+  })
 
   test('a move is drawn at once, then at most once per 50 ms with the latest states', () => {
     expect(CARET_REDRAW_MS).toBe(50)

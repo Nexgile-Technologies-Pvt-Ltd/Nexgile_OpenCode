@@ -9,6 +9,7 @@
  */
 import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
+import { ReplaceStep } from '@tiptap/pm/transform'
 import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
 
 export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
@@ -163,6 +164,27 @@ export function suggestionsIn(doc: ProseMirrorNode, only?: string): Map<string, 
     out.set(s.id, s)
   }
   return out
+}
+
+/**
+ * Whether `tr` may have brought a suggestion into its document. False only when each of its steps replaces content
+ * with a slice that holds no suggestion mark and no block `suggestion` attribute, as typing, deleting and splitting a
+ * block do: such a step keeps or removes the suggestions there were and makes none, so a document without suggestions
+ * is still without after it, and the views that list them need not walk it again (SPC-03 AC8: each walk of a 200 KB
+ * document is about a millisecond of every key).
+ */
+export function mayAddSuggestions(tr: Pick<Transaction, 'steps'>): boolean {
+  return tr.steps.some((step) => !(step instanceof ReplaceStep) || sliceHasSuggestion(step.slice.content))
+}
+
+function sliceHasSuggestion(content: Fragment): boolean {
+  let found = false
+  content.descendants((node) => {
+    if (found) return false
+    found = blockSuggestionOf(node) !== null || node.marks.some((mark) => suggestionPartKind(mark) !== null)
+    return !found
+  })
+  return found
 }
 
 /** The ids of the suggestions at a position: the marks of the inline nodes before and after it. */

@@ -4,13 +4,15 @@
  * before-text; the marks survive the CRDT round trip.
  */
 import { describe, expect, it } from 'bun:test'
-import { EditorState } from '@tiptap/pm/state'
+import { Fragment, Slice } from '@tiptap/pm/model'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { splitBlock } from '@tiptap/pm/commands'
 import * as Y from 'yjs'
 import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { decideSuggestion, proposeSuggestion, suggestionIdsAt, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
+import { decideSuggestion, mayAddSuggestions, proposeSuggestion, suggestionIdsAt, suggestionMark, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
 
 const REQUIREMENTS = `# Requirements Document
 
@@ -253,5 +255,58 @@ describe('the marks in HTML', () => {
       expect(type.spec.toDOM!(type.create(), true)).toEqual([tag, {}, 0])
       expect(type.spec.parseDOM ?? []).toEqual([])
     }
+  })
+})
+
+describe('mayAddSuggestions: whether a transaction can bring a suggestion into a document without any (SPC-03 AC8)', () => {
+  const schema = specSchema(KIND)
+  const fresh = () => EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(REQUIREMENTS, KIND).doc) })
+  /** The position just after the first occurrence of `text`. */
+  const after = (state: EditorState, text: string): number => {
+    let at = -1
+    state.doc.descendants((node, pos) => {
+      if (at === -1 && node.isText && node.text!.includes(text)) at = pos + node.text!.indexOf(text) + text.length
+      return at === -1
+    })
+    expect(at).toBeGreaterThan(0)
+    return at
+  }
+  const check = (tr: Transaction, may: boolean) => {
+    expect(tr.docChanged).toBe(true)
+    expect(mayAddSuggestions(tr)).toBe(may)
+    // what it says is so: a false is never wrong
+    if (!may) expect(suggestionsIn(tr.doc).size).toBe(0)
+    else expect(suggestionsIn(tr.doc).size).toBeGreaterThan(0)
+  }
+
+  it('typing, deleting, splitting a block and pasting plain text cannot', () => {
+    const state = fresh()
+    const at = after(state, 'expire after')
+    check(state.tr.insertText(' x', at), false)
+    check(state.tr.insertText('typed').insertText(' more'), false)
+    check(state.tr.delete(at - 6, at), false)
+    let split: Transaction | null = null
+    splitBlock(state.apply(state.tr.setSelection(TextSelection.create(state.doc, at))), (tr) => (split = tr))
+    check(split!, false)
+    check(state.tr.replace(at, at, new Slice(Fragment.from(schema.text('pasted')), 0, 0)), false)
+    // any other kind of step counts as one that may (a bold mark is no suggestion, but it is not a replacement)
+    expect(mayAddSuggestions(state.tr.addMark(at - 6, at, schema.marks.bold!.create()))).toBe(true)
+  })
+
+  it('a suggestion typed, marked, pasted or set on a block can', () => {
+    const state = fresh()
+    const at = after(state, 'expire after')
+    check(state.tr.insert(at, schema.text('new', [suggestionMark(schema, 'insert', 's1')])), true)
+    check(state.tr.addMark(at - 6, at, suggestionMark(schema, 'delete', 's2')), true)
+    const tr = state.tr
+    proposeSuggestion(tr, { id: 's3', kind: 'replace', from: at - 6, to: at, text: 'before' })
+    check(tr, true)
+    check(state.tr.replace(at, at, new Slice(Fragment.from(schema.text('pasted', [suggestionMark(schema, 'insert', 's4')])), 0, 0)), true)
+    // a whole block's `suggestion` attribute (EDT-3)
+    let block = -1
+    state.doc.forEach((node, offset) => {
+      if (block === -1 && node.type.name === 'paragraph') block = offset
+    })
+    check(state.tr.setNodeAttribute(block, 'suggestion', 'insert:s5'), true)
   })
 })
