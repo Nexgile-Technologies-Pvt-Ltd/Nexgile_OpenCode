@@ -56,6 +56,19 @@ async function themeOf(team: SpecsTeam, themeId: string): Promise<ThemeDetail> {
   return (await clientOf(team).call('specs.themes.get', { params: { orgId: team.orgId, themeId } })).theme
 }
 
+/**
+ * The feature's Connected tab, once the page has settled: the document's outline appears above the tabs up to 300 ms
+ * after the editor is ready and moves them down, and a click whose press and release it parts is lost (WebKit: the tab
+ * took the focus and stayed unselected).
+ */
+async function showConnected(page: Page): Promise<void> {
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-outline]')).toBeVisible()
+  const tab = page.locator('[data-side-panel-tab="feature-connected"]')
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+}
+
 async function neverRan(page: Page): Promise<void> {
   expect(await page.evaluate(() => (window as unknown as { __fbHit?: number }).__fbHit ?? 0)).toBe(0)
 }
@@ -221,14 +234,14 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   // the feature Checkout lists the themes set to it; Coupons moved to Search leaves it
   await editor.goto(featurePage(team, project.key, 'checkout'))
   await expect(editor.locator('[data-project-doc="checkout"]')).toBeVisible()
-  await editor.locator('[data-side-panel-tab="feature-connected"]').click()
+  await showConnected(editor)
   const themes = editor.locator('[data-connected-group="themes"] [data-connected-theme]')
   await expect(themes).toHaveCount(2, { timeout: 15_000 })
   expect(await themes.evaluateAll((els) => els.map((e) => e.getAttribute('data-connected-theme')))).toEqual([String(slow.number), String(coupons.number)])
   await expect(themes.first()).toContainText(en('specs.features.connected.via.feature'))
   await client.call('specs.themes.update', { params: { orgId: team.orgId, themeId: coupons.id }, body: { featureId: search.id } })
   await editor.reload()
-  await editor.locator('[data-side-panel-tab="feature-connected"]').click()
+  await showConnected(editor)
   await expect(themes).toHaveCount(1, { timeout: 15_000 })
   await expect(themes).toHaveAttribute('data-connected-theme', String(slow.number))
 
