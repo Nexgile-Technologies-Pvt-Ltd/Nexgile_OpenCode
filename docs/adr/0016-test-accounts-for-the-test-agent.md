@@ -84,7 +84,7 @@ TST-4.3 (#768) (the Run with agent dialog offers the environment field), and the
 
 ## Until accepted
 
-The agent workspace treated every `.nexgile/browser.json` as unapproved, so no secret value was typed (TST-4.1's runner). The decision was accepted on 2026-12-18 and built in #793; a project nobody set test accounts up for still behaves so, except that the accounts whose values are not secret are now offered.
+The agent workspace treats every `.nexgile/browser.json` as unapproved, so no secret value is typed. That was TST-4.1's runner until the decision was accepted on 2026-12-18 and built in #793; a project nobody set test accounts up for still behaves so, except that the accounts whose values are not secret are now offered.
 
 ## How to revisit
 

@@ -1,6 +1,6 @@
 /**
  * FND-01 (#378): `docs/adr` holds one Architecture Decision Record per platform
- * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, 0017, AGT-8's web search (an option of D12), and D18, ACC-5's hosted model), an index (`README.md`) and a template (`TEMPLATE.md`).
+ * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, D17, AGT-8's web search (option (c) of D12), and D18, ACC-5's hosted model), an index (`README.md`) and a template (`TEMPLATE.md`).
  * `checkAdrs` keeps the index and the ADR files consistent; the fixture cases
  * prove that each check reports exactly its own problem when the documents drift.
  */
@@ -251,6 +251,7 @@ const UNBLOCKS: Record<string, string[]> = {
   D14: ['PLT-04', 'WEB-03', 'OPS-02'],
   D15: ['OPS-02', 'OPS-03', 'OPS-11'],
   D16: ['TST-4.3'],
+  D17: ['AGT-8'],
   D18: ['ACC-5'],
 }
 
@@ -272,6 +273,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D14: 'A personal space beside organisations: an organisation marked `personal`, with one member, made when the person asks',
   D15: 'Staging on Fly.io behind Cloudflare; the four clouds of D2 stay in the code',
   D16: 'The agent workspace treats every `.nexgile/browser.json` as unapproved, so no secret value is typed',
+  D17: "The Specs agent's browser stays on RUN-09's per-workspace allow-list (ADR 0012's option (a)), so Ask the agent does not search the web",
   D18: 'The hosted model off for every organisation until prices exist',
 }
 

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-19
-- Decision: D12, option (c) for the Specs agent only
+- Decision: D17
 - Decided by: Aryan (owner, acting as security owner)
 - Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/656#issuecomment-7856503872 (with the two comments before it, 7856464475 and 7856477045)
 
@@ -30,6 +30,8 @@ addresses after DNS; the chat's turns run on the project's agent workspace (`kin
 Option (b), for the Specs agent only, on by default, with the controls below.
 
 ## Decision
+
+D17 is option (c) of D12 ([ADR 0012](0012-agent-browser-egress.md)), for the Specs agent only.
 
 The owner's words of 18 December 2026 (#656): "The Specs agent uses the browser of its agent workspace. It opens a
 search engine's results page, reads the results, and opens the pages it chooses. No search key is needed. The results
@@ -83,7 +85,7 @@ AGT-8 (#656).
 
 ## Until accepted
 
-Not applicable: accepted.
+The Specs agent's browser stays on RUN-09's per-workspace allow-list (ADR 0012's option (a)), so Ask the agent does not search the web. Not applicable now: accepted on 2026-12-19.
 
 ## How to revisit
 
