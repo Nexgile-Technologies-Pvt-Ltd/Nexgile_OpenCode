@@ -43,33 +43,38 @@ export function ModelPicker({ state, value, disabled, onChange, onFocus }: Model
     <div className="flex min-w-0 max-w-full flex-col gap-0.5 sm:max-w-[24rem]" data-chat-model-field="">
       <label className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-label-sm">
         <span className="shrink-0 text-foreground/70">{t('specs.agent.chat.model.label')}</span>
-        <select
-          value={modelValue(value)}
-          disabled={disabled}
-          onChange={(e) => onChange(choiceOfValue(e.target.value))}
-          onFocus={onFocus}
-          aria-describedby={note ? noteId : undefined}
-          aria-invalid={unavailable || undefined}
-          className={`h-7 min-w-0 max-w-[16rem] truncate rounded-md border bg-background px-1.5 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${unavailable ? 'border-destructive' : 'border-border'}`}
-          data-chat-model=""
-          {...(unavailable ? { 'data-chat-model-unavailable': '' } : {})}
-        >
-          <option value="">{defaultLabel}</option>
-          {value !== null && !listed && (
-            <option value={modelValue(value)}>
-              {unavailable ? t('specs.agent.chat.model.unavailableOption', { model: value.model }) : value.model}
-            </option>
-          )}
-          {groups.map((g) => (
-            <optgroup key={g.connection} label={g.connectionName}>
-              {g.models.map((m) => (
-                <option key={m} value={modelValue({ connection: g.connection, model: m })}>
-                  {m}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        {/* WebKit lays a select's text out at its longest option's width even where the box is capped, and that width
+            made the drawer scroll sideways at 360 px (#824): this box cuts it off. Its 2 px of padding keep the focus
+            ring in view (the margin takes back the height) */}
+        <span className="-my-0.5 flex min-w-0 overflow-hidden p-0.5" data-chat-model-clip="">
+          <select
+            value={modelValue(value)}
+            disabled={disabled}
+            onChange={(e) => onChange(choiceOfValue(e.target.value))}
+            onFocus={onFocus}
+            aria-describedby={note ? noteId : undefined}
+            aria-invalid={unavailable || undefined}
+            className={`h-7 min-w-0 max-w-[16rem] truncate rounded-md border bg-background px-1.5 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${unavailable ? 'border-destructive' : 'border-border'}`}
+            data-chat-model=""
+            {...(unavailable ? { 'data-chat-model-unavailable': '' } : {})}
+          >
+            <option value="">{defaultLabel}</option>
+            {value !== null && !listed && (
+              <option value={modelValue(value)}>
+                {unavailable ? t('specs.agent.chat.model.unavailableOption', { model: value.model }) : value.model}
+              </option>
+            )}
+            {groups.map((g) => (
+              <optgroup key={g.connection} label={g.connectionName}>
+                {g.models.map((m) => (
+                  <option key={m} value={modelValue({ connection: g.connection, model: m })}>
+                    {m}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </span>
       </label>
       {note && (
         <p id={noteId} className={`text-label-sm ${unavailable ? 'text-destructive' : 'text-foreground/60'}`} data-chat-model-note="">

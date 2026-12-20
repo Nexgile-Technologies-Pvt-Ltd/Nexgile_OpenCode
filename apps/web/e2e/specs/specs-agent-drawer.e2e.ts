@@ -359,17 +359,25 @@ test.describe('the agent drawer', () => {
     await expect(close).toBeVisible()
     expect((await box(close)).width).toBeGreaterThanOrEqual(24)
     // nothing in it is wider than the screen: a title of 200 characters in other scripts is cut on the chip, its × stays.
-    // The options of a native <select> (AGT-7's Model) are drawn by the system, not laid out in the page: WebKit gives
-    // them the width of their text inside a box of none (#824), so the select is checked by its own box instead
+    // The options of a native <select> (AGT-7's Model) are drawn by the system, not laid out in the page, so the select
+    // is checked by its own box. WebKit lays the select's text out at its longest option's width, which made every box
+    // around it wider inside than out, up to the drawer, which then scrolled sideways (#824): a box that cuts what
+    // overflows it (overflow hidden or clip, the Model's own box) widens nothing around it, and only its edges count
     const tooWide = await drawer(page).evaluate((el) => [el, ...el.querySelectorAll('*')]
       .filter((e) => {
         if (e.tagName !== 'SELECT' && e.closest('select')) return false
         const box = e.getBoundingClientRect()
         if (box.left < -1 || box.right > window.innerWidth + 1) return true
-        return e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis'
+        const style = getComputedStyle(e)
+        if (style.textOverflow === 'ellipsis' || style.overflowX === 'hidden' || style.overflowX === 'clip') return false
+        return e.scrollWidth > e.clientWidth + 1
       })
       .map((e) => `${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${e.scrollWidth}>${e.clientWidth} at ${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)}`))
     expect(tooWide, 'wider inside than out, or past the screen').toEqual([])
+    // the Model's text is cut inside its own box (#824), and the drawer does not scroll sideways
+    const modelBox = drawer(page).locator('[data-chat-model-clip]')
+    if (await modelBox.count()) await expect(modelBox).toHaveCSS('overflow-x', 'hidden')
+    expect(await drawer(page).evaluate((el) => [el, ...el.querySelectorAll('*')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1).length)).toBe(0)
     const remove = await box(chip(page).locator('[data-agent-chip-remove]'))
     expect(remove.x + remove.width).toBeLessThanOrEqual(360)
     expect(remove.x).toBeGreaterThanOrEqual(0)
