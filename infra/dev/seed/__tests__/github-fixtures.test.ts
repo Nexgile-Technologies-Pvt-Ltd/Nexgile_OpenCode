@@ -93,9 +93,11 @@ describe('github-fixtures seed', () => {
       const sha = fixtureCommit(repo, REPO_ROOT)
       expect(ctx.lines).toContain(`${repo.fullName}: ${repo.defaultBranch} at ${sha.slice(0, 7)}, clone ${gh.webUrl}/${repo.fullName}.git (x-access-token:<installation token>)`)
     }
-    // A repository in no installation is named, not checked: no installation token reaches it
-    expect(fixtures.repositories.filter(r => !installed.includes(r)).map(r => r.fullName)).toEqual(['acme-dev/billing-demo'])
+    // A repository in no installation is named, not checked: no installation token reaches it. Both are in none on
+    // purpose: BRN-3.3's billing-demo and BRN-1.3's shop-demo are copied only by the install of the test that uses them
+    expect(fixtures.repositories.filter(r => !installed.includes(r)).map(r => r.fullName)).toEqual(['acme-dev/billing-demo', 'acme-dev/shop-demo'])
     expect(ctx.lines).toContain("acme-dev/billing-demo: in no installation, so not checked (a test's own install copies it)")
+    expect(ctx.lines).toContain("acme-dev/shop-demo: in no installation, so not checked (a test's own install copies it)")
     // The fake built them on start, so the seed kept them; the log never holds a token.
     expect(ctx.lines.some(l => /built/.test(l))).toBe(false)
     expect(ctx.lines.join('\n')).not.toMatch(/ghs_/)

@@ -53,7 +53,8 @@ export async function createWorkspace(page: Page, org: TestOrg, hex: string): Pr
   await page.getByRole('button', { name: en('cloud.agents.newWorkspace') }).click()
   await page.getByRole('button', { name: en('cloud.github.install') }).click()
   await expect(page).toHaveURL(url => url.origin === new URL(stack.fakeGithub).origin && url.pathname.endsWith('/installations/new'))
-  await page.getByLabel(/account/i).fill(account)
+  // the field by its exact name: a repository's description on the page may say "accounts" (shop-demo's does)
+  await page.getByRole('textbox', { name: 'Account', exact: true }).fill(account)
   await page.getByRole('checkbox', { name: /hello-world/ }).check()
   await page.getByRole('button', { name: /install/i }).click()
   // WEB-07's Git page says it once, then takes `?installed=1` out of the address

@@ -52,7 +52,8 @@ test.describe('installing the App', () => {
 
     // The fake GitHub's install page (WEB-04 step 10): keep the suggested account, choose both repositories
     await expect(page).toHaveURL(new RegExp(`^${stack.fakeGithub.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/apps/[^/]+/installations/new\\?`))
-    const account = await page.getByLabel(/account/i).inputValue()
+    // the field by its exact name: a repository's description on the page may say "accounts" (shop-demo's does)
+    const account = await page.getByRole('textbox', { name: 'Account', exact: true }).inputValue()
     expect(account).toMatch(/^e2e-[0-9a-f]{6}$/)
     await page.getByRole('checkbox', { name: /hello-world/ }).check()
     await page.getByRole('checkbox', { name: /specs-demo/ }).check()
