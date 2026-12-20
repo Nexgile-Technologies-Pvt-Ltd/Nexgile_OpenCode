@@ -9,6 +9,12 @@
 # fixture) carries `gitleaks:allow` and its reason in a comment on its own line instead; review it like any
 # other exception. A finding in an old commit that was a test value gets a fingerprint line in .gitleaksignore
 # with its reason on the line above.
+#
+# An entry with `paths` also needs `condition = "AND"` and `regexes`, so that it allows only those values in those
+# files (scripts/security/__tests__/security-workflow.test.ts checks). gitleaks 8.30.1 honours that in its git scans
+# (a pull request's commits, the nightly last 8 days, a full-history run), which read every line a commit adds; when
+# it walks the tree (`gitleaks dir`, the nightly tree scan) it skips a file that any entry's `paths` names, whatever
+# the condition (shouldSkipPath in its sources/common.go). Seen in a scan of planted lines, #810.
 
 [extend]
 useDefault = true
@@ -33,8 +39,15 @@ regexTarget = "match"
 regexes = ['''MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA[A-Za-z0-9+/]+={0,2}''']
 
 [[allowlists]]
-description = "infra/dev/staging-db.env: the two developers' connection strings of staging's database and staging's master key. These are real secrets, in the repository by the owner's decision of 2026-12-18 (docs/cloud/fly.md, 'The database's public address'), which sets aside the rule above for these three values only. Nothing else may be added to that file without the same decision."
+description = "infra/dev/staging-db.env: the two developers' connection strings of staging's database and staging's master key. These are real secrets, in the repository by the owner's decision of 2026-12-18 (docs/cloud/fly.md, 'The database's public address'), which sets aside the rule above for these three values only. Each regex is a whole line of that file: its variable's name and its value's shape (the login and the host for a connection string, 32 bytes of base64 for the key), so any other line, or another value under these names, is still found (#810). Nothing else may be added to that file without the same decision."
+condition = "AND"
 paths = ['''^infra/dev/staging-db\.env$''']
+regexTarget = "line"
+regexes = [
+  '''(?:^|\n)DATABASE_URL=postgres://nexgile_dev_app:[A-Za-z0-9]{48}@nexgile-staging-db\.fly\.dev:5432/nexgile\?sslmode=verify-full$''',
+  '''(?:^|\n)DATABASE_SYSTEM_URL=postgres://nexgile_dev_system:[A-Za-z0-9]{48}@nexgile-staging-db\.fly\.dev:5432/nexgile\?sslmode=verify-full$''',
+  '''(?:^|\n)PLATFORM_MASTER_KEY=[A-Za-z0-9+/]{43}=$''',
+]
 
 [[allowlists]]
 description = "CLAUDE.md: the fixed API tokens of the eight development people (.test addresses), which apps/platform-api/src/modules/api-tokens/dev-token.ts derives from each address. Listed for automated tests at the owner's request of 2026-12-18; each opens only its person's development organisation."
