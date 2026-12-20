@@ -160,7 +160,8 @@ test.afterAll(async () => {
 
 /**
  * The settings tabs (`visibleSettingsTabs`): a Commenter and a Viewer read Members, SAG-06's Drift checks, DOC-5's
- * Templates and WI-4's Statuses; an Admin also has General, Repositories, Pull requests and SAG-05's Feedback form.
+ * Templates and WI-4's Statuses; an Admin also has General, Repositories, Pull requests, SAG-05's Feedback form, DOC-3's
+ * Design categories and #793's Test accounts (shown while Tests, `specs.tests`, is on: its default, as on the stack).
  */
 const READER_TABS = () => [en('specs.project.settings.members'), en('specs.project.settings.driftChecks'), en('specs.project.settings.templates'), en('specs.project.settings.statuses')]
 const ADMIN_TABS = () => [
@@ -173,6 +174,7 @@ const ADMIN_TABS = () => [
   en('specs.project.settings.templates'),
   en('specs.project.settings.statuses'),
   en('specs.project.settings.designCategories'),
+  en('specs.project.settings.testAccounts'),
 ]
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {
