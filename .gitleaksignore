@@ -29,3 +29,13 @@ f69212e60bc7f2ec2bb6e6bade8640ab777e40dc:apps/platform-api/src/specs/checks/__te
 9cf5b98c2efe47b1b49b69739010c1cbfd08abe7:.gitleaksignore:generic-api-key:11
 # The made-up password of the synthetic setup tests (OPS-04), which they check is never printed; gitleaks:allow since.
 802ad49967d530de2364fe672342294d88ec6491:scripts/ops/__tests__/synthetic-setup.test.ts:generic-api-key:61
+# Test values of 17 to 19 December that the nightly scan of 20 December found (#839); each line carries
+# gitleaks:allow since. The made-up edge secret of the edge tests (OPS-01 follow-ups).
+f89a5d1655c21931b5d872c08c6a8a54295aea07:apps/platform-api/src/server.edge.test.ts:generic-api-key:18
+dcaaa2505c37fd42d07e851a0bfdf83346b5f2d2:scripts/__tests__/cloudflare-site-worker.test.ts:generic-api-key:162
+# The made-up PEM texts and boot credential of the Fly.io runner host tests, which they check are never logged.
+77e9df0c6561a662376fba459b98723795589ea3:apps/platform-api/src/modules/runners/providers/fly-machines-host.test.ts:generic-api-key:132
+# A list of file names the evidence check must refuse, one of them a path that names the passwd file.
+a2f4eaa9fb2e224293c6df6c122bd93e116e7c76:packages/platform-client/test/mcp-tools.test.ts:generic-api-key:313
+# Made-up secrets that the drafted test cases' secret check must catch.
+e9d65bef1754c135b140ecf35f7097158e045233:packages/spec-model/src/__tests__/draft-test-cases.test.ts:generic-api-key:159

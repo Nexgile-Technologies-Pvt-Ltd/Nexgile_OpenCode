@@ -5,7 +5,7 @@
  * The workflow cannot run here (no Actions runner); these checks keep it from drifting from the issue.
  */
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import yaml from 'js-yaml'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
@@ -100,6 +100,59 @@ describe('security.yml: pinned tools', () => {
     } finally {
       rmSync(venv, { recursive: true, force: true })
     }
+  })
+
+  // #839: Semgrep prints "A new version of Semgrep is available" on standard error once a newer release is out,
+  // and install-semgrep.sh read both streams, so both Semgrep jobs failed at install. A fake python3 on PATH makes
+  // a venv whose semgrep prints what each case needs; nothing is downloaded.
+  describe('install-semgrep.sh: the installed version', () => {
+    const version = workflow.env.SEMGREP_VERSION!
+    const install = (semgrep: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'semgrep-fake-'))
+      try {
+        mkdirSync(join(dir, 'path'))
+        writeFileSync(join(dir, 'semgrep'), `#!/bin/sh\n${semgrep}\n`, { mode: 0o755 })
+        const python = [
+          '#!/bin/sh',
+          '[ "$1 $2" = "-m venv" ] || exit 2',
+          'mkdir -p "$3/bin"',
+          `printf '#!/bin/sh\\nexit 0\\n' > "$3/bin/python"`,
+          `cp '${join(dir, 'semgrep')}' "$3/bin/semgrep"`,
+          'chmod 0755 "$3/bin/python" "$3/bin/semgrep"',
+        ].join('\n')
+        writeFileSync(join(dir, 'path', 'python3'), `${python}\n`, { mode: 0o755 })
+        const result = Bun.spawnSync(['bash', join(ROOT, 'scripts/security/install-semgrep.sh'), join(dir, 'venv')], {
+          env: { ...process.env, PATH: `${join(dir, 'path')}:${process.env.PATH}`, SEMGREP_VERSION: version },
+        })
+        return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+
+    it('accepts the pinned version when Semgrep also prints its update notice on standard error', () => {
+      const result = install(`echo; echo 'A new version of Semgrep is available. See https://semgrep.dev/docs/upgrading' >&2; echo '${version}'`)
+      expect(result.stderr).toBe('')
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout).toContain(`Installed semgrep ${version}`)
+    })
+
+    it('turns the update check off for the version call', () => {
+      const result = install(`[ "$SEMGREP_ENABLE_VERSION_CHECK" = 0 ] || exit 3; echo '${version}'`)
+      expect(result.exitCode).toBe(0)
+    })
+
+    it('still fails when the installed Semgrep is another version', () => {
+      const result = install(`echo '0.0.1'`)
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain(`semgrep reports '0.0.1', not ${version}`)
+    })
+
+    it('still fails, with what Semgrep wrote, when --version does not run', () => {
+      const result = install(`echo 'broken install' >&2; exit 7`)
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain('semgrep --version failed: broken install')
+    })
   })
 })
 

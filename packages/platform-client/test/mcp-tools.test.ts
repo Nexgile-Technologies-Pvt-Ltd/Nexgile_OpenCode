@@ -406,7 +406,7 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(input.safeParse({ execution: DOC, result: 'blocked', comment: 'Шаг 2: 登录失败 🚫\nsecond line' }).success).toBe(true)
     // evidence: the runner's file names only, at most six
     expect(input.safeParse({ execution: DOC, result: 'pass', evidence: ['recording.webm', 'recording-2.gif', 'final-screenshot.jpg'] }).success).toBe(true)
-    for (const name of ['../etc/passwd', 'recording.mp4', 'recording-1.webm', 'recording-10.webm', 'final-screenshot.webp', 'RECORDING.webm', '']) {
+    for (const name of ['../etc/passwd', 'recording.mp4', 'recording-1.webm', 'recording-10.webm', 'final-screenshot.webp', 'RECORDING.webm', '']) { // gitleaks:allow: file names the evidence check must refuse, not a secret (#839)
       expect({ name, ok: input.safeParse({ execution: DOC, result: 'pass', evidence: [name] }).success }).toEqual({ name, ok: false })
     }
     expect(input.safeParse({ execution: DOC, result: 'pass', evidence: Array.from({ length: 7 }, () => 'recording.webm') }).success).toBe(false)
