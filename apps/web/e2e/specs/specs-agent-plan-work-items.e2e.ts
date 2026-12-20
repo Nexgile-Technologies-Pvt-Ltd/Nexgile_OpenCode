@@ -21,7 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'member@acme.test'
@@ -127,7 +127,8 @@ test('WI-2: the list names each change with its reason; a double click applies t
       'Plan the unphased items and merge a duplicate',
     ),
   ])
-  await ana.goto(askPage)
+  // a page load that a runner's network change cut short loads again (openShown, as in CI's run 50561286415)
+  await openShown(ana, team, askPage, ana.locator(`[data-chat-item="${first}"]`))
   await ana.locator(`[data-chat-item="${first}"]`).click()
   await expect(proposal(ana)).toBeVisible({ timeout: 30_000 })
   await expect(proposal(ana)).toContainText('Plan the unphased items and merge a duplicate')
@@ -178,7 +179,7 @@ test('WI-2: the list names each change with its reason; a double click applies t
   expect(await notes(kept.key)).toEqual([{ body: `${dup.key} was canceled as a duplicate of this item.`, by: anaId }])
   expect(await notes(extra.key)).toEqual([])
   // a reload keeps what changed
-  await ana.reload()
+  await reloadShown(ana, team, ana.locator(`[data-chat-item="${first}"]`))
   await ana.locator(`[data-chat-item="${first}"]`).click()
   await expect(proposal(ana).locator('[data-proposal-applied]')).toHaveText(en('specs.agent.chat.proposal.itemsChanged', { keys: [streaks, old, dup, extra].map((i) => i.key).join(', ') }), { timeout: 15_000 })
 
@@ -189,8 +190,8 @@ test('WI-2: the list names each change with its reason; a double click applies t
   await finish(second, 'Two more.', [plan('p1', [await change(badges, { phase: core }, 'After streaks.'), await change(later, { phase: found }, 'Small and early.')], 'Plan the new items')])
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: later.key }, body: { version: (await get(later.key)).version, priority: 'high' } })
   team.people[ANA]!.consoleGuard.allow(new RegExp(`/agent-chats/${second}/messages/[^/]+/apply`))
-  await ana.reload()
-  await ana.locator(`[data-chat-item="${second}"]`).click({ timeout: 15_000 })
+  await reloadShown(ana, team, ana.locator(`[data-chat-item="${second}"]`))
+  await ana.locator(`[data-chat-item="${second}"]`).click()
   // a plan of phases only says only that
   await expect(proposal(ana).locator('[data-proposal-note]')).toHaveText(en('specs.agent.chat.proposal.itemChangesNotePhases'))
   await proposal(ana).locator('[data-proposal-apply]').click()
@@ -205,7 +206,7 @@ test('WI-2: the list names each change with its reason; a double click applies t
   await addProjectMember(team, target.project.id, VIC, 'viewer')
   const vic = team.people[VIC]!.page
   team.people[VIC]!.consoleGuard.allow(new RegExp(`/agent-chats/${vicChat}/messages/[^/]+/apply`))
-  await vic.goto(askPage)
+  await openShown(vic, team, askPage, vic.locator(`[data-chat-item="${vicChat}"]`))
   await vic.locator(`[data-chat-item="${vicChat}"]`).click()
   await expect(proposal(vic).locator('[data-proposal-apply]')).toBeVisible({ timeout: 15_000 })
   await proposal(vic).locator('[data-proposal-apply]').click()
