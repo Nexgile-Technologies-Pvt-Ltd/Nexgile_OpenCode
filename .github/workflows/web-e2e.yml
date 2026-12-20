@@ -137,9 +137,10 @@ jobs:
           retention-days: 14
 
   stack:
-    # One browser and half of its tests per job: the whole stack suite in one job (about 1,070 tests in three
-    # browsers) passed the 45-minute limit
-    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/2)
+    # One browser and a quarter of its tests per job: the whole stack suite in one job (about 1,070 tests in three
+    # browsers) passed the 45-minute limit, and from 19 December 2026 so did half of it in Firefox and WebKit, whose
+    # second shard stopped after about 161 of its 285 tests (#830; Chromium's took 41.8 of its 45 minutes)
+    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/4)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -147,7 +148,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
         # WEB-12: the phone projects (Pixel 7 and iPhone 13 at 390 px; accessibility.e2e.ts and touch.e2e.ts only)
         # run in their engine's jobs
         include:
@@ -216,13 +217,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep @smoke --grep-invert "@nightly|@quarantine|@perf"
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/4 --grep @smoke --grep-invert "@nightly|@quarantine|@perf"
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/2 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/4 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack

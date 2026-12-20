@@ -182,14 +182,14 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 `.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
 packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
 push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
-development-runner suite in the three browsers; `stack` runs once per browser and half of the suite
-(`--project=<browser> --shard=<n>/2`, six jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
+development-runner suite in the three browsers; `stack` runs once per browser and quarter of the suite
+(`--project=<browser> --shard=<n>/4`, twelve jobs): `cloud:dev --detach`, the `@smoke` tests, then the rest without
 `@nightly`, `@quarantine` and `@security`. The whole stack suite in one job (about 1,070 tests) passed the 45-minute
-limit; the jobs now take about 25 minutes. Each job then scans its reports, traces and stack logs for the job's
+limit, and by 19 December 2026 half of it did too in Firefox and WebKit (#830). Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/2`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/4`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 
