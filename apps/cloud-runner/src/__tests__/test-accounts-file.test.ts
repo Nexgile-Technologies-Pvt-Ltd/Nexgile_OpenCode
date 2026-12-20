@@ -77,6 +77,18 @@ afterAll(() => {
 })
 
 const repos = () => [{ nameWithOwner: 'acme/docs', path: other }, { nameWithOwner: 'acme/shop', path: shop }]
+const CTX: RequestContext = { clientId: 'platform', workspaceId: null, webContentsId: null }
+
+function registeredHandler(): HandlerFn {
+  const handlers = new Map<string, HandlerFn>()
+  const server = { handle(channel: string, handler: HandlerFn) { handlers.set(channel, handler) } } as unknown as RpcServer
+  registerTestAccountsFileHandler(server, { checkouts: repos })
+  return handlers.get(RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE)!
+}
+
+// The channel runs only on the cloud runner (Linux), and its question takes a POSIX folder: a Windows temporary
+// folder is refused as not absolute, so the test that reads a real folder through the handler runs off Windows (#836)
+const posixFolderIt = it.skipIf(process.platform === 'win32')
 
 describe('specs:testAccountsFile (#793)', () => {
   it('answers no file, then the checkout\'s file with its repository path, digest, accounts and sources', () => {
@@ -125,15 +137,11 @@ describe('specs:testAccountsFile (#793)', () => {
     expect(broken.errors.length).toBeGreaterThan(0)
   })
 
-  it('the handler checks the question and the workspace, and logs the result and path only', async () => {
+  posixFolderIt('the handler reads the checkout\'s file, and logs the result and path only', async () => {
     writeFile(shop, FILE)
-    const handlers = new Map<string, HandlerFn>()
-    const server = { handle(channel: string, handler: HandlerFn) { handlers.set(channel, handler) } } as unknown as RpcServer
-    registerTestAccountsFileHandler(server, { checkouts: repos })
-    const handler = handlers.get(RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE)!
-    const ctx: RequestContext = { clientId: 'platform', workspaceId: null, webContentsId: null }
+    const handler = registeredHandler()
     lines.length = 0
-    const answer = (await handler(ctx, WORKSPACE_ID, { workingDirectory: checkouts })) as SpecTestAccountsFile
+    const answer = (await handler(CTX, WORKSPACE_ID, { workingDirectory: checkouts })) as SpecTestAccountsFile
     expect(answer.repository).toBe('acme/shop')
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('browser.test_accounts_file')
@@ -141,11 +149,20 @@ describe('specs:testAccountsFile (#793)', () => {
     expect(lines[0]).toContain('"repository":"acme/shop"')
     expect(lines[0]).not.toContain('staging-admin')
     expect(lines[0]).not.toContain('admin@shop.test')
-    const refused = (args: unknown[]) => Promise.resolve(handler(ctx, ...args)).then(() => 'accepted', (e: Error) => e.message)
-    expect(await refused(['ws-nobody', { workingDirectory: checkouts }])).toBe('Workspace not found')
-    expect(await refused([42, { workingDirectory: checkouts }])).toBe('Workspace not found')
+  })
+
+  it('the handler checks the question and the workspace before it reads anything', async () => {
+    const handler = registeredHandler()
+    lines.length = 0
+    const refused = (args: unknown[]) => Promise.resolve(handler(CTX, ...args)).then(() => 'accepted', (e: Error) => e.message)
+    // a POSIX folder the handler never reaches: each question is refused before the file is looked for
+    const folder = '/workspace'
+    expect(await refused(['ws-nobody', { workingDirectory: folder }])).toBe('Workspace not found')
+    expect(await refused([42, { workingDirectory: folder }])).toBe('Workspace not found')
     expect(await refused([WORKSPACE_ID, { workingDirectory: 'workspace' }])).toContain('workingDirectory must be an absolute path')
-    expect(await refused([WORKSPACE_ID, { workingDirectory: checkouts, extra: 1 }])).toContain('unknown field: extra')
+    expect(await refused([WORKSPACE_ID, { workingDirectory: 'C:\\workspace' }])).toContain('workingDirectory must be an absolute path')
+    expect(await refused([WORKSPACE_ID, { workingDirectory: folder, extra: 1 }])).toContain('unknown field: extra')
     expect(await refused([WORKSPACE_ID, null])).toContain('must be an object')
+    expect(lines).toHaveLength(0)
   })
 })
