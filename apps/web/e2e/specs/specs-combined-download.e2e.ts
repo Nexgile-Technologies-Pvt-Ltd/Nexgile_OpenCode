@@ -235,6 +235,8 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   // once the project is archived, the open Design page's own reads (the list, the event stream) get 404 too; the
   // stream reconnects with `?lastEventId=` once it has had an event (#814)
   consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/)
+  // Firefox reports the stream's refused reconnect in its own words, with the address in the sentence (#828)
+  consoleGuard.allow(/^\[JavaScript Error: "Firefox can.t establish a connection to the server at https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(\?[^"\s]*)?\." /)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)
