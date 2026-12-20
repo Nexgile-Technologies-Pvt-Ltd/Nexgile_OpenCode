@@ -93,9 +93,10 @@ export interface FakeGithubHelpers {
   issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
   /**
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
-   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it.
+   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
+   * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone.
    */
-  pushCommit(repo: string, files: Record<string, string>, message: string): Promise<string>
+  pushCommit(repo: string, files: Record<string, string>, message: string, options?: { replace?: boolean }): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -290,7 +291,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async issueComments(repo, number) {
       return get(repo, `/issues/${number}/comments?per_page=100`)
     },
-    async pushCommit(repo, files, message) {
+    async pushCommit(repo, files, message, options = {}) {
       const token = await tokenFor(repo)
       const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
       const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
@@ -304,6 +305,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       }
       try {
         git('clone', '--quiet', remote.toString(), '.')
+        if (options.replace) git('rm', '-r', '--quiet', '--ignore-unmatch', '.')
         for (const [path, text] of Object.entries(files)) {
           mkdirSync(dirname(join(dir, path)), { recursive: true })
           writeFileSync(join(dir, path), text)

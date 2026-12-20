@@ -79,6 +79,12 @@ and `done` are refused without the mode, a confirmed scope and a confirmed tree.
 tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
 all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
 
+A saved document is found by its name or its title, so a run that saved "Billing design" for `billing-design` does not
+propose it again. When the agent proposes a document under a name the project already has (an answer that did not save
+its progress), the refusal tells it to suggest its changes to that document and name it in the saved state, rather than
+choose another name (BRN-1: a real model told only "choose another name" made second features such as
+`knowledge-base-knowledge-files`).
+
 ## Cooperative and autonomous
 
 After the check, the agent asks how to work, in a Questions card with two options
@@ -123,7 +129,9 @@ document or approves anything.
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
   [design-documents.md](design-documents.md)), written as plain text: a reference in backticks or a code block is not
   read as a link, so its code would count as not covered (a real model's run did this; the skill says so since
-  BRN-2.2, and the rubric's criterion 8 reads the links of both runs as the platform does).
+  BRN-2.2, and the rubric's criterion 8 reads the links of both runs as the platform does). Since BRN-1, the answer to
+  a design proposal that names paths in backticks and links no code says so, and the agent proposes the design again
+  under the same name: create the later one.
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
@@ -224,6 +232,20 @@ times more.
   `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
   estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
   (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+- **On a real repository** (BRN-1's Definition of done), opt-in in the same file: `NEXGILE_E2E_REAL_REPOSITORY` names a
+  folder of a Git checkout (a whole repository, or a part such as `apps/platform-api`). Its tracked text files (none
+  over 512 KB) replace the files of the fixture project `brownfield-real`'s repository before the workspace clones it,
+  and the run is autonomous: the question, then "continue" after each answer's documents are created, at most
+  `NEXGILE_E2E_REAL_ROUNDS` times (default 6), until the run saves `done`; its report note is created. The rubric's
+  fixture criteria do not hold on another repository, so the test checks what holds on any
+  (`reverseEngineeringOnRepository`: nothing decided, no card, a feature and a module design document for each feature
+  of the saved tree, every code link on the default branch, the report), has a judge mark criterion 10, and attaches
+  `real-repository-report.md` (the checks, the numbers, the feature tree and the report note):
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> NEXGILE_E2E_REAL_REPOSITORY=<folder> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "real repository"
+  ```
 
 ## Coming from Jira
 

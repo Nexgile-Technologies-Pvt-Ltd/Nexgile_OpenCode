@@ -172,7 +172,7 @@ describe('draftedCaseProblems', () => {
     expect(draftedCaseProblems({ ...good, steps: [step('Call the API with token ngp_bccfU9Y6TzxLgPfQWSURq0TWLs', 'It answers 200')] })).toEqual([{ kind: 'secret', field: 'steps' }]);
     expect(draftedCaseProblems({ ...good, description: 'api key = abc123' })).toEqual([{ kind: 'secret', field: 'description' }]);
     for (const kept of ['The password is in the team vault', 'the password from the vault', 'token: see the secret store', 'An Editor of the project']) expect(looksLikeSecret(kept)).toBe(false);
-    for (const written of ['password: hunter2', 'Password = "s3cret!"', 'PWD: 1234', 'secret is 42abc', 'sk-abcdefghijklmnop1234']) expect(looksLikeSecret(written)).toBe(true);
+    for (const written of ['password: hunter2', 'Password = "s3cret!"', 'PWD: 1234', 'secret is 42abc', 'sk-abcdefghijklmnop1234']) expect(looksLikeSecret(written)).toBe(true); // gitleaks:allow: made-up secrets that looksLikeSecret must catch, not secrets (#839)
   });
 });
 

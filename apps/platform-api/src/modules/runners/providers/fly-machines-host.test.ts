@@ -130,7 +130,7 @@ function sandboxRequest(over: Partial<HostSandboxRequest> = {}, id = ids()): Hos
   }
 }
 
-const SECRET_TEXTS = { cert: 'CERT-pem-of-the-test', key: 'KEY-pem-of-the-test-0123456789', ca: 'CA-pem-of-the-test', credential: `nxr_boot_${'s'.repeat(40)}` }
+const SECRET_TEXTS = { cert: 'CERT-pem-of-the-test', key: 'KEY-pem-of-the-test-0123456789', ca: 'CA-pem-of-the-test', credential: `nxr_boot_${'s'.repeat(40)}` } // gitleaks:allow: made-up PEM texts and boot credential that the tests check are never logged, not secrets (#839)
 
 async function rejection(p: Promise<unknown>): Promise<RunnerHostError> {
   const err = await p.then(

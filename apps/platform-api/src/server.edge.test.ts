@@ -15,7 +15,7 @@ import { Lifecycle } from './lifecycle.ts'
 import { createLogger } from './observability/logger.ts'
 import { type RunningServers, startServers, WebSocketRouteRegistry } from './server.ts'
 
-const SECRET = 'edge-secret-of-this-test-0123456789abcdef'
+const SECRET = 'edge-secret-of-this-test-0123456789abcdef' // gitleaks:allow: the made-up edge secret of these tests, not a secret (#839)
 const PREVIOUS = 'edge-secret-before-the-rotation-0123456789'
 
 function start(env: Record<string, string>) {

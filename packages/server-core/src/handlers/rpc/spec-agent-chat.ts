@@ -435,8 +435,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       let failed = false
       // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
-      // whose session read a steer after a part of it is each part's final text
-      const answer = asked ? written : readAfter > 0 && finals.length > 1 ? finals.join('\n\n') : reply
+      // whose session read a steer after a part of it is each part's final text; BRN-1: one whose final text is blank
+      // (a real model wrote its summary before its last tool calls, then ended with nothing) is what it wrote, which the
+      // person saw stream, rather than an empty answer
+      const answer = asked ? written : readAfter > 0 && finals.length > 1 ? finals.join('\n\n') : reply !== undefined && !reply.trim() && written.trim() ? written.trim() : reply
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
       else if (answer === undefined || (!asked && failure !== undefined)) {
         failed = true

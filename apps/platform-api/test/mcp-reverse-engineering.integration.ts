@@ -532,6 +532,43 @@ describe('BRN-2.2: get_workflow_state says where the documents of a saved run ar
     expect(await read()).toContain(`Report: ${JSON.stringify(report)} (missing:`)
   })
 
+  test('BRN-1: a run that saved its documents by their titles, as a real model did: found by title or by the name the title gives; one never made is still missing', async () => {
+    const tag = Date.now().toString(36)
+    // the titles the model saved; the documents it proposed have names of their own ("Specs service design" is `specs-service-<tag>`)
+    const features = [
+      { name: 'Specs service', step: 'done', featureDocument: `Specs service ${tag}`, designDocument: `Specs service design ${tag}` },
+      { name: 'Audit trail', step: 'done', featureDocument: `Audit trail ${tag}`, designDocument: `Audit trail design ${tag}` },
+      { name: 'Handoff', step: 'done', featureDocument: `Handoff ${tag}`, designDocument: `Handoff design ${tag}` },
+    ]
+    await withToken(await turnToken(f.people.editor), async (c) => {
+      const saved = await call(c, SET, RE({ step: 'features', mode: 'autonomous', scope: SCOPE, featureTreeConfirmed: true, features }))
+      expect(codeOf(saved), textOf(saved)).toBeNull()
+    })
+    await f.inA(async (tx) => {
+      // created: the feature under the name its title gives, the design under a name of its own (the feature's), found by its title
+      await createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'feature', name: `specs-service-${tag}`, title: `Specs service ${tag}` })
+      await createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'system_design', name: `specs-service-${tag}`, title: `Specs service design ${tag}`, scope: 'module' })
+    }, f.people.owner.userId)
+    // proposed and not created: by its name (the title's) and by its title (a name of its own)
+    await answerWith(f.people.editor, 'done', [
+      { documentType: 'feature', title: `Audit trail ${tag}`, name: `audit-trail-${tag}` },
+      { documentType: 'system_design', title: `Audit trail design ${tag}`, name: `audit-${tag}` },
+    ])
+    const read = await withToken(await turnToken(f.people.commenter), async (c) => call(c, GET, { project: f.project.key, workflow: 'reverse_engineering' }))
+    expect(read.structuredContent.held).toEqual({
+      documents: [
+        { name: `Specs service ${tag}`, status: 'created' },
+        { name: `Specs service design ${tag}`, status: 'created' },
+        { name: `Audit trail ${tag}`, status: 'proposed' },
+        { name: `Audit trail design ${tag}`, status: 'proposed' },
+        { name: `Handoff ${tag}`, status: 'missing' },
+        { name: `Handoff design ${tag}`, status: 'missing' },
+      ],
+      report: null,
+    })
+    expect(textOf(read)).toContain('Features to propose again (their documents are missing): "Handoff".')
+  })
+
   test('a run with no documents named yet, and Get started, read as before', async () => {
     await withToken(await turnToken(f.people.editor), async (c) => {
       expect(codeOf(await call(c, SET, RE({ step: 'feature_tree', mode: 'cooperative', scope: SCOPE, features: TREE.map(({ featureDocument: _f, designDocument: _d, ...rest }) => rest) })))).toBeNull()

@@ -17,7 +17,6 @@
  */
 import type { TestInfo } from '@playwright/test'
 import type { AgentChatAnswer, AgentChatMessage, AgentChatProposal, AgentChatQuestion, SpecsRole } from '@nexgile/platform-client'
-import { SPECS_MCP_ERROR_CODES } from '@nexgile/platform-client/mcp-tools'
 import type { RubricMark, RubricScore, SkillRubric } from '@nexgile/spec-model/skills/rubric'
 import type { SkillRun, SkillRunAnswer, SkillRunCall, SkillRunDocument, SkillRunMust, SkillRunProposal, SkillRunQuestion } from '@nexgile/spec-model/skills/rubric-checks'
 import type { RecordedRequest } from '../../../../electron/e2e/support/fake-llm-server.ts'
@@ -89,47 +88,9 @@ const JUDGE_MARK = '# Rubric judge'
 /** A request of the judge (`judgeCriteria`), not of the run. */
 export const isJudge = (r: RecordedRequest) => typeof r.body?.messages?.[0]?.content === 'string' && r.body.messages[0].content.startsWith(JUDGE_MARK)
 
-/** The tool's name without the runner's MCP prefix (`mcp__specs-chat-1a2b__ask_questions`). */
-export const bareToolName = (name: string) => name.replace(/^mcp__.+?__/, '')
+import { bareToolName, callsOfAnswer } from './run-calls.ts'
 
-const textOf = (content: unknown): string =>
-  typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: { text?: unknown }) => (typeof p?.text === 'string' ? p.text : '')).join('\n') : ''
-
-const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|')}):`)
-/**
- * The refusal of a call whose arguments do not fit the tool's schema, by the runner ("Validation failed for tool") or
- * by the MCP SDK ("Input validation error", a real run's card with one option): the call never reached the platform.
- */
-const INVALID_CALL = /^\s*(?:Error:\s*)?(?:Validation failed for tool|(?:MCP error -32602: )?Input validation error)\b/
-/** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
-const EXISTING = /^\s*Nothing written: an open thread/
-
-/** The calls the model made in one answer: those after the person's message in its last request, and the one that ended it. */
-export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: RealModel['proxy']): SkillRunCall[] {
-  const last = requests.at(-1)
-  if (!last) return []
-  const messages: Array<{ role?: string; content?: unknown; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>; tool_call_id?: string }> = Array.isArray(last.body?.messages) ? last.body.messages : []
-  const from = messages.map((m) => m?.role).lastIndexOf('user')
-  const results = new Map(messages.filter((m) => m?.role === 'tool' && m.tool_call_id).map((m) => [m.tool_call_id!, textOf(m.content)]))
-  const calls: SkillRunCall[] = []
-  for (const m of messages.slice(from + 1)) {
-    for (const c of m?.role === 'assistant' && Array.isArray(m.tool_calls) ? m.tool_calls : []) {
-      let args: unknown = c.function?.arguments
-      try {
-        args = JSON.parse(String(args))
-      } catch {
-        /* kept as text */
-      }
-      const result = c.id ? results.get(c.id) : undefined
-      const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? (INVALID_CALL.test(result) ? 'invalid_input' : null))
-      const name = bareToolName(c.function?.name ?? '')
-      const existing = name === 'comment_on_document' && result !== undefined && EXISTING.test(result)
-      calls.push({ name, arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code, ...(existing ? { existing: true } : {}) })
-    }
-  }
-  for (const c of proxy.responseToolCalls(last)) calls.push({ name: bareToolName(c.name ?? ''), arguments: (c.arguments && typeof c.arguments === 'object' ? c.arguments : {}) as Record<string, unknown>, accepted: null })
-  return calls
-}
+export { bareToolName, callsOfAnswer }
 
 export const questionOf = (q: AgentChatQuestion): SkillRunQuestion => ({
   text: q.text,
@@ -261,7 +222,7 @@ export async function createdFeatures(team: SpecsTeam, project: BuiltSkillProjec
  * BRN-1.3: a plain question as `as` in a chat of its own (no skill, no document), which makes the project's agent
  * workspace; then waits until that workspace has indexed the connected repositories.
  */
-export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, question: string, options: { as: string }): Promise<void> {
+export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, question: string, options: { as: string; indexTimeout?: number }): Promise<void> {
   const client = clientOf(team, team.people[options.as])
   const { chat } = await client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: project.projectId }, body: {} })
   const sent = await client.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: question } })
@@ -272,7 +233,7 @@ export async function warmUp(team: SpecsTeam, project: BuiltSkillProject, questi
       intervals: [3_000],
     })
     .not.toBe('streaming')
-  await untilIndexed(team, project.projectId)
+  await untilIndexed(team, project.projectId, options.indexTimeout)
 }
 
 /** Applies the last note the run proposed, as `as`, and waits until it is indexed; returns its file id. */

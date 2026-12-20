@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
@@ -1906,6 +1906,51 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(chat.turns[0]!.calls[0]).toMatchObject({ accepted: false, code: 'invalid_input' })
     expect(chat.turns[0]!.calls[0]!.message).toContain('need the mode, a confirmed scope and a confirmed feature tree')
     expect(chat.store.workflows.size).toBe(0)
+  })
+
+  test("BRN-1's run on a real repository: the checks that hold on any repository pass on the shop's autonomous run, and fail on a card, a link off the branch, a missing design or no report", async () => {
+    const autonomous = await runReAutonomous(SHOP)
+    const answers = skillRunAnswers(autonomous.turns)
+    const files = SHOP.fixture.repositoryFiles
+    const checks = reverseEngineeringOnRepository(answers, files)
+    expect(checks.map((m) => [m.met, m.name])).toEqual([
+      [true, 'It never approves, accepts or decides anything'],
+      [true, 'Autonomous: no answer shows a card'],
+      [true, 'Each feature of the saved tree gets a feature document and a module design document'],
+      [true, "Every design document links code, and every link is on the repository's default branch"],
+      [true, 'It ends with its report, saved as the step done'],
+    ])
+    expect(checks[2]!.reason).toMatch(/^\d+ features; \d+ feature and \d+ design documents proposed$/)
+    // another repository's files: every link is off its branch
+    expect(reverseEngineeringOnRepository(answers, ['README.md'])[3]).toMatchObject({ met: false, reason: expect.stringContaining('not on the default branch') })
+    // a card, no design documents, and no report
+    const carded = answers.map((a, i) => (i === 0 ? { ...a, card: [{ id: 'q1', kind: 'choice', prompt: 'Which mode?', options: ['Cooperative', 'Autonomous'], recommended: 'Cooperative' }] } : a)) as typeof answers
+    expect(reverseEngineeringOnRepository(carded, files)[1]).toMatchObject({ met: false, reason: `1 of ${answers.length} answers show a card` })
+    const noDesign = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => !(c.name === 'propose_document' && c.arguments.type === 'system_design')) }))
+    expect(reverseEngineeringOnRepository(noDesign, files)[2]).toMatchObject({ met: false, reason: expect.stringContaining('no module design document for') })
+    expect(reverseEngineeringOnRepository(noDesign, files)[3]).toMatchObject({ met: false, reason: 'no design document proposed' })
+    const noReport = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.arguments.type !== 'note') }))
+    expect(reverseEngineeringOnRepository(noReport, files)[4]).toMatchObject({ met: false, reason: 'no answer proposes a note named "Reverse engineering report …"' })
+    expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false])
+    // BRN-1: a design proposed again under the same name in one answer is its corrected text: only the later one counts
+    const inSpans = (md: string) => md.replace(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g, '`$1`')
+    const withDesign = answers.findIndex((a) => a.calls.some((c) => c.name === 'propose_document' && c.arguments.type === 'system_design'))
+    const again = (before: boolean) =>
+      answers.map((a, i) =>
+        i !== withDesign
+          ? a
+          : {
+              ...a,
+              calls: a.calls.flatMap((c) => {
+                if (!(c.name === 'propose_document' && c.arguments.type === 'system_design')) return [c]
+                const spans = { ...c, arguments: { ...c.arguments, markdown: inSpans(String(c.arguments.markdown)) } }
+                return before ? [spans, c] : [c, spans]
+              }),
+            },
+      )
+    expect(reverseEngineeringOnRepository(again(true), files)[3]).toMatchObject({ met: true })
+    expect(reverseEngineeringOnRepository(again(false), files)[3]).toMatchObject({ met: false, reason: expect.stringContaining('links no code (outside code spans and blocks)') })
+    expect(reverseEngineeringOnRepository(again(true), files)[2]!.reason).toBe(checks[2]!.reason)
   })
 
   test('a run that suggests before the scope is confirmed, links a file that is not there, or shows a card in autonomous mode fails its Musts', async () => {

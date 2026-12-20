@@ -159,7 +159,7 @@ describe('the Cloudflare Worker answers the build like web:serve', () => {
 })
 
 describe('the Cloudflare Worker passes the API paths to platform-api', () => {
-  const SECRET = 'edge-secret-of-this-test-0123456789abcdef'
+  const SECRET = 'edge-secret-of-this-test-0123456789abcdef' // gitleaks:allow: the made-up edge secret of these tests, not a secret (#839)
   const realFetch = globalThis.fetch
   afterEach(() => {
     globalThis.fetch = realFetch

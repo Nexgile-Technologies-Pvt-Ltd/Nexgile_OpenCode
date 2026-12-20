@@ -32,6 +32,12 @@ python3 -m venv "$venv" || fail "cannot create a virtual environment in $venv"
 "$venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-input \
   --require-hashes --no-deps --only-binary :all: -r "$requirements" || fail "pip could not install security/semgrep/requirements.txt (hash mismatch or missing version?)"
 
-reported="$("$venv/bin/semgrep" --version 2>&1)" || fail "semgrep --version failed: $reported"
+# The version is read from standard output alone: Semgrep writes its "A new version of Semgrep is available"
+# notice to standard error, and that notice made every run fail from the day a newer Semgrep came out (#839).
+# SEMGREP_ENABLE_VERSION_CHECK=0 also keeps this call from asking semgrep.dev for the newest version.
+errors="$venv/semgrep-version.err"
+reported="$(SEMGREP_ENABLE_VERSION_CHECK=0 "$venv/bin/semgrep" --version 2>"$errors")" ||
+  fail "semgrep --version failed: $(cat "$errors")"
+reported="$(printf '%s' "$reported" | tr -d '[:space:]')"
 [ "$reported" = "$version" ] || fail "semgrep reports '$reported', not $version"
 echo "Installed semgrep $version in $venv"

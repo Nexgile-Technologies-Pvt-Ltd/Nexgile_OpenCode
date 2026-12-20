@@ -513,6 +513,31 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
   })
 
+  it('BRN-1: a turn whose final text is blank ends with what the agent wrote during it, which the person saw stream; with nothing written, empty', async () => {
+    const wrote = ids()
+    const silent = ids()
+    const h = harness((t) => {
+      setTimeout(() => {
+        if (t.message === PROMPT) {
+          // the summary before its last tool calls, then a final message of blank lines
+          t.activity({ type: 'text_delta', text: 'Proposed the Billing feature and its design.' })
+          t.activity({ type: 'tool_start', toolName: 'mcp__specs__propose_document' })
+          t.activity({ type: 'text_delta', text: 'Say "continue" for the next feature.' })
+          t.activity({ type: 'tool_start', toolName: 'mcp__specs__set_workflow_state' })
+          t.finish('\n\n')
+          return
+        }
+        t.activity({ type: 'tool_start', toolName: 'mcp__specs__set_workflow_state' })
+        t.finish('\n\n')
+      }, 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(wrote, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(wrote.messageId)).toMatchObject({ kind: 'done', text: 'Proposed the Billing feature and its design.\n\nSay "continue" for the next feature.', usage: { toolCalls: 2 } })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(silent, { prompt: 'nothing to say', idleMs: SHORT_IDLE }))
+    expect(await h.ended(silent.messageId)).toMatchObject({ kind: 'done', text: '\n\n' })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
   it('goes on after an ask_questions call that failed, and ends done with the card even when nothing was written before it', async () => {
     const failedCall = ids()
     const silent = ids()

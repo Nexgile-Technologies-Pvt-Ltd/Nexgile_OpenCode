@@ -5,7 +5,7 @@
  * The workflow cannot run here (no Actions runner); these checks keep it from drifting from the issue.
  */
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import yaml from 'js-yaml'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
@@ -101,6 +101,59 @@ describe('security.yml: pinned tools', () => {
       rmSync(venv, { recursive: true, force: true })
     }
   })
+
+  // #839: Semgrep prints "A new version of Semgrep is available" on standard error once a newer release is out,
+  // and install-semgrep.sh read both streams, so both Semgrep jobs failed at install. A fake python3 on PATH makes
+  // a venv whose semgrep prints what each case needs; nothing is downloaded.
+  describe('install-semgrep.sh: the installed version', () => {
+    const version = workflow.env.SEMGREP_VERSION!
+    const install = (semgrep: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'semgrep-fake-'))
+      try {
+        mkdirSync(join(dir, 'path'))
+        writeFileSync(join(dir, 'semgrep'), `#!/bin/sh\n${semgrep}\n`, { mode: 0o755 })
+        const python = [
+          '#!/bin/sh',
+          '[ "$1 $2" = "-m venv" ] || exit 2',
+          'mkdir -p "$3/bin"',
+          `printf '#!/bin/sh\\nexit 0\\n' > "$3/bin/python"`,
+          `cp '${join(dir, 'semgrep')}' "$3/bin/semgrep"`,
+          'chmod 0755 "$3/bin/python" "$3/bin/semgrep"',
+        ].join('\n')
+        writeFileSync(join(dir, 'path', 'python3'), `${python}\n`, { mode: 0o755 })
+        const result = Bun.spawnSync(['bash', join(ROOT, 'scripts/security/install-semgrep.sh'), join(dir, 'venv')], {
+          env: { ...process.env, PATH: `${join(dir, 'path')}:${process.env.PATH}`, SEMGREP_VERSION: version },
+        })
+        return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+
+    it('accepts the pinned version when Semgrep also prints its update notice on standard error', () => {
+      const result = install(`echo; echo 'A new version of Semgrep is available. See https://semgrep.dev/docs/upgrading' >&2; echo '${version}'`)
+      expect(result.stderr).toBe('')
+      expect(result.exitCode).toBe(0)
+      expect(result.stdout).toContain(`Installed semgrep ${version}`)
+    })
+
+    it('turns the update check off for the version call', () => {
+      const result = install(`[ "$SEMGREP_ENABLE_VERSION_CHECK" = 0 ] || exit 3; echo '${version}'`)
+      expect(result.exitCode).toBe(0)
+    })
+
+    it('still fails when the installed Semgrep is another version', () => {
+      const result = install(`echo '0.0.1'`)
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain(`semgrep reports '0.0.1', not ${version}`)
+    })
+
+    it('still fails, with what Semgrep wrote, when --version does not run', () => {
+      const result = install(`echo 'broken install' >&2; exit 7`)
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain('semgrep --version failed: broken install')
+    })
+  })
 })
 
 describe('security.yml: what each job runs', () => {
@@ -176,6 +229,57 @@ describe('configuration files', () => {
       // An allow list by path alone would hide any secret in those files: pair it with what it allows.
       if (entry.paths) expect(entry.condition === 'AND' && Array.isArray(entry.regexes)).toBe(true)
     }
+  })
+
+  // #810. Every expectation here is a yes or no labelled with a variable's name, so a failure never prints a value of
+  // that file. gitleaks hands a "line" allow list the finding's line with the newline before it (detect/location.go of
+  // 8.30.1), hence the (?:^|\n) at the start of each regex; JavaScript reads these patterns as Go's RE2 does.
+  describe('.gitleaks.toml: infra/dev/staging-db.env is allowed its three values only', () => {
+    const config = Bun.TOML.parse(read('.gitleaks.toml')) as { allowlists: Array<{ condition?: string; paths?: string[]; regexTarget?: string; regexes?: string[] }> }
+    const entry = config.allowlists.find(a => a.paths?.some(p => new RegExp(p).test('infra/dev/staging-db.env')))!
+    const regexes = (entry?.regexes ?? []).map(r => new RegExp(r))
+    const allowed = (line: string) => regexes.some(r => r.test(line) && r.test(`\n${line}`))
+    const lines = read('infra/dev/staging-db.env').split('\n').filter(line => /^[A-Z_]+=/.test(line))
+    const nameOf = (line: string) => line.slice(0, line.indexOf('='))
+    const valueOf = (name: string) => lines.find(line => nameOf(line) === name)!.slice(name.length + 1)
+
+    it('is the only allow list for that file, by path and line together', () => {
+      expect(config.allowlists.filter(a => a.paths?.some(p => new RegExp(p).test('infra/dev/staging-db.env'))).length).toBe(1)
+      expect(entry.paths).toEqual(['^infra/dev/staging-db\\.env$'])
+      expect(entry.condition).toBe('AND')
+      expect(entry.regexTarget).toBe('line')
+      expect(regexes.length).toBe(3)
+      for (const r of regexes) expect({ regex: r.source, anchored: r.source.startsWith('(?:^|\\n)') && r.source.endsWith('$') }).toEqual({ regex: r.source, anchored: true })
+    })
+
+    it('allows the two connection strings and the master key as the file holds them, and nothing else there', () => {
+      expect(lines.map(nameOf).sort()).toEqual(['DATABASE_RELAY_URL', 'DATABASE_SYSTEM_URL', 'DATABASE_URL', 'PLATFORM_MASTER_KEY'])
+      for (const line of lines) {
+        const name = nameOf(line)
+        expect({ name, allowed: allowed(line) }).toEqual({ name, allowed: name !== 'DATABASE_RELAY_URL' })
+      }
+    })
+
+    it('still finds another key, another value under these names, another login or host, and a weaker sslmode', () => {
+      const key = valueOf('PLATFORM_MASTER_KEY')
+      const app = valueOf('DATABASE_URL')
+      const system = valueOf('DATABASE_SYSTEM_URL')
+      const cases: Record<string, string> = {
+        'another variable': `STAGING_API_KEY=${key}`,
+        'a longer key': `PLATFORM_MASTER_KEY=${key}AB`,
+        'a key followed by text': `PLATFORM_MASTER_KEY=${key} # note`,
+        'a key with a prefix': `X_PLATFORM_MASTER_KEY=${key}`,
+        'a key as a shell export': `export PLATFORM_MASTER_KEY=${key}`,
+        'another login': `DATABASE_URL=${app.replace('nexgile_dev_app:', 'nexgile_migrator:')}`,
+        "the system login under the app's name": `DATABASE_URL=${system}`,
+        'another host': `DATABASE_URL=${app.replace('@nexgile-staging-db.fly.dev:', '@nexgile-staging-db.example:')}`,
+        'another database': `DATABASE_SYSTEM_URL=${system.replace(':5432/nexgile?', ':5432/postgres?')}`,
+        'a weaker sslmode': `DATABASE_SYSTEM_URL=${system.replace('sslmode=verify-full', 'sslmode=require')}`,
+        'a second parameter': `DATABASE_URL=${app}&options=x`,
+        'two values on one line': `DATABASE_URL=${app} PLATFORM_MASTER_KEY=${key}`,
+      }
+      for (const [name, line] of Object.entries(cases)) expect({ name, allowed: allowed(line) }).toEqual({ name, allowed: false })
+    })
   })
 
   it('security/dependency-exceptions.json is valid today', () => {

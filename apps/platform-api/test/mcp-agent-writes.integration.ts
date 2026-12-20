@@ -824,7 +824,8 @@ describe('AGT-2.2: the proposal tools', () => {
       const sameAsProduct = await call(c, 'propose_document', { type: 'feature', title: 'Checkout', name: productName, markdown: '## Overview\n\nPaying.\n', summary: 's' })
       expect(sameAsProduct.isError ? sameAsProduct.structuredContent : null).toBeNull()
       const taken = await call(c, 'propose_document', { type: 'feature', title: 'Pantry', name: existing, markdown: '## A', summary: 's' })
-      expect([codeOf(taken), messageOf(taken)]).toEqual(['invalid_input', `name: the project has a feature named "${existing}". Choose another name.`])
+      expect(codeOf(taken)).toBe('invalid_input')
+      expect(messageOf(taken)).toStartWith(`name: the project has a feature named "${existing}" already.`)
       expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: '***', markdown: '## A', summary: 's' }))).toBe('invalid_input')
       expect(codeOf(await call(c, 'propose_document', { type: 'feature', title: 'x', name: 'Not A Name', markdown: '## A', summary: 's' }))).toBe('invalid_input')
     })
@@ -839,6 +840,55 @@ describe('AGT-2.2: the proposal tools', () => {
       })
     }
     expect(await shapes()).toEqual(before)
+  })
+
+  test('BRN-1: a name in use sends the agent to its document and a deleted one stays taken; a design that names code only in code spans is told so', async () => {
+    const stamp = Date.now().toString(36)
+    const live = `knowledge-${stamp}`
+    const gone = `archive-${stamp}`
+    const design = `knowledge-${stamp}-design`
+    for (const name of [live, gone]) await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'feature', name, title: name }), f.people.owner.userId)
+    await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'system_design', name: design, title: design, scope: 'module' }), f.people.owner.userId)
+    await w.t.admin`update spec_documents set deleted_at = now() where org_id = ${A} and project_id = ${f.project.id} and name = ${gone}`
+    const turn = await turnOf(f.people.editor)
+    const texts: string[] = []
+    await withTurn(turn, async (c) => {
+      // a real model told only to "choose another name" proposed its created feature again as knowledge-base-knowledge-files
+      const again = await call(c, 'propose_document', { type: 'feature', title: 'Knowledge', name: live, markdown: '## A', summary: 's' })
+      expect([codeOf(again), messageOf(again)]).toEqual([
+        'invalid_input',
+        `name: the project has a feature named "${live}" already. If it is the feature you mean, do not propose it again: read it and suggest your changes to it (suggest_spec_change), and in a guided workflow name it in the state you save (set_workflow_state). Choose another name only for another feature.`,
+      ])
+      const deleted = await call(c, 'propose_document', { type: 'feature', title: 'Archive', name: gone, markdown: '## A', summary: 's' })
+      expect([codeOf(deleted), messageOf(deleted)]).toEqual(['invalid_input', `name: the project had a feature named "${gone}", now deleted, and its name stays taken. Choose another name.`])
+      const designAgain = await call(c, 'propose_document', { type: 'system_design', scope: 'module', title: 'Knowledge design', name: design, markdown: '## A', summary: 's' })
+      expect(codeOf(designAgain)).toBe('invalid_input')
+      expect(messageOf(designAgain)).toStartWith(`name: the project has a document named "${design}" already. If it is the document you mean, do not propose it again:`)
+      for (const [type, markdown] of [
+        // paths in code spans only (a content type is no path)
+        ['system_design', '## Overview\n\nThe module is `src/billing/`; its main file is `src/billing/invoice.ts`, which answers `application/json`.\n'],
+        // one reference outside code is a link: no note
+        ['system_design', '## Overview\n\nThe module is #[[folder:src/billing]]; its main file is `src/billing/invoice.ts`.\n'],
+        // a relative link too
+        ['system_design', '## Overview\n\nIts main file is [invoice.ts](../../src/billing/invoice.ts), also `src/billing/invoice.ts`.\n'],
+        // no path at all
+        ['system_design', '## Overview\n\nInvoices monthly, as `application/json` on `POST /api/v1/invoices`.\n'],
+        // a reference in a code span is no link
+        ['system_design', '## Overview\n\nThe module is `#[[folder:src/billing]]`, its file `src/billing/invoice.ts`.\n'],
+        // only a design links code
+        ['feature', '## Overview\n\nThe code is in `src/billing/invoice.ts`.\n'],
+      ] as const) {
+        const made = await call(c, 'propose_document', { type, ...(type === 'system_design' ? { scope: 'module' } : {}), title: `Billing ${texts.length} ${stamp}`, markdown, summary: 's' })
+        expect(made.isError ? made.structuredContent : null).toBeNull()
+        texts.push(made.content.map((x) => x.text ?? '').join(''))
+      }
+    })
+    const NOTE = 'Note: the design names code only in code spans'
+    expect(texts.map((t) => t.includes(NOTE))).toEqual([true, false, false, false, true, false])
+    expect(texts[0]).toContain(`${NOTE} (\`src/billing/\`, \`src/billing/invoice.ts\`) and links none, and a path in a code span is no link`)
+    expect(texts[0]).toContain('write each path as #[[file:<path>]] or #[[folder:<path>]] in plain text, never in backticks')
+    expect(texts[4]).toContain('(`src/billing/invoice.ts`)')
+    expect((await proposalsOf(turn.messageId)).map((p) => p.documentType)).toEqual(['system_design', 'system_design', 'system_design', 'system_design', 'system_design', 'feature'])
   })
 
   test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email or name; a Viewer, an outsider or no one is refused', async () => {
