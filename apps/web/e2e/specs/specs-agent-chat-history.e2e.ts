@@ -125,6 +125,12 @@ async function noSidewaysScroll(page: Page): Promise<void> {
 }
 
 /** A key the scripted model accepts; nothing secret about it. */
+/**
+ * The name a download is saved under. Playwright's WebKit puts `_` for each space of the name the app gives the file
+ * (#823); Chromium and Firefox keep the spaces. The file's content is checked the same in each.
+ */
+const savedAs = (name: string, browserName: string): string => (browserName === 'webkit' ? name.replaceAll(' ', '_') : name)
+
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
 /** The organisation's shared AI connection, which a question needs (the answers here never reach it). */
@@ -154,7 +160,7 @@ async function setUp(team: SpecsTeam, model: ScriptedModel, key: string): Promis
 }
 
 test.describe('a person’s chat history (AGT-5)', () => {
-  test('grouped by day with the working and unread marks; the menu by keyboard pins, renames, archives and downloads; all of it after a reload', async ({ browser, specsTeam, scriptedModel }) => {
+  test('grouped by day with the working and unread marks; the menu by keyboard pins, renames, archives and downloads; all of it after a reload', async ({ browser, browserName, specsTeam, scriptedModel }) => {
     test.setTimeout(240_000)
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
@@ -292,7 +298,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     const download = page.waitForEvent('download')
     await choose(page, list, answered.chat.id, 'download')
     const file = await download
-    expect(file.suggestedFilename()).toBe('How long is the lockout.md')
+    expect(file.suggestedFilename()).toBe(savedAs('How long is the lockout.md', browserName))
     const markdown = readFileSync(await file.path(), 'utf8')
     expect(markdown.startsWith('# How long is the lockout?\n')).toBe(true)
     const you = markdown.indexOf('## You · ')
@@ -317,7 +323,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(viewerClient.call('specs.agentChats.update', { params: { orgId: team.orgId, chatId: answered.chat.id }, body: { pinned: true } })).rejects.toMatchObject({ status: 404 })
   })
 
-  test('the drawer’s tabs keep the chats opened there; × opens the next; the kill switch leaves the history usable; 320 px', async ({ browser, specsTeam, scriptedModel }) => {
+  test('the drawer’s tabs keep the chats opened there; × opens the next; the kill switch leaves the history usable; 320 px', async ({ browser, browserName, specsTeam, scriptedModel }) => {
     test.setTimeout(240_000)
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
@@ -395,7 +401,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(item(drawer(page), third.chat.id)).toHaveCount(0)
     const download = page.waitForEvent('download')
     await choose(page, drawer(page), second.chat.id, 'download')
-    expect((await download).suggestedFilename()).toBe('Second question.md')
+    expect((await download).suggestedFilename()).toBe(savedAs('Second question.md', browserName))
 
     // 320 px: the drawer fills the screen; the list, a menu and the tabs fit without a sideways scroll
     await page.setViewportSize({ width: 320, height: 640 })
