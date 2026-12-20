@@ -246,7 +246,8 @@ test('delete an organisation from settings: it leaves the switcher; the owners\'
   await confirmDelete.getByRole('button', { name: en('web.settings.general.deleteAction') }).click()
   await expect(page).toHaveURL(`${stack.web}/welcome`)
 
-  const switcher = page.getByRole('button', { name: /^Organisation: / })
+  // It was the session's current organisation, so none is current now: the switcher asks where to work (#816)
+  const switcher = page.getByRole('button', { name: en('web.orgs.switcher.choose'), exact: true })
   await switcher.click()
   await expect(page.getByRole('menu')).toBeVisible()
   await expect(page.getByRole('menu').getByRole('menuitemradio', { name: new RegExp(org.name) })).toHaveCount(0)

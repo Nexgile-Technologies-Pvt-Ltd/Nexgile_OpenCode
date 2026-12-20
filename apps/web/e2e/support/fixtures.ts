@@ -28,7 +28,7 @@
  * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
  */
 import { test as base, expect, type APIRequestContext } from '@playwright/test'
-import type { InvitableRole, PlatformClient } from '@nexgile/platform-client'
+import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -194,6 +194,9 @@ export async function deleteOrg(org: TestOrg): Promise<void> {
   const { request } = await signedInRequestContext(org.owner.email)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
+  } catch (error) {
+    // A test that deletes its organisation and stops before restoring it (#816): it is deleted already
+    if (!isPlatformApiError(error) || error.status !== 404) throw error
   } finally {
     await request.dispose()
   }
