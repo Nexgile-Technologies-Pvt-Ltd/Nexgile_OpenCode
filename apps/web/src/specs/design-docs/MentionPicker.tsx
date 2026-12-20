@@ -332,9 +332,12 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
 
   const choose = (row: Row | undefined) => {
     if (!row) return
+    if (row.type === 'target' && row.target.kind === 'document') return void chooseDocument(row.target)
+    // a choice closes the dialog now too, as Escape does (`cancel`): the editor takes the focus back at once, so a key
+    // typed right after the link is not lost on the page's body (WebKit, " or " after a theme's link, #818)
+    if (ref.current?.open) ref.current.close()
     if (row.type === 'heading') return onChoose(chosen!.target, row.heading)
     if (row.type === 'person') return onChoosePerson?.(row.person)
-    if (row.target.kind === 'document') return void chooseDocument(row.target)
     onChoose(row.target, null)
   }
 

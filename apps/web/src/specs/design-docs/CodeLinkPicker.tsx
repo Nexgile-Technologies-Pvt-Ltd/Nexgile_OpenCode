@@ -24,8 +24,8 @@ import { linksView } from './links-store'
  * Gives the editor the focus back once a picker's modal dialog is gone. While the dialog is open the rest of the page
  * is inert, so focusing the editor from the dialog's own handlers does nothing and the focus ends on the page's body:
  * the next frame, after React has removed the dialog, puts it back with the caret where the link went. A picker that
- * has closed its dialog already (Escape and Cancel in the mention picker) gets the focus back at once, so a key
- * pressed right after it is not lost on the body.
+ * has closed its dialog already (Escape, Cancel and a choice in the mention picker) gets the focus back at once, so a
+ * key pressed right after it is not lost on the body.
  */
 export function focusAfterDialog(editor: Pick<Editor, 'isDestroyed' | 'view'>): void {
   const focus = () => {
