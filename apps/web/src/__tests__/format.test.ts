@@ -197,7 +197,8 @@ describe('the formatters', () => {
   it('are the only ones under apps/web/src: no other file makes an Intl formatter or calls toLocale…', () => {
     const src = join(import.meta.dir, '..')
     const own = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
-      .filter(file => file !== 'format.ts' && !file.split('/').includes('__tests__'))
+      // Bun.Glob gives Windows paths with \, so split on either separator
+      .filter(file => file !== 'format.ts' && !file.split(/[\\/]/).includes('__tests__'))
       .filter(file => /\bnew Intl\.|\.toLocale\w*\(/.test(readFileSync(join(src, file), 'utf8')))
     expect(own).toEqual([])
   })
