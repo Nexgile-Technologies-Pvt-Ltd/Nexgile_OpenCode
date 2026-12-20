@@ -85,6 +85,7 @@ import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
+import { nameTaken } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
@@ -1041,8 +1042,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             const docName = str('name') ?? docNameOf(title)
             if (!docName) throw new Refusal('invalid_input', 'name: give the file name (lower-case letters, digits and dashes): the title has none to make it from.')
             // GRN-1.2: a feature's name is unique among the project's features only (propose.ts)
-            if (type === 'feature' && docs().some((d) => d.kind === 'feature' && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a feature named "${docName}". Choose another name.`)
-            if (type !== 'feature' && docs().some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', `name: the project has a document named "${docName}". Choose another name.`)
+            if (type === 'feature' && docs().some((d) => d.kind === 'feature' && d.name === docName)) throw new Refusal('invalid_input', nameTaken('feature', docName, false))
+            if (type !== 'feature' && docs().some((d) => !d.spec && d.name === docName)) throw new Refusal('invalid_input', nameTaken('document', docName, false))
             // BRN-1.2: a feature goes under another feature, by name
             if (input.parent !== undefined && type !== 'feature') throw new Refusal('invalid_input', 'parent: only a feature document goes under another feature.')
             if (input.parent === docName) throw new Refusal('invalid_input', 'parent: a feature cannot go under itself.')

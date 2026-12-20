@@ -69,6 +69,7 @@ import { addTurnProposal, assigneeNamed, findProposalTarget, isFeatureDocument, 
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
@@ -131,6 +132,37 @@ async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, pla
   }
 }
 
+/**
+ * The refusal of a name in use (GRN-1.2). BRN-1: it sends the agent to the document it means, not to a new name: a real
+ * model told only to "choose another name" proposed a feature it had already proposed and the person had created, as a
+ * second feature under a longer name.
+ */
+export function nameTaken(what: 'feature' | 'document', name: string, deleted: boolean): string {
+  if (deleted) return `name: the project had a ${what} named "${name}", now deleted, and its name stays taken. Choose another name.`
+  return `name: the project has a ${what} named "${name}" already. If it is the ${what} you mean, do not propose it again: read it and suggest your changes to it (suggest_spec_change), and in a guided workflow name it in the state you save (set_workflow_state). Choose another name only for another ${what}.`
+}
+
+/** A path of a repository in a code span: segments with a `/`, ending in a file with an extension or in a `/`. */
+const CODE_PATH = /^[\w@.-]+(?:\/[\w@.-]+)*\/(?:[\w@-][\w@.-]*\.[A-Za-z0-9]{1,8})?$/
+
+/**
+ * BRN-1: what a design proposal's answer adds when the design names repository paths in code spans and links no code
+ * (`#[[file:…]]`, `#[[folder:…]]` or a relative link outside code): a path in a code span is no link, so the Code coverage
+ * panel and the link check do not read it. A real model wrote nine of its 28 designs so, though the Reverse engineering
+ * skill says not to; told at once, it can propose the design again. Empty when the design links anything or names no path.
+ */
+export function codeSpanPathsNote(markdown: string): string {
+  const paths = [...new Set([...markdown.matchAll(/`([^`\s]+)`/g)].map((m) => m[1]!).filter((p) => CODE_PATH.test(p)))]
+  if (paths.length === 0) return ''
+  try {
+    if (linksOfMarkdown(markdown, 'system_design').length > 0) return ''
+  } catch {
+    return ''
+  }
+  const named = `${paths.slice(0, 3).map((p) => `\`${p}\``).join(', ')}${paths.length > 3 ? ', …' : ''}`
+  return ` Note: the design names code only in code spans (${named}) and links none, and a path in a code span is no link: the Code coverage panel and the link check do not read it. Where that code exists, write each path as #[[file:<path>]] or #[[folder:<path>]] in plain text, never in backticks, and propose the design again under the same name in this answer, telling the person to create only the later one.`
+}
+
 /** A project document's file name from its title: lower-case letters, digits and dashes (null when nothing is left). */
 export function docNameOf(title: string): string | null {
   const name = title
@@ -189,11 +221,18 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   if (sections.length > SPECS_MCP_LIMITS.proposalSections) {
     throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
   }
-  return propose(deps, ctx, 'propose_document', place, async (tx) => {
-    const made = await documentProposal(tx)
-    await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
-    return made
-  })
+  return propose(
+    deps,
+    ctx,
+    'propose_document',
+    place,
+    async (tx) => {
+      const made = await documentProposal(tx)
+      await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+      return made
+    },
+    async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : ''),
+  )
 
   async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
@@ -225,10 +264,11 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     // GRN-1.2: a feature's name is unique among the project's features only (0012's index, deleted ones included)
     const feature = input.type === 'feature'
     if (input.parent === name) throw new McpToolFailure('invalid_input', 'parent: a feature cannot go under itself.')
-    const taken = await tx.named('mcp.propose.doc_name')`
-      select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
-        and (${!feature} or kind = 'feature')`
-    if (taken.length > 0) throw new McpToolFailure('invalid_input', feature ? `name: the project has a feature named "${name}". Choose another name.` : `name: the project has a document named "${name}". Choose another name.`)
+    const taken = await tx.named('mcp.propose.doc_name')<{ deleted: boolean }>`
+      select deleted_at is not null as deleted from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
+        and (${!feature} or kind = 'feature')
+      order by deleted_at is not null limit 1`
+    if (taken.length > 0) throw new McpToolFailure('invalid_input', nameTaken(feature ? 'feature' : 'document', name, taken[0]!.deleted))
     return {
       ...base,
       documentType: input.type,

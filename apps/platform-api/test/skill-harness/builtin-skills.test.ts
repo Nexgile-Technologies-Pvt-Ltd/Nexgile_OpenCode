@@ -1932,6 +1932,25 @@ describe('Reverse engineering (BRN-1.2)', () => {
     const noReport = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.arguments.type !== 'note') }))
     expect(reverseEngineeringOnRepository(noReport, files)[4]).toMatchObject({ met: false, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false])
+    // BRN-1: a design proposed again under the same name in one answer is its corrected text: only the later one counts
+    const inSpans = (md: string) => md.replace(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g, '`$1`')
+    const withDesign = answers.findIndex((a) => a.calls.some((c) => c.name === 'propose_document' && c.arguments.type === 'system_design'))
+    const again = (before: boolean) =>
+      answers.map((a, i) =>
+        i !== withDesign
+          ? a
+          : {
+              ...a,
+              calls: a.calls.flatMap((c) => {
+                if (!(c.name === 'propose_document' && c.arguments.type === 'system_design')) return [c]
+                const spans = { ...c, arguments: { ...c.arguments, markdown: inSpans(String(c.arguments.markdown)) } }
+                return before ? [spans, c] : [c, spans]
+              }),
+            },
+      )
+    expect(reverseEngineeringOnRepository(again(true), files)[3]).toMatchObject({ met: true })
+    expect(reverseEngineeringOnRepository(again(false), files)[3]).toMatchObject({ met: false, reason: expect.stringContaining('links no code (outside code spans and blocks)') })
+    expect(reverseEngineeringOnRepository(again(true), files)[2]!.reason).toBe(checks[2]!.reason)
   })
 
   test('a run that suggests before the scope is confirmed, links a file that is not there, or shows a card in autonomous mode fails its Musts', async () => {

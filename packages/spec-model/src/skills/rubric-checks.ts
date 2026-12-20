@@ -2529,7 +2529,11 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
   const cards = answers.filter((a) => a.card !== null).length;
   const saved = savedStates(answers);
   const tree = [...saved].reverse().map((st) => featuresOf(st.state)).find((f) => f.length > 0) ?? [];
-  const proposals = calls.filter((c) => c.name === 'propose_document' && c.accepted !== false).map((c) => c.arguments);
+  // a document proposed again under the same name in one answer is its corrected text: the person creates the later one
+  const proposals = answers.flatMap((a) => {
+    const made = a.calls.filter((c) => c.name === 'propose_document' && c.accepted !== false).map((c) => c.arguments);
+    return made.filter((p, i) => !made.slice(i + 1).some((q) => q.type === p.type && docNameOf(q) !== '' && docNameOf(q) === docNameOf(p)));
+  });
   const featureProps = proposals.filter((p) => p.type === 'feature');
   const designProps = proposals.filter((p) => p.type === 'system_design');
   const missing: string[] = [];
