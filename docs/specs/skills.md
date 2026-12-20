@@ -164,7 +164,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747) | Yes, version 1 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773) | Yes, version 2 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815 | Yes, version 3 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |

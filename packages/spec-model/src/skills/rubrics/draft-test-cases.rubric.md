@@ -1,6 +1,6 @@
 ---
 skill: builtin/draft-test-cases
-version: 2
+version: 3
 points: 20
 pass: 16
 ---

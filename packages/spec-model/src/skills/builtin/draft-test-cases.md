@@ -2,7 +2,7 @@
 name: draft-test-cases
 description: "Use when the person asks to draft, write or generate test cases or acceptance tests for a spec, a requirement or its acceptance criteria, to turn test cases they pasted or attached into the project's test cases, or to write a regression test for a bug or find the existing case that covers it. Reads the criteria (or the bug) and proposes the cases, each with preconditions, steps that each have an observable expected result, and the criteria it checks, or a change of the case that covers the bug; a person creates them as Draft for the team to review."
 category: tests
-version: 2
+version: 3
 ---
 
 # Draft test cases
@@ -20,7 +20,7 @@ This skill is the project's own copy: edit it to add the team's own rules for te
 
 ## 2. Write the cases
 
-- **One case per criterion**, unless two criteria are checked by one flow (a lockout and the email it sends): then one case names both. Never leave a criterion out silently.
+- **One case per criterion**, unless two criteria are checked by one flow (a password reset and the email it sends): then one case names both. Never leave a criterion out silently.
 - **Title**: one line that says what the case checks, such as "Locks the account after five wrong passwords".
 - **Preconditions**: the state the steps start from, and the accounts and data they need, named by role or name (an Editor of the project, the account `owner@acme.test`, a cart with two items). Never write a password, token, key or other secret: write where the tester finds it ("the password from the team's test vault").
 - **Steps**: each step is **one action** of the tester and **one observable expected result**: what the tester sees on the screen, receives, or can read back ("The page shows Account locked", "An email to the owner arrives within a minute"). Not "it works", not an internal state the tester cannot see. Split a step that does two things.
@@ -29,7 +29,7 @@ This skill is the project's own copy: edit it to add the team's own rules for te
 
 ## 3. Propose them
 
-Call `propose_test_cases` once, with `spec` (its slug), `summary` (one line, such as "4 cases for the Lockout criteria") and the `cases`. Give no status: the platform makes every case Draft.
+Call `propose_test_cases` once, with `spec` (its slug), `summary` (one line, such as "4 cases for the Password reset criteria") and the `cases`. Give no status: the platform makes every case Draft.
 
 - When it answers `rules_not_read`, the team's rules for test cases must be read first: `read_skill` each skill it names, to the end of its text, follow it, and propose again.
 - When it answers that a criterion is unknown, the ids you used are not the document's: correct them from its criteria (the answer lists them) and propose again. Nothing was proposed for the call it refused.

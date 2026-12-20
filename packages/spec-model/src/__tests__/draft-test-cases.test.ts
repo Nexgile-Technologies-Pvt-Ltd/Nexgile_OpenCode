@@ -52,10 +52,10 @@ const LOCKOUT = [
 const step = (action: string, expected: string) => ({ action, expected });
 
 describe('the built-in skill', () => {
-  it('is in the catalogue after the writing rules: not protected, category tests, version 2, a valid skill', () => {
+  it('is in the catalogue after the writing rules: not protected, category tests, version 3, a valid skill', () => {
     expect(BUILTIN_SKILLS.find((s) => s.source === DRAFT_TEST_CASES_SOURCE)).toBe(skill);
     expect(builtinSkillOf(DRAFT_TEST_CASES_SOURCE)).toBe(skill);
-    expect(skill).toMatchObject({ name: DRAFT_TEST_CASES_NAME, title: 'Draft test cases', category: 'tests', version: 2, protected: false });
+    expect(skill).toMatchObject({ name: DRAFT_TEST_CASES_NAME, title: 'Draft test cases', category: 'tests', version: 3, protected: false });
     expect(BUILTIN_SKILLS.indexOf(skill)).toBeGreaterThanOrEqual(3);
     expect(skillIssues(readSkillFrontMatter(skill.markdown))).toEqual([]);
     // the copy a project gets has no `version` line (the row records it)
