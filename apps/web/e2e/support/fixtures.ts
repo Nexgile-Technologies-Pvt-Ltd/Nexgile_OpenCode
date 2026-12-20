@@ -23,7 +23,8 @@
  *   `NEXGILE_E2E_MODEL_API_KEY`) reached the same way as `scriptedModel`; skips without the key.
  * - `consoleGuard`, `requestGuard`, `cspGuard`: automatic; they fail a test on a console error, a
  *   request to another origin or a Content-Security-Policy violation of the app (`guards.ts`, WEB-10),
- *   unless the test allows it.
+ *   unless the test allows it. `consoleGuard`'s page also loads again by itself when a runner's network
+ *   change cut its app short (`rescueCutLoads`, `load.ts`), as each `specsTeam` member's page does.
  *
  * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
  */
@@ -40,6 +41,7 @@ import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
+import { rescueCutLoads } from './load.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
@@ -418,7 +420,10 @@ export const test = base.extend<Fixtures>({
 
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)
+    // A load a runner's network change cut short loads again, however the test opened it (load.ts)
+    const stopRescue = rescueCutLoads(page, { guard })
     await use(guard)
+    stopRescue()
     guard.check()
   }, { auto: true }],
 

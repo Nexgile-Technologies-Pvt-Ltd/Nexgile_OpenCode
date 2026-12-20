@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
-import { CUT_IMPORT, gotoReady, loadUntilShown, NETWORK_CHANGED } from '../load.ts'
+import { CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
 
 const failed = (url: string, errorText: string) => ({ url: () => url, failure: () => ({ errorText }) })
 
@@ -223,5 +223,181 @@ describe('loadUntilShown', () => {
   it('passes on an error of the load that is not the network change', async () => {
     const { page: p, ready } = page()
     await expect(loadUntilShown(p, async () => { throw new Error('the button is disabled') }, ready, fast)).rejects.toThrow('the button is disabled')
+  })
+})
+
+/**
+ * `rescueCutLoads` with a stand-in page at `/o/acme/specs`: its app started or not (`NOT_STARTED`), its main frame and
+ * an iframe, and the reloads it was asked for.
+ */
+describe('rescueCutLoads', () => {
+  const MAIN = { name: 'main' }
+  const IFRAME = { name: 'preview' }
+  const request = (url: string, options: { errorText?: string; type?: string; frame?: object | 'none' } = {}) => ({
+    url: () => url,
+    failure: () => ({ errorText: options.errorText ?? NETWORK_CHANGED }),
+    resourceType: () => options.type ?? 'script',
+    frame: () => {
+      if (options.frame === 'none') throw new Error('Service Worker requests do not have an associated frame.')
+      return options.frame ?? MAIN
+    },
+  })
+  const settle = () => new Promise(resolve => setTimeout(resolve, 80))
+  const fast = { settleMs: 20, log }
+
+  function page(state: { started: boolean } = { started: false }) {
+    const emitter = new EventEmitter()
+    const seen = { reloads: 0, looks: 0, url: 'http://localhost:5180/o/acme/specs' }
+    const p = Object.assign(emitter, {
+      url: () => seen.url,
+      mainFrame: () => MAIN,
+      async evaluate(script: string) {
+        expect(script).toBe(NOT_STARTED)
+        seen.looks++
+        return !state.started
+      },
+      async reload() {
+        seen.reloads++
+        return null
+      },
+    })
+    return { page: p as unknown as Page, emitter, seen, state }
+  }
+  const guard = () => {
+    const allowed: RegExp[] = []
+    return { allowed, allow: (pattern: RegExp) => { allowed.push(pattern) } }
+  }
+
+  it('loads a page whose app did not start again once its modules were cut, allows the cut import, and logs the first', async () => {
+    const { page: p, emitter, seen } = page()
+    const g = guard()
+    lines.length = 0
+    const stop = rescueCutLoads(p, { ...fast, guard: g })
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    emitter.emit('requestfailed', request('http://localhost:5180/shell/ShellApp.tsx'))
+    expect(seen.reloads).toBe(0)
+    await settle()
+    expect(seen.reloads).toBe(1)
+    expect(g.allowed).toEqual([CUT_IMPORT])
+    expect(lines).toEqual([`[web-e2e] http://localhost:5180/o/acme/specs: the app did not start after 2 module request(s) failed with ${NETWORK_CHANGED} (http://localhost:5180/main.tsx), so it loads again`])
+    stop()
+  })
+
+  it('loads a started page again when a cut import threw into it (the shell\'s error boundary), before or after the cut', async () => {
+    for (const errorFirst of [false, true]) {
+      const { page: p, emitter, seen } = page({ started: true })
+      lines.length = 0
+      const stop = rescueCutLoads(p, fast)
+      const error = new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/specs/routes.tsx')
+      if (errorFirst) emitter.emit('pageerror', error)
+      emitter.emit('requestfailed', request('http://localhost:5180/specs/routes.tsx'))
+      if (!errorFirst) emitter.emit('pageerror', error)
+      await settle()
+      expect(seen.reloads).toBe(1)
+      expect(lines).toEqual([`[web-e2e] http://localhost:5180/o/acme/specs: the app did not load a page after 1 module request(s) failed with ${NETWORK_CHANGED} (http://localhost:5180/specs/routes.tsx), so it loads again`])
+      stop()
+    }
+  })
+
+  it('leaves a page whose app started, and every other failure: an API call, another error, an iframe, a worker', async () => {
+    const started = page({ started: true })
+    const stopStarted = rescueCutLoads(started.page, fast)
+    started.emitter.emit('requestfailed', request('http://localhost:5180/specs/routes.tsx'))
+    await settle()
+    expect(started.seen).toMatchObject({ looks: 1, reloads: 0 })
+    stopStarted()
+
+    const { page: p, emitter, seen } = page()
+    const g = guard()
+    const stop = rescueCutLoads(p, { ...fast, guard: g })
+    emitter.emit('requestfailed', request('http://localhost:5180/api/v1/me', { type: 'fetch' }))
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx', { errorText: 'net::ERR_CONNECTION_REFUSED' }))
+    emitter.emit('requestfailed', request('http://localhost:5181/frame.js', { frame: IFRAME }))
+    emitter.emit('requestfailed', request('http://localhost:5180/sw.js', { frame: 'none' }))
+    await settle()
+    expect(seen).toMatchObject({ looks: 0, reloads: 0 })
+    expect(g.allowed).toEqual([])
+    stop()
+  })
+
+  it('leaves the page to gotoReady and loadUntilShown while they load it, and forgets cuts of a document the page left', async () => {
+    const { page: p, emitter, seen } = page()
+    const stop = rescueCutLoads(p, fast)
+    const release = holdRescue(p)
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    await settle()
+    release()
+    release() // a second call changes nothing
+    expect(seen).toMatchObject({ looks: 0, reloads: 0 })
+
+    // cut, then the test opened another page before the rescue looked
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    emitter.emit('framenavigated', IFRAME) // an iframe's navigation keeps them
+    emitter.emit('framenavigated', MAIN)
+    await settle()
+    expect(seen).toMatchObject({ looks: 0, reloads: 0 })
+
+    // held while the rescue looks: it does not reload
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const hold = holdRescue(p)
+    await settle()
+    hold()
+    expect(seen.reloads).toBe(0)
+    stop()
+  })
+
+  it('does not reload a page that went elsewhere while it looked', async () => {
+    const { page: p, emitter, seen } = page()
+    const original = p.evaluate.bind(p)
+    ;(p as unknown as { evaluate: (s: string) => Promise<boolean> }).evaluate = async (script: string) => {
+      seen.url = 'http://localhost:5180/o/acme/agents'
+      return original(script) as Promise<boolean>
+    }
+    const stop = rescueCutLoads(p, fast)
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    await settle()
+    expect(seen).toMatchObject({ looks: 1, reloads: 0 })
+    stop()
+  })
+
+  it('reloads at most `reloads` times in a row, until the test loads a page itself; stop takes its listeners off and drops a pending look', async () => {
+    const { page: p, emitter, seen } = page()
+    // as Chromium does: the rescue's own reload navigates the main frame
+    const reload = p.reload.bind(p)
+    ;(p as unknown as { reload: () => Promise<unknown> }).reload = async () => {
+      emitter.emit('framenavigated', MAIN)
+      return reload()
+    }
+    lines.length = 0
+    const stop = rescueCutLoads(p, { ...fast, reloads: 2 })
+    for (let i = 0; i < 3; i++) {
+      emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+      await settle()
+    }
+    expect(seen.reloads).toBe(2)
+    expect(lines).toHaveLength(2)
+    emitter.emit('framenavigated', MAIN) // the test's own goto
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    await settle()
+    expect(seen.reloads).toBe(3)
+
+    const other = page()
+    const stopOther = rescueCutLoads(other.page, fast)
+    other.emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    stopOther()
+    await settle()
+    expect(other.seen).toMatchObject({ looks: 0, reloads: 0 })
+    for (const event of ['requestfailed', 'pageerror', 'framenavigated']) expect(other.emitter.listenerCount(event)).toBe(0)
+    stop()
+  })
+
+  it('a reload that fails (the page closed) is no error of the test', async () => {
+    const { page: p, emitter } = page()
+    ;(p as unknown as { reload: () => Promise<null> }).reload = async () => { throw new Error('Target page, context or browser has been closed') }
+    const stop = rescueCutLoads(p, fast)
+    emitter.emit('requestfailed', request('http://localhost:5180/main.tsx'))
+    await settle()
+    stop()
   })
 })

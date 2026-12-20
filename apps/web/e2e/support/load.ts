@@ -12,9 +12,25 @@
  *
  * Plain module (Playwright's types only), so `bun test` checks it with a stand-in page.
  */
-import type { Locator, Page, Request } from '@playwright/test'
+import type { Frame, Locator, Page, Request } from '@playwright/test'
 
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED'
+
+/** Pages a helper of this file is loading now (`gotoReady`, `loadUntilShown`): `rescueCutLoads` leaves their cuts to it. */
+const held = new WeakMap<Page, number>()
+
+/** Holds `rescueCutLoads` off `page` until the returned function is called (`gotoReady` and `loadUntilShown` do). */
+export function holdRescue(page: Page): () => void {
+  held.set(page, (held.get(page) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const left = (held.get(page) ?? 1) - 1
+    if (left > 0) held.set(page, left)
+    else held.delete(page)
+  }
+}
 
 /**
  * Whether a load failed as a whole because the network changed: its error names `net::ERR_NETWORK_CHANGED`, or it was
@@ -47,6 +63,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
     if (request.failure()?.errorText === NETWORK_CHANGED) cut.push(request.url())
   }
   page.on('requestfailed', onFailed)
+  const release = holdRescue(page)
   try {
     for (let load = 0; ; load++) {
       cut.length = 0
@@ -62,6 +79,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
     }
   } finally {
     page.off('requestfailed', onFailed)
+    release()
   }
 }
 
@@ -113,6 +131,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     cut.push({ url: page.url(), module: true, at: Date.now() })
   })
   page.on('requestfailed', onFailed)
+  const release = holdRescue(page)
   try {
     await run(load)
     for (let loads = 1; ; loads++) {
@@ -134,5 +153,101 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     }
   } finally {
     page.off('requestfailed', onFailed)
+    release()
+  }
+}
+
+export interface RescueOptions {
+  /** The page's console guard: it allows `CUT_IMPORT` once the page loads again. */
+  guard?: { allow(pattern: RegExp): void }
+  /** How long after the last module cut short the page is looked at (default 2 s). */
+  settleMs?: number
+  /** Loads again at most this many times in a row: a load of the test's own (a `goto`, a click to another page) starts the count again (default 4). */
+  reloads?: number
+  /** Where a new load is announced (default `console.log`). */
+  log?: (line: string) => void
+}
+
+/** Whether the app did not start: index.html's start-up loader is still in the page (main.tsx replaces it). */
+export const NOT_STARTED = "document.getElementById('_loader') !== null"
+
+/**
+ * Every page of the suite (`consoleGuard`'s page, each `specsTeam` member's): a load the machine's network change cut
+ * short loads again, wherever the test loaded it from. Most tests open a page with a plain `page.goto`, and when a
+ * runner container's Docker network came or went during it, a module of the app failed with `net::ERR_NETWORK_CHANGED`:
+ * the app never started ("Nexgile Code is taking a long time to start", BRN-1.2's chat in CI on 20 Dec), or a lazily
+ * loaded page threw "Failed to fetch dynamically imported module" into the shell's error boundary ("Something went
+ * wrong", BRN-7's document). The test then waited out its timeout. So `settleMs` after the last module of the page's
+ * own frame was cut short, if the app has not started (`NOT_STARTED`) or a cut import threw, the page is loaded again
+ * (`page.reload()`, at most `reloads` times in a row), `guard` lets `CUT_IMPORT` through, and the new load is logged with the
+ * first address cut short. Nothing happens while `gotoReady` or `loadUntilShown` loads the page (they reload it
+ * themselves), when the page went elsewhere since (a navigation of its main frame forgets the cuts before it), or
+ * for any other failure. Returns the function that stops it.
+ */
+export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => void {
+  const settleMs = options.settleMs ?? 2_000
+  const log = options.log ?? ((line: string) => console.log(line))
+  const most = options.reloads ?? 4
+  let left = most
+  /** The rescue's own reload is under way: its navigation does not start the count again. */
+  let reloading = false
+  let cut: string[] = []
+  /** When a cut import last threw: the page's error may come just before or after the request's failure. */
+  let importThrewAt = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  const mainFrameOf = (request: Request): boolean => {
+    try {
+      return request.frame() === page.mainFrame()
+    } catch {
+      return false // a service worker's request has no frame
+    }
+  }
+  const look = async () => {
+    timer = undefined
+    const first = cut[0]
+    const count = cut.length
+    const threw = importThrewAt > 0 && Date.now() - importThrewAt <= settleMs + 5_000
+    cut = []
+    importThrewAt = 0
+    if (stopped || held.has(page) || left <= 0 || first === undefined) return
+    const url = page.url()
+    const stalled = threw || await page.evaluate(NOT_STARTED).then(Boolean, () => false)
+    if (!stalled || stopped || held.has(page) || page.url() !== url) return
+    left--
+    options.guard?.allow(CUT_IMPORT)
+    log(`[web-e2e] ${url}: the app did not ${threw ? 'load a page' : 'start'} after ${count} module request(s) failed with ${NETWORK_CHANGED} (${first}), so it loads again`)
+    reloading = true
+    await page.reload().catch(() => {})
+    reloading = false
+  }
+  const onFailed = (request: Request) => {
+    if (stopped || held.has(page) || request.failure()?.errorText !== NETWORK_CHANGED || request.resourceType() !== 'script' || !mainFrameOf(request)) return
+    cut.push(request.url())
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => { void look() }, settleMs)
+  }
+  const onError = (error: Error) => {
+    if (CUT_IMPORT.test(`${error.name}: ${error.message}`)) importThrewAt = Date.now()
+  }
+  // A new document of the page (the test went elsewhere): what was cut belonged to the one before
+  const onNavigated = (frame: Frame) => {
+    if (frame !== page.mainFrame()) return
+    if (reloading) reloading = false
+    else left = most
+    if (cut.length === 0) return
+    cut = []
+    if (timer) clearTimeout(timer)
+    timer = undefined
+  }
+  page.on('requestfailed', onFailed)
+  page.on('pageerror', onError)
+  page.on('framenavigated', onNavigated)
+  return () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+    page.off('requestfailed', onFailed)
+    page.off('pageerror', onError)
+    page.off('framenavigated', onNavigated)
   }
 }
