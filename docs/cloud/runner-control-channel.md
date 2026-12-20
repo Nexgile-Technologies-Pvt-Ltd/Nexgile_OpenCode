@@ -464,7 +464,9 @@ and `specs:agentChatEvent` (a turn's text as it comes, then its end), each only 
 final screenshot), `specs:cancelTestExecution` stops it, `specs:testExecutionEvidence` reads its recording and
 screenshot in parts (base64, at most 4 MiB each), `specs:releaseTestExecutionEvidence` deletes them once stored and
 `specs:closeTestRun` ends the run's session; `specs:testExecutionFinished` brings each execution's end and its evidence
-list, only to the connection that asked (`packages/shared/src/specs/test-execution-runner.ts`).
+list, only to the connection that asked (`packages/shared/src/specs/test-execution-runner.ts`). For #793's Test
+accounts tab, `specs:testAccountsFile` reads the agent workspace's `.nexgile/browser.json` (its content, sha256 and the
+accounts and secret names it uses, never a value) so that a project admin can approve it.
 
 HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
 `threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no

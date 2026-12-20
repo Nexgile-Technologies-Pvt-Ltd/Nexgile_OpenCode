@@ -47,6 +47,7 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  TEST_ACCOUNT_LIMITS,
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
   TEST_BUG_LIMITS,
@@ -237,6 +238,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testRuns.agentRunGet', 'TST-4'],
   ['specs.testRuns.agentRun', 'TST-4'],
   ['specs.testRuns.agentRunStop', 'TST-4'],
+  ['specs.testAccounts.*', 'TST-4'],
   ['specs.testExecutions.*', 'TST-3'],
   ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
@@ -1098,6 +1100,15 @@ function testAgentRows(c: PlatformConfig): Limit[] {
     { what: 'Agent runs queued or running', key: 'spec project', limit: '1', window: 'at once', over: '409 `agent_run_active` (`details.agentRunId`, `details.runId`)', owner: 'TST-4' },
     { what: 'Setup notes of an agent run', key: 'agent run', limit: `${num(TEST_AGENT_LIMITS.notesChars)} characters`, window: '—', over: '422 `invalid_agent_run` (`details.field`: `notes`)', owner: 'TST-4' },
     { what: "Evidence files one turn's `record_test_result` names", key: 'turn', limit: num(TEST_AGENT_EVIDENCE_PER_TURN), window: '—', over: 'the call is refused as invalid input; nothing is recorded', owner: 'TST-4' },
+    { what: 'Test account values a project keeps (#793)', key: 'spec project', limit: num(TEST_ACCOUNT_LIMITS.secretsPerProject), window: '—', over: '422 `invalid_test_account` (`details.rule`: `too_many`)', owner: 'TST-4' },
+    {
+      what: 'One test account value and its name (#793)',
+      key: 'value',
+      limit: `${num(TEST_ACCOUNT_LIMITS.valueBytes)} bytes; a name of ${num(TEST_ACCOUNT_LIMITS.keyChars)} characters (letters, digits, \`.\`, \`_\`, \`-\`)`,
+      window: '—',
+      over: '422 `invalid_test_account` (`details.rule`: `value_bytes`); 400 `validation_failed` for the name',
+      owner: 'TST-4',
+    },
   ]
 }
 

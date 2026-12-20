@@ -427,12 +427,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
-| `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.testAccounts.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.testAccounts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.testAccounts.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.testAccounts.setSecret` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.setSecret` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testBugs.attachments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.comment` (POST /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
 | `specs.testBugs.comments` (GET /api/v1/orgs/:orgId/test-bugs/:bugId/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-5 |
@@ -939,6 +939,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agent runs queued or running | spec project | 1 | at once | 409 `agent_run_active` (`details.agentRunId`, `details.runId`) | TST-4 |
 | Setup notes of an agent run | agent run | 4,000 characters | — | 422 `invalid_agent_run` (`details.field`: `notes`) | TST-4 |
 | Evidence files one turn's `record_test_result` names | turn | 6 | — | the call is refused as invalid input; nothing is recorded | TST-4 |
+| Test account values a project keeps (#793) | spec project | 200 | — | 422 `invalid_test_account` (`details.rule`: `too_many`) | TST-4 |
+| One test account value and its name (#793) | value | 4,096 bytes; a name of 100 characters (letters, digits, `.`, `_`, `-`) | — | 422 `invalid_test_account` (`details.rule`: `value_bytes`); 400 `validation_failed` for the name | TST-4 |
 | Bugs (not deleted) | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `bugs_per_project`) | TST-5 |
 | A bug's title, description and decline reason | bug | 300, 20,000 and 2,000 characters | — | 422 `invalid_test_bug` naming the field; nothing is stored | TST-5 |
 | Work items a bug is planned in | bug | 20 | — | 422 `limit_reached` (`details.limit`: `work_items_per_bug`) | TST-5 |

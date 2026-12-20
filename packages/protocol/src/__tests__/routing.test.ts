@@ -117,9 +117,10 @@ describe('test agent channels (TST-4)', () => {
     RPC_CHANNELS.specs.TEST_EXECUTION_EVIDENCE,
     RPC_CHANNELS.specs.RELEASE_TEST_EXECUTION_EVIDENCE,
     RPC_CHANNELS.specs.CLOSE_TEST_RUN,
+    RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE,
   ]
 
-  test('the six channels have the names platform-api calls', () => {
+  test('the seven channels have the names platform-api calls (#793 adds the browser file read)', () => {
     expect(channels).toEqual([
       'specs:runTestExecution',
       'specs:cancelTestExecution',
@@ -127,6 +128,7 @@ describe('test agent channels (TST-4)', () => {
       'specs:testExecutionEvidence',
       'specs:releaseTestExecutionEvidence',
       'specs:closeTestRun',
+      'specs:testAccountsFile',
     ])
   })
 
