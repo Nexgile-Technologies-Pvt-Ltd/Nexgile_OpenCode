@@ -16,6 +16,16 @@ import type { Locator, Page, Request } from '@playwright/test'
 
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED'
 
+/**
+ * Whether a load failed as a whole because the network changed: its error names `net::ERR_NETWORK_CHANGED`, or it was
+ * the next load, which Chromium's own error page for the load cut short interrupted ("… is interrupted by another
+ * navigation to \"chrome-error://chromewebdata/\"", seen in a Specs journey's sign-in while Docker networks came and
+ * went).
+ */
+export function loadCut(error: unknown): boolean {
+  return error instanceof Error && (error.message.includes(NETWORK_CHANGED) || error.message.includes('interrupted by another navigation to "chrome-error://'))
+}
+
 export interface GotoReadyOptions {
   /** Further loads after the first, when a load was cut short (default 2). */
   reloads?: number
@@ -45,7 +55,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
         await ready()
         return
       } catch (error) {
-        const documentCut = error instanceof Error && error.message.includes(NETWORK_CHANGED)
+        const documentCut = loadCut(error)
         if ((!documentCut && cut.length === 0) || load >= reloads) throw error
         log(`[web-e2e] ${url}: ${documentCut ? 'the page' : `${cut.length} request(s)`} failed with ${NETWORK_CHANGED} (${cut[0] ?? url}), so it loads again`)
       }
@@ -99,7 +109,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     if (request.failure()?.errorText === NETWORK_CHANGED) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
   const run = (step: () => Promise<unknown>) => step().catch((error: unknown) => {
-    if (!(error instanceof Error && error.message.includes(NETWORK_CHANGED))) throw error
+    if (!loadCut(error)) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
   })
   page.on('requestfailed', onFailed)

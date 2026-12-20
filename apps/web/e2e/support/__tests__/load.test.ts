@@ -72,6 +72,34 @@ describe('gotoReady', () => {
     expect(lines).toEqual([`[web-e2e] /inbox: the page failed with ${NETWORK_CHANGED} (/inbox), so it loads again`])
   })
 
+  it("loads again when Chromium's error page for the load cut short interrupts the next load", async () => {
+    let n = 0
+    const { page, visited } = standIn([])
+    const original = page.goto.bind(page)
+    page.goto = (async (url: string) => {
+      await original(url)
+      n++
+      if (n === 1) throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/o/acme/specs`)
+      if (n === 2) throw new Error('page.goto: Navigation to "http://localhost:5180/o/acme/specs" is interrupted by another navigation to "chrome-error://chromewebdata/"')
+      return null
+    }) as Page['goto']
+    lines.length = 0
+    await gotoReady(page, '/o/acme/specs', async () => {}, { log })
+    expect(visited).toEqual(['/o/acme/specs', '/o/acme/specs', '/o/acme/specs'])
+    expect(lines).toHaveLength(2)
+  })
+
+  it('an interruption by another page of the app is not a cut: it fails at once', async () => {
+    const { page, visited } = standIn([])
+    page.goto = (async (url: string) => {
+      visited.push(url)
+      throw new Error('page.goto: Navigation to "http://localhost:5180/inbox" is interrupted by another navigation to "http://localhost:5180/sign-in"')
+    }) as Page['goto']
+    const error = await gotoReady(page, '/inbox', async () => {}, { log }).catch((e: Error) => e)
+    expect((error as Error).message).toContain('/sign-in')
+    expect(visited).toEqual(['/inbox'])
+  })
+
   it('gives up after two more loads, with the last error', async () => {
     const cut = (p: EventEmitter) => { p.emit('requestfailed', failed('http://localhost:5180/src/main.tsx', NETWORK_CHANGED)) }
     const { page, emitter, visited } = standIn([cut, cut, cut, cut])
