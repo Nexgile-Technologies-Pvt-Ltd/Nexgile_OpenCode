@@ -608,6 +608,12 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
   const withTools = (extra: Record<string, unknown> = {}) => request({ mcp: { url: MCP_URL, token: TOKEN }, ...extra })
   /** The source's bearer token, read from the credential store itself (the folder may be gone). */
   const storedToken = async (slug = SLUG) => (await getCredentialManager().get({ type: 'source_bearer', workspaceId: basename(root), sourceId: slug }))?.value ?? null
+  /**
+   * The job's folder (#835): a runner is Linux and is sent a POSIX path, so a request with a Windows temporary folder
+   * is refused before any job. On Windows the job runs with no folder: its source, session and permissions are the same.
+   */
+  const POSIX_FOLDER = process.platform !== 'win32'
+  const jobFolder = () => (POSIX_FOLDER ? { workingDirectory: checkout } : {})
   /** The source is removed after the session, right after the result's push. */
   const sourceGone = async (slug = SLUG) => {
     const until = Date.now() + 3000
@@ -627,7 +633,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
         t.finish(REPLY)
       }, 10)
     })
-    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools({ workingDirectory: checkout }))
+    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools(jobFolder()))
     expect(ack).toEqual({ sessionId: 's1', toolsReachable: true })
     expect(h.probes).toEqual([{ url: MCP_URL, token: TOKEN, timeoutMs: AGENT_JOB_PROBE_MS }])
     expect(AGENT_JOB_PROBE_MS).toBe(5000)
@@ -642,7 +648,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
         // its own source only: not the workspace's defaults (github, linear)
         enabledSourceSlugs: [SLUG],
         memoryEnabled: false,
-        workingDirectory: checkout,
+        workingDirectory: POSIX_FOLDER ? checkout : 'none',
       },
       internal: { emitCreatedEvent: false },
     }])
@@ -687,7 +693,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
         t.finish(REPLY)
       }, 10)
     })
-    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools({ workingDirectory: checkout }))
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools(jobFolder()))
     await h.finished()
     for (const tool of ['read_knowledge_file', 'view_knowledge_image', 'search_knowledge', 'read_spec_document', 'list_spec_documents', 'search_specs', 'list_work_items', 'get_work_item']) {
       expect(decisions[`mcp__${SLUG}__${tool}`], tool).toBe(true)
