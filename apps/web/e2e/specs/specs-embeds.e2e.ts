@@ -339,10 +339,16 @@ test('a 20 MB MP4 uploads past an image\'s 10 MB and plays from object storage, 
   const plays = async (page: Page) => {
     const player = embed(page, 'video').locator('video[data-embed-video]')
     await expect(player).toHaveAttribute('controls', '')
-    await player.evaluate(async (v: HTMLVideoElement) => {
+    // in view first, as for a person who plays it: the Viewer's document opens with the video below the fold, and there
+    // Playwright's WebKit cancelled the video's load once its answer came and never asked again (#826)
+    await player.scrollIntoViewIfNeeded()
+    // play() settles once the video plays, and a player that never gets its bytes leaves it pending: the wait is capped,
+    // and the poll below says whether it plays
+    const refused = await player.evaluate((v: HTMLVideoElement) => {
       v.muted = true
-      await v.play()
+      return Promise.race([v.play().then(() => null, (e: Error) => e.name), new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000))])
     })
+    expect(refused, 'play() refused').toBeNull()
     await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(1)
     return player.evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, width: v.videoWidth, height: v.videoHeight, duration: Math.round(v.duration), error: v.error?.code ?? null }))
   }
