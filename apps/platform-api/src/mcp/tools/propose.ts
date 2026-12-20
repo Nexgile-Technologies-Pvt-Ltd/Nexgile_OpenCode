@@ -132,7 +132,7 @@ async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, pla
 }
 
 /** A project document's file name from its title: lower-case letters, digits and dashes (null when nothing is left). */
-function docNameOf(title: string): string | null {
+export function docNameOf(title: string): string | null {
   const name = title
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')

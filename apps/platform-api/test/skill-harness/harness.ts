@@ -172,6 +172,8 @@ export interface SkillStoreProposal {
   turn: SkillTurn
   type: string
   name: string
+  /** BRN-1: its title (lower case): a run may save a document by its title. */
+  title?: string
 }
 
 /** A comment thread a chat started: the person's agent's comment (source `agent`), on a passage or the whole document. */
@@ -837,7 +839,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     if (tool === 'propose_document') {
       const type = String(input.type)
       const name = type === 'note' ? String(input.title) : type === 'spec' ? '' : String(input.name ?? docNameOf(String(input.title)) ?? '')
-      if (name) store.proposals.push({ turn, type, name: name.toLowerCase() })
+      if (name) store.proposals.push({ turn, type, name: name.toLowerCase(), title: String(input.title ?? '').toLowerCase() })
     }
     return { proposal: { id, kind } }
   }
@@ -1721,16 +1723,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /**
    * BRN-2.2: where each document a saved Reverse engineering run names is now, as workflow-state.ts finds it: a project
    * document of that name (any case), else a proposal of an answer that stands, else missing; the report is a note.
+   * BRN-1: a reference names a document by its name, its title, or the name its title gives.
    */
   function heldOf(state: Record<string, unknown>) {
     const features = Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>) : []
-    const has = (name: string, note: boolean) => store.proposals.some((p) => p.name === name.toLowerCase() && (p.type === 'note') === note)
+    const names = (row: { name?: string | null; title?: string | null }, ref: string) => {
+      const own = ref.toLowerCase()
+      return [own, docNameOf(ref)].includes(row.name?.toLowerCase() ?? '') || row.title?.toLowerCase() === own
+    }
+    const has = (name: string, note: boolean) => store.proposals.some((p) => (note ? p.name === name.toLowerCase() : names(p, name)) && (p.type === 'note') === note)
     const seen = new Set<string>()
     const documents: Array<{ name: string; status: 'created' | 'proposed' | 'missing' }> = []
     for (const name of features.flatMap((f) => [f.featureDocument, f.designDocument]).filter((n): n is string => typeof n === 'string')) {
       if (seen.has(name.toLowerCase())) continue
       seen.add(name.toLowerCase())
-      const created = docs().some((d) => !d.spec && d.name?.toLowerCase() === name.toLowerCase())
+      const created = docs().some((d) => !d.spec && names(d, name))
       documents.push({ name, status: created ? 'created' : has(name, false) ? 'proposed' : 'missing' })
     }
     const report = typeof state.report === 'string' ? state.report : null

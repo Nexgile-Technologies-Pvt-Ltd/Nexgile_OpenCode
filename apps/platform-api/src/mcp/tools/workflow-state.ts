@@ -22,6 +22,7 @@ import { readWorkflowRun, saveWorkflowRun } from '../../specs/workflow-runs.ts'
 import { checkTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { docNameOf } from './propose.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organisationsOf, personOf, requireScope, type Found } from './lookup.ts'
 
 /** What a call answers while the kill switch `specs.agent_workflows` is off (`feature_disabled`). */
@@ -86,39 +87,56 @@ const HELD_TEXT: Record<Held, string> = {
   missing: 'missing: neither in the project nor proposed in an answer the person can create it from (that answer was stopped or failed, or the document was deleted): propose it again',
 }
 
+/** The names a saved reference to a document can stand for, in lower case: itself, and the name its title gives (BRN-1). */
+const namesOf = (ref: string): string[] => {
+  const own = ref.toLowerCase()
+  const fromTitle = docNameOf(ref)
+  return fromTitle && fromTitle !== own ? [own, fromTitle] : [own]
+}
+
+/** A row (a document or a proposal) that a saved reference names: by its name, its title, or the name the reference's title gives. */
+const names = (row: { name: string | null; title: string | null }, ref: string): boolean => {
+  const own = ref.toLowerCase()
+  return namesOf(ref).includes(row.name ?? '') || row.title === own
+}
+
 /**
  * BRN-2.2: where each document the saved run names is now: a project document of that name (not deleted), else a
  * proposal of that name not created yet in an answer of the project's chats that finished or still streams (one that
  * was stopped or failed carries none) since the run started (an older one is not the run's), else missing. The report is a knowledge note of the project (a note proposal
- * without a name is created under its title, as AGT-2.2's Create does).
+ * without a name is created under its title, as AGT-2.2's Create does). BRN-1: a run may save a document by its title
+ * ("Billing design") rather than its name (`billing-design`), as a real model did: the reference names a document whose
+ * name or title it is, or whose name its title gives, so a created document is never called missing and proposed again.
  */
 async function heldDocuments(tx: OrgTx, projectId: string, s: ReverseEngineeringState, startedAt: string): Promise<HeldDocuments> {
   const named = (s.features ?? []).flatMap((f) => [f.featureDocument, f.designDocument]).filter((n): n is string => n !== undefined)
   const all = [...new Set([...named, ...(s.report ? [s.report] : [])].map((n) => n.toLowerCase()))]
   if (all.length === 0) return { documents: new Map(), report: null }
-  const names = JSON.stringify(all)
-  const created = await tx.named('specs.workflow_run.held_documents')<{ name: string }>`
-    select lower(name) as name from spec_documents
+  const refs = JSON.stringify(all)
+  const keys = JSON.stringify([...new Set(named.flatMap(namesOf))])
+  const created = await tx.named('specs.workflow_run.held_documents')<{ name: string; title: string }>`
+    select lower(name) as name, lower(title) as title from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and deleted_at is null
-      and lower(name) in (select jsonb_array_elements_text(${names}::text::jsonb))`
+      and (lower(name) in (select jsonb_array_elements_text(${keys}::text::jsonb)) or lower(title) in (select jsonb_array_elements_text(${refs}::text::jsonb)))`
   const notes = s.report
     ? await tx.named('specs.workflow_run.held_report')<{ name: string }>`
         select lower(name) as name from knowledge_files
         where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'note' and status <> 'deleted' and lower(name) = ${s.report.toLowerCase()}`
     : []
-  const proposed = await tx.named('specs.workflow_run.held_proposals')<{ name: string; type: string }>`
-    select distinct lower(coalesce(p->>'name', p->>'title')) as name, p->>'documentType' as type
+  const proposed = await tx.named('specs.workflow_run.held_proposals')<{ name: string; title: string | null; type: string }>`
+    select distinct lower(coalesce(p->>'name', p->>'title')) as name, lower(p->>'title') as title, p->>'documentType' as type
     from spec_agent_chat_messages m
     join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
     cross join lateral jsonb_array_elements(m.proposals) p
     where m.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null
       and m.role = 'agent' and m.status in ('done', 'streaming') and m.created_at >= ${startedAt}::timestamptz and jsonb_array_length(m.proposals) > 0
       and p->>'kind' = 'document' and coalesce(p->'applied', 'null'::jsonb) = 'null'::jsonb
-      and lower(coalesce(p->>'name', p->>'title')) in (select jsonb_array_elements_text(${names}::text::jsonb))`
-  const isCreated = new Set(created.map((r) => r.name))
+      and (lower(coalesce(p->>'name', p->>'title')) in (select jsonb_array_elements_text(${keys}::text::jsonb))
+        or lower(coalesce(p->>'name', p->>'title')) in (select jsonb_array_elements_text(${refs}::text::jsonb))
+        or lower(p->>'title') in (select jsonb_array_elements_text(${refs}::text::jsonb)))`
   const documents = new Map<string, Held>()
-  for (const n of named.map((x) => x.toLowerCase())) {
-    documents.set(n, isCreated.has(n) ? 'created' : proposed.some((r) => r.name === n && r.type !== 'note') ? 'proposed' : 'missing')
+  for (const ref of named) {
+    documents.set(ref.toLowerCase(), created.some((r) => names(r, ref)) ? 'created' : proposed.some((r) => r.type !== 'note' && names(r, ref)) ? 'proposed' : 'missing')
   }
   const report = s.report
     ? notes.length > 0
