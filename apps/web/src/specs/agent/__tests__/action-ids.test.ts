@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { REGISTRY_ID } from '../../editor/registries'
 
 const SRC = join(import.meta.dir, '../../..')
@@ -20,8 +20,15 @@ function sources(dir: string): string[] {
   })
 }
 
+/** A source's path under `src`, with `/` on every system (Windows joins with a backslash, #834). */
+const sourcePath = (path: string): string => relative(SRC, path).split(sep).join('/')
+
 describe('registered ids', () => {
-  const found = sources(SRC).flatMap((path) => [...readFileSync(path, 'utf8').matchAll(REGISTERED)].map((m) => ({ path: path.slice(SRC.length + 1), registry: m[1]!, id: m[2]! })))
+  const found = sources(SRC).flatMap((path) => [...readFileSync(path, 'utf8').matchAll(REGISTERED)].map((m) => ({ path: sourcePath(path), registry: m[1]!, id: m[2]! })))
+
+  test('a path reads with / whichever separator the system joins with', () => {
+    expect(sourcePath(join(SRC, 'specs', 'agent', 'index.ts'))).toBe('specs/agent/index.ts')
+  })
 
   test('the scan finds the agent’s actions, Add to chat among them', () => {
     expect(found.filter((f) => f.path === 'specs/agent/index.ts').map((f) => f.id)).toContain('agent.add-to-chat')
