@@ -353,8 +353,9 @@ function Presence({ provider, generation, user }: { provider: CollabProvider | n
 }
 
 /**
- * The outline, read again 300 ms after the document changes. It re-renders only when a heading's level or text
- * changes, not when typing moves the headings below the caret; a heading's position is read when it is chosen.
+ * The outline, read again 300 ms after the document changes (at once while it is empty). It re-renders only when a
+ * heading's level or text changes, not when typing moves the headings below the caret; a heading's position is read
+ * when it is chosen.
  */
 const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor | null }) {
   const [entries, setEntries] = useState<OutlineEntry[]>([])
@@ -374,8 +375,13 @@ const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor |
       last = key
       setEntries(next)
     }
+    // while no outline is shown (the document's text is still arriving, or it has no heading yet) a change is read at
+    // once: the outline then comes with the text, instead of 300 ms later, when it would move the side panel below it
+    // down under a pointer already on one of its tabs (a click lost that way, in Firefox and WebKit, #818). It reads
+    // the top-level nodes only, so this costs little on a long document without headings
     const onUpdate = () => {
-      if (timer === null) timer = setTimeout(read, 300)
+      if (last === '') read()
+      else if (timer === null) timer = setTimeout(read, 300)
     }
     read()
     editor.on('update', onUpdate)

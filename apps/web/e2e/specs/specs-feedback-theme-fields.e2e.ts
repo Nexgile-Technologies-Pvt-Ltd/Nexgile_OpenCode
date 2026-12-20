@@ -57,9 +57,9 @@ async function themeOf(team: SpecsTeam, themeId: string): Promise<ThemeDetail> {
 }
 
 /**
- * The feature's Connected tab, once the page has settled: the document's outline appears above the tabs up to 300 ms
- * after the editor is ready and moves them down, and a click whose press and release it parts is lost (WebKit: the tab
- * took the focus and stayed unselected).
+ * The feature's Connected tab, once the page has settled: the document's outline appears above the tabs with its text
+ * and moves them down, and a click whose press and release that move parts is lost (WebKit: the tab took the focus and
+ * stayed unselected).
  */
 async function showConnected(page: Page): Promise<void> {
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
