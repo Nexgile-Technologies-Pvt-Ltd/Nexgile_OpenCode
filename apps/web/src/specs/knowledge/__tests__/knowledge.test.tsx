@@ -10,6 +10,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion } from '@nexgile/platform-client'
+import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
@@ -476,7 +477,11 @@ describe('previews (KB-1.3)', () => {
       setIsolatedFrameHost({ framesOrigin: 'https://frames.example.test' })
       expect(body('html', bytes('<p>x</p>'), { contentType: 'text/html' })).toContain('src="https://frames.example.test/frame.html#id=')
     } finally {
+      // Everything installing the frames set (#818): the kit origins too, or the desktop's preview tests that run
+      // after this file in the same process see `<frames origin>/kit/` where they expect `kit:`
       setIsolatedFrameHost(null)
+      setArtifactFrameKitOrigin(null)
+      setArtifactDocumentKitOrigin(null)
     }
   })
 

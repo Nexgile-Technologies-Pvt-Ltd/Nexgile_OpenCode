@@ -244,7 +244,9 @@ describe("a theme's fields", () => {
     expect((await patch(P.editor, theme.id, { labels: ['Mobile', 'mobile'] })).status).toBe(400)
     expect((await patch(P.editor, theme.id, { labels: ['  '] })).status).toBe(400)
     const emoji = await patch(P.editor, theme.id, { labels: ['📱 mobile', ' trimmed '] })
-    expect(ThemeAnswer.parse(emoji.body).theme.labels.map((l) => l.name)).toEqual(['trimmed', '📱 mobile'])
+    // Labels come by name in the database's collation, and where an emoji sorts is the collation's choice (C puts it
+    // after letters, the English ICU and glibc ones before them: #818), so only the names are checked here
+    expect(ThemeAnswer.parse(emoji.body).theme.labels.map((l) => l.name).sort()).toEqual(['trimmed', '📱 mobile'])
   })
 
   test('two changes at once to different fields both stay; a deleted label leaves its themes; a feature in the trash shows as none; a feature removed for good leaves the theme', async () => {
