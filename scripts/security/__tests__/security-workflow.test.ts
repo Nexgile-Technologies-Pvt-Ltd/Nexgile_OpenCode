@@ -297,7 +297,7 @@ describe('configuration files', () => {
       expect({ at, keys: Object.keys(entry).sort() }).toEqual({ at, keys: ['expired_at', 'id', 'paths', 'statement'] })
       expect({ at, id: entry.id }).toEqual({ at, id: expect.stringMatching(/^[A-Z]+-\d{4}$/) })
       const paths = entry.paths as string[]
-      expect({ at, paths: paths.length > 0 && paths.every(p => /^tofu\/modules\/[a-z0-9-]+\/[a-z0-9-]+\//.test(p)) }).toEqual({ at, paths: true })
+      expect({ at, paths: paths.length > 0 && paths.every(p => /^(?:tofu\/modules|fly)\/[a-z0-9-]+\/[a-z0-9-]+\//.test(p)) }).toEqual({ at, paths: true })
       expect({ at, statement: entry.statement }).toEqual({ at, statement: expect.stringMatching(/^Reason: .+\. Owner: \S+\. Exception row: \d+\.$/) })
       // js-yaml reads an unquoted date as a Date.
       const expires = entry.expired_at instanceof Date ? entry.expired_at.toISOString().slice(0, 10) : String(entry.expired_at)

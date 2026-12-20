@@ -4,8 +4,9 @@
 #
 # A waiver is an exception (docs/security/vulnerability-management.md, "Exceptions"): it needs a row there
 # with an owner and Aryan's approval, and it expires. Write each as one entry: the check, the files it covers
-# (paths relative to infra/, the folder the job scans; a waiver for every file is not allowed), the reason with
-# its owner and exceptions row, and the expiry, at most 90 days ahead. Trivy drops an entry after its expiry.
+# (paths relative to infra/, the folder the job scans: one folder of a module, tofu/modules/<module>/<folder>/**,
+# or of a Fly.io app, fly/<environment>/<app>/**; a waiver for every file is not allowed), the reason with its
+# owner and exceptions row, and the expiry, at most 90 days ahead. Trivy drops an entry after its expiry.
 #
 #   - id: KSV-0000
 #     paths: ["tofu/modules/<module>/<folder>/**"]
@@ -52,3 +53,10 @@ misconfigurations:
     paths: ["tofu/modules/runner-hosts/oci/calico/**"]
     statement: "Reason: calico-node's DaemonSet keeps the host's /proc volume of Oracle's edited manifest; no container mounts it. Owner: dev172. Exception row: 4."
     expired_at: 2027-03-13
+
+  # Exception row 5: staging's PostgreSQL image (fly/staging/db/), whose start script runs as root to prepare the
+  # volume before the official entrypoint starts PostgreSQL as the postgres user. Its folder only.
+  - id: DS-0002
+    paths: ["fly/staging/db/**"]
+    statement: "Reason: start.sh creates and hands the data and TLS folders of Fly.io's root-owned volume to postgres and writes the key PostgreSQL requires, then docker-entrypoint.sh runs the server as postgres (uid 999). Owner: Aryan. Exception row: 5."
+    expired_at: 2027-03-20
