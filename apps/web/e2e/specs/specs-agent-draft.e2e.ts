@@ -48,7 +48,7 @@ import type { AgentJob, Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { ScriptedModel } from '../support/fixtures.ts'
+import type { RealModel, ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
@@ -1022,23 +1022,26 @@ test.describe('agent drafting with runner containers', () => {
   })
 
   /**
-   * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
-   * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence, added at the end
-   * of the skill's text before anyone opened it; the draft's suggestions hold a level-2 or level-3 Terminology heading.
+   * A team's house rule added at the end of the project's Requirements writing rules before anyone opened them, then
+   * Draft with agent on a requirements document: the rule must reach the model inside the skill's tag. Returns the
+   * document once the draft's suggestions are accepted (a suggestion's own text has no Markdown marks, so the stored
+   * document is what is read), and the job's facts for the log.
    */
-  test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
-    test.setTimeout(900_000)
-    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  async function draftWithHouseRule(
+    team: SpecsTeam,
+    realModel: RealModel,
+    rule: string,
+    key: string,
+  ): Promise<{ accepted: string; facts: string }> {
     await shareConnection(team, realModel)
-    const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TE')
+    const target = await editorSpec(team, { [EDITOR]: 'editor' }, key)
     const documentId = target.documents.requirements!
     await seedDocument(team, documentId, BEFORE)
     const params = { orgId: team.orgId, projectId: target.project.id }
     const rules = (await clientOf(team).call('specs.skills.list', { params })).items.find(s => s.source === 'writing-rules/requirements')!
     expect(rules.rules).toEqual(['requirements.write'])
-    const RULE = 'Every requirement has a Terminology section.'
-    await seedDocument(team, rules.id, `${(await storedMarkdown(team, rules.id)).trimEnd()}\n\n## House rules\n\n- ${RULE}\n`)
-    await untilStored(team, rules.id, md => md.includes(RULE), 'the house rule')
+    await seedDocument(team, rules.id, `${(await storedMarkdown(team, rules.id)).trimEnd()}\n\n## House rules\n\n- ${rule}\n`)
+    await untilStored(team, rules.id, md => md.includes(rule), 'the house rule')
 
     const asked = (await clientOf(team, team.people[EDITOR]).call('specs.agentJobs.create', { params, body: { kind: 'draft', target: 'requirements', specId: target.spec.id } })).job
     let job!: AgentJob
@@ -1051,17 +1054,55 @@ test.describe('agent drafting with runner containers', () => {
     // the rule reached the model inside the writing rules skill's tag
     const prompt = realModel.proxy.requests.map(r => lastUserText(r.body)).find(t => t.includes('# Specs agent job')) ?? ''
     expect(prompt).toContain('<skill name="requirements-writing-rules"')
-    expect(prompt).toContain(RULE)
-    // and the draft follows it: accepted, the document has a Terminology heading with text under it (a suggestion's
-    // own text has no Markdown marks, so the stored document is what is read)
+    expect(prompt).toContain(rule)
     const drafted = await pending(team, documentId)
     expect(drafted.length).toBeGreaterThan(0)
     const before = await storedMarkdown(team, documentId)
     for (const x of drafted) await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: x.id } })
     const accepted = await untilStored(team, documentId, md => md !== before, 'the accepted draft')
-    const heading = /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(accepted)
     await test.info().attach('accepted.md', { body: accepted, contentType: 'text/markdown' })
+    return { accepted, facts }
+  }
+
+  /** A level 1 to 6 Terminology heading with text under it. */
+  const terminologyHeading = (md: string) => /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(md)
+
+  /**
+   * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
+   * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence; the draft's
+   * suggestions hold a Terminology heading.
+   */
+  test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has a Terminology section.', 'TE')
+    const heading = terminologyHeading(accepted)
     console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
+  })
+
+  /**
+   * The SSK epic's "Done when" (#612) with a real model: the team edits its Requirements writing rules to say that every
+   * requirement has an ID REQ-<area>-<n> and a Terminology section, and the next requirements the agent writes follow
+   * it, with no one naming the rule: Draft with agent takes no words from the person. Every requirement heading under
+   * `## Requirements` carries such an ID, and the document has a Terminology heading with text under it.
+   */
+  test("the SSK epic: a real model drafts requirements with REQ ids and a Terminology section once the team's writing rules ask for them", async ({ browser, specsTeam, realModel }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has an ID REQ-<area>-<n> and a Terminology section.', 'TI')
+    // a requirement is a level-3 block under `## Requirements` with a user story or acceptance criteria (the model may
+    // also put a section of its own there, such as "### Non-goals", which is no requirement)
+    const section = /^## +Requirements\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(accepted)?.[1] ?? ''
+    const requirements = section
+      .split(/^(?=### )/m)
+      .filter(block => /^### /.test(block) && /\*\*User Story:?\*\*|^#### +Acceptance Criteria/m.test(block))
+      .map(block => block.split('\n')[0]!)
+    const withoutId = requirements.filter(line => !/^### +REQ-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+\b/.test(line))
+    const heading = terminologyHeading(accepted)
+    console.log(`[ssk epic] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; requirements ${JSON.stringify(requirements)}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    expect(requirements.length, 'the draft has requirements').toBeGreaterThan(0)
+    expect(withoutId, 'every requirement has a REQ id').toEqual([])
     expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 })
