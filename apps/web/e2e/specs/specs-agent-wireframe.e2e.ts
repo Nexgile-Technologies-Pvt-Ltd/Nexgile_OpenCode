@@ -125,7 +125,8 @@ function signInPage(button: string): string {
 
 /**
  * What the frame's policy and sandbox make the browser log; the probes cause them on purpose. Firefox words a refusal
- * "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy" (#825).
+ * by the policy "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy"
+ * (#825). A post to a window of origin null is no probe's, and stays refused (it was axe's: `support/axe.ts`).
  */
 const PROBE_ERRORS = /Content[- ]Security[- ]Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks|attacker\.example/i
 
