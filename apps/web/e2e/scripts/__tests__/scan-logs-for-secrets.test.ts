@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { gzipSync, strToU8, zipSync } from 'fflate'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -121,6 +121,35 @@ describe('files and archives', () => {
     expect(skipped.some(s => s.includes('broken.zip: not a readable zip file'))).toBe(true)
     expect(skipped.some(s => s.includes('link.log: a symbolic link, not followed'))).toBe(true)
     expect(skipped.some(s => s.includes('missing: does not exist'))).toBe(true)
+  })
+
+  it('a file or folder removed between its listing and its reading is named, and the scan goes on (a cancelled run still deleting its traces)', () => {
+    const dir = join(temp, 'removing')
+    mkdirSync(join(dir, '.playwright-artifacts-7', 'traces'), { recursive: true })
+    writeFileSync(join(dir, '.playwright-artifacts-7', 'traces', 'page.jpeg'), 'frame')
+    writeFileSync(join(dir, 'stack.log'), `${LOG}token ${SECRET}\n`)
+    writeFileSync(join(dir, 'zz.log'), LOG)
+    const enoent = (path: string) => Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: 'ENOENT' })
+    const files = {
+      lstatSync,
+      readdirSync: (path: string) => {
+        if (path.endsWith('traces')) throw enoent(path)
+        return readdirSync(path)
+      },
+      readFileSync: (path: string) => {
+        if (path.endsWith('zz.log')) throw enoent(path)
+        return readFileSync(path)
+      },
+    }
+    const { findings, scannedFiles, skipped } = scanPaths([dir], [secret], temp, files)
+    expect(findings.map(f => f.file)).toEqual([join('removing', 'stack.log')])
+    expect(scannedFiles).toBe(1)
+    expect(skipped.filter(s => s.endsWith('removed while scanning')).sort()).toEqual([
+      `${join('removing', '.playwright-artifacts-7', 'traces')}: removed while scanning`,
+      `${join('removing', 'zz.log')}: removed while scanning`,
+    ])
+    // any other failure to read still stops the scan
+    expect(() => scanPaths([dir], [secret], temp, { ...files, readFileSync: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }) } })).toThrow('EACCES')
   })
 })
 

@@ -187,29 +187,61 @@ export function scanBytes(label: string, bytes: Buffer, needles: readonly Needle
   return findings
 }
 
-/** Scans every file under the paths. A path that does not exist is named in `skipped`. */
-export function scanPaths(paths: readonly string[], secrets: readonly Secret[], cwd = process.cwd()): ScanResult {
+/** The file system calls of `scanPaths` (the tests stand in for them). */
+export interface ScanFiles {
+  lstatSync: typeof lstatSync
+  readdirSync: (path: string) => string[]
+  readFileSync: (path: string) => Buffer
+}
+
+const DISK: ScanFiles = { lstatSync, readdirSync: path => readdirSync(path), readFileSync: path => readFileSync(path) }
+
+/** A file or folder that was there when it was listed and is gone now. */
+const vanished = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+
+/**
+ * Scans every file under the paths. A path that does not exist is named in `skipped`, and so is one removed while the
+ * scan runs (a cancelled run's Playwright still deletes its `.playwright-artifacts-*` folders as the scan starts).
+ */
+export function scanPaths(paths: readonly string[], secrets: readonly Secret[], cwd = process.cwd(), files: ScanFiles = DISK): ScanResult {
   const needles = secrets.flatMap(needlesFor)
   const findings: Finding[] = []
   const skipped: string[] = []
   let scannedFiles = 0
+  const gone = (path: string) => skipped.push(`${relative(cwd, path) || path}: removed while scanning`)
   const visit = (path: string) => {
     let stat
     try {
-      stat = lstatSync(path)
+      stat = files.lstatSync(path)
     } catch {
       skipped.push(`${relative(cwd, path) || path}: does not exist`)
       return
     }
     if (stat.isSymbolicLink()) { skipped.push(`${relative(cwd, path)}: a symbolic link, not followed`); return }
     if (stat.isDirectory()) {
-      for (const entry of readdirSync(path).sort()) visit(join(path, entry))
+      let entries: string[]
+      try {
+        entries = files.readdirSync(path)
+      } catch (error) {
+        if (!vanished(error)) throw error
+        gone(path)
+        return
+      }
+      for (const entry of entries.sort()) visit(join(path, entry))
       return
     }
     if (!stat.isFile()) return
     if (stat.size > MAX_FILE_BYTES) { skipped.push(`${relative(cwd, path)}: larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`); return }
+    let bytes: Buffer
+    try {
+      bytes = files.readFileSync(path)
+    } catch (error) {
+      if (!vanished(error)) throw error
+      gone(path)
+      return
+    }
     scannedFiles++
-    findings.push(...scanBytes(relative(cwd, path) || path, readFileSync(path), needles, 0, skipped))
+    findings.push(...scanBytes(relative(cwd, path) || path, bytes, needles, 0, skipped))
   }
   for (const p of paths) visit(p)
   return { findings, scannedFiles, skipped }
