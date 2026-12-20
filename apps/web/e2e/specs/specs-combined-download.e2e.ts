@@ -232,8 +232,9 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   test.setTimeout(120_000)
   // the refusals below are answers the page shows
   consoleGuard.allow(combinedRoute)
-  // once the project is archived, the open Design page's own reads (the list, the event stream) get 404 too
-  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|events)$/)
+  // once the project is archived, the open Design page's own reads (the list, the event stream) get 404 too; the
+  // stream reconnects with `?lastEventId=` once it has had an event (#814)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)
