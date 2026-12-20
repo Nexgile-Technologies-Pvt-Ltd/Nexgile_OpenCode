@@ -81,8 +81,12 @@ const CHECKOUT = `<!doctype html>
 </html>
 `
 
-/** What the frame's policy and sandbox make the browser log; the probes cause them on purpose. */
-const PROBE_ERRORS = /Content Security Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks/i
+/**
+ * What the frame's policy and sandbox make the browser log; the probes cause them on purpose. Firefox words a refusal
+ * by the policy "Content-Security-Policy: The page's settings blocked…", Chromium and WebKit "Content Security Policy"
+ * (#825).
+ */
+const PROBE_ERRORS = /Content[- ]Security[- ]Policy|Refused to connect|Failed to fetch|SecurityError|Blocked a frame|sandboxed|frames\/frame\.html|access control checks/i
 
 const EMBED_LINK = /\[([^\]]*)\]\(\/api\/v1\/orgs\/([0-9a-f-]{36})\/attachments\/([0-9a-f-]{36})\)\{embed\}/g
 /** The attachment ids of the embed lines of the Markdown, of the organisation `orgId` only. */
@@ -281,17 +285,21 @@ test('AC1: checkout.html is inserted and drawn on the frames origin; its scripts
   await expect.poll(() => stageHeight(editor, 'prototype')).toBe(160)
   await editor.keyboard.press('End')
   await expect.poll(() => stageHeight(editor, 'prototype')).toBe(2000)
-  await editor.keyboard.press('Home')
+  // the drag goes up from 2,000, so the pointer stays inside the window: the block ends near the window's bottom, and
+  // headless Firefox reports a captured pointer's move past that edge at screen y 0, which reads as the smallest height
+  // (#825)
+  await handle.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const grip = await middleOf(handle)
+  expect(grip.y).toBeGreaterThan(200)
   await editor.mouse.move(grip.x, grip.y)
   await editor.mouse.down()
-  await editor.mouse.move(grip.x, grip.y + 150, { steps: 5 })
+  await editor.mouse.move(grip.x, grip.y - 150, { steps: 5 })
   await editor.mouse.up()
-  await expect.poll(() => stageHeight(editor, 'prototype')).toBe(310)
+  await expect.poll(() => stageHeight(editor, 'prototype')).toBe(1850)
   // the height is the person's own: the document did not change
   await holds(async () => embedIds(await untilStored(team, documentId, () => true, 'the document')).length, 1, 500, 'one embed')
-  // (the embed line's ids left out: a random id may hold the digits 310)
-  expect((await untilStored(team, documentId, () => true, 'the document')).replace(EMBED_LINK, '[embed]')).not.toMatch(/height|310/)
+  // (the embed line's ids left out: a random id may hold the digits 1850)
+  expect((await untilStored(team, documentId, () => true, 'the document')).replace(EMBED_LINK, '[embed]')).not.toMatch(/height|1850/)
   await expectNoSeriousViolations(editor)
 })
 

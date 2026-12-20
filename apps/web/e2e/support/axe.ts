@@ -70,7 +70,12 @@ function runAxe(page: Page, options: ScanOptions): Promise<AxeViolation[]> {
   return page.evaluate(async ({ tags, include, exclude, allow }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
     const context = include || exclude.length ? { ...(include ? { include: [include] } : {}), ...(exclude.length ? { exclude: exclude.map(s => [s]) } : {}) } : document
-    const result = await axe.run(context, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
+    // `iframes: false`: axe is in the top page only, so no frame could answer it, and asking one is a `postMessage`
+    // with the page's own origin as the target. A frame of the frames origin (WEB-13) has an opaque one: Firefox and
+    // WebKit log each such post as a console error ("does not match the recipient window's origin ('null')", "Unable
+    // to post message to … Recipient has origin null"), Chromium as a warning (#825). The frame elements themselves
+    // (a title, a name) are still checked in the page.
+    const result = await axe.run(context, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], iframes: false })
     // A node is allowed when its element matches an allowed selector for this rule (axe's target is a selector path)
     const allowed = (rule: string, node: any): boolean => allow.some((a) => {
       if (a.rule !== rule || node.target.length !== 1) return false
