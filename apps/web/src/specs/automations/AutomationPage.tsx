@@ -440,7 +440,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
       <div className="flex flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
-        <ShellLink href={automationsPath(org.slug, project.key)} className="self-start text-label-sm underline underline-offset-2" data-automations-back="">
+        <ShellLink href={automationsPath(org.slug, project.key)} className="self-start text-label-sm text-accent hover:text-foreground" data-automations-back="">
           {t('specs.automations.back')}
         </ShellLink>
         {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}

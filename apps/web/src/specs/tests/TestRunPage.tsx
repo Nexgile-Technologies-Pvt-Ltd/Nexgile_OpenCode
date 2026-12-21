@@ -387,7 +387,7 @@ export function TestRunView(props: TestRunViewProps) {
     <div className="flex flex-col gap-4" data-test-run={run.id} data-run-version={run.version}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TestsNav orgSlug={props.orgSlug} projectKey={props.projectKey} current="runs" />
-        <ShellLink href={testRunsPath(props.orgSlug, props.projectKey)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-run-back="">{t('specs.tests.run.back')}</ShellLink>
+        <ShellLink href={testRunsPath(props.orgSlug, props.projectKey)} className="text-label-sm text-foreground/70 hover:text-accent" data-run-back="">{t('specs.tests.run.back')}</ShellLink>
       </div>
       <section aria-label={t('specs.tests.run.summary')} className="flex flex-col gap-3 rounded-md border border-border p-3" data-run-header="">
         <div className="flex flex-wrap items-start justify-between gap-2">

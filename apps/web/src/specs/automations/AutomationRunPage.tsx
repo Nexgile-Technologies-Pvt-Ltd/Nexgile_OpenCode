@@ -79,7 +79,7 @@ export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, 
   const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
-      <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm underline underline-offset-2" data-run-back="">
+      <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">
         {t('specs.automations.run.back', { name: automation.name })}
       </ShellLink>
       <PauseBanner pause={orgPause} orgSlug={orgSlug} />

@@ -94,7 +94,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm font-medium text-muted-foreground">
             <li>
-              <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-accent hover:underline">
+              <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 hover:text-accent">
                 <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
                 {t('specs.project.home.title')}
               </ShellLink>
@@ -102,7 +102,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
             {title !== undefined && (
               <li className="flex min-w-0 items-center gap-1.5">
                 <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
-                <ShellLink href={projectPath(orgSlug, project.key)} className="min-w-0 wrap-anywhere underline-offset-4 hover:text-accent hover:underline" data-breadcrumb-project="">
+                <ShellLink href={projectPath(orgSlug, project.key)} className="min-w-0 wrap-anywhere hover:text-accent" data-breadcrumb-project="">
                   <span {...nameProps(project.name)} />
                 </ShellLink>
               </li>

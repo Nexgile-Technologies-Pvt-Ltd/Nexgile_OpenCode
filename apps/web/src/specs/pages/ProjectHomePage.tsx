@@ -349,7 +349,7 @@ export function ProjectLoading({ orgSlug, problem, onRetry }: { orgSlug: string;
     <div className={SPECS_PAGE}>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <nav aria-label={t('specs.project.breadcrumb')}>
-          <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground underline-offset-4 hover:text-accent hover:underline"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
+          <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
         </nav>
         <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
       </div>

@@ -106,7 +106,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-knowledge-note-page={documentId}>
       <nav aria-label={t('specs.knowledge.notePage.back')} className="text-label-sm">
-        <ShellLink href={back} className="underline-offset-2 hover:underline" data-knowledge-note-back="">
+        <ShellLink href={back} className="hover:text-accent" data-knowledge-note-back="">
           {ready && project ? t('specs.knowledge.notePage.backProject', { project: project.name }) : t('specs.knowledge.org.title')}
         </ShellLink>
       </nav>

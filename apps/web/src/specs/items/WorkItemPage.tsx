@@ -744,7 +744,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label={t('specs.workItems.page.backLabel')}>
-          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
+          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
         </nav>
         <div className="flex flex-wrap items-center gap-3">
           {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}

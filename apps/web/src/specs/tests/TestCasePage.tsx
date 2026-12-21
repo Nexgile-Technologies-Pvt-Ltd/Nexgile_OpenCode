@@ -779,7 +779,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title}>
       <nav aria-label={t('specs.tests.page.backLabel')}>
-        <ShellLink href={testsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-case-back="">{t('specs.tests.page.back')}</ShellLink>
+        <ShellLink href={testsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent" data-case-back="">{t('specs.tests.page.back')}</ShellLink>
       </nav>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (

@@ -88,7 +88,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-shared-document={documentId}>
       <nav aria-label={t('specs.project.home.title')} className="text-label-sm">
-        <ShellLink href={home} className="underline-offset-2 hover:underline" data-shared-back="">
+        <ShellLink href={home} className="hover:text-accent" data-shared-back="">
           {t('specs.shares.withMe.title')}
         </ShellLink>
       </nav>

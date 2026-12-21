@@ -852,7 +852,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title}>
       <nav aria-label={t('specs.tests.bugs.backLabel')}>
-        <ShellLink href={testBugsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-bug-back="">{t('specs.tests.bugs.back')}</ShellLink>
+        <ShellLink href={testBugsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent" data-bug-back="">{t('specs.tests.bugs.back')}</ShellLink>
       </nav>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (

@@ -19,7 +19,7 @@ export function SpecsScreen({ orgSlug, title, description, search, children, ...
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
         <div className="flex min-w-0 flex-col gap-2">
           <nav aria-label={t('specs.project.breadcrumb')}>
-            <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground underline-offset-4 hover:text-accent hover:underline">
+            <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent">
               <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
               {t('specs.project.home.title')}
             </ShellLink>

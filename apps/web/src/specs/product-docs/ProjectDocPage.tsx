@@ -133,7 +133,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
         <div className={`flex min-w-0 flex-col gap-4 ${productDocument ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
           <div className={productDocument ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-4` : undefined}>
             {productDocument && (
-              <ShellLink href={productPath(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground underline-offset-4 hover:text-accent hover:underline">
+              <ShellLink href={productPath(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground hover:text-accent">
                 <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
                 {t('specs.project.tabs.product')}
               </ShellLink>

@@ -141,7 +141,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   const definitions = state.status === 'ready' ? state.detail.definitions : []
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
-      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm underline-offset-2 hover:underline">
+      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.designDocs.component.back')}
       </ShellLink>
       <section aria-labelledby="component-definitions" className="flex flex-col gap-2" data-component-page={name}>
