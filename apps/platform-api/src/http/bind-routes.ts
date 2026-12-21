@@ -651,7 +651,7 @@ function buildResponse(
       const registered = handler.registeredRedirect !== undefined && isRegisteredRedirect(location, (out as RedirectOutput | undefined)?.allowTarget)
       if (!registered && !isAllowedRedirect(location, extra ? new Set([...redirectOrigins, extra]) : redirectOrigins, config.env)) {
         ctx.log.error('Redirect target refused', { event: 'redirect_blocked', route: route.id })
-        throw new ApiError('internal')
+        throw new ApiError('internal', undefined, { cause: new Error(`Redirect target refused (${route.id})`) })
       }
       headers.set('Location', location as string)
       return new Response(null, { status: route.status ?? 302, headers })
@@ -661,7 +661,7 @@ function buildResponse(
       const allowed = isNonJsonResponse(route.response) && route.response.kind === 'stream' ? route.response.contentTypes : []
       if (!o || !allowed.map((t) => t.toLowerCase()).includes(mediaType(o.contentType))) {
         ctx.log.error('Stream content type not declared by the route', { event: 'response_invalid', route: route.id })
-        throw new ApiError('internal')
+        throw new ApiError('internal', undefined, { cause: new Error(`Stream content type not declared by the route (${route.id})`) })
       }
       headers.set('Content-Type', o.contentType)
       if (o.fileName) headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(o.fileName)}`)
@@ -685,15 +685,13 @@ function buildResponse(
       if (config.validateResponses && status !== 204) {
         const result = (route.response as z.ZodType).safeParse(value)
         if (!result.success) {
-          ctx.log.error('Response does not match the route schema', {
-            event: 'response_invalid',
-            route: route.id,
-            reason: result.error.issues
-              .slice(0, 10)
-              .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
-              .join('; '),
-          })
-          throw new ApiError('internal')
+          // the paths and codes of the issues only, never a value
+          const reason = result.error.issues
+            .slice(0, 10)
+            .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
+            .join('; ')
+          ctx.log.error('Response does not match the route schema', { event: 'response_invalid', route: route.id, reason })
+          throw new ApiError('internal', undefined, { cause: new Error(`Response does not match the route schema of ${route.id}: ${reason}`) })
         }
       }
       if (status === 204) return sent(new Response(null, { status, headers }), null)
@@ -702,7 +700,7 @@ function buildResponse(
         json = JSON.stringify(value)
       } catch (err) {
         ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
-        throw new ApiError('internal')
+        throw new ApiError('internal', undefined, { cause: err })
       }
       headers.set('Content-Type', 'application/json; charset=utf-8')
       return sent(new Response(json, { status, headers }), json)
@@ -896,7 +894,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
         ctx.log.error('Organisation route asked about an unknown action', { event: 'authz_invalid', route: route.id })
-        throw new ApiError('internal')
+        throw new ApiError('internal', undefined, { cause: new Error(`Organisation route asked about an unknown action (${route.id})`) })
       }
       const orgId = (input.params as { orgId: string }).orgId
       const resource = orgRule.resource?.(input as never)

@@ -380,7 +380,7 @@ export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): A
     return new ApiError('unavailable', 'GitHub did not answer as expected; try again later.', { details: { reason: 'github_unavailable', githubStatus: err.status, endpoint: err.endpoint } })
   }
   if (err instanceof GitHubError) return new ApiError('conflict', `GitHub refused the ${what}.`, { details: { reason: 'github_refused', githubStatus: err.status, endpoint: err.endpoint } })
-  return new ApiError('internal', `The ${what} failed.`)
+  return new ApiError('internal', `The ${what} failed.`, { cause: err })
 }
 
 /** Marks the export `failed` with the refusal's code and details, and records `specs.repo.export_failed`. */
