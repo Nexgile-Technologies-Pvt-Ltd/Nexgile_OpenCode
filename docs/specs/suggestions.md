@@ -136,6 +136,10 @@ A document's link from the chat opens it with the Suggestions panel showing only
 - At most 500 pending suggestions per document (fewer if the operators set `SPECS_MAX_PENDING_SUGGESTIONS`): accept or
   reject some before suggesting more.
 - A suggestion adds at most 64 KB of text, and its note is at most 2,000 characters.
+- Accepting is refused (422 `limit_reached`, `document_bytes`) when it would take the document past its size: 256 KB
+  for a product, steering, system design, skill or feature document, 200 KB for a knowledge note, 512 KB for a spec's
+  documents (less when the operators set `SPECS_MAX_DOCUMENT_BYTES`). Nothing changes and the suggestion stays
+  pending; take text out of the document first.
 - A person can suggest 60 changes a minute through the API; an API token or MCP client 30 a minute.
 - A program source (one agent run, automation, MCP client, API token, or one Ask the agent chat, all its answers
   together) that makes 200 suggestions in a document within an hour is paused for that document until the hour is

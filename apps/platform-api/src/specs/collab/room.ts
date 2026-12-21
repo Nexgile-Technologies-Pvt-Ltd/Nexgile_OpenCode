@@ -36,7 +36,7 @@
  */
 import type { Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -764,6 +764,12 @@ export class Room {
    * stored first, so the change follows the updates it builds on. When storing fails (or `mutate` throws) no
    * connection sees the change and the document is as it was; the call rejects. Resolves with the new revision (the
    * current one when `mutate` changed nothing).
+   *
+   * A change that would take the document's Markdown past its size limit (SPECS_MAX_DOCUMENT_BYTES, or 256 KB for a
+   * product or steering document: `documentByteLimit`) and makes it larger is refused with 422 `limit_reached`
+   * (`document_bytes`) before anything is stored, as a person's growing update is refused (4413). Stored, it would sit
+   * in the live document while its Markdown copy stayed at the last size within the limit, and the call that made it
+   * (an accepted suggestion, an import) would report a change that the copy, the search and the agent never see.
    */
   async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number; changed: boolean }> {
     if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
@@ -776,17 +782,41 @@ export class Room {
     copy.on('update', (u: Uint8Array, o: unknown) => {
       if (o === origin) made.push(u)
     })
+    let pastLimit: { sizeBytes: number; maxBytes: number } | null = null
     try {
       copy.transact(() => mutate({ doc: copy, adapter: yjsAdapter, kind: this.kind }), origin)
+      if (made.length > 0) pastLimit = this.growsPastLimit(copy)
     } finally {
       copy.destroy()
     }
     if (made.length === 0) return { revision: this.revision, changed: false }
+    if (pastLimit) {
+      this.log.info('Server change refused: the document would pass its size limit', { event: 'specs.collab.server_change_too_large', kind: source.kind, size_bytes: pastLimit.sizeBytes, max_bytes: pastLimit.maxBytes })
+      throw new ApiError('limit_reached', `The change would take the document past its size limit (${Math.floor(pastLimit.maxBytes / 1024)} KB); nothing was changed.`, {
+        details: { limit: 'document_bytes', max: pastLimit.maxBytes },
+      })
+    }
     const update = made.length === 1 ? (made[0] as Uint8Array) : Y.mergeUpdates(made)
     await this.storeServerChange({ update, actorUserId: source.actorUserId ?? null, source: 'server', sourceRef: { kind: source.kind, ...(source.ref ? { ref: source.ref } : {}) }, at: this.host.now(), wall: Date.now() })
     const revision = await this.materialize()
     if (revision === null) throw new ServerChangeStoredError()
     return { revision, changed: true }
+  }
+
+  /**
+   * The Markdown size of `changed` and the document's limit when `changed` is over the limit and larger than the room's
+   * document now; null otherwise (a change that deletes is always allowed). A document that does not serialize is left
+   * to the materialization, which reports it.
+   */
+  private growsPastLimit(changed: Y.Doc): { sizeBytes: number; maxBytes: number } | null {
+    const maxBytes = Math.min(this.host.config.maxDocumentBytes, documentByteLimit(this.kind))
+    try {
+      const sizeBytes = Buffer.byteLength(yjsAdapter.toMarkdown(changed, this.kind))
+      if (sizeBytes <= maxBytes) return null
+      return sizeBytes > Buffer.byteLength(yjsAdapter.toMarkdown(this.doc, this.kind)) ? { sizeBytes, maxBytes } : null
+    } catch {
+      return null
+    }
   }
 
   /**

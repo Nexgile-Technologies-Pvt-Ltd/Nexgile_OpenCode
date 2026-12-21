@@ -61,6 +61,30 @@ describe('applyServer', () => {
     expect(storage.rows).toHaveLength(1)
   })
 
+  test('a change that would grow the document past its size limit is refused before it is stored; a deleting change is not (SPC-08)', async () => {
+    const limit = md(world(FAST).room.doc).length + 200
+    const { room, storage, join } = world({ ...FAST, maxDocumentBytes: limit })
+    const a = join(conn('a'))
+    const before = md(room.doc)
+    const err = await room.applyServer({ kind: 'suggestions', ref: 's-big' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\n${'x'.repeat(400)}\n`, kind, 'ignored')).catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'limit_reached', details: { limit: 'document_bytes', max: limit } })
+    // nothing stored, seen by no connection, no Markdown copy written
+    expect(storage.rows).toEqual([])
+    expect(storage.materialized).toEqual([])
+    expect(md(room.doc)).toBe(before)
+    expect(md(a.doc)).toBe(before)
+    // a change within the limit still goes through
+    const small = await room.applyServer({ kind: 'suggestions', ref: 's-small' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nShort.\n`, kind, 'ignored'))
+    expect(small.changed).toBe(true)
+    expect(storage.markdown).toContain('Short.')
+    // a document already over its limit (the limit was lowered) may still lose text
+    const over = world({ ...FAST, maxDocumentBytes: 10 })
+    const shorter = md(over.room.doc).split('\n').slice(0, -2).join('\n')
+    const out = await over.room.applyServer({ kind: 'suggestions', ref: 's-delete' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${shorter}\n`, kind, 'ignored'))
+    expect(out.changed).toBe(true)
+    expect(over.storage.rows).toHaveLength(1)
+  })
+
   test('a change whose mutate throws changes nothing', async () => {
     const { room, storage, join } = world(FAST)
     const a = join(conn('a'))
