@@ -465,9 +465,11 @@ and `to` are cut before `?` or `#`; a breadcrumb's `query`, `http.query`, `http.
 dropped) and no local variables (every stack frame's `vars`, in exceptions and threads). Error events are kept 90 days
 (docs/privacy/data-inventory.md). An event it cannot read is dropped, never sent as it is.
 
-Since M2 platform-api sends them (`src/observability/error-reporter.ts`): every unexpected exception of a request (the
-500 `internal` answers; a 4xx, a busy database or an unavailable key is not one) with its route, request id and the
-person's account id, when `SENTRY_DSN` is set (the `nexgile-platform-api` project's DSN; unset, nothing leaves). It
+Since M2 platform-api sends them (`src/observability/error-reporter.ts`): every 500 `internal` answer of a request,
+whether an unexpected exception or an `ApiError('internal')` that a handler or the route binder threw (a response that
+breaks its schema, a refused redirect, an unknown action; a cause the handler wrapped goes with it), plus a WebSocket
+upgrade that failed and an error that reached Bun's own handler (a 4xx, a busy database or an unavailable key is not
+one), with its route, request id and the person's account id, when `SENTRY_DSN` is set (the `nexgile-platform-api` project's DSN; unset, nothing leaves). It
 posts Sentry's envelope with `fetch`, without an SDK, so nothing is collected that it does not build: at most 100 events
 wait, a full queue drops and logs (`error_report_failed`), a 429 or 503 pauses sending for its `Retry-After`, and a
 request never waits for it. `apps/platform-api/scripts/test-error.ts` sends one test event through the same path, with

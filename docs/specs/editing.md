@@ -198,9 +198,11 @@ blocks) is kept exactly as written, in a monospace box.
 | You no longer have access | The person was removed from the project |
 | This document reached its size limit (512 KB) | Adding text is refused until something is deleted. What was typed meanwhile stays in the browser; the next deletion sends it all again without a reload, and it is saved if the document does not grow |
 | This document was changed by a newer version of the app. Reload to keep editing. | See below |
+| This document cannot be opened. | The server cannot read the document's stored copy: see below |
 
 If the editor cannot open a document at all, the page says "This document could not be opened." with a link that
-downloads the document's Markdown.
+downloads the document's Markdown. That is also what it says, without trying again, when the server cannot read the
+document's stored copy (the connection closes with 4500); "Offline" is only for a connection that can come back.
 
 **A newer version's content.** If someone on a newer version of the app adds something this version cannot show,
 this version keeps it as it is for everyone, stops editing, and asks to reload. It never removes what it cannot show.

@@ -14,7 +14,7 @@
  * the snapshot is updated, and the change is listed under "Changes" in docs/specs/mcp.md.
  */
 import { z } from 'zod'
-import { ExternalUrl, Id, Slug, Timestamp } from './schemas/common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Slug, Timestamp } from './schemas/common.ts'
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
 import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_SOURCES, FEEDBACK_STATUSES, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
@@ -678,13 +678,14 @@ const ListFeedbackThemesInput = z.strictObject({
 // ---- CAG-1: more writes for coding agents ----
 
 const utf8Bytes = (v: string) => new TextEncoder().encode(v).length
-/** A work item's title: 1 to 300 characters on one line (SPC-10's; the server counts code points). */
+/** A work item's title: 1 to 300 characters on one line (SPC-10's; the server counts code points), no bidirectional controls (SEC-013). */
 const WorkItemTitleInput = z
   .string()
   .trim()
   .min(1)
   .max(WORK_ITEM_LIMITS.titleChars * 2)
   .refine(oneLine, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
   .refine((v) => [...v].length <= WORK_ITEM_LIMITS.titleChars, { message: `must be at most ${WORK_ITEM_LIMITS.titleChars} characters` })
 /** A description section of a work item: Markdown of at most 16 KB. */
 const WorkItemSection = z

@@ -2,7 +2,10 @@
  * The `memory` (unit tests) and `fs` (development and test) drivers of `ObjectStore` (PLT-17 step 3). Both keep the
  * same rules as the `s3` driver: keys from the service's layout only, every version removed on delete (`memory` keeps
  * versions in the `objects` bucket as a versioned bucket does; `fs` keeps one), and signed URLs that bind the method,
- * expiry, content type and length (`dev-signing.ts`), answered by `handleSigned` behind the development route.
+ * expiry, content type and length (`dev-signing.ts`), answered by `handleSigned` behind the development route. A
+ * folder that cannot be used (gone, a file, no access) is a bucket that does not answer: `ObjectStoreUnavailableError`
+ * with the errno code, and 503 `ServiceUnavailable` at a signed URL, so the development stack answers an outage as
+ * staging does (503 `unavailable`, never a 500); a key that is not there is still null.
  *
  * `fs` stores `<dir>/<bucket>/<key>`, with the content type in `<dir>/.meta/<bucket>/<key>.json`; a write goes to a
  * temporary file first and is renamed into place, so a reader never sees half a file. It streams (WEB-14: files of
@@ -30,6 +33,7 @@ import {
   contentDisposition,
   MULTIPART_MIN_PART_BYTES,
   MultipartIncompleteError,
+  ObjectStoreUnavailableError,
   PartLengthError,
   type BucketName,
   type ByteRange,
@@ -81,6 +85,27 @@ async function* chunksOf(body: Body): AsyncGenerator<Uint8Array> {
 const mediaType = (value: string | null | undefined) => (value ?? '').split(';')[0]!.trim().toLowerCase()
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const refuse = (status: number, code: string) => new Response(`<Error><Code>${code}</Code></Error>`, { status, headers: { 'Content-Type': 'application/xml' } })
+
+/** A failure of the file system itself (an errno code such as ENOTDIR, EACCES or ENOSPC), not a refusal of the store. */
+const fsCode = (err: unknown): string | null => {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? code : null
+}
+
+/**
+ * Runs a store call and turns a file system failure into `ObjectStoreUnavailableError`, as the cloud drivers report a
+ * bucket that does not answer: the request answers 503 `unavailable` with Retry-After, never a 500, and the reason is
+ * the errno code only (never a path).
+ */
+async function asStore<T>(op: string, bucket: BucketName, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    const code = fsCode(err)
+    if (code) throw new ObjectStoreUnavailableError(op, bucket, code, { cause: err })
+    throw err
+  }
+}
 
 /** What a write stored, or null when `expectBytes` was given and the body had another length (nothing is kept). */
 type Written = { sizeBytes: number; sha256: string; versionId?: string } | null
@@ -166,37 +191,37 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
     driver,
     async put(bucket, key, body, meta) {
       assertKey(key)
-      const written = (await backend.write(bucket, key, body, meta.contentType)) as NonNullable<Written>
+      const written = (await asStore('put', bucket, () => backend.write(bucket, key, body, meta.contentType))) as NonNullable<Written>
       return { sizeBytes: written.sizeBytes, sha256: written.sha256, ...(written.versionId ? { versionId: written.versionId } : {}) } satisfies PutResult
     },
     async get(bucket, key, opts = {}) {
       assertKey(key)
       assertRange(opts.range)
-      const found = await backend.read(bucket, key, opts.versionId)
+      const found = await asStore('get', bucket, () => backend.read(bucket, key, opts.versionId))
       return found ? found.body(opts.range) : null
     },
     async head(bucket, key) {
       assertKey(key)
-      const found = await backend.read(bucket, key)
+      const found = await asStore('head', bucket, () => backend.read(bucket, key))
       if (!found) return null
       return { sizeBytes: found.sizeBytes, contentType: found.contentType, etag: found.etag, ...(found.versionId ? { versionId: found.versionId } : {}) } satisfies ObjectHead
     },
     async deleteObject(bucket, key) {
       assertKey(key)
-      return { deletedVersions: await backend.remove(bucket, key) }
+      return { deletedVersions: await asStore('delete_versions', bucket, () => backend.remove(bucket, key)) }
     },
     async deleteKeys(bucket, keys) {
       for (const key of keys) assertKey(key)
       let versions = 0
-      for (const key of new Set(keys)) versions += await backend.remove(bucket, key)
+      for (const key of new Set(keys)) versions += await asStore('delete_versions', bucket, () => backend.remove(bucket, key))
       return { deletedVersions: versions }
     },
     async deletePrefix(bucket, prefix) {
       assertPrefix(prefix)
       let objects = 0
       let versions = 0
-      for (const key of await backend.keys(bucket, prefix)) {
-        const n = await backend.remove(bucket, key)
+      for (const key of await asStore('list', bucket, () => backend.keys(bucket, prefix))) {
+        const n = await asStore('delete_versions', bucket, () => backend.remove(bucket, key))
         if (n > 0) objects++
         versions += n
       }
@@ -204,7 +229,7 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
     },
     async list(bucket, prefix, opts = {}) {
       assertPrefix(prefix)
-      return (await backend.keys(bucket, prefix)).sort().slice(0, opts.limit ?? 1000)
+      return (await asStore('list', bucket, () => backend.keys(bucket, prefix))).sort().slice(0, opts.limit ?? 1000)
     },
     async presignPut(bucket, key, opts) {
       assertKey(key)
@@ -219,37 +244,37 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
     },
     async createMultipart(bucket, key, meta) {
       assertKey(key)
-      return { uploadId: await backend.createParts(bucket, key, meta.contentType) }
+      return { uploadId: await asStore('multipart_create', bucket, () => backend.createParts(bucket, key, meta.contentType)) }
     },
     async uploadPart(bucket, key, uploadId, partNumber, body, sizeBytes) {
       assertKey(key)
       assertPart(uploadId, partNumber)
       assertPartSize(sizeBytes)
-      const parts = await backend.parts(uploadId)
+      const parts = await asStore('multipart_part', bucket, () => backend.parts(uploadId))
       if (!parts || parts.bucket !== bucket || parts.key !== key) throw new MultipartIncompleteError('upload_gone')
-      if (!(await backend.writePart(uploadId, partNumber, body, sizeBytes))) throw new PartLengthError(sizeBytes)
+      if (!(await asStore('multipart_part', bucket, () => backend.writePart(uploadId, partNumber, body, sizeBytes)))) throw new PartLengthError(sizeBytes)
     },
     async completeMultipart(bucket, key, uploadId, partCount) {
       assertKey(key)
       assertPart(uploadId, partCount)
-      const parts = await backend.parts(uploadId)
+      const parts = await asStore('multipart_complete', bucket, () => backend.parts(uploadId))
       if (!parts || parts.bucket !== bucket || parts.key !== key) throw new MultipartIncompleteError('upload_gone')
-      const sizes = await parts.sizes()
+      const sizes = await asStore('multipart_complete', bucket, () => parts.sizes())
       for (let n = 1; n <= partCount; n++) {
         const size = sizes.get(n)
         if (size === undefined) throw new MultipartIncompleteError('part_missing')
         if (n < partCount && size < MULTIPART_MIN_PART_BYTES) throw new MultipartIncompleteError('part_too_small')
       }
-      const written = await backend.joinParts(uploadId, partCount)
-      await backend.dropParts(uploadId)
+      const written = await asStore('multipart_complete', bucket, () => backend.joinParts(uploadId, partCount))
+      await asStore('multipart_complete', bucket, () => backend.dropParts(uploadId))
       return { sizeBytes: written.sizeBytes, ...(written.versionId ? { versionId: written.versionId } : {}) }
     },
     async abortMultipart(bucket, key, uploadId) {
       assertKey(key)
       assertPart(uploadId, 1)
-      const parts = await backend.parts(uploadId)
+      const parts = await asStore('multipart_abort', bucket, () => backend.parts(uploadId))
       if (parts && (parts.bucket !== bucket || parts.key !== key)) return
-      await backend.dropParts(uploadId)
+      await asStore('multipart_abort', bucket, () => backend.dropParts(uploadId))
     },
     async handleSigned(request) {
       const checked = signer.verify(devToken(request.url), request.method)
@@ -262,11 +287,14 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
         const declared = request.headers.get('content-length')
         if (declared !== null && Number(declared) !== g.n) return refuse(403, 'SignatureDoesNotMatch')
         const body = request.body ?? new Uint8Array(0)
-        const written = await backend.write(g.b, g.k, body, request.headers.get('content-type') ?? g.t, g.n ?? 0)
+        // the folder cannot be written: 503 as a bucket that does not answer, never a 500 with the machine's error
+        const written = await backend.write(g.b, g.k, body, request.headers.get('content-type') ?? g.t, g.n ?? 0).catch((err: unknown) => (fsCode(err) ? ('unavailable' as const) : Promise.reject(err)))
+        if (written === 'unavailable') return refuse(503, 'ServiceUnavailable')
         if (!written) return refuse(403, 'SignatureDoesNotMatch')
         return new Response(null, { status: 200 })
       }
-      const found = await backend.read(g.b, g.k, g.v)
+      const found = await backend.read(g.b, g.k, g.v).catch((err: unknown) => (fsCode(err) ? ('unavailable' as const) : Promise.reject(err)))
+      if (found === 'unavailable') return refuse(503, 'ServiceUnavailable')
       if (!found) return refuse(404, 'NoSuchKey')
       return new Response(found.body(), {
         status: 200,
@@ -372,13 +400,24 @@ export function createFsStore(dir: string, options: LocalStoreOptions): DevObjec
     return join(dir, '.multipart', uploadId)
   }
   const metaOf = (bucket: BucketName, key: string) => `${join(dir, '.meta', bucket, ...key.split('/'))}.json`
+  /** The folder is there (or not made yet, as in a new checkout): a path missing under it is a key that is not there. */
+  const folderUsable = async () => {
+    const s = await stat(dir).catch((err: unknown) => (fsCode(err) === 'ENOENT' ? 'absent' : null))
+    return s === 'absent' || (s !== null && s.isDirectory())
+  }
+  /** A missing key is null; a folder that cannot be read (not a folder, no access) throws, as a bucket that does not answer. */
+  const missing = async <T>(err: unknown, none: T): Promise<T> => {
+    const code = fsCode(err)
+    if ((code === 'ENOENT' || code === 'ENOTDIR') && (await folderUsable())) return none
+    throw err
+  }
   const fileStat = async (path: string) => {
-    const s = await stat(path).catch(() => null)
+    const s = await stat(path).catch((err: unknown) => missing(err, null))
     return s?.isFile() ? s : null
   }
   async function walk(root: string): Promise<string[]> {
     const out: string[] = []
-    const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+    const entries = await readdir(root, { withFileTypes: true }).catch((err: unknown) => missing(err, []))
     for (const e of entries) {
       const path = join(root, e.name)
       if (e.isDirectory()) out.push(...(await walk(path)))

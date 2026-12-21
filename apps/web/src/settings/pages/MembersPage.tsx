@@ -143,6 +143,13 @@ export default function MembersPage() {
     return member.displayName || member.email || t('web.settings.members.unnamed')
   }
 
+  /** SEC-013: two people can look alike by name ("Adam" and "Аdam"), so the question names the address too. */
+  function removeTitle(member: Pick<Member, 'displayName' | 'email'>): string {
+    return member.displayName && member.email
+      ? t('web.settings.members.removeTitleEmail', { name: member.displayName, email: member.email })
+      : t('web.settings.members.removeTitle', { name: displayName(member) })
+  }
+
   const locale = i18n.language || 'en'
   const searchLabel = t(inviter ? 'web.settings.members.search' : 'web.settings.members.searchName')
   const needle = query.trim().toLowerCase()
@@ -330,7 +337,7 @@ export default function MembersPage() {
         <ConfirmDialog
           name="remove-member"
           danger
-          title={t('web.settings.members.removeTitle', { name: displayName(dialog.member) })}
+          title={removeTitle(dialog.member)}
           description={<p>{t('web.settings.members.removeDescription')}</p>}
           confirmLabel={t('web.settings.members.remove')}
           busyLabel={t('web.settings.members.removing')}

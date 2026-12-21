@@ -4,12 +4,12 @@
  * contract in test/object-storage.integration.ts against the local S3-compatible server.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DevSigner, devToken } from '../dev-signing.ts'
 import { createFsStore, createMemoryStore } from '../local-stores.ts'
-import { contentDisposition, sanitizeFileName } from '../object-store.ts'
+import { contentDisposition, ObjectStoreUnavailableError, sanitizeFileName } from '../object-store.ts'
 import { storeContract } from '../store-contract.ts'
 
 const BASE = 'http://localhost:8080'
@@ -21,6 +21,50 @@ storeContract('memory', () => ({ store: memory, perform: (url, init) => memory.h
 
 const fs = createFsStore(dir, { baseUrl: BASE })
 storeContract('fs', () => ({ store: fs, perform: (url, init) => fs.handleSigned(new Request(url, init)), versioned: false }))
+
+describe('the fs store when its folder cannot be used', () => {
+  test('as a bucket that does not answer: ObjectStoreUnavailableError with the errno code, and 503 at the signed URL; a missing key is still null', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'nexgile-objects-outage-'))
+    const folder = join(root, 'objects')
+    try {
+      const store = createFsStore(folder, { baseUrl: BASE })
+      // a folder not made yet (a new checkout): keys are missing, nothing fails
+      expect(await store.head('objects', 'orgs/a/b/c')).toBeNull()
+      expect(await store.list('objects', 'orgs/a/')).toEqual([])
+      const body = new TextEncoder().encode('kept')
+      await store.put('objects', 'orgs/a/b/kept', body, { contentType: 'text/plain' })
+      const put = await store.presignPut('objects', 'orgs/a/b/new', { expiresInSeconds: 60, contentType: 'text/plain', sizeBytes: 4 })
+      const get = await store.presignGet('objects', 'orgs/a/b/kept', { expiresInSeconds: 60, contentType: 'text/plain', downloadName: 'kept.txt' })
+      // the outage: the folder is a file now
+      renameSync(folder, `${folder}.off`)
+      writeFileSync(folder, 'blocked')
+      const reasons: string[] = []
+      for (const call of [
+        () => store.put('objects', 'orgs/a/b/other', body, { contentType: 'text/plain' }),
+        () => store.head('objects', 'orgs/a/b/kept'),
+        () => store.get('objects', 'orgs/a/b/kept'),
+        () => store.list('objects', 'orgs/a/'),
+        () => store.deleteObject('objects', 'orgs/a/b/kept'),
+      ]) {
+        const err = await call().then(() => null, (e: unknown) => e)
+        expect(err).toBeInstanceOf(ObjectStoreUnavailableError)
+        reasons.push((err as ObjectStoreUnavailableError).reason)
+        expect((err as Error).message).not.toContain(root)
+      }
+      expect(new Set(reasons)).toEqual(new Set(['ENOTDIR']))
+      const signedPut = await store.handleSigned(new Request(put.url, { method: 'PUT', headers: put.headers, body }))
+      expect([signedPut.status, await signedPut.text()]).toEqual([503, '<Error><Code>ServiceUnavailable</Code></Error>'])
+      expect((await store.handleSigned(new Request(get.url))).status).toBe(503)
+      // back: what was stored is there, unchanged
+      rmSync(folder)
+      renameSync(`${folder}.off`, folder)
+      expect(await new Response(await store.get('objects', 'orgs/a/b/kept')).text()).toBe('kept')
+      expect(await store.head('objects', 'orgs/a/b/other')).toBeNull()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('development signed URLs', () => {
   test('a changed token, another method, or an expired grant is refused; the URL is under /api/v1/dev/objects/', async () => {

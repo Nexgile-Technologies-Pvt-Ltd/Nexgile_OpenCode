@@ -9,12 +9,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
 import { EditorState, TextSelection, type Plugin, type PluginKey, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { runSpecChecks, type SpecChecksResult } from '@nexgile/spec-model/checks'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, windowFor, type CheckMark } from '../CheckDecorations'
+import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, visibleRange, windowFor, type CheckMark } from '../CheckDecorations'
 import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings } from '../placement'
 import { startSpecChecks } from '../runner'
@@ -216,6 +217,39 @@ describe('the underlines', () => {
     expect(windowFor({ from: size - 3_100, to: size - 100 }, end, size)).toBe(end)
     // off screen: nothing drawn
     expect(windowFor({ from: 0, to: 0 }, first, size)).toEqual({ from: 0, to: CHECK_WINDOW_MARGIN })
+  })
+
+  test('what is on screen is read from the blocks\' boxes, a few reads however long the document, never by measuring every block', () => {
+    // 2,000 blocks of 40 px, scrolled 4,000 px down a window 800 px high; block i holds positions 10i to 10i + 8
+    const reads = { boxes: 0 }
+    const blocks = Array.from({ length: 2000 }, (_, i) => ({
+      childNodes: { length: 1 },
+      index: i,
+      getBoundingClientRect: () => {
+        reads.boxes++
+        return { top: -4000 + 40 * i, bottom: -4000 + 40 * (i + 1) }
+      },
+    }))
+    const view = {
+      dom: { children: blocks, getBoundingClientRect: () => ({ top: -4000, bottom: 76_000, left: 0, right: 800, width: 800 }) },
+      state: { doc: { content: { size: 20_000 } } },
+      posAtDOM: (block: { index: number }, offset: number) => 10 * block.index + 1 + (offset > 0 ? 7 : 0),
+      posAtCoords: () => {
+        throw new Error('posAtCoords measures every block of the editor when the point is between two of them')
+      },
+    } as unknown as EditorView
+    const g = globalThis as { window?: unknown }
+    const before = g.window
+    g.window = { innerHeight: 800 }
+    try {
+      expect(visibleRange(view)).toEqual({ from: 1001, to: 1198 })
+      expect(reads.boxes).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(2000)) + 2)
+      // above the window: nothing on screen
+      const below = { ...view, dom: { ...view.dom, getBoundingClientRect: () => ({ top: 900, bottom: 80_900, left: 0, right: 800, width: 800 }) } } as unknown as EditorView
+      expect(visibleRange(below)).toEqual({ from: 0, to: 0 })
+    } finally {
+      g.window = before
+    }
   })
 
   test('a result that arrives after more typing is mapped onto the document as it is now', () => {

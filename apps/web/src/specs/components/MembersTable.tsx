@@ -65,6 +65,11 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const orgRoles = useMemo(() => new Map((people.status === 'ready' ? people.value.people : []).map(p => [p.userId, p])), [people])
   const unnamed = t('specs.members.unnamed')
   const nameOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => m.displayName || orgRoles.get(m.userId)?.email || unnamed
+  /** SEC-013: two people can look alike by name ("Adam" and "Аdam"), so the question names the address too. */
+  const removeTitleOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => {
+    const email = orgRoles.get(m.userId)?.email
+    return m.displayName && email ? t('specs.members.removeTitleEmail', { name: m.displayName, email }) : t('specs.members.removeTitle', { name: nameOf(m) })
+  }
   const locale = i18n.language || 'en'
 
   function refused(error: unknown) {
@@ -193,7 +198,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         <ConfirmDialog
           name="remove-project-member"
           danger
-          title={t('specs.members.removeTitle', { name: nameOf(removing) })}
+          title={removeTitleOf(removing)}
           description={<p>{t('specs.members.removeDescription')}</p>}
           confirmLabel={t('specs.members.remove')}
           busyLabel={t('specs.members.removing')}

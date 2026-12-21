@@ -43,7 +43,7 @@ import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument, type LoadedDocument } from './persistence.ts'
 import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
-import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
+import { dbRoomStorage, Room, UnreadableStateError, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 import type { DocumentVersionKind } from './versions.ts'
 
 export interface ServerChangeOptions {
@@ -406,6 +406,12 @@ export class CollabService {
         for (const data of entry.early.splice(0)) room.receive(conn, data)
       })
       .catch((err: unknown) => {
+        if (err instanceof UnreadableStateError) {
+          // a stored state Yjs cannot read: a retry gets the same answer, so the client stops and says so
+          this.log.error('Room could not be loaded: its stored state cannot be read', { event: 'specs.collab.state_unreadable', document_id: documentId, err })
+          this.closeLoose(conn, CLOSE.unreadable, 'stored state unreadable')
+          return
+        }
         this.log.warn('Room could not be loaded', { event: 'specs.collab.load_failed', document_id: documentId, err })
         this.closeLoose(conn, CLOSE.unavailable, 'database unavailable')
       })

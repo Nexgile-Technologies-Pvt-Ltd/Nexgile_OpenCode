@@ -2,8 +2,9 @@
  * Specs of a project (SPC-01 step 4): list, create (with the desktop app's starter documents), read by id or slug,
  * change the title, delete (soft: restorable for 30 days), restore.
  *
- * A new spec's slug is `slugifySpecName(name)` (422 `invalid_name` when nothing is left of it); a slug the project
- * uses answers 409 `conflict` with `details.suggestedSlug`. A deleted spec answers 404 everywhere but `restore`.
+ * A new spec's slug is `slugifySpecName(name)`; a name with letters or digits but none of them Latin ("登录") gets the
+ * first free `spec`, `spec-2`…, and one with no letter or digit at all is 422 `invalid_name`. A slug the project uses
+ * (or, for a name without Latin letters, the title of a live spec) answers 409 `conflict` with `details.suggestedSlug`. A deleted spec answers 404 everywhere but `restore`.
  * DOC-1: New spec also takes the feature documents the spec changes (`features`, features.ts).
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'

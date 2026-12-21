@@ -63,13 +63,14 @@ export function requestTitle(title: string): string {
 }
 
 /**
- * The box's text: the request, then what the person had typed (once: a second press does not repeat it). `replaced` is
- * the request another button filled in before (GRN-3.2: Ask me questions on the requirements, then on the design): left
- * as it was, it gives way to this one instead of staying in front of the person's words.
+ * The box's text: the request, then what the person had typed (once: a second press does not repeat it, whether the
+ * person wrote on the request's line or below it). `replaced` is the request another button filled in before (GRN-3.2:
+ * Ask me questions on the requirements, then on the design): left as it was, it gives way to this one instead of
+ * staying in front of the person's words.
  */
 export function draftWith(request: string, typed: string, replaced?: string | null): string {
-  if (typed === request || typed.startsWith(`${request}\n`)) return typed
-  if (replaced && replaced !== request && (typed === replaced || typed.startsWith(`${replaced}\n`))) typed = typed.slice(replaced.length).replace(/^\n+/, '')
+  if (typed.startsWith(request)) return typed
+  if (replaced && replaced !== request && typed.startsWith(replaced)) typed = typed.slice(replaced.length).replace(/^\s+/, '')
   return typed.trim() ? `${request}\n\n${typed}` : request
 }
 

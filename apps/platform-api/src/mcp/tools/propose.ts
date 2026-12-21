@@ -77,6 +77,7 @@ import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinksOffBranch, offBranchLinksNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
+import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
@@ -268,8 +269,11 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
     if (input.type === 'spec') {
       const slug = slugifySpecName(input.title)
-      if (!SPEC_NAME_REGEX.test(slug)) throw new McpToolFailure('invalid_input', 'title: a spec needs a title with letters or digits.')
-      if (await getSpecBySlug(tx, place.projectId, slug)) throw new McpToolFailure('invalid_input', `title: the project has a spec named "${slug}". Choose another title.`)
+      const latin = SPEC_NAME_REGEX.test(slug)
+      if (!latin && !hasLetterOrDigit(input.title)) throw new McpToolFailure('invalid_input', 'title: a spec needs a title with letters or digits.')
+      // a title without Latin letters ("登录") gets the address spec, spec-2…: the same title is the same spec
+      const taken = latin ? ((await getSpecBySlug(tx, place.projectId, slug)) ? slug : null) : await liveSpecSlugWithTitle(tx, place.projectId, input.title)
+      if (taken) throw new McpToolFailure('invalid_input', `title: the project has a spec named "${latin ? slug : input.title.trim()}". Choose another title.`)
       const specType = input.specType ?? 'feature'
       return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null }
     }

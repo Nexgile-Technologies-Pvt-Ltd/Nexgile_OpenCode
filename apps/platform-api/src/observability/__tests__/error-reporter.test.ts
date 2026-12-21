@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { testUserAuthenticator } from '../../../test/helpers/idempotency-routes.ts'
 import { allow, publicHandler } from '../../../test/helpers/routes.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
+import { ApiError } from '../../http/errors.ts'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { sendTestError } from '../../../scripts/test-error.ts'
 import { createErrorReporter, envelope, eventFor, NO_ERROR_REPORTER, parseDsn, stackFrames } from '../error-reporter.ts'
@@ -164,6 +165,61 @@ describe('sending', () => {
     for (const secret of [EMAIL, GHS, 'cookie-secret-value', 'body-secret-value', '203.0.113.9', 'token=']) expect([secret, text.includes(secret)]).toEqual([secret, false])
     expect(findLeaks(text)).toEqual([])
     expect(event.user).toEqual({ id: 'user-1' })
+  })
+
+  test('every 500 reaches the tracker with its request id: an ApiError(internal) and a response that breaks its schema; a 409 and a 503 do not', async () => {
+    const { reporter } = createErrorReporter({ ...OPTIONS, errorEnv: { SENTRY_DSN: tracker.dsn } })
+    const route = (id: string) => defineRoute({ id, method: 'GET', path: `/api/v1/${id.split('.')[1]}`, response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
+    const ids = ['things.internal', 'things.invalid', 'things.conflict', 'things.busy'] as const
+    const t = buildTestApp({
+      routes: Object.fromEntries(ids.map((id) => [id, route(id)])),
+      handlers: {
+        'things.internal': publicHandler({
+          audit: null,
+          handle: async () => {
+            throw new ApiError('internal', 'The export failed.', { cause: new TypeError('the git host answered nonsense') })
+          },
+        }),
+        // validateResponses is on in tests, as in development: the binder answers 500
+        'things.invalid': publicHandler({ audit: null, handle: async () => ({ ok: 'yes' }) }),
+        'things.conflict': publicHandler({
+          audit: null,
+          handle: async () => {
+            throw new ApiError('conflict')
+          },
+        }),
+        'things.busy': publicHandler({
+          audit: null,
+          handle: async () => {
+            throw new ApiError('unavailable')
+          },
+        }),
+      },
+      deps: { errorReporter: reporter },
+    })
+    const before = tracker.received.length
+    const answers: Array<{ status: number; requestId: string }> = []
+    for (const id of ids) {
+      const res = await t.request(`/api/v1/${id.split('.')[1]}`)
+      answers.push({ status: res.status, requestId: ((await res.json()) as { error: { requestId: string } }).error.requestId })
+    }
+    expect(answers.map((a) => a.status)).toEqual([500, 500, 409, 503])
+    expect(await reporter.flush(5000)).toBe(true)
+    const got = tracker.received.slice(before).map((r) => r.event)
+    expect(got.map((e) => [e.tags.route, e.tags.request_id])).toEqual([
+      ['things.internal', answers[0]!.requestId],
+      ['things.invalid', answers[1]!.requestId],
+    ])
+    // the cause a handler wrapped, or the binder's reason, is in the event, not only the generic answer
+    const chain = (e: Record<string, any>) => (e.exception.values as Array<{ type: string; value: string }>).map((v) => [v.type, v.value])
+    expect(chain(got[0]!)).toEqual([
+      ['TypeError', 'the git host answered nonsense'],
+      ['ApiError', 'The export failed.'],
+    ])
+    expect(chain(got[1]!)).toEqual([
+      ['Error', 'Response does not match the route schema of things.invalid: ok: invalid_type'],
+      ['ApiError', 'Something went wrong on our side.'],
+    ])
   })
 
   test('capture never waits: a stuck tracker fills the queue, and the rest is dropped and counted', async () => {

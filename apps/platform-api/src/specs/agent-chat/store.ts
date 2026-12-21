@@ -300,6 +300,22 @@ export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: b
   return rows[0] ? messageOf(rows[0]) : null
 }
 
+/**
+ * One message of the organisation with its row lock, its chat's row locked first (null when gone). A transaction that
+ * ends an answer and then touches its chat takes the two in this order, the order a question's send takes them in:
+ * the other way round, it deadlocks with a send that holds the chat and waits for the answer's row (SEC-025, a burst
+ * of questions on one chat).
+ */
+export async function lockMessageAndChat(tx: OrgTx, messageId: string): Promise<AgentChatMessageRow | null> {
+  const chats = await tx.named('specs.agent_chat.message_chat_lock')<{ id: string }>`
+    select c.id from spec_agent_chats c
+    where c.org_id = ${tx.orgId}
+      and c.id = (select m.chat_id from spec_agent_chat_messages m where m.id = ${messageId} and m.org_id = ${tx.orgId})
+    for update of c`
+  if (chats.length === 0) return null
+  return readMessage(tx, messageId, { lock: true })
+}
+
 /** GRN-2: the chat's last message (the one a Questions card must be to take answers), or null. AGT-9: one that waits is not yet. */
 export async function lastMessage(tx: OrgTx, chatId: string): Promise<AgentChatMessageRow | null> {
   const rows = await tx.named('specs.agent_chat.last_message')<RawMessage>`

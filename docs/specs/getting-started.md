@@ -222,7 +222,9 @@ organisation admin installs the GitHub App first.
 
 On the project's page, select **New spec** (editors and above), then:
 
-1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`).
+1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`). A name in a
+   script without Latin letters, such as "登录" or "כניסה", is kept as the title and gets the address `spec`, `spec-2`
+   and so on; a name with no letter or digit at all is refused.
 2. Choose **Feature** or **Bug**. For a feature, choose how to start: **Requirements-First** (requirements, then
    design, then tasks), **Design-First** (with a high-level or low-level design) or **Quick Spec**. A bug always starts
    from a description of the bug (the Bugfix flow).

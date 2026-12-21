@@ -1,7 +1,7 @@
 /** SPC-14: what a document, a comment and a work item are cut into for search (no database). */
 import { describe, expect, test } from 'bun:test'
 import { splitSpecBlocks } from '@nexgile/spec-editor'
-import { commentChunk, cutText, documentChunks, hashChunk, headingText, SEARCH_CHUNK_CHARS, workItemChunk } from '../chunking.ts'
+import { breakTags, commentChunk, cutText, documentChunks, hashChunk, headingText, SEARCH_CHUNK_CHARS, SEARCH_RECORD_CHARS, SEARCH_TEXT_MAX_CHARS, workItemChunk } from '../chunking.ts'
 
 const REQUIREMENTS = `# Requirements: Sign in
 
@@ -101,5 +101,27 @@ describe('helpers', () => {
     const pieces = cutText(text, 2000)
     expect(pieces.join('')).toBe(text)
     expect(pieces.every((p) => p.length <= 2000 && !/^[\uDC00-\uDFFF]/.test(p))).toBe(true)
+  })
+})
+
+describe('angle brackets', () => {
+  test('a chunk holds U+001F after each <, so PostgreSQL reads no HTML tag; headings and the hash follow the stored text', () => {
+    const [, c] = documentChunks('# Title\n\n## The <Button> part\n\nUse <DatePicker> and List<Order>.\n', 'requirements')
+    expect(c!.text).toContain('Use <\u001FDatePicker> and List<\u001FOrder>.')
+    expect(c!.headingPath).toBe('The <Button> part')
+    expect(c!.textHash).toBe(hashChunk(c!.headingPath, c!.anchor, c!.text))
+    expect(workItemChunk({ key: 'NEX-1', title: 'Add <Badge>', purpose: '', acceptance: [], outOfScope: '', labels: [] }).text).toBe('NEX-1 Add <\u001FBadge>')
+    expect(commentChunk({ body: 'See <b>this</b>', quote: null, threadId: 't', resolved: false })!.text).toBe('See <\u001Fb>this<\u001F/b>')
+  })
+
+  test('a U+001F typed in a source is removed first, and a long record stays within the column', () => {
+    expect(documentChunks('Text \u001F here <x>\n', 'requirements')[0]!.text).toBe('Text  here <\u001Fx>\n')
+    const all = '<'.repeat(SEARCH_RECORD_CHARS)
+    expect(breakTags(all).length).toBe(SEARCH_TEXT_MAX_CHARS)
+    // a pair that would be cut in two goes whole; one that fits stays
+    const cut = breakTags(`${'<'.repeat(SEARCH_TEXT_MAX_CHARS / 2 - 1)}a😀`)
+    expect(cut.length).toBe(SEARCH_TEXT_MAX_CHARS - 1)
+    expect(cut.endsWith('a')).toBe(true)
+    expect(breakTags(`${'<'.repeat(SEARCH_TEXT_MAX_CHARS / 2 - 1)}😀`).endsWith('😀')).toBe(true)
   })
 })

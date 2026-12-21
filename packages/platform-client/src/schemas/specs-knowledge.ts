@@ -56,7 +56,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
@@ -135,6 +135,8 @@ export function knowledgeNameProblem(name: string): string | null {
   if (/[/\\]/.test(name)) return 'must not contain / or \\'
   // C0 and C1 control characters, and the line and paragraph separators
   if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(name)) return 'must not contain control characters'
+  // SEC-013: `invoice_\u202Egnp.exe` would show as "invoice_exe.png", in the list and in Delete's question alike
+  if (BIDI_CONTROLS.test(name)) return BIDI_CONTROLS_MESSAGE
   if (name === '.' || name === '..') return 'must not be . or ..'
   return null
 }

@@ -169,7 +169,8 @@ describe('the tree', () => {
     expect(folderNameKey('   ')).toBe('specs.knowledge.folders.errors.nameInvalid')
     expect(folderNameKey('a/b')).toBe('specs.knowledge.folders.errors.nameInvalid')
     expect(folderNameKey('a\\b')).toBe('specs.knowledge.folders.errors.nameInvalid')
-    expect(en('specs.knowledge.folders.errors.nameInvalid', { max: 100 })).toBe('Give the folder a name of up to 100 characters, without / or \\.')
+    expect(folderNameKey('Reports\u202Efdp')).toBe('specs.knowledge.folders.errors.nameInvalid')
+    expect(en('specs.knowledge.folders.errors.nameInvalid', { max: 100 })).toBe('Give the folder a name of up to 100 characters, without / or \\, control characters or text-direction characters.')
   })
 })
 

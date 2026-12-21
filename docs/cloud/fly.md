@@ -362,6 +362,10 @@ Once, for an environment (staging's values are in the files named):
    ```
 
    A policy applies to a Machine from its next start.
+   To change a policy that exists, put its `id` (a `GET` of the same address lists it) in the body: Fly.io then
+   changes that policy. A `POST` without the `id` adds a second policy beside the first, also under the same name
+   (seen on 21 December 2026, when port 3129 was added). Policies only allow, so the two together allow what the
+   wider one allows; the older one is then of no use and can be removed.
 3. **The runner image**, built on Fly.io's builder into the runners' app's registry (the command is at the top of
    `infra/fly/staging/runners/fly.toml`). `RUNNER_IMAGE` in `infra/fly/staging/api/fly.toml` names it by digest. The
    gateways run the same image; a Machine of one app pulls another app's image of the same organisation.

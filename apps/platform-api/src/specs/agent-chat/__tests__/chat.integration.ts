@@ -28,7 +28,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { OrgTx } from '@nexgile/db'
+import { sqlState, type OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -94,7 +94,7 @@ let knowledgeId = ''
 const T = { itemId: '', itemKey: '', feedbackId: '', themeId: '', orgFileId: '', otherItemId: '', otherItemKey: '', otherFeedbackId: '', otherThemeId: '', otherFileId: '', deletedSpecItemId: '', deletedFileId: '', orgBDocId: '', deletedSpecItemKey: '' }
 let repoFullName = ''
 const apps: WorldApp[] = []
-const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst', Person>
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost' | 'notes' | 'extract' | 'extract2' | 'phases' | 'plan' | 'plan2' | 'features' | 'planFirst' | 'race', Person>
 const flag = { on: true, knowledge: true, references: true, folders: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
@@ -134,7 +134,8 @@ beforeAll(async () => {
   P.features = await w.signIn(`agc-features-${Date.now().toString(36)}@a.test`)
   // GRN-7's Plan first tests too
   P.planFirst = await w.signIn(`agc-plan-first-${Date.now().toString(36)}@a.test`)
-  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await addMember(w, A, p, 'editor')
+  P.race = await w.signIn(`agc-race-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race]) await addMember(w, A, p, 'editor')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
   let doomedSpecId = ''
@@ -155,7 +156,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
       projectId = project.id
-      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      for (const p of [P.editor, P.editor2, P.limits, P.cost, P.notes, P.extract, P.extract2, P.phases, P.plan, P.plan2, P.features, P.planFirst, P.race]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
       specId = made.spec.id
@@ -792,6 +793,33 @@ describe('sending a message', () => {
     const streaming = (await detail(P.editor, chatId)).messages.filter((m) => m.status === 'streaming')
     expect(streaming).toHaveLength(1)
     await finishTurn(env, { orgId: A, messageId: streaming[0]!.id, status: 'canceled' })
+  })
+
+  test('an answer ends while a send holds the chat: no deadlock, the send is refused and the answer ends (SEC-025)', async () => {
+    const chatId = await newChat(P.race)
+    const first = await sent(P.race, chatId, 'First')
+    let chatLocked!: () => void
+    const holding = new Promise<void>((resolve) => (chatLocked = resolve))
+    // a send that took the chat's lock on a snapshot from before the answer: it stores a streaming answer of its own
+    const send = w.t.db
+      .withOrg(A, async (tx) => {
+        await tx.named('test.chat_lock')`select id from spec_agent_chats where id = ${chatId} and org_id = ${A} for update`
+        chatLocked()
+        await Bun.sleep(300)
+        await tx.named('test.streaming_answer')`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at)
+                 values (${Bun.randomUUIDv7()}, ${A}, ${chatId}, 'agent', '', 'streaming', now())`
+      })
+      .then(
+        () => null,
+        (err: unknown) => err,
+      )
+      .finally(() => chatLocked())
+    await holding
+    // `later`: a failed transaction is thrown, not tried again
+    const ended = await finishTurn(env, { orgId: A, messageId: first.answer.id, status: 'canceled', queue: 'later' })
+    expect(sqlState(await send)).toBe('23505')
+    expect(ended?.message.status).toBe('canceled')
+    expect((await detail(P.race, chatId)).messages.filter((m) => m.status === 'streaming')).toHaveLength(0)
   })
 
   test('the same Idempotency-Key twice: one question, one turn, the same answer id', async () => {

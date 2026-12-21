@@ -141,6 +141,14 @@ loaded from `/assets/` has it too. The app's own answers never set a cookie: onl
   `apps/web/src` and `apps/web/frames` for `dangerouslySetInnerHTML`, `innerHTML =`, `insertAdjacentHTML`,
   `document.write`, `srcdoc` and the other HTML parsing calls. Each file with one is listed with where its HTML comes from
   and why it cannot run a script; a new sink fails the test until it is listed and reviewed.
+- **Names** (SEC-013): the names people and files go by refuse the bidirectional embedding, override and isolate
+  controls (U+202A to U+202E, U+2066 to U+2069; `BIDI_CONTROLS` in `packages/platform-client/src/schemas/common.ts`), with
+  400 `validation_failed` and "must not contain bidirectional control characters": a person's name, an organisation's,
+  a project's, a spec's, a work item's title (the REST route and the MCP tools), and knowledge file, note and folder
+  names. Such a character makes `invoice_\u202Egnp.exe` show as "invoice_exe.png", in a list and in Delete's question
+  alike. Right-to-left text needs none of them; the marks U+200E and U+200F, zero-width joiners and non-joiners stay
+  allowed (emoji and Persian need them). Names stored before keep their characters. Download file names drop the same
+  characters (`object-store.ts`).
 
 ### What the browser keeps
 

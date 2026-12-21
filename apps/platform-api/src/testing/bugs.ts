@@ -464,11 +464,21 @@ export async function settleBug(tx: OrgTx, env: TestsEnv, bugId: string, cause: 
   return true
 }
 
-/** The bugs planned in a work item, settled after the item changed (done, canceled, deleted). How many changed. */
-export async function settleBugsOfItem(tx: OrgTx, env: TestsEnv, workItemId: string, cause: { chainDepth: number }): Promise<number> {
+/**
+ * The bugs planned in a work item, settled after the item changed (done, canceled, deleted). How many changed.
+ * `activityId` is the change's row of the project's activity: a bug linked to the item after it (its link's own
+ * activity row is newer) is left out. The job runs a few seconds after the change, and an item that was already Done
+ * when it was linked moves its bug to Planned without resolving it; the item's next move to Done does.
+ */
+export async function settleBugsOfItem(tx: OrgTx, env: TestsEnv, workItemId: string, cause: { chainDepth: number; activityId?: string }): Promise<number> {
   const rows = await tx.named('tests.bugs_of_item')<{ bugId: string }>`
     select l.bug_id as "bugId" from test_bug_work_items l join test_bugs b on b.org_id = l.org_id and b.id = l.bug_id
     where l.org_id = ${tx.orgId} and l.work_item_id = ${workItemId} and b.deleted_at is null and b.status in ('unresolved', 'planned')
+      and (${cause.activityId ?? null}::bigint is null or not exists (
+        select 1 from spec_activity a
+        where a.org_id = l.org_id and a.project_id = b.project_id and a.id > ${cause.activityId ?? null}::bigint
+          and a.verb = 'specs.test_bug.updated' and a.object_type = 'test_bug' and a.object_id = l.bug_id::text
+          and a.data->>'workItemId' = ${workItemId}))
     order by b.number`
   let changed = 0
   for (const r of rows) if (await settleBug(tx, env, r.bugId, cause)) changed++
@@ -496,7 +506,7 @@ export async function onWorkItemActivity(deps: TestBugsEnv, entry: SpecsActivity
   if (entry.verb === 'specs.work_item.updated' && typeof data.statusTo !== 'string') return
   if (deps.enabled && !deps.enabled(entry.orgId)) return
   try {
-    await deps.db.withOrg(entry.orgId, (tx) => settleBugsOfItem(tx, deps.env(entry.orgId), entry.objectId, { chainDepth: entry.chainDepth ?? 0 }))
+    await deps.db.withOrg(entry.orgId, (tx) => settleBugsOfItem(tx, deps.env(entry.orgId), entry.objectId, { chainDepth: entry.chainDepth ?? 0, activityId: entry.id }))
   } catch (err) {
     deps.logger.warn('Bugs could not be resolved after a work item changed', { event: 'specs.tests.bug_resolution_failed', activity_id: entry.id, error_name: err instanceof Error ? err.name : typeof err })
     throw err

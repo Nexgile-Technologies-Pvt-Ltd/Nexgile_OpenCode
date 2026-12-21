@@ -256,6 +256,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             pending={collab.pending}
             featureOff={featureOff}
             contentError={contentError}
+            staleSince={collab.staleSince}
             returnTo={returnTo}
             kind={documentInfo.kind}
             onSendStale={() => collab.provider?.sendStale()}
@@ -287,7 +288,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
-        {collab.provider && collab.doc ? (
+        {collab.status === 'unreadable' ? (
+          // the server cannot read the document's stored state: it cannot be opened, but its Markdown copy downloads
+          <DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />
+        ) : collab.provider && collab.doc ? (
           <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
           <LiveEditor
             provider={collab.provider}

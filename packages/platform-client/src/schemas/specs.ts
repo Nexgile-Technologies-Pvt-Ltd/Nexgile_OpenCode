@@ -32,7 +32,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
 export const SPECS_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const
@@ -85,13 +85,13 @@ export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
 /** Largest Markdown of one document, in UTF-8 bytes (SPECS_MAX_DOCUMENT_BYTES may lower it). */
 export const SPEC_DOCUMENT_MAX_BYTES = 524_288
 
-/** Text on one line: no control characters (names, titles). */
+/** Text on one line: no control characters (names, titles; and no bidirectional ones, `nameText`). */
 const ONE_LINE = /^[^\p{Cc}]*$/u
 /** Text that may hold line breaks and tabs, but no other control characters (descriptions). */
 const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
 
 const nameText = (max: number) =>
-  z.string().trim().min(1).max(max).regex(ONE_LINE, { message: 'must not contain control characters' })
+  z.string().trim().min(1).max(max).regex(ONE_LINE, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const descriptionText = (max: number) => z.string().max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
 
 /**

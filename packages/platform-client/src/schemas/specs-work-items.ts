@@ -52,7 +52,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { ExternalLinkTitle, ExternalUrl, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
@@ -203,13 +203,14 @@ const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
 const codePoints = (s: string) => [...s].length
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length
 
-/** A title: 1 to 300 characters on one line (trimmed). */
+/** A title: 1 to 300 characters on one line (trimmed), no bidirectional control characters (SEC-013). */
 export const WorkItemTitle = z
   .string()
   .trim()
   .min(1)
   .max(WORK_ITEM_LIMITS.titleChars * 4)
   .regex(ONE_LINE, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
   .refine((s) => codePoints(s) <= WORK_ITEM_LIMITS.titleChars, { message: `must be at most ${WORK_ITEM_LIMITS.titleChars} characters` })
 
 /** One section of a description: Markdown of at most 16 KB. */

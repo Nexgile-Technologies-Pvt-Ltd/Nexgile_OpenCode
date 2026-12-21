@@ -223,6 +223,19 @@ export function uploadRows(files: readonly File[]): UploadRow[] {
   })
 }
 
+/**
+ * What the summary under the rows counts: the skills created, and the files not uploaded. Once files were sent, a
+ * file still waiting was not sent because the upload stopped at a refusal every later file would meet (the project
+ * full, the hourly limit, the right to create lost), so it counts as not uploaded too.
+ */
+export function uploadCounts(rows: readonly UploadRow[]): { created: number; failed: number } {
+  const sent = rows.some((r) => r.state === 'created' || r.state === 'failed')
+  return {
+    created: rows.filter((r) => r.state === 'created').length,
+    failed: rows.filter((r) => r.state === 'failed' || r.state === 'refused' || r.state === 'skipped' || (sent && r.state === 'waiting')).length,
+  }
+}
+
 /** The rows' list (unit tests render it with `react-dom/server`). */
 export function UploadResults({ rows, skillHref }: { rows: readonly UploadRow[]; skillHref(name: string): string }) {
   const { t } = useTranslation()
@@ -311,7 +324,7 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
     if (created > 0) onUploaded()
   }
 
-  const counts = { created: rows.filter((r) => r.state === 'created').length, failed: rows.filter((r) => r.state === 'failed' || r.state === 'refused' || r.state === 'skipped').length }
+  const counts = uploadCounts(rows)
   return (
     <SettingsDialog
       name="upload-skills"

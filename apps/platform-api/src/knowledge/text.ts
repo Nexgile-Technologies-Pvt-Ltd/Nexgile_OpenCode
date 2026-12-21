@@ -7,7 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { CHUNK_OVERLAP_CHARS, tailOf } from './chunker.ts'
+import { CHUNK_OVERLAP_CHARS, tailOf, unbreakTags } from './chunker.ts'
 
 export interface KnowledgeFileText {
   fileId: string
@@ -64,7 +64,7 @@ export async function knowledgeFileText(tx: OrgTx, fileId: string, section?: str
   if (!file) return null
   const chunks = await tx.named('knowledge.text.chunks')<ChunkRow>`
     select version, heading_path as "headingPath", text from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId} order by ordinal`
-  const picked = section ? chunks.filter((c) => underSection(c.headingPath, section)) : chunks
+  const picked = (section ? chunks.filter((c) => underSection(c.headingPath, section)) : chunks).map((c) => ({ ...c, text: unbreakTags(c.text) }))
   return {
     fileId,
     name: file.name,

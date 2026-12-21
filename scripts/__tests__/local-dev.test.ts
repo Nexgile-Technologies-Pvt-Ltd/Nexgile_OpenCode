@@ -21,6 +21,7 @@ import {
   localDatabase,
   localPeople,
   loopbackNoProxy,
+  noRouteAdvice,
   parseLocalDevArgs,
   postgresBinCandidates,
   postgresMajor,
@@ -190,6 +191,15 @@ describe("the tunnel to staging's database", () => {
     ])
     expect(tunnelCommand('bun', 'probe', { ...staging, relay: null }, '/repo/ca.crt')).toEqual(['bun', '--no-env-file', 'scripts/local-dev-tunnel.ts', 'probe', '--db-host', 'db.example.dev', '--db-port', '5432', '--ca', '/repo/ca.crt'])
     expect(existsSync(join(ROOT, 'scripts', 'local-dev-tunnel.ts'))).toBe(true)
+  })
+
+  test('no route reaches the database: start and probe name the relay host to allow and the local database', () => {
+    expect(noRouteAdvice('https://relay.example.dev')).toEqual([
+      'A machine that sends HTTPS out through a proxy needs this host allowed: relay.example.dev (a Claude Code web session: the environment\'s network access, "Allowed domains").',
+      '`bun run local:dev probe` shows this again; --local-db uses a PostgreSQL of this machine instead.',
+    ])
+    expect(noRouteAdvice('https://relay.example.dev', false)[1]).toBe('`bun run local:dev --local-db` uses a PostgreSQL of this machine instead.')
+    expect(noRouteAdvice(null, false)[0]).toBe('No relay is configured (DATABASE_RELAY_URL of infra/dev/staging-db.env).')
   })
 
   test('what the tunnel printed: each attempt, then ready or failed; other lines are skipped', () => {

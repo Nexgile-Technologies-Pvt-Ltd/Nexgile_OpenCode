@@ -74,7 +74,7 @@ import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, re
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
-import { notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
@@ -956,7 +956,7 @@ export function registerAgentChatTurnJobs(registry: JobRegistry): void {
       const ended = await ctx.db.withOrg(
         ctx.orgId,
         async (tx) => {
-          const message = await readMessage(tx, messageId, { lock: true })
+          const message = await lockMessageAndChat(tx, messageId)
           return message && message.status === 'streaming' ? finishTurnIn(env, tx, message, { status: 'failed', errorCode: 'lost' }) : null
         },
         { name: 'specs.agent_chat.watchdog' },

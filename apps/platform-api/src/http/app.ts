@@ -116,7 +116,12 @@ function onError(deps: AppDeps) {
       apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
-      // OPS-04 step 7: the exception, its request (scrubbed by beforeSend) and the person's account id only
+      apiError = new ApiError('internal')
+    }
+    // OPS-04 step 7: every 500 `internal` answer goes to the error tracker, the exception or an ApiError('internal')
+    // a handler or the binder threw (an invalid response, a refused redirect, an unknown action: bugs the tracker
+    // must see), with its request (scrubbed by beforeSend) and the person's account id only
+    if (apiError.code === 'internal') {
       const principal = c.get('principal')
       deps.errorReporter.capture(err, {
         request: { method: c.req.method, url: c.req.url, headers: c.req.raw.headers },
@@ -124,7 +129,6 @@ function onError(deps: AppDeps) {
         route: c.get('routeId') ?? 'unmatched',
         requestId,
       })
-      apiError = new ApiError('internal')
     }
     return toErrorResponse(apiError, requestId)
   }

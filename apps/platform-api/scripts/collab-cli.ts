@@ -41,6 +41,7 @@ const STATES: Record<CollabStatus, string> = {
   'too-large': 'too-large (the document is over its size limit)',
   'signed-out': 'signed-out (sign in again as the same person to send the lines)',
   'offline-stale': 'offline-stale (edits waited longer than allowed)',
+  unreadable: 'unreadable (the server cannot read the stored document; it cannot be opened)',
 }
 
 const linesOf = (doc: Y.Doc) => yjsAdapter.toMarkdown(doc, KIND).split('\n').filter((l) => l.trim() !== '')

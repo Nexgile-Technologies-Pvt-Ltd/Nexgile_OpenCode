@@ -106,7 +106,8 @@ test('role change, remove, resend and revoke take effect on the server and in th
   // Remove Victor
   await memberRow(page, viewerId).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Victor Viewer' }) }).click()
   const remove = page.locator('[data-settings-dialog="remove-member"]')
-  await expect(remove.getByRole('heading')).toHaveText(en('web.settings.members.removeTitle', { name: 'Victor Viewer' }))
+  // the address too: two people can look alike by name (SEC-013)
+  await expect(remove.getByRole('heading')).toHaveText(en('web.settings.members.removeTitleEmail', { name: 'Victor Viewer', email: 'viewer@acme.test' }))
   await expectNoSeriousViolations(page)
   await remove.getByRole('button', { name: en('web.settings.members.remove') }).click()
   await expect(memberRow(page, viewerId)).toHaveCount(0)

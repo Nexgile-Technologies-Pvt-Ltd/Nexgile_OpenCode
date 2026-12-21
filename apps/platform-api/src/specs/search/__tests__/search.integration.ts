@@ -599,6 +599,26 @@ describe('hostile queries (AC11)', () => {
     expect(hit.snippet.text).not.toMatch(/[]/)
     expect(marked(hit)).toEqual(['lockout', 'page'])
   })
+
+  test('words in angle brackets are found and the snippet keeps the brackets: PostgreSQL reads no HTML tag in a chunk', async () => {
+    const m = await aProject()
+    const line = 'The checkout form uses <DatePicker> and returns List<Order>; a note says <b onmouseover="alert(1)">bold</b> here.'
+    await writeDoc(A, m.docs.requirements!, `${REQUIREMENTS}\n## Requirement 9\n\n${line}\n`, 'checkout')
+    // a word that is only inside the brackets
+    const picker = await found(owner, 'DatePicker', { projectId: m.projectId })
+    const hit = picker.items.find((r) => r.headingPath === 'Requirement 9')!
+    expect(hit.snippet.text).toContain('<DatePicker>')
+    expect(hit.snippet.text).toContain('List<Order>')
+    expect(hit.snippet.text).toContain('<b onmouseover="alert(1)">bold</b>')
+    expect(hit.snippet.text).not.toMatch(/[\uE000\uE001\u001F]/)
+    expect(marked(hit)).toEqual(['DatePicker'])
+    // typed with its brackets, and the word after one
+    expect((await found(owner, '<DatePicker>', { projectId: m.projectId })).items.some((r) => r.headingPath === 'Requirement 9')).toBe(true)
+    expect((await found(owner, 'Order', { projectId: m.projectId })).items.some((r) => r.headingPath === 'Requirement 9')).toBe(true)
+    // the stored chunk holds U+001F after each <, the snippet and the route never do
+    const rows = (await w.t.admin`select text from spec_search_chunks where project_id = ${m.projectId} and heading_path = 'Requirement 9'`) as Array<{ text: string }>
+    expect(rows[0]!.text).toContain('<\u001FDatePicker>')
+  })
 })
 
 describe('the timeout (AC13)', () => {

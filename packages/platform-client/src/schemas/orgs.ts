@@ -7,13 +7,13 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Slug, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { OrgRoleSchema } from './roles.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
 export const RESERVED_SLUGS = ['api', 'admin', 'www', 'app', 'auth', 'static', 'docs', 'status', 'nexgile'] as const
 
-/** An organisation's name as people see it: 1 to 80 characters after trimming, no control characters. */
+/** An organisation's name as people see it: 1 to 80 characters after trimming, no control characters (bidirectional ones included). */
 export const OrgName = z
   .string()
   .max(200)
@@ -21,6 +21,7 @@ export const OrgName = z
   .min(1)
   .max(80)
   .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 /** A slug a person may choose: PLT-13's `Slug`, and not one of `RESERVED_SLUGS`. */
 export const OrgSlug = Slug.refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), { message: 'this slug is reserved' })

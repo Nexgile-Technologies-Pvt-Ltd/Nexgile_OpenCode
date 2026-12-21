@@ -10,7 +10,7 @@
  * The view and the filter are kept in the address (`?view=az&q=card`), so a reload or Back keeps them. The tree is read
  * again on the project's events and every minute (`useFeatureTree`).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -174,6 +174,17 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
   const [dialog, setDialog] = useState<{ kind: 'new' } | { kind: 'rename' | 'delete'; feature: FeatureTreeNode } | null>(null)
+  // After a delete, Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is
+  // left) once the tree no longer shows the deleted feature. Not when this page's own reload answers: the delete's
+  // project event starts another, which replaces that answer, and the old rows were still there to take the focus
+  // and lose it with them (Firefox, Cloud CI, 21 Dec).
+  const focusWhenGone = useRef<string | null>(null)
+  useEffect(() => {
+    const gone = focusWhenGone.current
+    if (gone === null || state.status !== 'ready' || state.nodes.some((n) => n.id === gone)) return
+    focusWhenGone.current = null
+    focusAfterDelete()
+  }, [state])
 
   // the view and filter in the address, replaced as they change so that Back leaves the page
   useEffect(() => {
@@ -248,10 +259,10 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           feature={dialog.feature}
           onClose={() => setDialog(null)}
           onDeleted={() => {
+            focusWhenGone.current = dialog.feature.id
             setDialog(null)
             setSelected(null)
-            // Delete is off once nothing is selected: the focus goes to the tree (or New feature when none is left)
-            void reload(true).then(() => requestAnimationFrame(focusAfterDelete))
+            void reload(true)
           }}
         />
       )}

@@ -5,6 +5,17 @@
 import { z } from 'zod'
 
 /** A UUID from the server (UUIDv7, so ids sort by creation time). */
+/**
+ * SEC-013: the bidirectional embedding, override and isolate controls (U+202A to U+202E, U+2066 to U+2069). In a name
+ * they make it read differently than it is (`invoice_\u202Egnp.exe` shows as "invoice_exe.png"), in a list and in a
+ * confirmation alike, so the names people and files go by refuse them (`noBidiControls`). Right-to-left text needs none
+ * of them: the browser lays out Arabic or Hebrew by itself.
+ */
+export const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/
+export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control characters'
+/** True when `value` holds none of `BIDI_CONTROLS`. */
+export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
+
 export const Id = z.uuid()
 
 /** RFC 3339 date and time in UTC with `Z`, for example `2026-11-29T08:34:00.000Z`. */

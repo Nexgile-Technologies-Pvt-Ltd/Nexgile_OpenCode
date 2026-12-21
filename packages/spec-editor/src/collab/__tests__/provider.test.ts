@@ -405,6 +405,8 @@ describe('offline copy', () => {
     server.ticketError = null
     const second = start(server, { offline, now })
     await until(() => second.provider.status() === 'offline-stale', 'offline-stale')
+    // when the oldest edit not sent was made, for the status line
+    expect(second.provider.oldestUnsentAt()).toBe(Date.parse('2026-11-01T09:00:00Z'))
     await tick(30)
     expect(md(server.doc)).not.toContain('Two weeks old.')
     second.provider.sendStale()
@@ -582,6 +584,17 @@ describe('rights and closes', () => {
       await until(() => server.tickets === 2 && provider.status() === 'synced', 'synced on a second ticket')
     })
   }
+
+  it('4500: the stored document cannot be read; unreadable, and no new ticket', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    server.closeAll(COLLAB_CLOSE.unreadable)
+    await until(() => provider.status() === 'unreadable', 'unreadable')
+    await tick(60)
+    expect(server.tickets).toBe(1)
+    expect(provider.status()).toBe('unreadable')
+  })
 
   it('a 403 or 404 from the ticket request is denied', async () => {
     const server = new FakeServer()

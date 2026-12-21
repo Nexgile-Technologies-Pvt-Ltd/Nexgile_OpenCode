@@ -17,7 +17,9 @@ People add knowledge files to a spec project, or to the organisation, so that ag
 uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`) and notes written in the web app.
 Each version is an object of PLT-17's `knowledge` class. Once the store checked the bytes, the `knowledge.ingest`
 job (PLT-02, 3 attempts) converts the file to Markdown, checks the text for secrets, splits it into chunks by heading
-and marks it `ready`, when search finds it. The conversion runs where `KNOWLEDGE_EXTRACT_MODE` says: `process` (a
+and marks it `ready`, when search finds it. A stored chunk holds U+001F after each `<` (`breakTags` in `chunker.ts`), so
+PostgreSQL's parser reads no HTML tag in it and `<DatePicker>` is found by its word; search, agents and
+`read_knowledge_file` drop it again. Chunks stored before this are read the old way until the file is processed again. The conversion runs where `KNOWLEDGE_EXTRACT_MODE` says: `process` (a
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
 

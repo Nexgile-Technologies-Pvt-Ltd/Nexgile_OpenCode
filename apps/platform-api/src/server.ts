@@ -205,6 +205,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       result = await route.upgrade(req, server, { requestId, clientIp })
     } catch (err) {
       log.error('WebSocket upgrade failed', { event: 'request_failed', kind: route.kind, err })
+      deps.errorReporter.capture(err, { request: { method: req.method, url: req.url, headers: req.headers }, route: route.kind, requestId })
       return finishUpgradeAnswer(toErrorResponse(new ApiError('internal'), requestId), config, req, requestId)
     }
     if (result instanceof Response) {
@@ -253,6 +254,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     },
     error(err) {
       logger.error('Unhandled server error', { event: 'request_failed', err })
+      deps.errorReporter.capture(err, { route: 'unmatched' })
       return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
     },
     websocket: {
@@ -297,6 +299,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       },
       error(err) {
         logger.error('Unhandled server error', { event: 'request_failed', listener: 'internal', err })
+        deps.errorReporter.capture(err, { route: 'unmatched' })
         return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
       },
     })

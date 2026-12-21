@@ -48,6 +48,8 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
       return { key: 'specs.editor.status.signedOut', tone: 'warning', status }
     case 'offline-stale':
       return { key: 'specs.editor.status.offlineStale', tone: 'warning', status }
+    case 'unreadable':
+      return { key: 'specs.editor.status.unreadable', tone: 'danger', status }
   }
 }
 

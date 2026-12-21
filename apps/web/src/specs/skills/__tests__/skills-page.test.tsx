@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { PlatformApiError, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, type PlatformErrorCode, type SkillSummary } from '@nexgile/platform-client'
 import { SKILL_CATEGORIES as MODEL_CATEGORIES, SKILL_ISSUES as MODEL_ISSUES, SKILL_RULE_ACTIONS as MODEL_RULE_ACTIONS } from '@nexgile/spec-model/skills'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, uploadRows } from '../SkillDialogs'
+import { NEW_SKILL_DEFAULTS, NewSkillFields, UPLOAD_MAX_FILES, UploadResults, uploadCounts, uploadRows } from '../SkillDialogs'
 import { SkillLists, type SkillListsProps } from '../SkillsPage'
 import { checkNewSkill, isLibraryCopy, libraryCopyProblem, newSkillBody, planUpload, publishProblem, rulesInOrder, rulesToWrite, sameRules, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem, uploadBody, withTitle } from '../skills-model'
 
@@ -404,6 +404,15 @@ describe('Upload skills', () => {
     expect(text).toContain(en('specs.skills.upload.wrongType'))
     expect(text).toContain(en('specs.skills.upload.tooManyFiles', { max: UPLOAD_MAX_FILES }))
     expect(text).toContain(en('specs.skills.upload.becomes', { file: '.nexgile/skills/s1/SKILL.md' }))
+  })
+
+  test('the summary counts the files an upload that stopped did not send as not uploaded', () => {
+    const rows = uploadRows([fileOf('a.md', 1), fileOf('b.md', 1), fileOf('c.md', 1), fileOf('d.pdf', 1)])
+    // before the upload: nothing is counted as not uploaded but the refused file
+    expect(uploadCounts(rows)).toEqual({ created: 0, failed: 1 })
+    // the project became full at the second file: the upload stopped, and the third was never sent
+    const stopped = [{ ...rows[0]!, state: 'created' as const }, { ...rows[1]!, state: 'failed' as const, problem: skillProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'skills_per_project', max: 200 } })) }, rows[2]!, rows[3]!]
+    expect(uploadCounts(stopped)).toEqual({ created: 1, failed: 3 })
   })
 
   test('each file says what became of it: created with a link, or the reason it failed', () => {

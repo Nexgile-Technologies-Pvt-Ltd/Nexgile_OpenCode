@@ -9,14 +9,18 @@
  * - **A comment** is one chunk: its body with mentions written as `@Name`, then the quote of its thread.
  * - **A work item** is one chunk: key, title, purpose, acceptance lines, out of scope and label names.
  *
- * U+E000 and U+E001 are removed from every text: the query marks matches with them (`ts_headline`), so a document
- * cannot forge a mark. `hashChunk` covers the heading path, the anchor and the text, so the indexer compares chunks
+ * U+E000, U+E001 and U+001F are removed from every text: the query marks matches with the first two (`ts_headline`),
+ * so a document cannot forge a mark. Then U+001F (`TAG_BREAK`) goes after each `<` of a chunk's text, so that
+ * PostgreSQL reads no HTML tag in it: `<DatePicker>` and `List<Order>` are found by their words, and a snippet keeps
+ * them (`marks.ts` drops U+001F again). A chunk's text is therefore longer than the limits below by one character for
+ * each `<`, and at most `SEARCH_TEXT_MAX_CHARS`. `hashChunk` covers the heading path, the anchor and the text, so the indexer compares chunks
  * by hash and rewrites only those that changed: a change to one paragraph rewrites its chunk (and at most the next
  * one of its section, when the paragraph grew past the limit).
  */
 import { createHash } from 'node:crypto'
 import { COMMENT_MENTION } from '@nexgile/platform-client'
 import { splitSpecBlocks, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { TAG_BREAK } from './marks.ts'
 
 /** At most this many characters in a document chunk. */
 export const SEARCH_CHUNK_CHARS = 2000
@@ -24,6 +28,8 @@ export const SEARCH_CHUNK_CHARS = 2000
 export const SEARCH_RECORD_CHARS = 60_000
 /** At most this many characters of headings above a chunk. */
 export const SEARCH_HEADING_PATH_CHARS = 1000
+/** At most this many characters of a chunk's stored text, `TAG_BREAK`s included (the column's limit). */
+export const SEARCH_TEXT_MAX_CHARS = 65_536
 
 export type ChunkAnchor = Record<string, string | number | boolean>
 
@@ -35,13 +41,13 @@ export interface SearchChunk {
   textHash: string
 }
 
-const PRIVATE_MARKS = /[]/g
+const PRIVATE_MARKS = /[\uE000\uE001\u001F]/g
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g
 const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
 const FRONT_MATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
 const TASK_ID = /^\s*[-*+] \[[ xX~-]\][ \t]+(?:\*\*)?(\d+(?:\.\d+)*)\b/m
 
-/** Text as it is indexed: without the two private marks. */
+/** Text as it is indexed: without the marks (U+E000, U+E001) and the tag break (U+001F). */
 export function cleanSearchText(text: string): string {
   return text.replace(PRIVATE_MARKS, '')
 }
@@ -61,7 +67,17 @@ export function hashChunk(headingPath: string | null, anchor: ChunkAnchor, text:
   return createHash('sha256').update(`${headingPath ?? ''}\u0000${anchorText}\u0000${text}`).digest('hex')
 }
 
-function chunk(chunkIndex: number, headingPath: string | null, anchor: ChunkAnchor, text: string): SearchChunk {
+/** `<` followed by `TAG_BREAK`, so PostgreSQL's parser finds no HTML tag; cut to the column's limit, never inside a surrogate pair. */
+export function breakTags(text: string): string {
+  const out = text.replaceAll('<', `<${TAG_BREAK}`)
+  if (out.length <= SEARCH_TEXT_MAX_CHARS) return out
+  let cut = SEARCH_TEXT_MAX_CHARS
+  if (/[\uD800-\uDBFF]/.test(out[cut - 1]!)) cut -= 1
+  return out.slice(0, cut)
+}
+
+function chunk(chunkIndex: number, headingPath: string | null, anchor: ChunkAnchor, raw: string): SearchChunk {
+  const text = breakTags(raw)
   return { chunkIndex, headingPath, anchor, text, textHash: hashChunk(headingPath, anchor, text) }
 }
 

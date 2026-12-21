@@ -1,0 +1,391 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 4c6ed2d5cea5fa92fe5d8cd2ea1ec31d15a61997..d55fb5d7102b8a42c9710e381f3e260e0320b73a 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -81,6 +81,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 	let n = getYType(type._first);
+ 	while (n !== null && type !== n) {
+ 		if (n instanceof yjs.XmlText) {
++			if (pos === 0 && n._item !== null && n._item.prev === null) {
++				const parent = getYParent(n._item);
++				if (parent !== null && parent !== type) return new yjs.RelativePosition(parent._item === null ? null : parent._item.id, parent._item === null ? yjs.findRootTypeKey(parent) : null, null, -1);
++			}
+ 			if (n._length >= pos) return yjs.createRelativePositionFromTypeIndex(n, pos, -1);
+ 			else pos -= n._length;
+ 			if (n._item !== null && n._item.next !== null) n = getYType(n._item.next);
+@@ -98,7 +102,7 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 				n = getYType(n._first);
+ 				pos--;
+ 			} else {
+-				if (pos === 1 && n._length === 0 && pNodeSize > 1) return new yjs.RelativePosition(n._item === null ? null : n._item.id, n._item === null ? yjs.findRootTypeKey(n) : null, null);
++				if (pos === 1 && n._length === 0 && pNodeSize > 1) return new yjs.RelativePosition(n._item === null ? null : n._item.id, n._item === null ? yjs.findRootTypeKey(n) : null, null, -1);
+ 				pos -= pNodeSize;
+ 				if (n._item !== null && n._item.next !== null) n = getYType(n._item.next);
+ 				else {
+@@ -869,20 +873,8 @@ const createTextNodesFromYText = (text, schema, meta, snapshot, prevSnapshot, co
+ 	}
+ };
+ // src/lib/utils/conversion/mergeNextYText.ts
+-/** Moves the content of a following text type into this one to avoid duplicated characters. */
+-const mergeNextYText = (text) => {
+-	var _text$_item;
+-	const content = (_text$_item = text._item) === null || _text$_item === void 0 || (_text$_item = _text$_item.right) === null || _text$_item === void 0 ? void 0 : _text$_item.content;
+-	const nextText = content instanceof yjs.ContentType ? content.type : null;
+-	if (!(nextText instanceof yjs.Text)) return;
+-	const nextItem = nextText._item;
+-	const nextDoc = nextText.doc;
+-	if (!nextItem || !nextDoc || nextItem.deleted || nextItem.id.client !== nextDoc.clientID) return;
+-	text.applyDelta([{ retain: text.length }, ...nextText.toDelta()]);
+-	nextDoc.transact((transaction) => {
+-		nextItem.delete(transaction);
+-	});
+-};
++/** Nexgile patch: does nothing any more (see src/lib/utils/conversion/mergeNextYText.ts). */
++const mergeNextYText = (_text) => {};
+ // src/lib/utils/conversion/createNodeFromYElement.ts
+ const isAbsentFromSnapshots = (type, snapshot, prevSnapshot) => snapshot !== void 0 && prevSnapshot !== void 0 && type._item !== null && !isVisible(type._item, snapshot) && !isVisible(type._item, prevSnapshot);
+ const getSnapshotChildren = (el, snapshot, prevSnapshot, contentSnapshot) => {
+@@ -998,6 +990,48 @@ const normalizePNodeContent = (pnode) => {
+ 	}
+ 	return res;
+ };
++// src/lib/utils/reconciliation/alignPTextRuns.ts (Nexgile patch)
++const cutPTexts = (ptexts, from, to) => {
++	const res = [];
++	let pos = 0;
++	for (const p of ptexts) {
++		const len = (p.text ?? "").length;
++		const s = Math.max(from, pos);
++		const e = Math.min(to, pos + len);
++		if (s < e) res.push(s === pos && e === pos + len ? p : p.cut(s - pos, e - pos));
++		pos += len;
++	}
++	return res;
++};
++const alignPTextRuns = (pChildren, yChildren) => {
++	const runs = [];
++	for (const c of yChildren) {
++		const last = runs[runs.length - 1];
++		if (c instanceof yjs.XmlText && last instanceof Array) last.push(c);
++		else runs.push(c instanceof yjs.XmlText ? [c] : c);
++	}
++	if (runs.length === yChildren.length || runs.length !== pChildren.length || runs.some((r, i) => (r instanceof Array) !== (pChildren[i] instanceof Array))) return pChildren;
++	const res = [];
++	runs.forEach((run, i) => {
++		const ptexts = pChildren[i];
++		if (!(run instanceof Array) || run.length === 1) {
++			res.push(ptexts);
++			return;
++		}
++		const strs = run.map((t) => ytextTrans(t).str);
++		const next = ptexts.map((p) => p.text ?? "").join("");
++		const { insert, remove, index } = (0, lib0_diff.simpleDiff)(strs.join(""), next);
++		let at = 0;
++		let from = 0;
++		strs.forEach((str, k) => {
++			at += str.length;
++			const to = k === strs.length - 1 ? next.length : at < index ? at : at > index + remove ? at - remove + insert.length : index + insert.length;
++			res.push(cutPTexts(ptexts, from, to));
++			from = to;
++		});
++	});
++	return res;
++};
+ // src/lib/utils/conversion/createTypeFromTextOrElementNode.ts
+ const createTypeFromTextOrElementNode = (node, meta) => node instanceof Array ? createTypeFromTextNodes(node, meta) : createTypeFromElementNode(node, meta);
+ const createTypeFromElementNode = (node, meta) => {
+@@ -1277,9 +1311,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+ 	const mapped = meta.mapping.get(yDomFragment);
+ 	meta.mapping.set(yDomFragment, pNode);
+ 	if (yDomFragment instanceof yjs.XmlElement) updateYElementAttributes(yDomFragment, pNode, Array.isArray(mapped) ? void 0 : mapped);
+-	const pChildren = normalizePNodeContent(pNode);
+-	const pChildCnt = pChildren.length;
+ 	const yChildren = yDomFragment.toArray();
++	const pChildren = alignPTextRuns(normalizePNodeContent(pNode), yChildren);
++	const pChildCnt = pChildren.length;
+ 	const yChildCnt = yChildren.length;
+ 	const minCnt = lib0_math.min(pChildCnt, yChildCnt);
+ 	let reconciled = false;
+diff --git a/dist/index.js b/dist/index.js
+index d16fd4cd6e9517fab63faccf21788640bf840ca9..22bf4515140dd31ea8cd02b2f74fbba2bf6cab91 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -50,6 +50,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 	let n = getYType(type._first);
+ 	while (n !== null && type !== n) {
+ 		if (n instanceof Y.XmlText) {
++			if (pos === 0 && n._item !== null && n._item.prev === null) {
++				const parent = getYParent(n._item);
++				if (parent !== null && parent !== type) return new Y.RelativePosition(parent._item === null ? null : parent._item.id, parent._item === null ? Y.findRootTypeKey(parent) : null, null, -1);
++			}
+ 			if (n._length >= pos) return Y.createRelativePositionFromTypeIndex(n, pos, -1);
+ 			else pos -= n._length;
+ 			if (n._item !== null && n._item.next !== null) n = getYType(n._item.next);
+@@ -67,7 +71,7 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+ 				n = getYType(n._first);
+ 				pos--;
+ 			} else {
+-				if (pos === 1 && n._length === 0 && pNodeSize > 1) return new Y.RelativePosition(n._item === null ? null : n._item.id, n._item === null ? Y.findRootTypeKey(n) : null, null);
++				if (pos === 1 && n._length === 0 && pNodeSize > 1) return new Y.RelativePosition(n._item === null ? null : n._item.id, n._item === null ? Y.findRootTypeKey(n) : null, null, -1);
+ 				pos -= pNodeSize;
+ 				if (n._item !== null && n._item.next !== null) n = getYType(n._item.next);
+ 				else {
+@@ -838,20 +842,8 @@ const createTextNodesFromYText = (text, schema, meta, snapshot, prevSnapshot, co
+ 	}
+ };
+ // src/lib/utils/conversion/mergeNextYText.ts
+-/** Moves the content of a following text type into this one to avoid duplicated characters. */
+-const mergeNextYText = (text) => {
+-	var _text$_item;
+-	const content = (_text$_item = text._item) === null || _text$_item === void 0 || (_text$_item = _text$_item.right) === null || _text$_item === void 0 ? void 0 : _text$_item.content;
+-	const nextText = content instanceof Y.ContentType ? content.type : null;
+-	if (!(nextText instanceof Y.Text)) return;
+-	const nextItem = nextText._item;
+-	const nextDoc = nextText.doc;
+-	if (!nextItem || !nextDoc || nextItem.deleted || nextItem.id.client !== nextDoc.clientID) return;
+-	text.applyDelta([{ retain: text.length }, ...nextText.toDelta()]);
+-	nextDoc.transact((transaction) => {
+-		nextItem.delete(transaction);
+-	});
+-};
++/** Nexgile patch: does nothing any more (see src/lib/utils/conversion/mergeNextYText.ts). */
++const mergeNextYText = (_text) => {};
+ // src/lib/utils/conversion/createNodeFromYElement.ts
+ const isAbsentFromSnapshots = (type, snapshot, prevSnapshot) => snapshot !== void 0 && prevSnapshot !== void 0 && type._item !== null && !isVisible(type._item, snapshot) && !isVisible(type._item, prevSnapshot);
+ const getSnapshotChildren = (el, snapshot, prevSnapshot, contentSnapshot) => {
+@@ -967,6 +959,48 @@ const normalizePNodeContent = (pnode) => {
+ 	}
+ 	return res;
+ };
++// src/lib/utils/reconciliation/alignPTextRuns.ts (Nexgile patch)
++const cutPTexts = (ptexts, from, to) => {
++	const res = [];
++	let pos = 0;
++	for (const p of ptexts) {
++		const len = (p.text ?? "").length;
++		const s = Math.max(from, pos);
++		const e = Math.min(to, pos + len);
++		if (s < e) res.push(s === pos && e === pos + len ? p : p.cut(s - pos, e - pos));
++		pos += len;
++	}
++	return res;
++};
++const alignPTextRuns = (pChildren, yChildren) => {
++	const runs = [];
++	for (const c of yChildren) {
++		const last = runs[runs.length - 1];
++		if (c instanceof Y.XmlText && last instanceof Array) last.push(c);
++		else runs.push(c instanceof Y.XmlText ? [c] : c);
++	}
++	if (runs.length === yChildren.length || runs.length !== pChildren.length || runs.some((r, i) => (r instanceof Array) !== (pChildren[i] instanceof Array))) return pChildren;
++	const res = [];
++	runs.forEach((run, i) => {
++		const ptexts = pChildren[i];
++		if (!(run instanceof Array) || run.length === 1) {
++			res.push(ptexts);
++			return;
++		}
++		const strs = run.map((t) => ytextTrans(t).str);
++		const next = ptexts.map((p) => p.text ?? "").join("");
++		const { insert, remove, index } = simpleDiff(strs.join(""), next);
++		let at = 0;
++		let from = 0;
++		strs.forEach((str, k) => {
++			at += str.length;
++			const to = k === strs.length - 1 ? next.length : at < index ? at : at > index + remove ? at - remove + insert.length : index + insert.length;
++			res.push(cutPTexts(ptexts, from, to));
++			from = to;
++		});
++	});
++	return res;
++};
+ // src/lib/utils/conversion/createTypeFromTextOrElementNode.ts
+ const createTypeFromTextOrElementNode = (node, meta) => node instanceof Array ? createTypeFromTextNodes(node, meta) : createTypeFromElementNode(node, meta);
+ const createTypeFromElementNode = (node, meta) => {
+@@ -1246,9 +1280,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+ 	const mapped = meta.mapping.get(yDomFragment);
+ 	meta.mapping.set(yDomFragment, pNode);
+ 	if (yDomFragment instanceof Y.XmlElement) updateYElementAttributes(yDomFragment, pNode, Array.isArray(mapped) ? void 0 : mapped);
+-	const pChildren = normalizePNodeContent(pNode);
+-	const pChildCnt = pChildren.length;
+ 	const yChildren = yDomFragment.toArray();
++	const pChildren = alignPTextRuns(normalizePNodeContent(pNode), yChildren);
++	const pChildCnt = pChildren.length;
+ 	const yChildCnt = yChildren.length;
+ 	const minCnt = math.min(pChildCnt, yChildCnt);
+ 	let reconciled = false;
+diff --git a/src/lib/utils/conversion/mergeNextYText.ts b/src/lib/utils/conversion/mergeNextYText.ts
+index fc2aaccc430d567a089b299107b48ba01b7c02a0..0a9dd94355c34aeaf1d996d539ba30a0b98b8cf5 100644
+--- a/src/lib/utils/conversion/mergeNextYText.ts
++++ b/src/lib/utils/conversion/mergeNextYText.ts
+@@ -1,20 +1,9 @@
+ import * as Y from 'yjs'
+ 
+-/** Moves the content of a following text type into this one to avoid duplicated characters. */
+-export const mergeNextYText = (text: Y.XmlText) => {
+-  const content = text._item?.right?.content
+-  const nextText = content instanceof Y.ContentType ? content.type : null
+-
+-  if (!(nextText instanceof Y.Text)) return
+-
+-  const nextItem = nextText._item
+-  const nextDoc = nextText.doc
+-
+-  // Only the creator merges this text item to avoid competing repairs on peers.
+-  if (!nextItem || !nextDoc || nextItem.deleted || nextItem.id.client !== nextDoc.clientID) return
+-
+-  text.applyDelta([{ retain: text.length }, ...nextText.toDelta()])
+-  nextDoc.transact(transaction => {
+-    nextItem.delete(transaction)
+-  })
+-}
++/**
++ * Nexgile patch: does nothing any more. It moved a following text type, when this person had made it, into this one
++ * and deleted it, to avoid duplicated characters. The caret of the person whose text it was had nowhere to go after the
++ * move (it jumped back in the line, and the next letters went there), and someone else typing in it at the same time
++ * lost those letters with it. Two texts side by side are now kept, and updated each on its own (alignPTextRuns).
++ */
++export const mergeNextYText = (_text: Y.XmlText) => {}
+diff --git a/src/lib/utils/positions/absolutePositionToRelativePosition.ts b/src/lib/utils/positions/absolutePositionToRelativePosition.ts
+index a0597153268fdcacc5d948fdf14b6682299befa6..d0f7630cc042dbded715e82b64c0c0f9fa698581 100644
+--- a/src/lib/utils/positions/absolutePositionToRelativePosition.ts
++++ b/src/lib/utils/positions/absolutePositionToRelativePosition.ts
+@@ -19,6 +19,20 @@ export const absolutePositionToRelativePosition = (
+   let n: YType | null = getYType(type._first)
+   while (n !== null && type !== n) {
+     if (n instanceof Y.XmlText) {
++      // Nexgile patch: a caret at the start of a line is kept to the line, not to its first text. Two people who start
++      // typing in an empty line at the same moment make two texts there; a caret kept to the start of the second text
++      // ended up after the first one's letters, inside the other person's word.
++      if (pos === 0 && n._item !== null && n._item.prev === null) {
++        const parent = getYParent(n._item)
++        if (parent !== null && parent !== type) {
++          return new Y.RelativePosition(
++            parent._item === null ? null : parent._item.id,
++            parent._item === null ? Y.findRootTypeKey(parent) : null,
++            null,
++            -1,
++          )
++        }
++      }
+       if (n._length >= pos) {
+         return Y.createRelativePositionFromTypeIndex(n, pos, -1)
+       } else {
+@@ -43,10 +57,14 @@ export const absolutePositionToRelativePosition = (
+         pos--
+       } else {
+         if (pos === 1 && n._length === 0 && pNodeSize > 1) {
++          // Nexgile patch: inside an empty block, the start of it, kept to the left like every other caret: with
++          // the default side (the end), the first letter someone else types there moved this caret after it, and
++          // the person's next words split the other's first word ("b" + "alpha " + "ravo")
+           return new Y.RelativePosition(
+             n._item === null ? null : n._item.id,
+             n._item === null ? Y.findRootTypeKey(n) : null,
+             null,
++            -1,
+           )
+         }
+         pos -= pNodeSize
+diff --git a/src/lib/utils/reconciliation/alignPTextRuns.ts b/src/lib/utils/reconciliation/alignPTextRuns.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..02f2fe4ea897ae99b1e4ad703242ec4603985d5b
+--- /dev/null
++++ b/src/lib/utils/reconciliation/alignPTextRuns.ts
+@@ -0,0 +1,73 @@
++import type { NormalizedPNodeContent } from '../../../types/NormalizedPNodeContent.js'
++import * as PModel from 'prosemirror-model'
++import { simpleDiff } from 'lib0/diff'
++import * as Y from 'yjs'
++import { ytextTrans } from './ytextTrans.js'
++
++const cutPTexts = (ptexts: PModel.Node[], from: number, to: number) => {
++  const res: PModel.Node[] = []
++  let pos = 0
++  for (const p of ptexts) {
++    const len = (p.text ?? '').length
++    const s = Math.max(from, pos)
++    const e = Math.min(to, pos + len)
++    if (s < e) res.push(s === pos && e === pos + len ? p : p.cut(s - pos, e - pos))
++    pos += len
++  }
++  return res
++}
++
++/**
++ * Nexgile patch: one block can hold two Y texts side by side (two people typed the first letters of an empty line at
++ * the same time, each into a text of their own). ProseMirror shows them as one text; matched against the first Y text
++ * alone, its whole content went there and the other person's text was deleted, with what they typed into it since.
++ * The ProseMirror text is cut where the Y texts meet, so that each keeps its own letters and gets only what changed in
++ * it. Content of any other shape is returned as it is.
++ */
++export const alignPTextRuns = (
++  pChildren: NormalizedPNodeContent,
++  yChildren: (Y.XmlElement | Y.XmlHook | Y.XmlText)[],
++): NormalizedPNodeContent => {
++  const runs: (Y.XmlText[] | Y.XmlElement | Y.XmlHook)[] = []
++  for (const c of yChildren) {
++    const last = runs[runs.length - 1]
++    if (c instanceof Y.XmlText && last instanceof Array) last.push(c)
++    else runs.push(c instanceof Y.XmlText ? [c] : c)
++  }
++  if (
++    runs.length === yChildren.length ||
++    runs.length !== pChildren.length ||
++    runs.some((r, i) => r instanceof Array !== pChildren[i] instanceof Array)
++  ) {
++    return pChildren
++  }
++  const res: NormalizedPNodeContent = []
++  runs.forEach((run, i) => {
++    const ptexts = pChildren[i]
++    if (!(run instanceof Array) || run.length === 1 || !(ptexts instanceof Array)) {
++      res.push(ptexts)
++      return
++    }
++    const strs = run.map(t => ytextTrans(t).str)
++    const next = ptexts.map(p => p.text ?? '').join('')
++    const { insert, remove, index } = simpleDiff(strs.join(''), next)
++    let at = 0
++    let from = 0
++    strs.forEach((str, k) => {
++      at += str.length
++      // a boundary before the change stays, one after it moves with it; one inside it goes after what was typed
++      // there, so that the text on its left (where the caret was) gets the new letters
++      const to =
++        k === strs.length - 1
++          ? next.length
++          : at < index
++            ? at
++            : at > index + remove
++              ? at - remove + insert.length
++              : index + insert.length
++      res.push(cutPTexts(ptexts, from, to))
++      from = to
++    })
++  })
++  return res
++}
+diff --git a/src/lib/utils/reconciliation/updateYFragment.ts b/src/lib/utils/reconciliation/updateYFragment.ts
+index 8e8f7796de91296a2cdf5aae11522a70487b654b..39e6a95657a50ef011860e2c24c8d5a51ec91f74 100644
+--- a/src/lib/utils/reconciliation/updateYFragment.ts
++++ b/src/lib/utils/reconciliation/updateYFragment.ts
+@@ -6,6 +6,7 @@ import { ySyncPluginKey } from '../../plugins/keys.js'
+ import * as Y from 'yjs'
+ import { createTypeFromTextOrElementNode } from '../conversion/createTypeFromTextOrElementNode.js'
+ import { normalizePNodeContent } from '../conversion/normalizePNodeContent.js'
++import { alignPTextRuns } from './alignPTextRuns.js'
+ import { equalYTextPText } from './equalYTextPText.js'
+ import { equalYTypePNode } from './equalYTypePNode.js'
+ import { mappedIdentity } from './mappedIdentity.js'
+@@ -34,9 +35,9 @@ export const updateYFragment = (
+     updateYElementAttributes(yDomFragment, pNode, Array.isArray(mapped) ? undefined : mapped)
+   }
+ 
+-  const pChildren = normalizePNodeContent(pNode)
+-  const pChildCnt = pChildren.length
+   const yChildren = yDomFragment.toArray()
++  const pChildren = alignPTextRuns(normalizePNodeContent(pNode), yChildren)
++  const pChildCnt = pChildren.length
+   const yChildCnt = yChildren.length
+   const minCnt = math.min(pChildCnt, yChildCnt)
+ 

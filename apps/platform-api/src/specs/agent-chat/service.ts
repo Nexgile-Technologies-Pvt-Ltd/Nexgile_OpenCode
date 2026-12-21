@@ -108,7 +108,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
-import { lastMessage, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -680,7 +680,7 @@ export async function cancelAnswer(env: AgentChatEnv, orgId: string, messageId: 
   const ended = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const message = await readMessage(tx, messageId, { lock: true })
+      const message = await lockMessageAndChat(tx, messageId)
       return message ? finishTurnIn(env, tx, message, { status: 'canceled' }) : null
     },
     { name: 'specs.agent_chat.cancel_answer' },
@@ -898,7 +898,7 @@ export async function finishTurn(env: AgentChatEnv, input: FinishTurnInput): Pro
     env.db.withOrg(
       input.orgId,
       async (tx) => {
-        const message = await readMessage(tx, input.messageId, { lock: true })
+        const message = await lockMessageAndChat(tx, input.messageId)
         return message ? finishTurnIn(env, tx, message, { ...input, queue }) : null
       },
       { name: 'specs.agent_chat.finish' },
