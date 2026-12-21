@@ -1131,7 +1131,8 @@ describe('GRN-7: Plan first', () => {
     expect([question!.planOnly, answer!.planOnly]).toEqual([true, true])
     expect((answer!.skills ?? []).map((k) => k.id)).toEqual([await planSkillId()])
     expect(got.body.chat.needsInput).toBe(true)
-    expect(await tokenOutcome(token)).toBe('revoked')
+    // revoked when the turn's work ends, just after its answer is marked done (as the other turns here wait for it)
+    await until(() => tokenOutcome(token), (o) => o === 'revoked', 5000, 'the token to be revoked')
 
     // the pick: a turn that may write, told to carry out only that option
     const res = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: s.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })

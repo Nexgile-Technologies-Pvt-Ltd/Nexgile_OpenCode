@@ -63,10 +63,11 @@ beforeAll(() => {
   expect(password.length).toBeGreaterThan(3)
 })
 
+// A dozen migrated copies to drop: more than the 5 s a hook has by default on CI's runners (Cloud CI, 21 Dec).
 afterAll(async () => {
-  for (const t of made.splice(0)) await t.drop().catch(() => {})
+  await Promise.all(made.splice(0).map((t) => t.drop().catch(() => {})))
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
-})
+}, 60_000)
 
 describe('a good restore passes every check', () => {
   test('migrations, tables, rows, foreign keys and row counts against itself', async () => {

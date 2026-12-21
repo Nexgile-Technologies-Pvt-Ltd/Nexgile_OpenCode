@@ -18,7 +18,7 @@ import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { disableUser } from '../src/modules/identity/disable.ts'
 import { addressKey, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, newEmailCode, normalEmail } from '../src/modules/identity/email-handlers.ts'
 import { spacedCode } from '../src/modules/identity/email-code-message.ts'
-import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT } from '../src/modules/identity/handlers.ts'
+import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../src/modules/identity/handlers.ts'
 import { OidcIdentityProvider, type IdentityProvider } from '../src/modules/identity/provider.ts'
 import { requireRecentAuth } from '../src/modules/identity/recent-auth.ts'
 import { EmailPermanentError, EmailTransientError } from '../src/notifications/email/provider.ts'
@@ -402,6 +402,11 @@ describe('codes that are refused', () => {
   })
 
   test(`wrong codes count with failed callbacks: after ${FAILED_CALLBACK_LIMIT} from one address every code is refused with 429 for 10 minutes, the right one too`, async () => {
+    // The lock is a sliding-window counter of 10-minute windows: failures count in full to the end of their window and
+    // then less each second, so 10 of them lock until a tenth into the next window, from 1 to 11 minutes after them as
+    // they fall. Two minutes into a window, the lock is over 9 minutes later and 601 s is past it wherever the run starts
+    // (Cloud CI, 21 Dec: failures in the first minute of a window were still locked 601 s later).
+    clock.now = Math.ceil(clock.now / (FAILED_CALLBACK_WINDOW_SECONDS * 1000)) * FAILED_CALLBACK_WINDOW_SECONDS * 1000 + 120_000
     const a = app({ provider: null })
     const email = person('locked')
     let started = await a.start(email)
