@@ -166,7 +166,7 @@ export function ShareDialog({ orgId, documentId, title, client, onClose }: { org
   )
 }
 
-function ShareRoleSelect({ value, label, disabled, onChange, id }: { value: SpecsShareRole; label: string; disabled: boolean; onChange(role: SpecsShareRole): void; id?: string }) {
+function ShareRoleSelect({ value, label, disabled, onChange, id, className = 'h-8' }: { value: SpecsShareRole; label: string; disabled: boolean; onChange(role: SpecsShareRole): void; id?: string; className?: string }) {
   const { t } = useTranslation()
   return (
     <select
@@ -176,7 +176,7 @@ function ShareRoleSelect({ value, label, disabled, onChange, id }: { value: Spec
       disabled={disabled}
       data-share-role={value}
       onChange={event => onChange(event.target.value as SpecsShareRole)}
-      className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+      className={`${className} rounded-md border border-border bg-background px-2 text-label-sm`}
     >
       {SPECS_SHARE_ROLES.map(role => <option key={role} value={role}>{t(ROLE_KEYS[role])}</option>)}
     </select>
@@ -238,8 +238,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3" data-share-picker="">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="relative flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end sm:gap-y-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-person`} className="text-label-sm font-medium">{t('specs.members.person')}</label>
           <input
             ref={input}
@@ -265,6 +265,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-share-person=""
           />
+        </div>
+        <div className="relative flex min-w-0 flex-col gap-1.5 sm:order-last">
           <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
             {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
           </p>
@@ -293,15 +295,15 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
               </li>
             ))}
           </ul>
-          <p aria-live="polite" className="text-label-sm text-foreground/70" data-share-matches="">
+          <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-share-matches="">
             {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
           </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('specs.shares.dialog.access')}</label>
-          <ShareRoleSelect id={`${id}-role`} value={role} label={t('specs.shares.dialog.access')} disabled={busy} onChange={setRole} />
+          <ShareRoleSelect id={`${id}-role`} value={role} label={t('specs.shares.dialog.access')} disabled={busy} onChange={setRole} className="h-9" />
         </div>
-        <PrimaryButton type="button" onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} data-share-button="">
+        <PrimaryButton type="button" onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-share-button="">
           {busy ? t('specs.shares.dialog.sharing') : t('specs.shares.action')}
         </PrimaryButton>
       </div>
