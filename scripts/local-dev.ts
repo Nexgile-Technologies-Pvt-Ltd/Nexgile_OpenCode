@@ -250,6 +250,18 @@ export function loopbackNoProxy(env: Readonly<Record<string, string | undefined>
 }
 
 /** The certificate authority of staging's database server (its public half, in the repository). */
+/**
+ * What to do when no way reaches staging's database: the relay's host to allow where HTTPS goes out through a proxy
+ * (a Claude Code web session), and the database of this machine. `start` and `probe` print the same advice.
+ */
+export function noRouteAdvice(relay: string | null, probeAgain = true): string[] {
+  const relayHost = relay ? new URL(relay).hostname : null
+  return [
+    relayHost ? `A machine that sends HTTPS out through a proxy needs this host allowed: ${relayHost} (a Claude Code web session: the environment's network access, "Allowed domains").` : 'No relay is configured (DATABASE_RELAY_URL of infra/dev/staging-db.env).',
+    probeAgain ? '`bun run local:dev probe` shows this again; --local-db uses a PostgreSQL of this machine instead.' : '`bun run local:dev --local-db` uses a PostgreSQL of this machine instead.',
+  ]
+}
+
 export const stagingCa = (repoRoot: string) => join(repoRoot, 'infra', 'fly', 'staging', 'db', 'ca.crt')
 
 /**
@@ -624,14 +636,12 @@ async function reachStaging(paths: StackPaths, stack: Readonly<Record<string, st
   const report = await tunnelReport(logFile, 120_000)
   if (!report.ready) {
     const tried = report.attempts.map(a => `  ${ROUTE_LABEL[a.route]}: ${a.why ?? 'no answer'}`)
-    const relayHost = staging.relay ? new URL(staging.relay).hostname : null
     return {
       ok: false,
       message: [
         `staging's database did not answer at ${at} (${directWhy}), and no other way reached it${tried.length > 0 ? ':' : ` (${report.failed})`}`,
         ...tried,
-        relayHost ? `A machine that sends HTTPS out through a proxy needs this host allowed: ${relayHost} (a Claude Code web session: the environment's network access, "Allowed domains").` : 'No relay is configured (DATABASE_RELAY_URL of infra/dev/staging-db.env).',
-        '`bun run local:dev probe` shows this again; --local-db uses a PostgreSQL of this machine instead.',
+        ...noRouteAdvice(staging.relay),
       ].join('\n'),
     }
   }
@@ -724,6 +734,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     const first = attempts.find(a => a.ok)
     if (!first) {
       io.out(attempts.length > 0 ? 'No route reaches staging\'s database from this machine.' : `The probe did not run: ${probed.out.split('\n').slice(-1)[0] ?? ''}`)
+      for (const line of noRouteAdvice(staging.relay, false)) io.out(line)
       return 1
     }
     io.out(`\`bun run local:dev\` uses: ${ROUTE_LABEL[first.route]}`)
