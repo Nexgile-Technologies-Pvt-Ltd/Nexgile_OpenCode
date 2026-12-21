@@ -13,7 +13,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiTokenScope, OrgRole } from '@nexgile/platform-client'
-import { KeyRound } from 'lucide-react'
+import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -66,7 +66,7 @@ export interface CreateTokenDialogProps {
   usage?: { href: string; label: string; onClick?(event: MouseEvent<HTMLAnchorElement>): void }
 }
 
-const FIELD = 'min-h-10 max-w-full rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
@@ -118,7 +118,10 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const firstScope = scopeGroups().flatMap(group => group.scopes).find(info => scopeAllowed(info, role))
+  const groups = scopeGroups()
+  const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, role))
+  const firstScope = available[0]
+  const selected = available.filter(info => values.scopes.includes(info.scope)).length
   const errors = useErrorSummary([
     { id: `${id}-name`, label: t('web.apiTokens.create.name'), message: nameError },
     { id: values.expiry.kind === 'date' ? `${id}-expiry-date` : `${id}-expiry`, label: t('web.apiTokens.create.expiry'), message: expiryError },
@@ -149,13 +152,13 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
       }
     >
       {errors.summary}
-      <div className="grid min-w-0 gap-4 rounded-xl border border-border bg-sunken p-3 sm:grid-cols-2 sm:p-4">
-        <div className="flex min-w-0 flex-col gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className={children ? 'sm:col-span-2' : undefined}>
           <TextField
             ref={nameInput}
             id={`${id}-name`}
             label={t('web.apiTokens.create.name')}
-            hint={t('web.apiTokens.create.nameHint')}
+            placeholder={t('web.apiTokens.create.nameHint')}
             value={values.name}
             // maxLength counts UTF-16 units: room for TOKEN_NAME_MAX emoji (two each) and a few more, so the error shows
             maxLength={TOKEN_NAME_MAX * 2 + 20}
@@ -166,11 +169,11 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
             className="min-h-10 w-full min-w-0 rounded-lg"
             data-create-token-name=""
           />
-          {typeof children === 'function' ? children(problem) : children}
         </div>
+        {typeof children === 'function' ? children(problem) : children}
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-expiry`} className="text-label-sm font-medium">{t('web.apiTokens.create.expiry')}</label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <select
               id={`${id}-expiry`}
               value={expiryValue}
@@ -181,7 +184,7 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
               aria-invalid={expiryError && values.expiry.kind === 'days' ? true : undefined}
               aria-describedby={expiryError ? `${id}-expiry-error` : undefined}
               data-create-token-expiry=""
-              className={FIELD}
+              className={TOKEN_FIELD}
             >
               {EXPIRY_DAY_CHOICES.map(days => (
                 <option key={days} value={String(days)}>{t('web.apiTokens.create.days', { count: days })}</option>
@@ -200,7 +203,7 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
                 aria-invalid={expiryError ? true : undefined}
                 aria-describedby={expiryError ? `${id}-expiry-error` : undefined}
                 data-create-token-date=""
-                className={FIELD}
+                className={TOKEN_FIELD}
               />
             )}
           </div>
@@ -209,16 +212,20 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
       </div>
 
       <fieldset className="min-w-0" aria-describedby={scopesError ? `${id}-scopes-error` : undefined}>
-        <legend className="mb-2.5 text-label font-semibold">{t('web.apiTokens.create.scopes')}</legend>
+        <legend className="mb-3 w-full pt-1">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-label font-semibold">{t('web.apiTokens.create.scopes')}</span>
+            <span className="text-label-sm tabular-nums text-secondary">{t('web.apiTokens.create.selected', { count: selected })}</span>
+          </span>
+        </legend>
         {scopesError && <p id={`${id}-scopes-error`} className="mb-2 text-label-sm text-destructive">{scopesError}</p>}
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          {scopeGroups().map(group => {
+        <div className="divide-y divide-border rounded-lg border border-border">
+          {groups.map(group => {
             const headingId = `${id}-scopes-${group.area}`
-            const wideGroup = group.scopes.length > 2
             return (
-              <div key={group.area} role="group" aria-labelledby={headingId} className={`flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-raised p-2.5 ${wideGroup ? 'sm:col-span-2' : ''}`}>
-                <p id={headingId} className="px-1 text-label-sm font-semibold">{t(`web.apiTokens.areas.${group.area}`, wording)}</p>
-                <div className={`grid min-w-0 gap-1 ${wideGroup ? 'sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2' : ''}`}>
+              <div key={group.area} role="group" aria-labelledby={headingId} className="grid grid-cols-1 gap-1 p-2 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                <p id={headingId} className="px-2 pt-2 text-label-sm font-semibold wrap-anywhere">{t(`web.apiTokens.areas.${group.area}`, wording)}</p>
+                <div className="flex min-w-0 flex-col gap-1">
                   {group.scopes.map(info => {
                     const allowed = scopeAllowed(info, role)
                     const box = `${id}-scope-${info.scope}`
@@ -226,7 +233,7 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
                       <label
                         key={info.scope}
                         htmlFor={box}
-                        className={`flex min-w-0 items-start gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-label-sm has-[:checked]:border-accent/25 has-[:checked]:bg-accent-tint ${allowed ? 'cursor-pointer hover:bg-fill-hover' : 'cursor-not-allowed'}`}
+                        className={`flex min-w-0 items-start gap-2.5 rounded-md p-2 text-label-sm has-[:checked]:bg-accent-tint ${allowed ? 'cursor-pointer hover:bg-fill-hover' : 'cursor-not-allowed text-secondary'}`}
                         data-create-token-scope={info.scope}
                       >
                         <input
@@ -236,15 +243,20 @@ export function CreateTokenDialog({ orgId, space, role, scopeNotAllowed, create,
                           disabled={!allowed}
                           checked={allowed && values.scopes.includes(info.scope)}
                           aria-labelledby={`${box}-name`}
-                          aria-describedby={`${box}-description`}
+                          aria-describedby={allowed ? `${box}-description` : `${box}-description ${box}-locked`}
                           onChange={event => setValues(v => ({ ...v, scopes: event.target.checked ? [...v.scopes, info.scope] : v.scopes.filter(s => s !== info.scope) }))}
                         />
-                        <span className="min-w-0 wrap-anywhere">
-                          <code id={`${box}-name`} className="block font-mono font-medium">{info.scope}</code>
-                          <span id={`${box}-description`} className="block text-muted-foreground">
-                            {t(info.descriptionKey, wording)}
-                            {!allowed && <span className="mt-0.5 block" data-scope-not-allowed="">{scopeNotAllowed ?? t('web.apiTokens.create.roleNotAllowed')}</span>}
+                        <span className="min-w-0 flex-1 wrap-anywhere">
+                          <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                            <code id={`${box}-name`} className="font-mono font-medium">{info.scope}</code>
+                            {!allowed && (
+                              <span id={`${box}-locked`} className="inline-flex items-center gap-1 text-caption" data-scope-not-allowed="">
+                                <LockKeyhole aria-hidden="true" className="size-3 shrink-0" />
+                                {scopeNotAllowed ?? t('web.apiTokens.create.roleNotAllowed')}
+                              </span>
+                            )}
                           </span>
+                          <span id={`${box}-description`} className="mt-1 block text-secondary">{t(info.descriptionKey, wording)}</span>
                         </span>
                       </label>
                     )

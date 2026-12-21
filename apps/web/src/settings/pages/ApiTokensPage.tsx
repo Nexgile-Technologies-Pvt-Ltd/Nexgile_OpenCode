@@ -16,7 +16,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
-import { CreateTokenDialog, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
+import { CreateTokenDialog, TOKEN_FIELD, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
 import { expiresSoon, type CreatedToken } from '../../account/tokens/token-form'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -254,7 +254,7 @@ function RoleSelect({ value, roles, onChange, error }: { value: ServiceTokenRole
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.settings.apiTokens.role')}</label>
       <select
         id={`${id}-role`}
@@ -263,7 +263,7 @@ function RoleSelect({ value, roles, onChange, error }: { value: ServiceTokenRole
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-role-hint${error ? ` ${id}-role-error` : ''}`}
         data-create-token-role=""
-        className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={TOKEN_FIELD}
       >
         {roles.map(role => <option key={role} value={role}>{t(TOKEN_ROLE_KEYS[role])}</option>)}
       </select>
