@@ -16,6 +16,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Ke
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ListSearch } from './SettingsList'
+import { SettingsTableSkeleton } from './SettingsLoading'
 import { settingsProblem } from '../settings-errors'
 import type { PagedListSnapshot } from './paged-list'
 
@@ -116,7 +117,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
       {filter && snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ListSearch label={filter.label} value={text} onChange={setText} />
       )}
-      {snapshot.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {snapshot.status === 'loading' && <SettingsTableSkeleton />}
       {snapshot.status === 'error' && problem && !problem.silent && (
         <div className="flex flex-col items-start gap-2">
           <Notice>{t(problem.key, problem.values)}</Notice>

@@ -30,6 +30,7 @@ import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from './components/SettingsLoading'
 import { AI_CONNECTIONS_PER_ORG, type AiConnection, type AiPolicy } from '@nexgile/platform-client'
 import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -329,7 +330,7 @@ function PoliciesPanel({ connections, canEdit, reads, onStored }: { connections:
       </div>
     )
   }
-  if (!stored) return <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>
+  if (!stored) return <SettingsLoading />
   return canEdit
     ? <PolicyFormView key={org.orgId} stored={stored} connections={connections} onStored={(policy) => { setStored(policy); onStored?.() }} />
     : <PolicyReadOnly policy={stored} connections={connections} />

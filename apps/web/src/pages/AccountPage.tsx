@@ -196,13 +196,13 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             </div>
           </div>
         ) : (
-          <div>
-            <SecondaryButton ref={othersRef} onClick={() => setConfirming(true)} disabled={busy !== null}>{t('web.account.sessions.revokeOthers')}</SecondaryButton>
+          <div className="flex justify-end">
+            <SecondaryButton className="min-h-9 max-sm:w-full" ref={othersRef} onClick={() => setConfirming(true)} disabled={busy !== null}>{t('web.account.sessions.revokeOthers')}</SecondaryButton>
           </div>
         )}
       </SettingsCard>
 
-      <SettingsCard id="account-sign-out" title={t('web.signOut.heading')} icon={LogOut} action={<DangerButton onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>}>
+      <SettingsCard id="account-sign-out" title={t('web.signOut.heading')} icon={LogOut} action={<DangerButton className="min-h-9 max-sm:w-full" onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>}>
         {null}
       </SettingsCard>
     </Column>

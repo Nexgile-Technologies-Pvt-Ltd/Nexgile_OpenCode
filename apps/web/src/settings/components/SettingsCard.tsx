@@ -29,7 +29,7 @@ export function SettingsCard({ id, title, subtitle, icon: Icon, children, action
           {action && children}
         </div>
         {toolbar && <div className="col-span-full min-w-0 lg:col-span-1">{toolbar}</div>}
-        {action ? <div className="col-span-full lg:col-span-1 lg:ml-4">{action}</div> : <div className="col-span-full flex min-w-0 flex-col gap-4">{children}</div>}
+        {action ? <div className="col-span-full flex min-w-0 justify-end lg:col-span-1 lg:ms-4">{action}</div> : <div className="col-span-full flex min-w-0 flex-col gap-4">{children}</div>}
       </div>
       {footer && <div className="rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:px-6">{footer}</div>}
     </section>

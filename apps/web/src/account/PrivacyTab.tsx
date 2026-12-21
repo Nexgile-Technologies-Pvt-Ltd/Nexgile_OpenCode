@@ -14,8 +14,8 @@
 import { formatList } from '../format'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DELETION_GRACE_DAYS, PERSONAL_EXPORTS_PER_DAY, EXPORT_RETENTION_DAYS } from '@nexgile/platform-client'
-import { Download, ShieldCheck, Trash2 } from 'lucide-react'
+import { DELETION_GRACE_DAYS } from '@nexgile/platform-client'
+import { ShieldCheck, Trash2 } from 'lucide-react'
 import { readCrashConsent, writeCrashConsent } from '../host/crash'
 import { webCrashReporter } from '../host/shell-host'
 import { DangerButton } from '../pages/page-parts'
@@ -52,14 +52,12 @@ export default function PrivacyTab() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-privacy-tab="">
-      <SettingsCard id="account-privacy-export" title={t('web.privacy.export.title')} subtitle={t('web.privacy.export.description', { ...every, max: PERSONAL_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })} icon={Download}>
-        <ExportsSection store={store} startLabel={t('web.privacy.export.action')} name="personal" />
-      </SettingsCard>
+      <ExportsSection store={store} startLabel={t('web.privacy.export.action')} name="personal" />
       <SettingsCard id="account-privacy-crash-reports" title={t('web.privacy.crashReports.title')} icon={ShieldCheck}>
         <CrashReportsSwitch />
       </SettingsCard>
-      <SettingsCard id="account-privacy-delete" title={t('web.privacy.delete.title')} subtitle={t('web.privacy.delete.description', { ...every, days: DELETION_GRACE_DAYS })} icon={Trash2} danger>
-        <DeleteAccount />
+      <SettingsCard id="account-privacy-delete" title={t('web.privacy.delete.title')} icon={Trash2} danger action={<DeleteAccount />}>
+        <p className="text-label-sm text-secondary">{t('web.privacy.delete.description', { ...every, days: DELETION_GRACE_DAYS })}</p>
       </SettingsCard>
     </div>
   )
@@ -114,9 +112,7 @@ function DeleteAccount() {
 
   return (
     <>
-      <div>
-        <DangerButton onClick={() => setOpen(true)} disabled={!session}>{t('web.privacy.delete.action')}</DangerButton>
-      </div>
+      <DangerButton className="min-h-9 max-sm:w-full" onClick={() => setOpen(true)} disabled={!session}>{t('web.privacy.delete.action')}</DangerButton>
       {open && (
         <ConfirmByTyping
           name="delete-account"

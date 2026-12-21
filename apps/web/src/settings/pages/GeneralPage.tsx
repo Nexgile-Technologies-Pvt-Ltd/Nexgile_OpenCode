@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import { Building2, CheckCircle2, LogOut, Shield, Trash2, UserRound, UserRoundCog } from 'lucide-react'
 import type { Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
@@ -72,12 +73,15 @@ export default function GeneralPage() {
       </div>
       {org.personal ? (
         // ADR 0014: nothing to rename, hand over, leave or delete; the page says whose it is and where the rest lives
-        <SettingsCard id="settings-general-personal" icon={UserRound} title={t('web.settings.general.personal.title')}>
-          <div className="flex flex-col items-start gap-3 text-label-sm text-secondary">
-            <p data-personal-space="">{t('web.settings.general.personal.onlyYou')}</p>
-            <p>{t('web.settings.general.personal.account')}</p>
-            <SecondaryButton onClick={() => navigateShell('/account')}>{t('web.settings.general.personal.accountAction')}</SecondaryButton>
-          </div>
+        <SettingsCard
+          id="settings-general-personal"
+          icon={UserRound}
+          title={t('web.settings.general.personal.title')}
+          accent
+          action={<SecondaryButton className="min-h-9 max-sm:w-full" onClick={() => navigateShell('/account')}>{t('web.settings.general.personal.accountAction')}</SecondaryButton>}
+        >
+          <p className="text-label-sm text-secondary" data-personal-space="">{t('web.settings.general.personal.onlyYou')}</p>
+          <p className="text-label-sm text-secondary">{t('web.settings.general.personal.account')}</p>
         </SettingsCard>
       ) : (
         <SettingsCard id="settings-general-details" icon={Building2} title={t('web.settings.general.details')}>
@@ -315,7 +319,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
       </div>
     )
   }
-  if (!members) return <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>
+  if (!members) return <SettingsLoading />
   return (
     <div className="flex flex-col gap-3">
       <p className="text-label-sm text-foreground/70">{t('web.settings.general.transferDescription')}</p>

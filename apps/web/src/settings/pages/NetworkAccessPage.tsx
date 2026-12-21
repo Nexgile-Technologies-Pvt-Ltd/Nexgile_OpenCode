@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { Check, Clock3, Globe, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -58,7 +59,7 @@ export default function NetworkAccessPage() {
       <SettingsPageHeading title={t('web.settings.network.title')}>{t('web.settings.network.description')}</SettingsPageHeading>
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} />}
-        {!loadProblem && saved === null && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+        {!loadProblem && saved === null && <SettingsLoading />}
         {saved !== null && (controls.canEdit
           ? <HostsForm key={org.orgId} saved={saved} onSaved={setSaved} />
           : <HostsReadOnly hosts={saved} />)}

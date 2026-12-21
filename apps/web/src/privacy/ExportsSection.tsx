@@ -6,10 +6,11 @@
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, CalendarClock, Clock3, Database, Download, History, LoaderCircle, ShieldCheck } from 'lucide-react'
-import { EXPORT_RETENTION_DAYS, ORG_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
+import { EXPORT_RETENTION_DAYS, ORG_EXPORTS_PER_DAY, PERSONAL_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { formatShortDateTime } from '../settings/format'
+import { useEverySpaceWording } from '../shell/space-wording'
 import { downloadable, formatExportSize, type ExportsStore } from './exports'
 
 const STATUS_KEYS: Readonly<Record<DataExport['status'], string>> = {
@@ -26,6 +27,18 @@ const STATUS_STYLES: Record<DataExport['status'], string> = {
   ready: 'bg-success-tint text-success',
   failed: 'bg-destructive-tint text-destructive',
   expired: 'bg-fill-selected text-secondary',
+}
+
+function PersonalExportCard({ action, history }: { action: ReactNode; history: ReactNode }) {
+  const { t } = useTranslation()
+  const every = useEverySpaceWording()
+  return (
+    <SettingsCard id="account-privacy-export" title={t('web.privacy.export.title')} icon={Download} accent action={action} footer={history}>
+      <p className="text-label-sm text-secondary">
+        {t('web.privacy.export.description', { ...every, max: PERSONAL_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })}
+      </p>
+    </SettingsCard>
+  )
 }
 
 function OrgExportHeader({ action }: { action: ReactNode }) {
@@ -79,7 +92,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
   const problem = snap.problem && !snap.problem.silent ? snap.problem : null
   const org = name === 'org'
   const start = (
-    <PrimaryButton className={org ? 'min-h-9 gap-2 max-sm:w-full' : ''} onClick={() => void store.start()} disabled={snap.starting} aria-disabled={snap.starting} data-export-start="">
+    <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => void store.start()} disabled={snap.starting} aria-disabled={snap.starting} data-export-start="">
       {org && (snap.starting ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <Download aria-hidden="true" className="size-4" />)}
       {snap.starting ? t('web.privacy.export.starting') : startLabel}
     </PrimaryButton>
@@ -163,7 +176,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
     </div>
   )
   return (
-    <div className={org ? 'flex min-w-0 flex-col gap-6' : 'flex flex-col gap-3'} data-exports={name}>
+    <div className="flex min-w-0 flex-col gap-6" data-exports={name}>
       {org ? (
         <>
           <OrgExportHeader action={start} />
@@ -171,7 +184,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
             {history}
           </SettingsCard>
         </>
-      ) : <><div>{start}</div>{history}</>}
+      ) : <PersonalExportCard action={start} history={history} />}
     </div>
   )
 }

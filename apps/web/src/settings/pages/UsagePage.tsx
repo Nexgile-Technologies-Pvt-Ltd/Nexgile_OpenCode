@@ -16,6 +16,7 @@ import { CalendarDays, ChartColumn, Download, Gauge, Layers } from 'lucide-react
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import { roleAllows, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -73,7 +74,7 @@ function PlanBlock() {
   const id = useId()
   return (
     <SettingsCard icon={Layers} id={`${id}-plan`} title={t('web.settings.usage.plan.title')}>
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+      {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="plan" />}
       {state.status === 'ready' && (
         <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
@@ -123,7 +124,7 @@ function MetersSection() {
           </span>
         )}
       </fieldset>
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+      {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
       {state.status === 'ready' && <MetersTable summary={state.data} />}
     </SettingsCard>
@@ -270,7 +271,7 @@ function DailySection() {
         </div>
       )}
 
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+      {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-daily" />}
       {state.status === 'ready' && !rangeProblem && (
         <>

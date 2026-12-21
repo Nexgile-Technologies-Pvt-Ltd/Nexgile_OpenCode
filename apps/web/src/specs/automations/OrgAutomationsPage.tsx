@@ -40,13 +40,27 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
       <SettingsCard
         id="settings-automation-status"
         icon={Zap}
-        title={t('specs.automations.org.status')}
-        toolbar={
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-label-sm font-medium ${p.pause ? 'bg-fill-selected text-secondary' : 'bg-success-tint text-success'}`}>
-            {p.pause ? <CirclePause aria-hidden="true" className="size-4" /> : <CirclePlay aria-hidden="true" className="size-4" />}
-            {t(p.pause ? 'specs.automations.org.pausedLabel' : 'specs.automations.org.activeLabel')}
+        accent
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            {t('specs.automations.org.status')}
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-label-sm font-medium ${p.pause ? 'bg-fill-selected text-secondary' : 'bg-success-tint text-success'}`}>
+              {p.pause ? <CirclePause aria-hidden="true" className="size-4" /> : <CirclePlay aria-hidden="true" className="size-4" />}
+              {t(p.pause ? 'specs.automations.org.pausedLabel' : 'specs.automations.org.activeLabel')}
+            </span>
           </span>
         }
+        action={p.canPause && (p.pause ? (
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
+            <Play className="size-4" aria-hidden="true" />
+            {t('specs.automations.org.resume')}
+          </PrimaryButton>
+        ) : !p.confirming && (
+          <DangerButton className="min-h-9 gap-2 max-sm:w-full" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
+            <Pause className="size-4" aria-hidden="true" />
+            {t('specs.automations.org.pause')}
+          </DangerButton>
+        ))}
         footer={!p.pause && !p.confirming && <p className="text-label-sm leading-relaxed text-secondary">{t('specs.automations.org.pauseHint')}</p>}
       >
         <p role="status" className="text-label-sm font-medium" data-org-automations-state="">
@@ -58,14 +72,10 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
           </p>
         )}
         <SpecsProblemNotice problem={p.problem} />
-        {!p.canPause ? (
+        {!p.canPause && (
           <p className="text-label-sm text-secondary" data-org-automations-readonly="">{t('specs.automations.org.adminsOnly')}</p>
-        ) : p.pause ? (
-          <PrimaryButton className="min-h-9 gap-2 self-start max-sm:w-full" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
-            <Play className="size-4" aria-hidden="true" />
-            {t('specs.automations.org.resume')}
-          </PrimaryButton>
-        ) : p.confirming ? (
+        )}
+        {p.canPause && !p.pause && p.confirming && (
           <Notice tone="info">
             <span className="flex flex-col gap-2" role="group" aria-label={t('specs.automations.org.confirm')}>
               <span>{t('specs.automations.org.confirm')}</span>
@@ -79,11 +89,6 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
               </span>
             </span>
           </Notice>
-        ) : (
-          <DangerButton className="min-h-9 gap-2 self-start max-sm:w-full" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
-            <Pause className="size-4" aria-hidden="true" />
-            {t('specs.automations.org.pause')}
-          </DangerButton>
         )}
       </SettingsCard>
     </div>

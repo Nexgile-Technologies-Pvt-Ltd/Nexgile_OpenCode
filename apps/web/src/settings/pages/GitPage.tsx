@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, GitBranch, Globe, LockKeyhole, RefreshCw, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import type { GitInstallation, Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { InstallButton } from '../../cloud/agents/InstallButton'
@@ -85,13 +86,13 @@ export default function GitPage() {
       </div>
 
       {returned.kind === 'installed' && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
-          <div className="flex flex-col gap-1 text-label-sm">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
+          <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 text-label-sm">
             <p className="font-semibold">{t('cloud.github.installed.title')}</p>
             <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
           </div>
           {canCreateWorkspace(org.role) && (
-            <PrimaryButton onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
+            <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
         </div>
       )}
@@ -127,7 +128,7 @@ export default function GitPage() {
           <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {!loadProblem && installations === null && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {!loadProblem && installations === null && <SettingsLoading />}
       {installations && installations.length === 0 && (
         <SettingsCard id="settings-git-connections" icon={GitBranch} title={t('web.settings.git.connections')}>
           <div data-git-empty="">

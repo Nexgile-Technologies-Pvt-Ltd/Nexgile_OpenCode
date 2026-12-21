@@ -121,7 +121,7 @@ export default function NotificationPreferencesTab() {
           hasOwnRows(snap.rows, orgId) ? (
             <div className="flex flex-wrap items-center gap-3 text-label-sm" data-preferences-own="">
               <span className="text-muted-foreground">{t('web.notifications.preferences.ownSettings', { ...spaceWording(scoped), org: orgName })}</span>
-              <SecondaryButton onClick={() => void store.reset(orgId)} disabled={snap.resetting || snap.saving > 0} data-preferences-reset="">
+              <SecondaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => void store.reset(orgId)} disabled={snap.resetting || snap.saving > 0} data-preferences-reset="">
                 {t('web.notifications.preferences.reset')}
               </SecondaryButton>
             </div>
@@ -229,14 +229,18 @@ function BrowserNotificationsSection() {
 
   return (
     <div data-browser-notifications={permission}>
-      <SettingsCard id={`${id}-heading`} title={t('web.notifications.preferences.browser.heading')} subtitle={t('web.notifications.preferences.browser.intro')} icon={Monitor}>
+      <SettingsCard
+        id={`${id}-heading`}
+        title={t('web.notifications.preferences.browser.heading')}
+        subtitle={t('web.notifications.preferences.browser.intro')}
+        icon={Monitor}
+        accent
+        action={permission === 'default' && (
+          <SecondaryButton className="min-h-9 max-sm:w-full" onClick={() => void turnOn()} data-browser-notifications-on="">{t('web.notifications.preferences.browser.turnOn')}</SecondaryButton>
+        )}
+      >
         {permission === 'unsupported' && <p className="text-label-sm text-foreground/70">{t('web.notifications.unsupported')}</p>}
         {permission === 'denied' && <p className="text-label-sm text-foreground/70" data-browser-notifications-blocked="">{t('web.notifications.blocked')}</p>}
-        {permission === 'default' && (
-          <div>
-            <SecondaryButton onClick={() => void turnOn()} data-browser-notifications-on="">{t('web.notifications.preferences.browser.turnOn')}</SecondaryButton>
-          </div>
-        )}
         {permission === 'granted' && enabled !== null && (
           <div className="flex items-center gap-3">
             <Switch name="browser" checked={enabled} label={t('web.notifications.preferences.browser.switch')} onChange={next => void setSwitch(next)} />

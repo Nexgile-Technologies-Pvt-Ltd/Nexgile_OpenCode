@@ -14,6 +14,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from './components/SettingsLoading'
 import type { AiConnection, AiProviderType, Workspace } from '@nexgile/platform-client'
 import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -432,7 +433,7 @@ function WorkspaceScope({ id, form, busy, error, onChange }: {
       {chosen && (
         <div className="ml-6 flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border border-border px-3 py-2" data-ai-workspace-list="">
           {failed && <p role="alert" className="text-label-sm text-destructive">{t('web.settings.ai.workspacesFailed')}</p>}
-          {!failed && workspaces === null && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+          {!failed && workspaces === null && <SettingsLoading />}
           {workspaces?.length === 0 && <p className="text-label-sm text-foreground/70">{t('web.settings.ai.noWorkspaces')}</p>}
           {workspaces?.map(ws => (
             <label key={ws.id} className="flex items-center gap-2 text-label-sm">

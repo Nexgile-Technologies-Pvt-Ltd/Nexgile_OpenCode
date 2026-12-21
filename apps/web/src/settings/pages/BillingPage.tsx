@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { ArrowUpRight, CreditCard, Layers } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import type { BillingPlanList } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -148,12 +149,24 @@ export default function BillingPage() {
       {waiting.status === 'settled' && view && <p role="status" className="text-label-sm text-foreground" data-billing-settled="">{t('web.settings.billing.settled', { status: t(billingStatusKey(view.status)) })}</p>}
       {waiting.status === 'late' && <Notice tone="info">{t('web.settings.billing.late')}</Notice>}
 
-      {billing.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {billing.state.status === 'loading' && <SettingsLoading />}
       {billing.state.status === 'error' && (billingProblem(billing.state.error).disabled ? <Notice tone="info">{t(BILLING_DISABLED_KEY)}</Notice> : <LoadFailed error={billing.state.error} onRetry={billing.reload} name="billing" />)}
 
       {view && (
         <>
-          <SettingsCard icon={CreditCard} id={`${id}-subscription`} title={t('web.settings.billing.subscription')}>
+          <SettingsCard
+            icon={CreditCard}
+            id={`${id}-subscription`}
+            title={t('web.settings.billing.subscription')}
+            toolbar={!disabled && (
+              <div className="flex justify-end">
+                <PrimaryButton ref={manage} onClick={() => void go('portal')} aria-disabled={busy !== null} className="min-h-9 gap-2 max-sm:w-full" data-billing-manage="">
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
+                  {busy === 'portal' ? t('web.settings.billing.opening') : t('web.settings.billing.manage')}
+                </PrimaryButton>
+              </div>
+            )}
+          >
             {disabled && (
               <p className="rounded-md bg-sunken px-4 py-3 text-label-sm text-secondary" data-billing-disabled="">{t(BILLING_DISABLED_KEY)}</p>
             )}
@@ -172,20 +185,12 @@ export default function BillingPage() {
               <Row label={t('web.settings.billing.provider')}><span data-billing-provider={view.provider}>{view.provider}</span></Row>
             </dl>
             {view.cancelAtPeriodEnd && <p className="text-label-sm text-foreground/80" data-billing-cancels="">{t('web.settings.billing.cancelsAtPeriodEnd')}</p>}
-            {!disabled && (
-              <div className="flex flex-wrap gap-2">
-                <PrimaryButton ref={manage} onClick={() => void go('portal')} aria-disabled={busy !== null} className="min-h-9 gap-2 max-sm:w-full" data-billing-manage="">
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
-                  {busy === 'portal' ? t('web.settings.billing.opening') : t('web.settings.billing.manage')}
-                </PrimaryButton>
-              </div>
-            )}
             <ProblemNotice problem={problem && !problem.disabled ? problem : null} />
             {!disabled && <BillingEmail view={view} onSaved={email => billing.set({ ...view, billingEmail: email })} />}
           </SettingsCard>
 
           <SettingsCard icon={Layers} id={`${id}-plans`} title={t('web.settings.billing.choosePlan')}>
-            {plans.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+            {plans.state.status === 'loading' && <SettingsLoading />}
             {plans.state.status === 'error' && <LoadFailed error={plans.state.error} onRetry={plans.reload} name="billing-plans" />}
             {plans.state.status === 'ready' && (
               <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]" data-billing-plans="">

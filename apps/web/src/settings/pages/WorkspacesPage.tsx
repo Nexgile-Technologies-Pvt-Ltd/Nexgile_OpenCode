@@ -20,6 +20,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
@@ -562,7 +563,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
               <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
             </div>
           )}
-          {!loadProblem && !state && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+          {!loadProblem && !state && <SettingsLoading />}
           {state && (
             <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label={t('web.settings.workspaces.accessListLabel', { name: ws.name })}>
               {sortAccess(state.access).map((entry) => {
@@ -771,7 +772,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
           <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {!loadProblem && !members && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {!loadProblem && !members && <SettingsLoading />}
       {members && members.length === 0 && <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.transferNoOne')}</p>}
       {members && members.length > 0 && (
         <div className="flex flex-col gap-1.5">

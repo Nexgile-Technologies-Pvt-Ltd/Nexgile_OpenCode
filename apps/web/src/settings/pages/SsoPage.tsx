@@ -15,6 +15,7 @@ import { ArrowRight, Globe, KeyRound, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from '../components/SettingsLoading'
 import type { SsoDomain, SsoProvider } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -91,7 +92,7 @@ export default function SsoPage() {
       <SettingsPageHeading title={t('web.sso.title')}>{t('web.sso.description')}</SettingsPageHeading>
       {outcome?.outcome === 'succeeded' && <Notice tone="info">{t('web.sso.testSucceeded')}</Notice>}
       {outcome?.outcome === 'failed' && <Notice>{t(testFailureKey(outcome.reason))}</Notice>}
-      {loaded.state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+      {loaded.state.status === 'loading' && <SettingsLoading />}
       {loadProblem?.key === 'web.sso.planNeeded' ? (
         <SettingsCard
           id="settings-sso-plan"
@@ -276,16 +277,19 @@ function ProvidersSection({ providers, onChange }: { providers: SsoProvider[]; o
       icon={KeyRound}
       title={<>{t('web.sso.providers.title')}<ListCount count={providers.length} /></>}
       subtitle={t('web.sso.providers.description')}
+      toolbar={!adding && (
+        <div className="flex justify-end">
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setAdding(true)} data-sso-provider-new=""><Plus aria-hidden="true" className="size-4" />{t('web.sso.providers.add')}</PrimaryButton>
+        </div>
+      )}
     >
+      {adding && <ProviderForm onDone={() => { setAdding(false); onChange() }} onCancel={() => setAdding(false)} />}
       {providers.length === 0 && <p className="text-label-sm text-secondary">{t('web.sso.providers.none')}</p>}
       {providers.length > 0 && (
         <ul className="flex flex-col gap-3">
           {providers.map(p => <ProviderRow key={p.id} provider={p} otherActive={!!active && active.id !== p.id} onChange={onChange} />)}
         </ul>
       )}
-      {adding
-        ? <ProviderForm onDone={() => { setAdding(false); onChange() }} onCancel={() => setAdding(false)} />
-        : <div><PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setAdding(true)} data-sso-provider-new=""><Plus aria-hidden="true" className="size-4" />{t('web.sso.providers.add')}</PrimaryButton></div>}
     </SettingsCard>
   )
 }
@@ -528,14 +532,14 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
       <Explanation>{t('web.sso.enforcement.breakGlass')}</Explanation>
       {!active && <p className="text-label-sm text-secondary">{t('web.sso.enforcement.needsActive')}</p>}
       {active && (
-        <div className="flex flex-col gap-2" data-sso-enforcement={active.enforced ? 'on' : 'off'}>
-          <p className="text-label font-medium">{t(active.enforced ? 'web.sso.enforcement.on' : 'web.sso.enforcement.off', { name: active.displayName })}</p>
-          {!active.enforced && blocker === 'no_verified_domain' && <p className="text-label-sm text-secondary">{t('web.sso.conflict.no_verified_domain')}</p>}
-          <div>
-            {active.enforced
-              ? <SecondaryButton disabled={write.busy} onClick={() => void write.run(() => patch({ enforced: false }), onChange)} data-sso-enforce="off">{t('web.sso.enforcement.turnOff')}</SecondaryButton>
-              : <PrimaryButton disabled={write.busy || blocker !== null} onClick={() => setConfirmOn(true)} data-sso-enforce="on">{t('web.sso.enforcement.turnOn')}</PrimaryButton>}
+        <div className="flex flex-wrap items-center gap-3" data-sso-enforcement={active.enforced ? 'on' : 'off'}>
+          <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
+            <p className="text-label font-medium">{t(active.enforced ? 'web.sso.enforcement.on' : 'web.sso.enforcement.off', { name: active.displayName })}</p>
+            {!active.enforced && blocker === 'no_verified_domain' && <p className="text-label-sm text-secondary">{t('web.sso.conflict.no_verified_domain')}</p>}
           </div>
+          {active.enforced
+            ? <SecondaryButton className="ms-auto min-h-9 max-sm:w-full" disabled={write.busy} onClick={() => void write.run(() => patch({ enforced: false }), onChange)} data-sso-enforce="off">{t('web.sso.enforcement.turnOff')}</SecondaryButton>
+            : <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" disabled={write.busy || blocker !== null} onClick={() => setConfirmOn(true)} data-sso-enforce="on">{t('web.sso.enforcement.turnOn')}</PrimaryButton>}
         </div>
       )}
       {active && (

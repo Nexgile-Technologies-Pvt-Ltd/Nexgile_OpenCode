@@ -10,6 +10,7 @@
 import { useEffect, useId, useState } from 'react'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import { useTranslation } from 'react-i18next'
+import { SettingsLoading } from './components/SettingsLoading'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -63,7 +64,7 @@ export function SpecsWebSearchPanel({ canEdit }: { canEdit: boolean }) {
       </div>
     )
   }
-  if (enabled === null) return <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>
+  if (enabled === null) return <SettingsLoading />
   return <SpecsWebSearchView enabled={enabled} canEdit={canEdit} busy={busy} saved={saved} problem={saveProblem} onChange={next => void change(next)} />
 }
 
