@@ -52,7 +52,7 @@ export function projectKeyOf(itemKey: string): string {
   return itemKey.slice(0, itemKey.lastIndexOf('-'))
 }
 
-const CONTROL = 'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-label-sm text-foreground hover:border-border focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+const CONTROL = 'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-label-sm text-foreground hover:border-border focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 aria-disabled:opacity-60'
 
 /** The labels shown for names typed (a label the item already has keeps its colour). */
 export function labelsShown(names: readonly string[], had: readonly WorkItemLabel[]): WorkItemLabel[] {
@@ -62,9 +62,10 @@ export function labelsShown(names: readonly string[], had: readonly WorkItemLabe
 /**
  * A text the person commits with Enter or by leaving the field (dates and labels: a half-typed value is never sent).
  * Escape puts the value back, and the leaving that follows (the grid takes the focus back) sends nothing; a value is
- * sent once, even when Enter is followed by leaving.
+ * sent once, even when Enter is followed by leaving. While the row saves (`busy`) the field is read-only but keeps the
+ * focus: a disabled field would drop it to the page, and a keyboard user would start again from the top.
  */
-function CommitInput({ value, label, type, onCommit, disabled, ...data }: { value: string; label: string; type: 'text' | 'date'; onCommit(next: string): void; disabled: boolean } & Record<`data-${string}`, string>) {
+function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: string; label: string; type: 'text' | 'date'; onCommit(next: string): void; busy: boolean } & Record<`data-${string}`, string>) {
   const [draft, setDraft] = useState(value)
   const sent = useRef<string | null>(null)
   const dropped = useRef(false)
@@ -73,6 +74,7 @@ function CommitInput({ value, label, type, onCommit, disabled, ...data }: { valu
     sent.current = null
   }, [value])
   const commit = () => {
+    if (busy) return
     if (dropped.current) {
       dropped.current = false
       return
@@ -86,7 +88,8 @@ function CommitInput({ value, label, type, onCommit, disabled, ...data }: { valu
       type={type}
       value={draft}
       aria-label={label}
-      disabled={disabled}
+      readOnly={busy}
+      aria-disabled={busy || undefined}
       tabIndex={-1}
       className={CONTROL}
       onChange={(event) => setDraft(event.target.value)}
@@ -130,11 +133,12 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
           tabIndex={-1}
           className={CONTROL}
           value={statusValue({ status, statusId: item.statusId ?? null }, choices)}
-          disabled={busy}
+          aria-disabled={busy || undefined}
           aria-label={named(t('specs.workItems.field.status'))}
           title={status === 'blocked' ? item.blockedReason ?? undefined : undefined}
           data-cell-edit="status"
           onChange={(event) => {
+            if (busy) return
             const choice = choices.find((c) => c.value === event.target.value)
             if (!choice) return
             if (choice.category === 'blocked') a.onBlock(item, choice.id ?? undefined)
@@ -153,7 +157,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!priority) return null
       if (!can('priority')) return <span>{t(PRIORITY_KEYS[priority])}</span>
       return (
-        <select tabIndex={-1} className={CONTROL} value={priority} disabled={busy} aria-label={named(t('specs.workItems.field.priority'))} data-cell-edit="priority" onChange={(event) => a.onEdit(item, { priority: event.target.value as WorkItemPriority }, { priority: event.target.value as WorkItemPriority })}>
+        <select tabIndex={-1} className={CONTROL} value={priority} aria-disabled={busy || undefined} aria-label={named(t('specs.workItems.field.priority'))} data-cell-edit="priority" onChange={(event) => busy || a.onEdit(item, { priority: event.target.value as WorkItemPriority }, { priority: event.target.value as WorkItemPriority })}>
           {WORK_ITEM_PRIORITIES.map((p) => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
         </select>
       )
@@ -163,7 +167,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       if (!type) return null
       if (!can('type')) return <span>{t(ITEM_TYPE_KEYS[type])}</span>
       return (
-        <select tabIndex={-1} className={CONTROL} value={type} disabled={busy} aria-label={named(t('specs.workItems.field.type'))} data-cell-edit="type" onChange={(event) => a.onEdit(item, { type: event.target.value as WorkItemType }, { type: event.target.value as WorkItemType })}>
+        <select tabIndex={-1} className={CONTROL} value={type} aria-disabled={busy || undefined} aria-label={named(t('specs.workItems.field.type'))} data-cell-edit="type" onChange={(event) => busy || a.onEdit(item, { type: event.target.value as WorkItemType }, { type: event.target.value as WorkItemType })}>
           {WORK_ITEM_TYPES.map((x) => <option key={x} value={x}>{t(ITEM_TYPE_KEYS[x])}</option>)}
         </select>
       )
@@ -177,10 +181,11 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
           tabIndex={-1}
           className={CONTROL}
           value={item.assigneeId ?? ''}
-          disabled={busy}
+          aria-disabled={busy || undefined}
           aria-label={named(t('specs.workItems.field.assignee'))}
           data-cell-edit="assignee"
           onChange={(event) => {
+            if (busy) return
             const id = event.target.value || null
             const person = a.lookups.people.find((p) => p.userId === id)
             a.onEdit(item, { assigneeId: id }, { assigneeId: id, assigneeName: person?.displayName ?? null, assigneeFormer: false })
@@ -197,7 +202,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
       const text = item.phaseId ? phase?.name ?? t('specs.views.phaseUnknown') : t('specs.views.groups.noPhase')
       if (!can('phase')) return <span className={item.phaseId ? 'block truncate' : 'text-foreground/70'}>{text}</span>
       return (
-        <select tabIndex={-1} className={CONTROL} value={item.phaseId ?? ''} disabled={busy} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
+        <select tabIndex={-1} className={CONTROL} value={item.phaseId ?? ''} aria-disabled={busy || undefined} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => busy || a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
           <option value="">{t('specs.views.groups.noPhase')}</option>
           {item.phaseId && !phase && <option value={item.phaseId}>{text}</option>}
           {a.lookups.phases.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -213,7 +218,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
           type="text"
           value={text}
           label={named(t('specs.workItems.field.labels'))}
-          disabled={busy}
+          busy={busy}
           data-cell-edit="labels"
           onCommit={(next) => {
             const names = parseLabels(next)
@@ -232,7 +237,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
           type="date"
           value={value}
           label={named(t(column === 'start' ? 'specs.workItems.field.startDate' : 'specs.workItems.field.dueDate'))}
-          disabled={busy}
+          busy={busy}
           data-cell-edit={field}
           onCommit={(next) => {
             const date = next || null

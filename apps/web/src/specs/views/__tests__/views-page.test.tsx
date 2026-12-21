@@ -374,6 +374,21 @@ describe('the board and the roadmap', () => {
     expect(html.match(/tabindex="-1" data-grid-cell="/g)?.length).toBeGreaterThan(10)
     expect(html).toMatch(/<select tabindex="-1"[^>]*data-cell-edit="status"/)
   })
+
+  test('a row that saves keeps its controls focusable: marked aria-disabled, never disabled (the focus stays in the cell)', () => {
+    const rows = rowsOf([withPage(emptySection('', null, null, 2), [item(1, { dueDate: '2026-12-01' }), item(2)], null)], false)
+    const saving = { ...actions(new Set(['status', 'priority', 'assignee', 'phase', 'dueDate'])), saving: new Set([item(1).id]) }
+    const html = table(rows, { actions: saving })
+    const row1 = html.slice(html.indexOf('NEX-1<'), html.indexOf('NEX-2<'))
+    for (const edit of ['status', 'priority', 'assignee', 'phase', 'dueDate']) {
+      const control = row1.match(new RegExp(`<(select|input)[^>]*data-cell-edit="${edit}"[^>]*>`))?.[0] ?? ''
+      expect(control).toContain('aria-disabled="true"')
+      expect(control).not.toMatch(/ disabled=""/)
+    }
+    expect(row1.match(/<input[^>]*data-cell-edit="dueDate"[^>]*>/)?.[0]).toMatch(/readonly=""/i)
+    const row2 = html.slice(html.indexOf('NEX-2<'))
+    expect(row2.match(/<select[^>]*data-cell-edit="status"[^>]*>/)?.[0]).not.toContain('aria-disabled="')
+  })
 })
 
 describe('routes and the event stream', () => {

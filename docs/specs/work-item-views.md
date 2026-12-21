@@ -225,7 +225,8 @@ Every change on the three views can be made without a mouse.
 - **Table**: the rows are a grid with one stop for the Tab key. The arrow keys move between cells, Home and End to the
   first and last cell of the row, Ctrl+Home and Ctrl+End to the first and last row, Page Up and Page Down by a page.
   Enter (or F2) on a cell edits its value (then Enter or Escape comes back to the cell), follows its link, or folds and
-  opens a group; Space ticks the row's box. A column's width changes with the arrow keys on its header's edge.
+  opens a group; Space ticks the row's box. While a changed value saves, its field keeps the focus (it takes no other
+  change until the save ends), so the keyboard stays where it was. A column's width changes with the arrow keys on its header's edge.
 - **Board**: Tab reaches each card's link and its **Move to…** button, which moves the card to any column and place
   (at the top, at the bottom, or after a card you choose); the focus stays on the card in its new column. The column
   fold buttons, **Columns by** and **Swimlanes** are reached with Tab too.
