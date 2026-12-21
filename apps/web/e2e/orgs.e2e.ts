@@ -83,6 +83,22 @@ test('a new person lands on /welcome, creates an organisation with one request a
   }
 })
 
+test('the URL hint follows edits and Cancel returns to the spaces without creating one', async ({ page, signInAs }) => {
+  await signInAs(page, 'viewer@acme.test', '/orgs/new')
+  const creates = countCreates(page)
+  const name = page.getByLabel(en('web.orgs.create.name'), { exact: true })
+  const slug = page.getByLabel(en('web.orgs.create.slug'), { exact: true })
+  await name.fill('Design Team')
+  await expect(slug).toHaveAccessibleDescription(holding('/o/design-team'))
+  await slug.fill('design-hub')
+  await name.fill('Design Studio')
+  await expect(slug).toHaveValue('design-hub')
+  await expect(slug).toHaveAccessibleDescription(holding('/o/design-hub'))
+  await page.getByRole('button', { name: en('web.orgs.create.cancel'), exact: true }).click()
+  await expect(page).toHaveURL(`${stack.web}/welcome`)
+  expect(creates.count).toBe(0)
+})
+
 test('the form\'s inline errors send nothing; a reserved URL name, a 429 and the server\'s own 400 have their messages', async ({ page, signInAs, consoleGuard }) => {
   await signInAs(page, 'viewer@acme.test', '/orgs/new')
   const creates = countCreates(page)

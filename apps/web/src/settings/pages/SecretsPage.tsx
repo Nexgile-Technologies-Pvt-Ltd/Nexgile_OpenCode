@@ -12,12 +12,13 @@
  * - On a workspace's tab a 404 (the workspace was deleted) closes the tab (`onWorkspaceGone`).
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Clock3, KeyRound, LockKeyhole, Plus, ShieldCheck, Terminal } from 'lucide-react'
+import { ArrowRight, Clock3, Info, KeyRound, Layers, LockKeyhole, Plus, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
@@ -25,6 +26,7 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { formatShortDateTime } from '../format'
+import { settingsPath } from '../registry'
 import { reportSettingsProblem } from '../settings-crash'
 import { SecretDialog, SECRET_KIND_KEYS } from './SecretDialog'
 import { deleteSecret, listSecrets } from './secret-form'
@@ -230,19 +232,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
           />
         </div>
       </SettingsCard>
-      <SettingsCard id="settings-secrets-usage" icon={ShieldCheck} title={t('web.settings.secrets.usageTitle')} accent={false}>
-        <div className="grid gap-5 text-label-sm text-secondary lg:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <h3 className="flex items-center gap-2 font-medium text-foreground"><Terminal aria-hidden="true" className="size-4 text-accent" />{t('web.settings.secrets.accessTitle')}</h3>
-            <p className="leading-relaxed">{t('web.settings.secrets.accessHelp')}</p>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <h3 className="flex items-center gap-2 font-medium text-foreground"><Clock3 aria-hidden="true" className="size-4 text-accent" />{t('web.settings.secrets.changesTitle')}</h3>
-            <p className="leading-relaxed">{t('web.settings.secrets.changesHelp')}</p>
-            {workspace && <p>{t('web.settings.secrets.deletedWithWorkspace')}</p>}
-          </div>
-        </div>
-      </SettingsCard>
+      <SecretUsage workspace={workspace} orgSlug={org.slug} />
 
       {(dialog?.kind === 'add' || dialog?.kind === 'replace') && (
         <SecretDialog
@@ -292,5 +282,60 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
         />
       )}
     </div>
+  )
+}
+
+function SecretUsage({ workspace, orgSlug }: { workspace: boolean; orgSlug: string }) {
+  const { t } = useTranslation()
+  const aiPath = settingsPath(orgSlug, 'ai')
+  const topics = [
+    { icon: Terminal, title: 'web.settings.secrets.accessTitle', text: 'web.settings.secrets.accessHelp' },
+    { icon: Clock3, title: 'web.settings.secrets.changesTitle', text: 'web.settings.secrets.changesHelp' },
+    { icon: Layers, title: 'web.settings.secrets.priorityTitle', text: 'web.settings.secrets.priorityHelp' },
+  ] as const
+
+  return (
+    <SettingsCard
+      id="settings-secrets-usage"
+      icon={ShieldCheck}
+      title={t('web.settings.secrets.usageTitle')}
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-label-sm">
+          <p className="flex min-w-0 flex-1 basis-96 items-start gap-2 leading-5 text-secondary">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+            {t('web.settings.secrets.providerHelp')}
+          </p>
+          {!workspace && (
+            <a
+              href={aiPath}
+              onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                event.preventDefault()
+                navigateShell(aiPath)
+              }}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {t('web.settings.secrets.openAiSettings')}
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+            </a>
+          )}
+        </div>
+      }
+    >
+      <div className="@container">
+        <div className="grid divide-y divide-border @min-[48rem]:grid-cols-3 @min-[48rem]:divide-x @min-[48rem]:divide-y-0">
+          {topics.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="min-w-0 py-4 first:pt-0 last:pb-0 @min-[48rem]:px-5 @min-[48rem]:py-0 @min-[48rem]:first:ps-0 @min-[48rem]:last:pe-0">
+              <h3 className="flex items-center gap-2 text-label font-semibold">
+                <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                {t(title)}
+              </h3>
+              <p className="mt-2 text-label-sm leading-relaxed text-secondary">{t(text)}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      {workspace && <p className="border-t border-border pt-4 text-label-sm leading-relaxed text-secondary">{t('web.settings.secrets.deletedWithWorkspace')}</p>}
+    </SettingsCard>
   )
 }

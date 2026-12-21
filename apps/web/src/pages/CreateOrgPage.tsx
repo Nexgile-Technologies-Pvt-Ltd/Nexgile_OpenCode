@@ -5,6 +5,7 @@
  * `create-org.ts`. After a failed submit, focus goes to the first field in error, under the summary of the errors
  * (WEB-12).
  */
+import { Building2, LoaderCircle, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -13,9 +14,10 @@ import { sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem, type NameFault, type SlugFault } from './create-org'
 import { useErrorSummary } from './error-summary'
-import { Notice, PageColumn, PrimaryButton, TextField } from './page-parts'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { platform } from '../shell/platform'
 
+const ORG_URL_PREFIX = '/o/'
 const NAME_FAULT_KEYS: Record<NameFault, string> = {
   required: 'web.orgs.create.nameRequired',
   tooLong: 'web.orgs.create.nameTooLong',
@@ -93,56 +95,82 @@ export default function CreateOrgPage() {
 
   const heldText = held > 0 && formProblem?.retryAfterSeconds ? t('web.common.rateLimited', { seconds: held }) : null
 
+  const example = t('web.orgs.create.example')
+  const slugHint = slug && !checkSlug(slug)
+    ? t('web.orgs.create.slugHint', { slug })
+    : t('web.orgs.create.slugFormat', { max: SLUG_MAX_CHARS })
+
   return (
-    <PageColumn>
+    <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:gap-7 sm:px-6 sm:py-10 md:px-8">
       <div className="flex flex-col gap-2">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.orgs.create.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('web.orgs.create.description')}</p>
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-display">{t('web.orgs.create.title')}</h1>
+        <p className="text-copy text-secondary">{t('web.orgs.create.description')}</p>
       </div>
-      <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-4" aria-label={t('web.orgs.create.title')}>
-        {errors.summary}
-        <TextField
-          ref={nameRef}
-          id="org-name"
-          name="name"
-          autoComplete="organization"
-          label={t('web.orgs.create.name')}
-          hint={t('web.orgs.create.nameHint')}
-          value={name}
-          error={nameError}
-          onChange={event => {
-            const next = event.target.value
-            setName(next)
-            setTouched(was => ({ ...was, name: true }))
-            if (!slugEdited) setSlug(slugFromName(next))
-            if (problem?.field === 'name') setProblem(null)
-          }}
-        />
-        <TextField
-          ref={slugRef}
-          id="org-slug"
-          name="slug"
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          label={t('web.orgs.create.slug')}
-          hint={t('web.orgs.create.slugHint', { slug: slug || 'my-team' })}
-          value={slug}
-          error={slugError}
-          onChange={event => {
-            setSlug(event.target.value)
-            setSlugEdited(true)
-            setTouched(was => ({ ...was, slug: true }))
-            if (problem?.field === 'slug') setProblem(null)
-          }}
-        />
-        {formProblem && <Notice>{heldText ?? t(formProblem.key, formProblem.values)}</Notice>}
-        <div>
-          <PrimaryButton type="submit" disabled={busy || held > 0} aria-disabled={busy || held > 0}>
+      <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col rounded-xl border border-border bg-raised shadow-lift-1" aria-label={t('web.orgs.create.title')}>
+        <div className="flex flex-col gap-5 p-4 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+              <Building2 aria-hidden="true" className="size-5" />
+            </span>
+            <h2 className="text-copy-lg font-semibold">{t('web.orgs.create.details')}</h2>
+          </div>
+          {errors.summary}
+          <div className="grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2">
+            <TextField
+              ref={nameRef}
+              id="org-name"
+              name="name"
+              autoComplete="organization"
+              placeholder={example}
+              className="min-h-11 min-w-0"
+              readOnly={busy}
+              label={t('web.orgs.create.name')}
+              hint={t('web.orgs.create.nameHint')}
+              value={name}
+              error={nameError}
+              onChange={event => {
+                const next = event.target.value
+                setName(next)
+                setTouched(was => ({ ...was, name: true }))
+                if (!slugEdited) setSlug(slugFromName(next))
+                if (problem?.field === 'name') setProblem(null)
+              }}
+            />
+            <TextField
+              ref={slugRef}
+              id="org-slug"
+              name="slug"
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              label={t('web.orgs.create.slug')}
+              inputPrefix={ORG_URL_PREFIX}
+              placeholder={slugFromName(example)}
+              className="min-h-11 font-mono"
+              readOnly={busy}
+              hint={slugError ? undefined : slugHint}
+              value={slug}
+              error={slugError}
+              onChange={event => {
+                setSlug(event.target.value)
+                setSlugEdited(true)
+                setTouched(was => ({ ...was, slug: true }))
+                if (problem?.field === 'slug') setProblem(null)
+              }}
+            />
+          </div>
+          {formProblem && <Notice>{heldText ?? t(formProblem.key, formProblem.values)}</Notice>}
+        </div>
+        <div className="flex flex-wrap justify-end gap-3 rounded-b-xl border-t border-border bg-sunken p-4 sm:px-6">
+          <SecondaryButton className="min-h-11 max-sm:grow" disabled={busy} onClick={() => navigateShell('/welcome')}>
+            {t('web.orgs.create.cancel')}
+          </SecondaryButton>
+          <PrimaryButton type="submit" className="min-h-11 gap-2 transition-[filter] enabled:hover:brightness-95 max-sm:grow" disabled={busy || held > 0} aria-disabled={busy || held > 0}>
+            {busy ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" /> : <Plus aria-hidden="true" className="size-4 shrink-0" />}
             {busy ? t('web.orgs.create.creating') : t('web.orgs.create.submit')}
           </PrimaryButton>
         </div>
       </form>
-    </PageColumn>
+    </div>
   )
 }
