@@ -149,7 +149,21 @@ describe('sessions and the events of the fake pages', () => {
     const { p } = fake()
     const s = await p.createCheckout({ customerRef: 'c', priceRef: 'p', orgId: '01934f5e-7a1b-7c3d-8e9f-000000000003', successUrl: 'http://x/ok', cancelUrl: 'http://x/no', idempotencyKey: 'k', signal: AbortSignal.timeout(1000) })
     const events = p.checkoutPaid(p.takeSession(new URL(s.url).searchParams.get('session')!, 'checkout')!)
-    expect(JSON.stringify(events)).not.toMatch(/card|cvc|pan|number/i)
+    // The field names say what is there: a random id may spell one of the words (fake_sub_ulCVc_… did, in the nightly
+    // run of 21 Dec). And no value is a run of digits as long as a card number.
+    const keys = new Set<string>()
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === 'object')
+        for (const [key, inner] of Object.entries(value)) {
+          keys.add(key)
+          walk(inner)
+        }
+    }
+    walk(events)
+    expect(keys.size).toBeGreaterThan(5)
+    expect([...keys].filter((key) => /card|cvc|pan|number/i.test(key))).toEqual([])
+    expect(JSON.stringify(events)).not.toMatch(/\d{13,}/)
   })
 })
 
