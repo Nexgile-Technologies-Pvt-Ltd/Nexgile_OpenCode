@@ -92,11 +92,11 @@ describe('the package imports nothing from react, fs, path or child_process', ()
     const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
     expect(pkg.dependencies['yjs']).toBe('13.6.33')
     expect(pkg.dependencies['y-protocols']).toBe('1.0.7')
-    expect(pkg.dependencies['@tiptap/y-tiptap']).toBe('3.3.1')
+    expect(pkg.dependencies['@tiptap/y-tiptap']).toBe('3.3.3')
     expect(pkg.dependencies['y-indexeddb']).toBe('9.0.12')
     expect(pkg.dependencies['lib0']).toBe('0.2.120')
     const adr = readFileSync(join(SRC, '..', '..', '..', 'docs', 'adr', '0005-realtime-editing.md'), 'utf8')
-    for (const [name, version] of Object.entries({ yjs: '13.6.33', 'y-protocols': '1.0.7', '@tiptap/y-tiptap': '3.3.1', 'y-indexeddb': '9.0.12', lib0: '0.2.120' })) expect(adr).toContain(`| \`${name}\` | \`${version}\` |`)
+    for (const [name, version] of Object.entries({ yjs: '13.6.33', 'y-protocols': '1.0.7', '@tiptap/y-tiptap': '3.3.3', 'y-indexeddb': '9.0.12', lib0: '0.2.120' })) expect(adr).toContain(`| \`${name}\` | \`${version}\` |`)
   })
 
   it('package.json depends on none of them', () => {

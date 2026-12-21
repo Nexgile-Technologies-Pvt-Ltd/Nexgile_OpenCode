@@ -22,7 +22,7 @@
     "@tiptap/extension-link": "3.30.5",
     "@tiptap/pm": "3.30.5",
     "@tiptap/starter-kit": "3.30.5",
-    "@tiptap/y-tiptap": "3.3.1",
+    "@tiptap/y-tiptap": "3.3.3",
     "lib0": "0.2.120",
     "y-indexeddb": "9.0.12",
     "y-protocols": "1.0.7",

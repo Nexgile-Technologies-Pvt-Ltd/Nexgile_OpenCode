@@ -35,7 +35,7 @@
     "@tiptap/extension-collaboration-caret": "3.30.5",
     "@tiptap/pm": "3.30.5",
     "@tiptap/react": "3.30.5",
-    "@tiptap/y-tiptap": "3.3.1",
+    "@tiptap/y-tiptap": "3.3.3",
     "i18next": "^26.0.3",
     "i18next-browser-languagedetector": "^8.2.1",
     "jotai": "^2.16.0",
