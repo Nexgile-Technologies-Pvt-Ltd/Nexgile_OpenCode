@@ -4,22 +4,23 @@
  * policy for the step chosen, and after an action reads the approvals and the spec again (the page's phase line, the
  * lock and the banner follow). Opening Approve reads the approvals again too, and the dialog follows that read: typing
  * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion or comment (SPC-02's project event stream)
- * reads the approvals again too. A failed read shows its sentence with Retry; the rest of the page works without it.
+ * reads the approvals again too. The review bar's Approve, once nothing is left to review, opens the same dialog
+ * (`useApproveRequest`). An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry; the rest of the page works without it.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
-import type { SpecPhase } from '@nexgile/platform-client'
+import { WORK_ITEM_STATUSES, type SpecPhase, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
-import { stepsOf, type StepAction, type StepView } from './model'
+import { stepsOf, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
-import { useSpecApprovals } from './store'
+import { useApproveRequest, useSpecApprovals } from './store'
 import { WorkflowBar } from './WorkflowBar'
 
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
@@ -28,13 +29,42 @@ type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
 const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed'])
 const SETTLE_MS = 300
 
-export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hrefOf, onChanged, subscribe = subscribeProjectEvents }: {
+const OPEN_STATUSES = WORK_ITEM_STATUSES.filter(status => status !== 'done' && status !== 'canceled')
+
+/** How many of the spec's work items are done, read while `wanted`; null until it is known, and when the read fails. */
+function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: string; specId: string }, wanted: boolean, refreshKey: number): SpecItems | null {
+  const { orgId, projectId, specId } = at
+  const [items, setItems] = useState<SpecItems | null>(null)
+  useEffect(() => {
+    if (!wanted) return
+    let gone = false
+    const count = async (status: WorkItemStatus[]) => (await client.call('specs.workItems.groups', { params: { orgId, projectId }, query: { specId: [specId], status, groupBy: 'type' } })).total
+    void Promise.all([count(['done']), count(OPEN_STATUSES)]).then(
+      ([done, open]) => {
+        if (!gone) setItems({ done, total: done + open })
+      },
+      () => {},
+    )
+    return () => {
+      gone = true
+    }
+  }, [client, orgId, projectId, specId, wanted, refreshKey])
+  return wanted ? items : null
+}
+
+export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hrefOf, buildHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   projectId: string
   specId: string
   userId: string
   hrefOf(phase: SpecPhase): string
+  /** The spec's work items (`WorkflowBar`). */
+  buildHref?: string
+  /** The document on the screen (`WorkflowBar`). */
+  shown?: SpecPhase | null
+  /** Changes when something in the project did: the count of done work items is read again. */
+  refreshKey?: number
   /** After an action, or someone else's approval or reopen: the page reads the spec and the document's lock again. */
   onChanged(): void
   /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
@@ -77,6 +107,21 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
       stream.close()
     }
   }, [orgId, projectId, subscribe])
+  const request = useApproveRequest()
+  const seenRequest = useRef(request?.seq ?? 0)
+  const stateNow = useRef(state)
+  stateNow.current = state
+  useEffect(() => {
+    if (!request || request.seq <= seenRequest.current) return
+    seenRequest.current = request.seq
+    const now = stateNow.current
+    const step = request.specId === specId && now?.status === 'ready' ? stepsOf(now.value, '').find(s => s.phase === request.phase) : undefined
+    if (!step?.actions.includes('approve')) return
+    setOpen({ action: 'approve', step })
+    void latest.current.reload()
+  }, [request, specId])
+  const bar = useRef<HTMLDivElement>(null)
+  const items = useSpecItems(client, { orgId, projectId, specId }, buildHref !== undefined && state?.status === 'ready' && state.value.gated && !state.value.currentPhase, refreshKey)
   const target: ApprovalCallTarget = { client, orgId, specId }
   if (!state || state.status === 'loading') return <SkeletonRows rows={2} label={t('specs.approvals.bar.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
@@ -86,12 +131,20 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
     void reload()
     onChanged()
   }
+  const approved = () => {
+    done()
+    // the page may be far down the document that was just approved
+    bar.current?.scrollIntoView({ block: 'start' })
+  }
   const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
   return (
-    <>
+    <div ref={bar} className="scroll-mt-4">
       <WorkflowBar
         approvals={approvals}
         hrefOf={hrefOf}
+        buildHref={buildHref}
+        items={items}
+        shown={shown}
         busy={open ? 'dialog' : null}
         formatDate={formatDate}
         onAction={(action, step) => {
@@ -100,11 +153,11 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} onClose={() => setOpen(null)} onDone={approved} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, ''), open.step)} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
-    </>
+    </div>
   )
 }

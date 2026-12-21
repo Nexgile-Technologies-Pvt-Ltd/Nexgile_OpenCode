@@ -70,6 +70,8 @@ export interface FakeGithubHelpers {
    * (the tree, then the blob); null when the path is not there.
    */
   readFile(repo: string, path: string, ref: string): Promise<string | null>
+  /** Every file of `owner/repo` on `ref`, path → text, read the same way. */
+  readFiles(repo: string, ref: string): Promise<Record<string, string>>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
   /**
@@ -237,6 +239,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
   }
   const get = async <T>(repo: string, path: string): Promise<T> =>
     json<T>(await fetch(`${stack.fakeGithub}/repos/${repo}${path}`, { headers: { authorization: `token ${await tokenFor(repo)}`, accept: 'application/vnd.github+json' } }), `GET /repos/${repo}${path}`)
+  const treeOf = async (repo: string, ref: string) =>
+    (await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)).tree.filter(e => e.type === 'blob')
+  const blobText = async (repo: string, sha: string) =>
+    Buffer.from((await get<{ content: string; encoding: string }>(repo, `/git/blobs/${sha}`)).content.replaceAll('\n', ''), 'base64').toString('utf8')
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
     async sendWebhook(event, payload, options = {}) {
@@ -251,11 +257,13 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       return (await get<Array<{ name: string }>>(repo, '/branches?per_page=100')).map(b => b.name)
     },
     async readFile(repo, path, ref) {
-      const tree = await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)
-      const entry = tree.tree.find(e => e.type === 'blob' && e.path === path)
-      if (!entry) return null
-      const blob = await get<{ content: string; encoding: string }>(repo, `/git/blobs/${entry.sha}`)
-      return Buffer.from(blob.content.replaceAll('\n', ''), 'base64').toString('utf8')
+      const entry = (await treeOf(repo, ref)).find(e => e.path === path)
+      return entry ? blobText(repo, entry.sha) : null
+    },
+    async readFiles(repo, ref) {
+      const files: Record<string, string> = {}
+      for (const entry of await treeOf(repo, ref)) files[entry.path] = await blobText(repo, entry.sha)
+      return files
     },
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')

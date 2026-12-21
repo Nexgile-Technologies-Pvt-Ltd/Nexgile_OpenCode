@@ -7,7 +7,9 @@
  *    another organisation's, an admin's `manage` row) is the not-found page, and no WebSocket is opened.
  * 2. Once running, the page makes the web host once (`createWebHost` with a `CloudRpcClient`) and connects. The
  *    start-up view's checkout and trust phases use that same client, and stay on screen until every repository is
- *    ready and trusted, or the person presses Open workspace (RUN-05 queues threads until trust).
+ *    ready and trusted, or the person presses Open workspace (RUN-05 queues threads until trust). With `?returnTo=`
+ *    (HND-02's Run in cloud, a new workspace or one whose repository is not trusted yet) the person goes back there
+ *    then, and the shared app does not open.
  * 3. The shared app mounts on that host (`WorkspaceAppPage` with `host`), on the project of the main repository
  *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
  *    Account and Sign out.
@@ -48,7 +50,8 @@ import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { currentReturnTo, signInPathFor } from '../../shell/return-to'
+import { currentReturnTo, returnToFromQuery, signInPathFor } from '../../shell/return-to'
+import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
@@ -169,6 +172,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const [connected, setConnected] = useState(false)
   const creation = view === 'creation'
   const [wantApp, setWantApp] = useState(creation)
+  // HND-02: Run in cloud sent the person here to trust the repositories, and has them back then
+  const [backTo] = useState(() => (creation || returnToFromQuery() === '/' ? null : returnToFromQuery()))
   const store = useMemo(() => workspacesStoreFor(org.orgId), [org.orgId])
 
   // 1 and 2: the connector, then the host and its watch
@@ -308,7 +313,14 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
   const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
-  const openApp = useCallback(() => setWantApp(true), [])
+  const openApp = useCallback(() => {
+    // Whoever opens the workspace here stays in it: a reload does not send them back
+    if (backTo) window.history.replaceState(window.history.state, '', window.location.pathname)
+    setWantApp(true)
+  }, [backTo])
+  const goBack = useCallback(() => {
+    if (backTo) navigateShell(backTo)
+  }, [backTo])
   const retry = useCallback(() => watch?.retry(), [watch])
 
   const workspaceMenu = useMemo(() => createWorkspaceMenu({
@@ -401,7 +413,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               {t('cloud.workspace.startup.allWorkspaces')}
             </a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
           </div>
         )}
       </ShellFrame>

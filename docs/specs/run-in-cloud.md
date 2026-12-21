@@ -28,7 +28,7 @@ back from **Create a workspace** uses it).
 | Field | What it does |
 |---|---|
 | Repository | One of the repositories connected to the project. A project without one shows **Connect a repository** (Project settings → Repositories). |
-| Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen, and comes back to this dialog with the new workspace chosen. |
+| Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from and its pull request goes into. Empty: the repository's default branch. |
 | Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
 | Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). |
@@ -63,11 +63,21 @@ the earlier runs under **Earlier runs**. It reads the run again every 5 seconds 
 | Stopped | Someone pressed Stop, or the thread reached its budget or stopped for another reason. |
 | Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
 
-- **Open thread** opens the workspace's page, where the thread's card is in the project of its repository.
+- **Open thread** opens the workspace's page, where the thread's card is in the project of its repository. While the run
+  needs you it is the button that stands out: the card asks its question there, with **Approve** and **Deny** for an
+  approval.
+- **Review the pull request** shows while the item is In review and leads to the run's pull request.
+- The agent may push its own branch without asking, as a command of its own. A push chained to other commands on one line
+  is sent back to the agent with that advice; any other push, and git commands that lose history, wait for you.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
+- **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one
+  made by another way, or never opened). It opens the workspace's page, where its owner trusts it, and comes back to the
+  dialog.
 - "Status is now set by people" means someone changed the item's status during the run: from then on the run leaves the
   status alone but still links the pull request and comments.
+- **Pull request** says "Looking for it…" for the first minute after the run finished: the workspace reports the pull
+  request a few seconds after the thread's own report.
 - "Finished without a pull request: …" shows the thread's summary when it ended with nothing to review.
 
 ## What the item gets from its run

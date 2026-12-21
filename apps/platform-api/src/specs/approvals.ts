@@ -45,6 +45,10 @@ import {
   type WithdrawReason,
 } from '@nexgile/platform-client'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -853,6 +857,21 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice, spec
 
 // ---- reads ----
 
+/**
+ * Whether the document of `phase` still holds what the spec was created with: never edited, and nothing in it but the
+ * template's headings, hints and placeholders. Approving it would approve an empty document, so the page offers writing
+ * it first.
+ */
+async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<boolean> {
+  const [doc] = await tx.named('specs.approvals.starter')<{ projectId: string; title: string; type: SpecType; markdown: string }>`
+    select s.project_id as "projectId", s.title, s.type, left(d.markdown, 65536) as markdown
+    from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${phase} and d.deleted_at is null and d.revision = 1`
+  if (!doc) return false
+  if (findTemplatePlaceholders(doc.markdown).length > 0) return true
+  return !hasOwnText(doc.markdown, [buildStarterDocument(phase as SpecDocKind, doc.title, undefined, doc.type)])
+}
+
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
 export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
@@ -872,6 +891,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.id and s.status = 'pending') as suggestions,
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
+  const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
   const phases = gated
     ? (flowPhases(workflow.flow) as SpecPhase[]).map((phase) => {
         const approvals = open.filter((a) => a.phase === phase).map(approvalJson)
@@ -892,6 +912,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           approvedByMe,
           mayFinish: state === 'current' && canApprove && approvals.length > 0 && approvals.length >= spec.approvalPolicy.required,
           revision: doc ? doc.revision : null,
+          ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
         }

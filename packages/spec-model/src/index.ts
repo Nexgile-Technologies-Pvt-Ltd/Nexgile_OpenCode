@@ -124,6 +124,7 @@ export {
   selectRunnableTasks,
   taskNodeId,
   taskLabel,
+  plainTaskMetaLines,
   type SpecTaskStatus,
   type SpecTask,
   type ParsedTasksMd,

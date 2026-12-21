@@ -4,7 +4,7 @@
  * changed (`approval.changed`, a member change) or after the person acted. A quiet read that fails keeps what is shown.
  */
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { SpecApprovals } from '@nexgile/platform-client'
+import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 
@@ -84,4 +84,29 @@ export function useSpecApprovals(client: SpecsClient, orgId: string, specId: str
     await store?.load(true)
   }, [store])
   return { state, reload }
+}
+
+/** Someone pressed Approve away from the workflow bar (the review bar, once nothing is left to review). */
+export interface ApproveRequest {
+  specId: string
+  phase: SpecPhase
+  seq: number
+}
+
+let approveRequest: ApproveRequest | null = null
+const approveListeners = new Set<() => void>()
+
+/** Opens the Approve dialog of the page's workflow bar for this document. */
+export function requestApprove(specId: string, phase: SpecPhase): void {
+  approveRequest = { specId, phase, seq: (approveRequest?.seq ?? 0) + 1 }
+  for (const listener of [...approveListeners]) listener()
+}
+
+function subscribeApprove(listener: () => void): () => void {
+  approveListeners.add(listener)
+  return () => approveListeners.delete(listener)
+}
+
+export function useApproveRequest(): ApproveRequest | null {
+  return useSyncExternalStore(subscribeApprove, () => approveRequest, () => approveRequest)
 }

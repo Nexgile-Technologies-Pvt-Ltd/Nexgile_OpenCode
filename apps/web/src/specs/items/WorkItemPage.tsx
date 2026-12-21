@@ -798,8 +798,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         <CloudRunPanelView
           ref={runPanel}
           orgSlug={org.slug}
+          projectKey={project.key}
           runs={cloudRuns.runs}
           me={session?.user.id ?? ''}
+          inReview={item?.status === 'in_review'}
           allowed={project.allowed}
           now={Date.now()}
           locale={i18n.language || 'en'}

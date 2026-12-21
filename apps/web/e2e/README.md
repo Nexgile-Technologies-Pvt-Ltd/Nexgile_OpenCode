@@ -232,6 +232,43 @@ NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MOD
 
 Without the key they skip. Each run makes its own organisation and repository on the fake and deletes them.
 
+## The idea-to-code eval
+
+The suites above say whether each part works. This run says how good the whole product is: it takes one idea through
+requirements, design, tasks, work items, one cloud run for each item and merged pull requests, with a real model and
+nobody helping, and scores the result.
+
+```bash
+bun run runner:image                       # once, and after a change to code the runner runs (packages/, apps/cloud-runner)
+export DEEPSEEK_API_KEY=…                  # or NEXGILE_E2E_MODEL_PROVIDER and NEXGILE_E2E_MODEL_API_KEY
+bun run eval:journey                       # starts the local stack when it is not up; about 6 minutes and $0.30 with DeepSeek
+```
+
+It needs Docker and nothing else: GitHub is the stack's fake, and staging is never touched. The model's key goes to the
+test process alone. The web app is the last build (`--web=dist`), so run `bun run build` in `apps/web` after a change to it.
+
+`specs/idea-to-code.nightly.e2e.ts` goes through the app as a person new to it would, pressing only what the screens
+offer. What it had to work out or do twice is a detour of the run. On the way it keeps every screen at a desktop and a
+phone size, and three things judge the run (`specs/support/journey/idea-to-code.rubric.md`, 100 points, pass at 75):
+
+- **Checks**: EARS and placeholders, every criterion in a task, the repository's own tests and the scenario's hidden
+  acceptance tests on the merged code (in a container with no network), axe, sideways scrolling, cut text, small targets.
+- **A judge model**: whether each fact of the idea is in the criteria, and whether what it left open was asked.
+- **A reviewer model** that sees each screen for the first time: it gets the pictures and what the person wants, says what
+  it would press and what is wrong. A problem counts only when it quotes text that is on the page.
+
+The report is in `reports/idea-to-code/<run>/report.md` (git-ignored) with the documents, the finished repository and the
+screens beside it, and `reports/idea-to-code/history.jsonl` has a line for each run. The loop is:
+
+1. Run it. The report starts with what was lost and gained since the scenario's baseline.
+2. Fix the biggest loss: the stage that stopped first, then failing acceptance tests, then the reviewer's blockers and
+   majors. Look at the picture before believing the reviewer: it is a model, and it is wrong at times.
+3. Run it again, and keep a better score with `bun run eval:journey --baseline` (commit `baseline.json`).
+
+One run is one sample: a model's scores move by a few points from run to run, so read a small change twice. The scenarios
+are in `infra/dev/fixtures/journeys/`; its README says how to add one. Without a model's key the test skips, so it stays
+out of `bun run test:e2e:web`; the nightly job's stack talks to the real GitHub, where it skips too.
+
 ## Against staging
 
 With `E2E_STORAGE_STATE_DIR` set (OPS-03's staging run) no stack is started: `signInAs` adds the

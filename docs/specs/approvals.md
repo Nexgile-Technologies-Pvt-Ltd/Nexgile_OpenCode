@@ -15,6 +15,11 @@ needs more than one), In review (with the people asked), or Approved by the peop
 buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. The **Approvals**
 tab beside the document shows the policy and the history.
 
+A document that still holds its template says "Not written yet" and has no **Approve** or **Request review**: have the
+agent draft it, or write it. To pass a phase you do not need, write one line that says so and approve that. A document
+with suggestions says how many there are to review; once the last one is decided, the review bar above the document
+offers to approve it. When every phase is approved, the bar leads to the spec's work items.
+
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
   and its pending suggestions and open comments. When the phase has the approvals

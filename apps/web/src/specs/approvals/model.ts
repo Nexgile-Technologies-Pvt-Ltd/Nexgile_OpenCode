@@ -33,6 +33,8 @@ export interface StepView {
   actions: StepAction[]
   /** The document's revision, its pending suggestions and open comments (the Approve dialog). */
   revision: number | null
+  /** The current document still holds the template it started with: there is nothing to approve yet. */
+  starter: boolean
   pendingSuggestions: number
   openComments: number
 }
@@ -49,9 +51,16 @@ function stepState(status: SpecPhaseStatus): StepState {
   return status.reviewRequests.length > 0 ? 'inReview' : 'current'
 }
 
+/** The document still holds its template, and no suggestion would fill it. */
+export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSuggestions'>): boolean {
+  return status.starter === true && status.pendingSuggestions === 0
+}
+
 function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
   if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
   if (status.state !== 'current') return []
+  // nothing is written: there is nothing to approve or to have reviewed yet
+  if (unwritten(status)) return status.approvedByMe ? ['withdraw'] : []
   const out: StepAction[] = []
   if (status.mayApprove) out.push('approve')
   // `required` was lowered to (or below) the open approvals: an approver completes the phase
@@ -85,6 +94,7 @@ export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
       reviewers,
       actions: actionsOf(status, approvals),
       revision: status.revision,
+      starter: status.starter === true,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
     }
@@ -104,11 +114,34 @@ export interface Words {
   values?: Record<string, string | number>
 }
 
+/**
+ * Whether Approve is the step's next thing to do: the document is written and no suggestion waits in it (approving with
+ * one pending is refused). Until then the button is there, but not the one that stands out.
+ */
+export function readyToApprove(step: Pick<StepView, 'starter' | 'pendingSuggestions'>): boolean {
+  return !step.starter && step.pendingSuggestions === 0
+}
+
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
 export function statusWords(approvals: SpecApprovals): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }
   if (!approvals.currentPhase) return { key: 'specs.approvals.bar.allApproved' }
-  return { key: 'specs.approvals.bar.waiting', values: { file: SPEC_DOC_FILE_NAMES[approvals.currentPhase] } }
+  const file = SPEC_DOC_FILE_NAMES[approvals.currentPhase]
+  const current = approvals.phases.find((p) => p.phase === approvals.currentPhase)
+  return { key: current && unwritten(current) ? 'specs.approvals.bar.starter' : 'specs.approvals.bar.waiting', values: { file } }
+}
+
+/** A spec's work items, canceled ones left out. */
+export interface SpecItems {
+  done: number
+  total: number
+}
+
+/** What the bar says once every phase is approved: how to build the spec, how far that is, or that it is done. */
+export function buildWords(items: SpecItems | null): Words {
+  if (!items || items.done === 0 || items.total === 0) return { key: 'specs.approvals.build.hint' }
+  if (items.done === items.total) return { key: 'specs.approvals.build.done', values: { count: items.total } }
+  return { key: 'specs.approvals.build.progress', values: { done: items.done, total: items.total } }
 }
 
 /** One step's line under its file name. */
@@ -120,6 +153,8 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
     return { key: 'specs.approvals.step.approved' }
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
+  if (unwritten(step)) return { key: 'specs.approvals.step.starter' }
+  if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   // "1 of 2" while more than one approval is needed
   const counted = step.required > 1
   if (step.state === 'inReview') {

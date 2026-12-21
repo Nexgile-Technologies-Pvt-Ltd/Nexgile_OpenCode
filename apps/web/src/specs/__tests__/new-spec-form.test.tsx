@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { NewSpecFields } from '../components/NewSpecDialog'
-import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
+import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, projectChanges, projectValues } from '../project-form'
 import { en, project, render, textOf } from './fixtures'
 
@@ -31,6 +31,14 @@ describe('checkNewSpec', () => {
   test('both fields at once', () => {
     expect(checkNewSpec({ name: '', description: '\u0000' }).map(f => f.field)).toEqual(['name', 'description'])
   })
+})
+
+test('the form starts with the project\'s only repository, and with none to choose from several', () => {
+  expect(onlyRepository([{ id: REPO, removed: false }])).toBe(REPO)
+  expect(onlyRepository([{ id: 'gone', removed: true }, { id: REPO, removed: false }])).toBe(REPO)
+  expect(onlyRepository([{ id: REPO, removed: false }, { id: 'other', removed: false }])).toBeNull()
+  expect(onlyRepository([{ id: REPO, removed: true }])).toBeNull()
+  expect(onlyRepository([])).toBeNull()
 })
 
 describe('newSpecBody', () => {

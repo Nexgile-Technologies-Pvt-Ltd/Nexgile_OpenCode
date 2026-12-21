@@ -142,6 +142,8 @@ export const SpecPhaseStatus = z.strictObject({
   mayFinish: z.boolean(),
   /** The phase document's revision (what Approve sends), its pending suggestions and open comment threads. */
   revision: z.number().int().min(0).nullable(),
+  /** Current phase only: nobody wrote the document yet, it still holds the template the spec was created with. */
+  starter: z.boolean().optional(),
   pendingSuggestions: z.number().int().min(0),
   openComments: z.number().int().min(0),
 })

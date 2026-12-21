@@ -1,0 +1,10 @@
+import { expect, test } from 'bun:test'
+import { subtotalCents } from './cart'
+
+test('the subtotal is each price times its quantity', () => {
+  expect(subtotalCents({ items: [{ sku: 'mug', priceCents: 1250, quantity: 2 }, { sku: 'card', priceCents: 300, quantity: 1 }] })).toBe(2800)
+})
+
+test('an empty cart costs nothing', () => {
+  expect(subtotalCents({ items: [] })).toBe(0)
+})

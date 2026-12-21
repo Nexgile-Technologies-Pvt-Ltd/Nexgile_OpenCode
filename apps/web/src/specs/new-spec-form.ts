@@ -6,7 +6,7 @@
  * the server answers 422 `invalid_name` (it cannot make a folder name of it), shown under the name. DOC-1: the
  * features the spec changes (at most 20, ids of the project's feature documents; none is sent as no `features`).
  */
-import type { CreateSpecRequest } from '@nexgile/platform-client'
+import type { CreateSpecRequest, SpecProjectRepository } from '@nexgile/platform-client'
 import type { DesignLevel } from '@nexgile/spec-model/flows'
 import type { SpecType } from '@nexgile/spec-model/types'
 
@@ -33,6 +33,12 @@ export const NEW_SPEC_DEFAULTS: NewSpecValues = {
   description: '',
   repositoryId: null,
   features: [],
+}
+
+/** The project's repository when it has just one: the form starts with it, since a spec without one is not in the code. */
+export function onlyRepository(repositories: readonly Pick<SpecProjectRepository, 'id' | 'removed'>[]): string | null {
+  const connected = repositories.filter(r => !r.removed)
+  return connected.length === 1 ? connected[0]!.id : null
 }
 
 export const SPEC_NAME_MAX = 400

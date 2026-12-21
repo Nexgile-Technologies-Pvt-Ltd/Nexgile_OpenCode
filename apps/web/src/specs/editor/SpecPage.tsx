@@ -30,13 +30,14 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { nameOf } from '../approvals/model'
+import { nameOf, statusWords } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
+import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
@@ -168,6 +169,8 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
 
+  // the workflow bar's words once it has them: they tell a document nobody wrote yet from one that waits for approval
+  const phase = ready && (approvals?.status === 'ready' && approvals.value.gated ? statusWords(approvals.value) : phaseWords(ready))
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
@@ -191,7 +194,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               </div>
               <div className="flex gap-1.5">
                 <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
-                <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
+                <dd data-spec-phase={phaseOf(ready)}>{t(phase!.key, phase!.values)}</dd>
               </div>
               {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
               <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
@@ -205,6 +208,9 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                 specId={ready.id}
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
+                buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
+                shown={kind}
+                refreshKey={eventsSeen}
                 onChanged={afterApproval}
               />
             )}

@@ -11,7 +11,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
+| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 

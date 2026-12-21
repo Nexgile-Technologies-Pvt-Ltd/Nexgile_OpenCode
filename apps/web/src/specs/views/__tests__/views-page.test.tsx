@@ -99,6 +99,8 @@ describe('the table', () => {
     expect(html).toContain('data-status="in_progress"')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
     expect(html).toContain('data-work-item-link=""')
+    // the title opens the item too, and is whole in the tooltip when its column cuts it short
+    expect(html).toMatch(/<a[^>]*href="[^"]*NEX-2"[^>]*title="Item 2"[^>]*data-work-item-title=""/)
     expect(html).not.toContain('<img')
     expect(textOf(html)).toContain(en('specs.workItems.formerMember'))
     expect(html).toContain('role="grid"')
