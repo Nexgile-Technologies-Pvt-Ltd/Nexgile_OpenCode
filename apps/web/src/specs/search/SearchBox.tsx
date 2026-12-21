@@ -10,6 +10,7 @@
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Search } from 'lucide-react'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -74,6 +75,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
       <label htmlFor={`${id}-input`} className="sr-only">
         {t('specs.search.box.label')}
       </label>
+      <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
       <input
         ref={inputRef}
         id={`${id}-input`}
@@ -93,7 +95,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
         onKeyDown={onKeyDown}
         onFocus={onFocus}
         onBlur={onBlur}
-        className="h-8 w-full rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-accent"
+        className="h-10 w-full rounded-lg border border-border bg-raised ps-9 pe-3 text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent"
         data-search-input=""
       />
       <p role="status" className="sr-only" data-search-status="">
@@ -241,12 +243,12 @@ export function SearchBox({ client = platform }: { client?: SpecsClient }) {
   )
 }
 
-/** The bar above the Specs pages that holds the box. */
-export function SpecsSearchBar({ client }: { client?: SpecsClient }) {
+/** The Specs search landmark, embedded in the home header or above the other pages. */
+export function SpecsSearchBar({ client, embedded = false }: { client?: SpecsClient; embedded?: boolean }) {
   const { t } = useTranslation()
   return (
-    <div role="search" aria-label={t('specs.search.box.label')} className="border-b border-border/50 px-4 py-2" data-specs-search-bar="">
-      <div className="mx-auto flex w-full max-w-5xl justify-end">
+    <div role="search" aria-label={t('specs.search.box.label')} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
+      <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>
         <SearchBox {...(client ? { client } : {})} />
       </div>
     </div>

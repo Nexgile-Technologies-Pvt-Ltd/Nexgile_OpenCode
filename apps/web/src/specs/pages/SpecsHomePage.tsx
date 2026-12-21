@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FolderOpen, Library, ListTodo, Plug, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -33,7 +34,12 @@ import { clearHomeNotice, peekHomeNotice } from '../home-notice'
 import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
+import { SpecsSearchBar } from '../search/SearchBox'
+import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
+
+const SHORTCUT = 'inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-start text-label-sm font-medium hover:bg-fill-hover max-sm:min-h-11 sm:px-3'
+const SHORTCUT_ICON = 'hidden size-4 shrink-0 text-muted-foreground min-[24rem]:block'
 
 /** SPJ-2's Archived section's state: the row being restored, and a refusal under one row. */
 export interface ArchivedProps {
@@ -47,20 +53,21 @@ function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: Spec
   const { t, i18n } = useTranslation()
   const date = formatDate(item.purgeAfter, i18n.language || 'en') ?? item.purgeAfter
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3" data-archived-project={item.key}>
+    <li className="flex flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-archived-project={item.key}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 break-words text-label-lg font-semibold" {...nameProps(item.name, PROJECT_NAME_MAX)} />
+            <span className="min-w-0 text-label-lg font-semibold [overflow-wrap:anywhere]" {...nameProps(item.name, PROJECT_NAME_MAX)} />
             <KeyBadge projectKey={item.key} />
           </div>
-          <p className="text-label-sm text-foreground/70">
+          <p className="text-label-sm text-muted-foreground">
             <time dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>{t('specs.project.archived.deletesOn', { date })}</time>
             {' · '}
             {t('specs.project.home.specsCount', { count: item.specsCount })}
           </p>
         </div>
         <SecondaryButton
+          className="min-h-10 self-start sm:self-auto"
           onClick={onRestore}
           disabled={busy}
           aria-disabled={busy}
@@ -80,10 +87,10 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
   const { t } = useTranslation()
   if (snapshot.status !== 'ready' || snapshot.items.length === 0) return null
   return (
-    <section aria-labelledby="specs-archived-heading" className="flex flex-col gap-2 pt-4" data-archived-projects="">
+    <section aria-labelledby="specs-archived-heading" className="flex flex-col gap-3" data-archived-projects="">
       <div className="flex flex-col gap-1">
         <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.project.archived.description')}</p>
+        <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.description')}</p>
       </div>
       <ul className="flex flex-col gap-2" data-archived-list="">
         {snapshot.items.map(item => (
@@ -100,8 +107,6 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
     </section>
   )
 }
-import { SharedWithMe } from '../shares/SharedWithMe'
-
 export interface SpecsHomeViewProps {
   orgSlug: string
   orgName: string
@@ -114,6 +119,7 @@ export interface SpecsHomeViewProps {
   /** SPJ-2: what the last archive or restore did, in a polite live region. */
   notice?: string | null
   noticeRef?: Ref<HTMLDivElement>
+  search?: ReactNode
   /** EDT-7's "Shared with me", under the projects. */
   shared?: ReactNode
 }
@@ -124,23 +130,23 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
   const nameId = `project-${project.id}-name`
   const last = relativeTime(project.lastActivityAt, now, i18n.language || 'en')
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:gap-4" data-project-row={project.key}>
+    <li className="flex min-w-0 flex-col gap-3 px-4 py-3 [overflow-wrap:anywhere] md:flex-row md:items-center md:justify-between md:gap-6 md:px-5 md:py-4" data-project-row={project.key}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <ShellLink href={href} id={nameId} className="min-w-0 break-words text-label-lg font-semibold underline-offset-2 hover:underline" data-project-link="">
+          <ShellLink href={href} id={nameId} className="min-w-0 text-label-lg font-semibold underline-offset-4 hover:text-accent hover:underline" data-project-link="">
             <span {...nameProps(project.name, PROJECT_NAME_MAX)} />
           </ShellLink>
           <KeyBadge projectKey={project.key} />
         </div>
-        {project.description && <p className="line-clamp-2 break-words text-label-sm text-foreground/70" {...nameProps(project.description, 200)} />}
+        {project.description && <p className="line-clamp-2 text-label-sm text-muted-foreground" {...nameProps(project.description, 200)} />}
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label-sm sm:flex sm:shrink-0 sm:items-center sm:gap-4">
-        <dt className="text-foreground/70 sm:sr-only">{t('specs.project.home.columnSpecs')}</dt>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-label-sm max-md:border-t max-md:border-border max-md:pt-2 md:w-60 md:shrink-0 md:grid-cols-3">
+        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnSpecs')}</dt>
         <dd data-specs-count={project.specsCount}>{t('specs.project.home.specsCount', { count: project.specsCount })}</dd>
-        <dt className="text-foreground/70 sm:sr-only">{t('specs.project.home.columnRole')}</dt>
+        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnRole')}</dt>
         <dd><RoleBadge role={project.myRole} /></dd>
-        <dt className="text-foreground/70 sm:sr-only">{t('specs.project.home.columnActivity')}</dt>
-        <dd className="text-foreground/70">
+        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnActivity')}</dt>
+        <dd className="text-muted-foreground">
           <time dateTime={project.lastActivityAt}>{last ?? ''}</time>
         </dd>
       </dl>
@@ -149,57 +155,71 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, shared }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, shared }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const newButton = (
-    <PrimaryButton onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
+    <PrimaryButton className="min-h-11 gap-2 rounded-[0.625rem] font-semibold transition-[filter] enabled:hover:brightness-95" onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
+      <Plus aria-hidden="true" className="size-4 shrink-0" />
       {t('specs.project.home.newProject')}
     </PrimaryButton>
   )
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-10 font-sans text-foreground" data-specs-home="">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.project.home.title')}</h1>
-          <p className="break-words text-label-sm text-foreground/70">{t('specs.project.home.description', { org: orgName })}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ShellLink href={myWorkPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-my-work-link="">
-            {t('specs.views.myWork.title')}
-          </ShellLink>
-          <ShellLink href={connectAgentPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-connect-agent-link="">
-            {t('specs.connectAgent.title')}
-          </ShellLink>
-          <ShellLink href={skillsLibraryPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-skills-library-link="">
-            {t('specs.skillsLibrary.title')}
-          </ShellLink>
-          {mayCreate && projects.length > 0 && newButton}
-        </div>
-      </div>
-      <div aria-live="polite" data-home-notice="">
-        {notice && (
-          <div ref={noticeRef} tabIndex={-1} className="outline-none">
-            <Notice tone="info">{notice}</Notice>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 font-sans text-foreground sm:gap-7 sm:px-8 sm:py-10" data-specs-home="">
+      <div>
+        <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+          <div className="flex min-w-0 flex-col gap-2">
+            <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-4xl">{t('specs.project.home.title')}</h1>
+            <p className="text-label text-muted-foreground [overflow-wrap:anywhere] sm:text-copy">{t('specs.project.home.description', { org: orgName })}</p>
           </div>
-        )}
+          <div className="flex min-w-0 flex-col gap-3 lg:items-end">
+            {search}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:justify-end">
+              <ShellLink href={myWorkPath(orgSlug)} className={SHORTCUT} data-my-work-link="">
+                <ListTodo aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.views.myWork.title')}
+              </ShellLink>
+              <ShellLink href={connectAgentPath(orgSlug)} className={SHORTCUT} data-connect-agent-link="">
+                <Plug aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.connectAgent.title')}
+              </ShellLink>
+              <ShellLink href={skillsLibraryPath(orgSlug)} className={SHORTCUT} data-skills-library-link="">
+                <Library aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.skillsLibrary.title')}
+              </ShellLink>
+              {mayCreate && projects.length > 0 && newButton}
+            </div>
+          </div>
+        </div>
+        <div aria-live="polite" data-home-notice="">
+          {notice && (
+            <div ref={noticeRef} tabIndex={-1} className="mt-4 outline-none">
+              <Notice tone="info">{notice}</Notice>
+            </div>
+          )}
+        </div>
       </div>
       {snapshot.status === 'loading' && <SkeletonRows label={t('specs.project.home.loading')} />}
       {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.status === 'ready' && snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.status === 'ready' && projects.length === 0 && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-specs-empty="projects">
-          <h2 className="text-label-lg font-semibold">{t('specs.project.home.emptyTitle')}</h2>
-          <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.home.emptyCreate') : t('specs.project.home.emptyAskAdmin')}</p>
+        <section aria-labelledby="specs-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-5 text-center shadow-lift-1 sm:gap-5 sm:px-8 sm:py-12" data-specs-empty="projects">
+          <div className="grid size-10 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-14 sm:rounded-2xl">
+            <FolderOpen aria-hidden="true" className="size-6" strokeWidth={1.75} />
+          </div>
+          <div className="flex max-w-md flex-col gap-2">
+            <h2 id="specs-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{t('specs.project.home.emptyTitle')}</h2>
+            <p className="text-label text-muted-foreground sm:text-copy">{mayCreate ? t('specs.project.home.emptyCreate') : t('specs.project.home.emptyAskAdmin')}</p>
+          </div>
           {mayCreate && newButton}
-        </div>
+        </section>
       )}
       {snapshot.status === 'ready' && projects.length > 0 && (
-        <section aria-labelledby="specs-projects-heading" className="flex flex-col gap-2">
-          <h2 id="specs-projects-heading" className="sr-only">{t('specs.project.home.listLabel')}</h2>
-          <ul className="flex flex-col gap-2" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
+        <section aria-labelledby="specs-projects-heading" className="flex min-w-0 flex-col gap-3">
+          <h2 id="specs-projects-heading" className="text-label-lg font-semibold">{t('specs.project.home.listLabel')}</h2>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
             {projects.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
           </ul>
         </section>
@@ -283,6 +303,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       archived={{ snapshot: archived.snapshot, restoringId, problem, onRestore: item => void restore(item) }}
       notice={notice}
       noticeRef={noticeRef}
+      search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )

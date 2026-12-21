@@ -12,6 +12,7 @@
  */
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { useTranslation } from 'react-i18next'
+import { CircleHelp } from 'lucide-react'
 import { webRelease } from '../host/methods/update-info'
 import { useBetaAllowlist } from './beta'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
@@ -50,17 +51,21 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
   const beta = useBetaAllowlist()
   const links = given ?? helpLinks(import.meta.env as HelpEnv | undefined, { beta })
   if (links.length === 0) return null
+  const label = t('web.help.menu')
   return (
     // Not modal: a modal menu marks the rest of the page aria-hidden while it is open, and the page's focusable
     // controls inside it are an axe violation (aria-hidden-focus). The keyboard behaviour is the same.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
+        aria-label={label}
+        title={label}
         data-help-menu=""
         // The ids of its items, so a test can tell which build it runs against without opening the menu
         data-help-links={links.map((link) => link.id).join(' ')}
-        className="rounded-md px-1.5 py-1 text-label text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring sm:px-2"
+        className="inline-flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:h-9 sm:w-auto sm:px-2.5"
       >
-        {t('web.help.menu')}
+        <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
+        <span className="hidden sm:inline">{label}</span>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent align="end" minWidth="min-w-48">
         {links.map((link) => <HelpMenuItem key={link.id} link={link} />)}

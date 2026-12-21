@@ -42,7 +42,7 @@ function ProductNavFor({ org, userId, area }: { org: Membership; userId: string;
   return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} />
 }
 
-const LINK_CLASS = 'whitespace-nowrap rounded-md px-1.5 py-1 text-label sm:px-2 no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const LINK_CLASS = 'block h-7 max-w-18 truncate rounded-md px-2 text-label-sm font-medium leading-7 no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:max-w-40 sm:px-3 sm:leading-8'
 
 /** The links themselves, for an organisation slug, the current product and the Specs flag's answer. */
 export function ProductLinks({ slug, current, specsOn }: { slug: string; current: ProductArea | null; specsOn: boolean }) {
@@ -50,8 +50,8 @@ export function ProductLinks({ slug, current, specsOn }: { slug: string; current
   const products: { area: ProductArea; label: string }[] = [{ area: 'agents', label: t('web.shell.products.agents') }]
   if (specsOn) products.push({ area: 'specs', label: t('web.shell.products.specs') })
   return (
-    <nav aria-label={t('web.shell.products.label')} className="shrink-0" data-product-nav="">
-      <ul className="flex items-center gap-0.5 sm:gap-1">
+    <nav aria-label={t('web.shell.products.label')} className="shrink-0 rounded-lg border border-border bg-sunken p-0.5" data-product-nav="">
+      <ul className="flex items-center gap-0.5">
         {products.map(({ area, label }) => {
           const href = `/o/${encodeURIComponent(slug)}/${area}`
           const isCurrent = area === current
@@ -61,7 +61,7 @@ export function ProductLinks({ slug, current, specsOn }: { slug: string; current
                 href={href}
                 aria-current={isCurrent ? 'page' : undefined}
                 data-product-link={area}
-                className={`${LINK_CLASS} ${isCurrent ? 'bg-foreground/5 font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground'}`}
+                className={`${LINK_CLASS} ${isCurrent ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                 onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
                   event.preventDefault()

@@ -16,6 +16,7 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
+import { Building2, ChevronDown, UserRound } from 'lucide-react'
 import { nameProps, shortName } from './display'
 import { orgSwitchPath, switcherOrg } from './org-switch'
 import { currentPath, navigateShell, useShellPath } from './router'
@@ -48,7 +49,9 @@ export function OrgSwitcher() {
   const organisations = organisationsOf(memberships)
   // A personal space is named by the word for it and has no role to show (ADR 0014)
   const currentName = current ? spaceName(current, t) : ''
-  const label = !current ? t('web.orgs.switcher.choose') : current.personal ? currentName : `${shortName(currentName, 40)} · ${roleLabel(current.role)}`
+  const label = current ? shortName(currentName, 40) : t('web.orgs.switcher.choose')
+  const role = current && !current.personal ? roleLabel(current.role) : null
+  const SpaceIcon = current?.personal ? UserRound : Building2
   const itemClass = 'relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md pl-7 pr-3 text-label outline-hidden select-none hover:bg-fill-hover focus:bg-fill-hover'
   const check = (
     <span className="absolute left-2 flex w-4 justify-center" aria-hidden="true">
@@ -57,17 +60,21 @@ export function OrgSwitcher() {
   )
   return (
     // WEB-12: the organisations, a navigation landmark of the shell's header
-    // min-w-8: the name gives way, never the arrow (ACC-1's product links share the header)
-    <nav aria-label={t('web.a11y.organisations')} className="min-w-8">
+    // On narrow screens the text truncates before the arrow or its button disappears.
+    <nav aria-label={t('web.a11y.organisations')} className="min-w-8 sm:min-w-14">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
-          className="flex max-w-[min(60vw,100%)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-label text-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:h-9 sm:gap-2 sm:px-2.5"
           aria-label={!current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
-          title={current && currentName !== shortName(currentName, 40) ? currentName : undefined}
+          title={current ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
           data-org-switcher=""
         >
-          <span className="truncate">{label}</span>
-          <span aria-hidden="true" className="shrink-0 text-foreground/50">▾</span>
+          <SpaceIcon aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+          <span className="min-w-0 truncate">
+            <span className="font-semibold">{label}</span>
+            {role && <span className="hidden text-muted-foreground sm:inline">{` · ${role}`}</span>}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end" minWidth="min-w-56" className="max-w-[min(22rem,calc(100vw-2rem))]">
           {/* The person, before the places: their own name is not an organisation's (ADR 0014) */}

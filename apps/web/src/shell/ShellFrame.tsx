@@ -20,6 +20,7 @@ import { ProductNav } from './ProductNav'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
+  const productName = t('web.shell.productName')
   const skip = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -48,20 +49,26 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
       >
         {t('web.a11y.skipToMain')}
       </a>
-      {/* px-3 and gap-1.5 on a phone: at 320 px with a wider system font (DejaVu Sans, as on Linux) the row ran 4 px over
-          the window (#821); sm and up keep px-4 and gap-3 */}
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border/50 px-3 sm:gap-3 sm:px-4">
-        <a href="/" className="text-label font-semibold text-foreground no-underline">
-          {t('web.shell.productName')}
-        </a>
-        <BetaBadge />
-        {/* ACC-1: Agents and Specs, on an organisation's pages */}
-        <ProductNav />
-        {/* min-w-0: on a narrow phone the organisation's name gives way, so Help stays in the window (WEB-12); the
-            gaps narrow on a phone, so the product links (ACC-1) leave the switcher room for its arrow at 320 px */}
-        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2" data-shell-header-end="">
-          {headerEnd}
-          <HelpMenu />
+      <header className="shrink-0 border-b border-border bg-background">
+        <div className="group/header flex h-12 w-full items-center gap-1.5 px-2 sm:h-14 sm:gap-4 sm:px-8">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <a
+              href="/"
+              aria-label={productName}
+              className="inline-flex h-9 items-center gap-2 rounded-lg text-label font-semibold tracking-tight text-foreground no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-sunken sm:size-8">
+                <img src="/favicon.svg" alt="" width="22" height="22" />
+              </span>
+              <span className="max-w-32 truncate max-[30rem]:group-has-[[data-product-nav]]/header:hidden sm:max-w-52">{productName}</span>
+            </a>
+            <BetaBadge />
+          </div>
+          <ProductNav />
+          <div className="ms-auto flex min-w-0 items-center gap-0.5 sm:gap-2" data-shell-header-end="">
+            {headerEnd}
+            <HelpMenu />
+          </div>
         </div>
       </header>
       <UpdatedBanner />

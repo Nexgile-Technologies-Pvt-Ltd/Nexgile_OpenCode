@@ -63,7 +63,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
   const button =
     variant === 'topbar'
       ? 'relative flex size-7 items-center justify-center rounded-md text-foreground/70 hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent titlebar-no-drag'
-      : 'relative flex size-8 items-center justify-center rounded-md text-foreground/80 hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+      : 'relative flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:size-9'
 
   return (
     <>
