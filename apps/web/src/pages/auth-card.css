@@ -81,6 +81,8 @@
 }
 
 .auth-page > footer {
+  position: relative;
+  inset-block-start: 0.5rem;
   max-width: 100%;
   padding-top: 1rem;
 }
@@ -92,12 +94,7 @@
   }
 
   .auth-heading {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    justify-items: start;
-    column-gap: 0.625rem;
     margin-bottom: 0.125rem;
-    text-align: start;
   }
 
   .auth-mark {
@@ -117,7 +114,6 @@
   }
 
   .auth-description {
-    grid-column: 1 / -1;
     font-size: var(--fs-label);
     line-height: var(--lh-label);
   }
