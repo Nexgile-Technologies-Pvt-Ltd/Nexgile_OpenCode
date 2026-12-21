@@ -24,6 +24,7 @@
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { WorkspaceFailureReason } from '@nexgile/platform-client'
+import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -161,6 +162,15 @@ export class Reconciler {
 
   private get startTimeoutMs(): number {
     return this.o.config.runners.startTimeoutSeconds * 1000
+  }
+
+  /**
+   * How long this start may take. A crash restart also waits for the crashed runner's volume lease (RUN-04): a runner
+   * killed without releasing it holds up the next one until the lease is RUNNER_VOLUME_LEASE_EXPIRY_MS old, which
+   * alone took most of the default 120 s, so the restart ended `start_timeout` after one crash instead of restarting.
+   */
+  private startTimeoutFor(ws: WorkspaceRow): number {
+    return this.startTimeoutMs + (ws.stateReason === 'crash_restart' ? RUNNER_VOLUME_LEASE_EXPIRY_MS : 0)
   }
 
   /** Take steps on one workspace until it settles, waits or another reconciler holds it. */
@@ -410,7 +420,7 @@ export class Reconciler {
         const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
         if (!ws || ws.state === 'deleted') return 'gone'
         const starting = ws.state === 'starting' || ws.state === 'provisioning'
-        const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutMs
+        const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)
         if (starting && ws.desiredState === 'running' && ws.providerErrors > 0 && timedOut) return this.fail(tx, ws, 'provider_error', at)
         if (ws.retryAt && ws.retryAt.getTime() > at.getTime()) return 'backoff'
         try {
@@ -567,7 +577,7 @@ export class Reconciler {
       }
       return 'settled'
     }
-    if (at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutMs) return this.fail(tx, ws, 'start_timeout', at)
+    if (at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
     if (status.phase === 'created' || status.phase === 'stopped') await call('start', () => this.o.provider.start(providerRef))
     return 'poll'
   }

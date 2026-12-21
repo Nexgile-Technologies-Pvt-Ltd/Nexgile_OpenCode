@@ -18,6 +18,7 @@
  */
 import { closeSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
+import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import { EXIT_CONFIG } from './config.ts'
 import { logEvent } from './log.ts'
@@ -40,7 +41,7 @@ export interface VolumeTimings {
   pollMs: number
 }
 
-export const DEFAULT_VOLUME_TIMINGS: VolumeTimings = { refreshMs: 30_000, expiryMs: 90_000, waitMs: 120_000, pollMs: 10_000 }
+export const DEFAULT_VOLUME_TIMINGS: VolumeTimings = { refreshMs: 30_000, expiryMs: RUNNER_VOLUME_LEASE_EXPIRY_MS, waitMs: 120_000, pollMs: 10_000 }
 
 /** Scales every time (test environments only, `NEXGILE_RUNNER_TEST_TIME_SCALE`). */
 export function scaledVolumeTimings(scale: number): VolumeTimings {

@@ -62,7 +62,10 @@ stateDiagram-v2
 | `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes;
-the next crash ends `failed` with `crash_loop` (audited `runner.failed`). A runner whose last heartbeat is older than
+the next crash ends `failed` with `crash_loop` (audited `runner.failed`). A crashed runner may leave its volume lease
+behind (`kill -9`, out of memory, a lost node), and its replacement waits until the lease is 90 s old before it takes
+it over (RUN-04), so a crash restart has 90 s more than `RUNNER_START_TIMEOUT_SECONDS` before it ends `start_timeout`.
+A runner whose last heartbeat is older than
 90 s has an unknown busy state (`runnerBusy` null): it keeps running, and the provider's status decides whether it
 crashed. Every stop, delete and crash revokes the instance's runner tokens, so a token of the old instance answers
 401 `instance_stopped` once the workspace runs as a new one.

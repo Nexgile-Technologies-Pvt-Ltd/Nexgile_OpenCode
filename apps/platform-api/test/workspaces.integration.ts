@@ -389,6 +389,25 @@ describe('stop, start and crashes', () => {
     expect(evs.body.items[0]).toMatchObject({ fromState: 'starting', toState: 'running', reason: 'ready', actorType: 'system', actorId: 'runner.reconcile' })
   })
 
+  test("a crash restart may take the crashed runner's volume lease (90 s) on top of the start timeout; then it ends start_timeout", async () => {
+    const ws = await newWorkspace()
+    await settle(ws.id)
+    // the replacement does not become healthy: it waits for the lease the killed runner left on the volume
+    fake.unhealthyNext()
+    fake.kill((await row(ws.id)).provider_ref)
+    w.clock.now += 1_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['starting', 'crash_restart'])
+    // the suite's start timeout (3 s) is not the end of a crash restart
+    w.clock.now += 3_000 + 60_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    expect((await row(ws.id)).state).toBe('starting')
+    // past the start timeout plus the lease's 90 s it is
+    w.clock.now += 30_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['failed', 'start_timeout'])
+  })
+
   test('a provider whose create throws twice then succeeds reaches running with two runner_provider_error lines', async () => {
     const ws = await newWorkspace()
     const lines = () => captured.entries().filter((e) => e.event === 'runner_provider_error' && e.workspace_id === ws.id)

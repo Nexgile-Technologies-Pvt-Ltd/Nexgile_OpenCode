@@ -14,6 +14,13 @@ import { z } from 'zod'
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
 
+/**
+ * RUN-04's volume lease: a lease whose heartbeat is this old belongs to a runner that is gone, and the next runner takes
+ * it over. A runner killed without releasing it (`kill -9`, out of memory, a lost node) holds up its replacement until
+ * then, so PLT-07's reconciler gives a crash restart this much more than its start timeout.
+ */
+export const RUNNER_VOLUME_LEASE_EXPIRY_MS = 90_000
+
 /** A key id, written into the credential file's header (RUN-04): PLT-09's `wk_v<version>_<8 hex>`, at most 64 ASCII characters. */
 export const ProtectorKeyId = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/)
 
