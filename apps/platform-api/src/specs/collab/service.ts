@@ -60,6 +60,13 @@ export const SHUTDOWN_CLOSE_MS = 8000
 /** Reads of one room's rights in one check, while people keep joining it during the read (step 10). */
 export const RIGHTS_READS_PER_CHECK = 3
 
+/**
+ * Server changes of different documents that run at once in this process. Each holds a transaction (the document's
+ * lock) and, while its room stores and writes the Markdown copy, a second connection: a cap well under the pool's size
+ * (DATABASE_POOL_MAX, 20 by default) keeps those second connections free.
+ */
+export const SERVER_CHANGE_CONCURRENCY = 8
+
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
 export interface CollabServiceDeps {
@@ -72,6 +79,8 @@ export interface CollabServiceDeps {
   storage?: RoomStorage
   /** What a new room loads (the database by default; unit tests pass one in memory). */
   load?: (orgId: string, documentId: string) => Promise<LoadedDocument | null>
+  /** Server changes of different documents at once (SERVER_CHANGE_CONCURRENCY by default; tests pass others). */
+  serverChangeConcurrency?: number
   /** The rights of a room's people (the database by default). */
   rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
   /** The newest stored id of each document (the fan-out poll; the database by default). */
@@ -112,6 +121,10 @@ export class CollabService {
   private readonly listenRetries = new Set<ReturnType<typeof setTimeout>>()
   private closed = false
   private closeRun: Promise<void> | null = null
+  /** The last queued server change of each document (`orgId:documentId`), so the next waits without a connection. */
+  private readonly serverChangeTails = new Map<string, Promise<void>>()
+  private serverChangesRunning = 0
+  private readonly serverChangeWaiters: Array<() => void> = []
   private readonly log: Logger
   /** This process in the fan-out notifications. */
   readonly instanceId = newInstanceId()
@@ -528,6 +541,48 @@ export class CollabService {
    * it throws refuses the change (SPC-06 checks that a restore's revision is still the document's).
    */
   async applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options: ServerChangeOptions = {}): Promise<{ revision: number }> {
+    if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
+    // One change of a document at a time in this process, and at most SERVER_CHANGE_CONCURRENCY of all documents, queued
+    // before a connection is taken. Waiting on the document's lock with a connection each, 20 changes of one document
+    // (an agent's suggestions, a bulk accept) held the whole pool while the change that had the lock waited for a
+    // second connection to store: every request then waited 5 s for the pool and some answered 503.
+    const key = `${orgId}:${documentId}`
+    const previous = this.serverChangeTails.get(key) ?? Promise.resolve()
+    let finished!: () => void
+    const mine = new Promise<void>((resolve) => (finished = resolve))
+    const tail = previous.then(() => mine)
+    this.serverChangeTails.set(key, tail)
+    try {
+      await previous
+      await this.serverChangeSlot()
+      try {
+        return await this.applyServerChangeNow(orgId, documentId, source, mutate, options)
+      } finally {
+        this.releaseServerChangeSlot()
+      }
+    } finally {
+      finished()
+      if (this.serverChangeTails.get(key) === tail) this.serverChangeTails.delete(key)
+    }
+  }
+
+  /** Waits for one of the SERVER_CHANGE_CONCURRENCY places of server changes. */
+  private async serverChangeSlot(): Promise<void> {
+    if (this.serverChangesRunning < (this.deps.serverChangeConcurrency ?? SERVER_CHANGE_CONCURRENCY)) {
+      this.serverChangesRunning++
+      return
+    }
+    // the change that ends hands its place over (the count stays)
+    await new Promise<void>((resolve) => this.serverChangeWaiters.push(resolve))
+  }
+
+  private releaseServerChangeSlot(): void {
+    const next = this.serverChangeWaiters.shift()
+    if (next) next()
+    else this.serverChangesRunning--
+  }
+
+  private async applyServerChangeNow(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options: ServerChangeOptions): Promise<{ revision: number }> {
     if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
     return this.deps.db.withOrg(
       orgId,

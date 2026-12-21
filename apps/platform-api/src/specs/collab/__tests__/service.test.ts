@@ -8,7 +8,7 @@ import { fakeDb } from '../../../../test/helpers/fake-db.ts'
 import { testConfig } from '../../../config.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import type { RoomRights } from '../room.ts'
-import { CollabService, RIGHTS_READS_PER_CHECK } from '../service.ts'
+import { CollabService, RIGHTS_READS_PER_CHECK, SERVER_CHANGE_CONCURRENCY } from '../service.ts'
 import { conn, DOC, loaded, MemoryStorage, ORG, PROJECT, tick } from './room-helpers.ts'
 
 test('start() with a database that refuses LISTEN logs specs.collab.listen_failed and resolves', async () => {
@@ -124,5 +124,90 @@ test('a stored state Yjs cannot read closes with 4500 (do not retry) and logs sp
   service.open(ORG, DOC, b)
   await until(() => b.closedWith !== null, 'b closed')
   expect(b.closedWith?.code).toBe(CLOSE.unavailable)
+  await service.close()
+})
+
+/**
+ * A service whose transactions take `txMs` each and count how many are open at once, overall and per document (read
+ * from the advisory lock's key), as the pool sees them.
+ */
+function serverChangeWorld(serverChangeConcurrency?: number, txMs = 3) {
+  const { logger } = createCapturingLogger({ env: 'test', version: 'test' })
+  const open = { now: 0, max: 0, perDoc: new Map<string, number>(), maxPerDoc: 0 }
+  const db = fakeDb()
+  db.withOrg = (async (orgId: string, fn: (tx: never) => Promise<unknown>) => {
+    open.now++
+    open.max = Math.max(open.max, open.now)
+    let doc: string | null = null
+    const named = () => async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const key = values.find((v) => typeof v === 'string' && v.startsWith('specs.collab.server-change:'))
+      if (typeof key === 'string') {
+        doc = key
+        const n = (open.perDoc.get(doc) ?? 0) + 1
+        open.perDoc.set(doc, n)
+        open.maxPerDoc = Math.max(open.maxPerDoc, n)
+      }
+      void strings
+      return []
+    }
+    try {
+      await Bun.sleep(txMs)
+      return await fn({ orgId, named, sql: named(), fragment: named() } as never)
+    } finally {
+      open.now--
+      if (doc) open.perDoc.set(doc, (open.perDoc.get(doc) ?? 1) - 1)
+    }
+  }) as typeof db.withOrg
+  const service = new CollabService({
+    db,
+    config: { ...testConfig().specsCollab, groupCommitMs: 1, roomUnloadMs: 50 },
+    events: { audit: { record: async () => undefined } as never },
+    logger,
+    storage: new MemoryStorage(),
+    load: async (_orgId, documentId) => loaded({ documentId }),
+    ...(serverChangeConcurrency ? { serverChangeConcurrency } : {}),
+  })
+  return { service, open }
+}
+
+const appendLineChange = (line: string) => ({ doc: d, adapter, kind }: { doc: never; adapter: { toMarkdown(d: never, k: never): string; applyMarkdown(d: never, m: string, k: never, o: 'server'): void }; kind: never }) =>
+  adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\n${line}\n`, kind, 'server')
+
+test('25 server changes of one document at once: one transaction at a time, each change kept, none refused', async () => {
+  const { service, open } = serverChangeWorld()
+  const outs = await Promise.all(Array.from({ length: 25 }, (_, i) => service.applyServerChange(ORG, DOC, { kind: 'import', ref: `c${i}` }, appendLineChange(`Line ${i}.`) as never)))
+  // the 25 queued without a connection: never two transactions of the document open at once
+  expect(open.maxPerDoc).toBe(1)
+  expect(open.max).toBe(1)
+  expect(new Set(outs.map((o) => o.revision)).size).toBe(outs.length)
+  const text = await service.readLiveDocument(ORG, DOC, ({ doc, adapter, kind }) => adapter.toMarkdown(doc, kind))
+  for (let i = 0; i < 25; i++) expect(text).toContain(`Line ${i}.`)
+  await service.close()
+})
+
+test('server changes of many documents at once: at most the cap run, the rest wait without a connection', async () => {
+  expect(SERVER_CHANGE_CONCURRENCY).toBeLessThanOrEqual(10)
+  const { service, open } = serverChangeWorld(3)
+  const docs = Array.from({ length: 12 }, (_, i) => `0d000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`)
+  const outs = await Promise.all(docs.flatMap((doc) => [0, 1].map((k) => service.applyServerChange(ORG, doc, { kind: 'import', ref: `${doc}-${k}` }, appendLineChange(`Change ${k}.`) as never))))
+  expect(outs).toHaveLength(24)
+  expect(open.max).toBe(3)
+  expect(open.maxPerDoc).toBe(1)
+  // a later change runs once the queue is empty
+  await service.applyServerChange(ORG, docs[0]!, { kind: 'import', ref: 'after' }, appendLineChange('After.') as never)
+  expect(open.now).toBe(0)
+  await service.close()
+})
+
+test('a failed server change does not hold up the next change of its document', async () => {
+  const { service } = serverChangeWorld()
+  const failing = service.applyServerChange(ORG, DOC, { kind: 'import', ref: 'bad' }, () => {
+    throw new Error('the change cannot be made')
+  })
+  const next = service.applyServerChange(ORG, DOC, { kind: 'import', ref: 'good' }, appendLineChange('Still made.') as never)
+  await expect(failing).rejects.toThrow('the change cannot be made')
+  await next
+  const text = await service.readLiveDocument(ORG, DOC, ({ doc, adapter, kind }) => adapter.toMarkdown(doc, kind))
+  expect(text).toContain('Still made.')
   await service.close()
 })
