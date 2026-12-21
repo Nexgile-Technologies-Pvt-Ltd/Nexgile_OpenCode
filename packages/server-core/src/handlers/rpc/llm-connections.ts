@@ -620,13 +620,11 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         totalCount: staticModels.length,
       }
     }
-    const { getModels } = await import('@earendil-works/pi-ai/compat')
-    const { toPiProviderId } = await import('@nexgile/shared/config')
+    const { getPiCatalogModels } = await import('@nexgile/shared/config')
     try {
-      // The preset key is Craft's id: Azure OpenAI is `azure` in the Pi SDK, OpenAI EU/US are `openai`
       const { filterModelsForEdition, isProviderExcludedInEdition } = await import('@nexgile/shared/config/taa')
       // PRV-07: a TAA build lists no Chinese-domiciled provider's models, and no Chinese-origin model of any catalog
-      const models = isProviderExcludedInEdition(provider) ? [] : filterModelsForEdition(getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]))
+      const models = isProviderExcludedInEdition(provider) ? [] : filterModelsForEdition(getPiCatalogModels(provider))
       const sorted = [...models].sort((a, b) => b.cost.output - a.cost.output || b.cost.input - a.cost.input)
       return {
         models: sorted.map(m => ({

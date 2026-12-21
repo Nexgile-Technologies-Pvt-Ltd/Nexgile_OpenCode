@@ -57,8 +57,9 @@ const hasToken = (text: string, tokens: readonly string[]) =>
   tokens.some(token => new RegExp(`(^|[^a-z0-9])${token}([^a-z0-9]|$)`).test(text))
 
 const LOW_TOKENS = ['haiku', 'mini', 'nano', 'flash', 'lite', 'small', 'tiny', 'fast', 'instant', 'luna', 'micro']
-const MID_TOKENS = ['sonnet', 'medium', 'plus', 'turbo', 'terra', 'base']
-const HIGH_TOKENS = ['opus', 'pro', 'large', 'max', 'ultra', 'sol', 'astra', 'reasoning', 'thinking']
+// Gemini 4 names its sizes after elements: Hydrogen and Helium at Flash prices, Neon and Carbon above them.
+const MID_TOKENS = ['sonnet', 'medium', 'plus', 'turbo', 'terra', 'base', 'hydrogen', 'helium']
+const HIGH_TOKENS = ['opus', 'pro', 'large', 'max', 'ultra', 'sol', 'astra', 'neon', 'argon', 'carbon', 'reasoning', 'thinking']
 const TOP_TOKENS = ['fable']
 
 /**

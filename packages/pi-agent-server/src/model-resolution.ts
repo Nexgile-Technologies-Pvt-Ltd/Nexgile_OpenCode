@@ -3,6 +3,7 @@ import type { ModelRegistry as PiModelRegistry } from '@earendil-works/pi-coding
 // Re-export from shared so the auth-aware mini-model denylist has a single
 // source of truth (also used by `getMiniModel()` at selection time).
 export { isDeniedMiniModelId } from '../../shared/src/config/llm-connections.ts';
+import { findCatalogAddition } from '../../shared/src/config/pi-catalog-additions.ts';
 import { assertAllowedInEdition, type NexgileEdition, NEXGILE_EDITION } from '../../shared/src/config/taa.ts';
 
 // Re-export the PiModel type used by callers
@@ -15,7 +16,8 @@ type PiModel<T = any> = ReturnType<PiModelRegistry['find']>;
  * models resolve: its credential is labelled with a vendor's provider id ('openai',
  * 'anthropic'), so falling through to that vendor's built-in models would send the
  * endpoint's key, and the conversation, to the vendor's API. Otherwise:
- * 1. Exact provider+model lookup via `piAuthProvider`
+ * 1. Exact provider+model lookup via `piAuthProvider`, then our additions to its catalog
+ *    (pi-catalog-additions.ts)
  * 2. Full `getAll()` scan by id/name
  * 3. Common provider fallback list (includes 'custom-endpoint')
  */
@@ -61,6 +63,10 @@ function findPiModel(
       }
       return exact;
     }
+    // A model the provider serves that this Pi version's catalog does not list yet
+    const addition = findCatalogAddition(piAuthProvider, bareId);
+    const sibling = addition && modelRegistry.find(piAuthProvider, addition.sibling);
+    if (addition && sibling) return { ...sibling, id: addition.id, name: addition.name };
   }
 
   // Fallback: search all available models.

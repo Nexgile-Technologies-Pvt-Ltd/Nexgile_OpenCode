@@ -193,10 +193,13 @@ export interface ApiKeyInputProps {
 
 type Preset = ProviderPreset
 
-const COMPAT_ANTHROPIC_DEFAULTS = 'claude-opus-5-5, claude-opus-4-8, claude-sonnet-5, claude-haiku-4-5'
-const COMPAT_OPENAI_DEFAULTS = 'openai/gpt-5.2-codex, openai/gpt-5.1-codex-mini'
-const COMPAT_MINIMAX_DEFAULTS = 'MiniMax-M2.5, MiniMax-M2.5-highspeed'
-const COMPAT_KIMI_DEFAULTS = 'k3, kimi-for-coding, kimi-for-coding-highspeed'
+const COMPAT_ANTHROPIC_DEFAULTS = 'claude-opus-5-6, claude-opus-5-5, claude-sonnet-5-6, claude-haiku-5-5'
+/** OpenRouter and Vercel AI Gateway name models `<lab>/<model>`, with dots in Claude versions. */
+const COMPAT_GATEWAY_DEFAULTS = 'anthropic/claude-opus-5.6, anthropic/claude-sonnet-5.6, openai/gpt-6.3-astra, openai/gpt-6-luna'
+const COMPAT_MINIMAX_DEFAULTS = 'MiniMax-M4, MiniMax-M4-Highspeed, MiniMax-M3.1-Flash'
+const COMPAT_KIMI_DEFAULTS = 'k3.1-pro, k3, kimi-for-coding'
+/** OpenCode Go models served over chat completions, the protocol the preset pins; none is left in a TAA build (PRV-07). */
+const COMPAT_OPENCODE_GO_DEFAULTS = isTaaEdition ? '' : 'kimi-k3.1-pro, glm-5.4, deepseek-v4-pro, deepseek-v4.1-flash'
 /** The model an Ollama connection starts with; a TAA build suggests no Chinese-origin model (PRV-07). */
 const OLLAMA_DEFAULT_MODEL = isTaaEdition ? 'gpt-oss:20b' : 'qwen3-coder'
 
@@ -211,6 +214,21 @@ export function filterPresets<T extends { label: string }>(presets: T[], query: 
 
 const getPresetsForProvider = presetsForProviderType
 
+/** The model ids a preset's text field starts with (presets without model pickers), or undefined for none. */
+export function presetDefaultModels(preset: string): string | undefined {
+  switch (preset) {
+    case 'ollama': return OLLAMA_DEFAULT_MODEL
+    case 'manifest': return 'auto'
+    case 'opencode-go': return COMPAT_OPENCODE_GO_DEFAULTS
+    case 'openrouter':
+    case 'vercel-ai-gateway': return COMPAT_GATEWAY_DEFAULTS
+    case 'minimax-global':
+    case 'minimax-cn': return COMPAT_MINIMAX_DEFAULTS
+    case 'kimi-coding': return COMPAT_KIMI_DEFAULTS
+    default: return undefined
+  }
+}
+
 /** The key form lists API-key providers only: no sign-in is one of its presets. */
 const NO_SIGN_INS: ReadonlySet<never> = new Set()
 
@@ -218,7 +236,7 @@ const NO_SIGN_INS: ReadonlySet<never> = new Set()
 /** An example for the Default Model field that fits the endpoint's protocol. */
 export function defaultModelPlaceholder(preset: string, customApi: CustomEndpointApi): string {
   if (preset === 'custom' && customApi === 'openai-completions') return 'e.g. llama-3.3-70b-instruct, qwen3-coder'
-  return 'e.g. claude-opus-5-5, claude-opus-4-8, claude-sonnet-5, claude-haiku-4-5'
+  return `e.g. ${COMPAT_ANTHROPIC_DEFAULTS}`
 }
 
 function parseModelList(value: string): string[] {
@@ -492,7 +510,7 @@ export function ApiKeyInput({
           ? presetCatalog.models.defaultModelId
           : undefined
         const tiers = saved?.length || !preferred
-          ? resolveTierModels(result.models, saved)
+          ? resolveTierModels(result.models, saved, provider)
           : catalogTierDefaults(result.models, preferred)
         setBestModel(tiers.best)
         setDefaultModel(tiers.default_)
@@ -583,28 +601,11 @@ export function ApiKeyInput({
     setModelError(null)
     setOptionsError(null)
     if (preset.key === 'zai') setZaiEntrypoint('international_coding')
-    // Pre-fill recommended model for Ollama; clear for all others
-    // (Default provider presets hide the field entirely, others default to provider model IDs when empty)
-    if (preset.key === 'ollama') {
-      setConnectionDefaultModel(OLLAMA_DEFAULT_MODEL)
-    } else if (preset.key === 'openrouter' || preset.key === 'vercel-ai-gateway') {
-      setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
-    } else if (preset.key === 'minimax-global' || preset.key === 'minimax-cn') {
-      setConnectionDefaultModel(COMPAT_MINIMAX_DEFAULTS)
-    } else if (preset.key === 'kimi-coding') {
-      setConnectionDefaultModel(COMPAT_KIMI_DEFAULTS)
-    } else if (preset.key === 'manifest') {
-      setConnectionDefaultModel('auto')
-    } else if (preset.key === 'custom') {
-      // A custom endpoint serves its own models: the user types their ids (no guess from another provider).
-      setConnectionDefaultModel('')
-    } else if (OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(preset.key)) {
-      setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
-    } else if (preset.catalog?.models.kind === 'fetch') {
-      setConnectionDefaultModel(preset.catalog.models.defaultModelId ?? '')
-    } else {
-      setConnectionDefaultModel('')
-    }
+    // Pre-fill the models of presets that take them as text; a fetched catalog starts with its
+    // default. Empty otherwise: default provider presets hide the field, and a custom endpoint
+    // serves its own models (the user types their ids, no guess from another provider).
+    setConnectionDefaultModel(presetDefaultModels(preset.key)
+      ?? (preset.catalog?.models.kind === 'fetch' ? preset.catalog.models.defaultModelId ?? '' : ''))
   }
 
   // The provider step chooses the provider: the form follows, as if it was picked from its own menu.
@@ -634,17 +635,8 @@ export function ApiKeyInput({
     setLastNonCustomPreset(nextPresetState.lastNonCustomPreset)
     setModelError(null)
     if (!connectionDefaultModel.trim()) {
-      if (presetKey === 'ollama') {
-        setConnectionDefaultModel(OLLAMA_DEFAULT_MODEL)
-      } else if (presetKey === 'manifest') {
-        setConnectionDefaultModel('auto')
-      } else if (presetKey === 'minimax-global' || presetKey === 'minimax-cn') {
-        setConnectionDefaultModel(COMPAT_MINIMAX_DEFAULTS)
-      } else if (presetKey === 'kimi-coding') {
-        setConnectionDefaultModel(COMPAT_KIMI_DEFAULTS)
-      } else if (presetKey === 'openrouter' || presetKey === 'vercel-ai-gateway' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(presetKey)) {
-        setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
-      }
+      const suggested = presetDefaultModels(presetKey)
+      if (suggested !== undefined) setConnectionDefaultModel(suggested)
     }
   }
 

@@ -63,7 +63,7 @@ describe('resolveCatalogProviderSetup', () => {
   })
 
   it('SambaNova falls back to the reference default model', () => {
-    expect(updates({ providerPreset: 'sambanova', credential: 'sn' }).defaultModel).toBe('MiniMax-M3')
+    expect(updates({ providerPreset: 'sambanova', credential: 'sn' }).defaultModel).toBe('MiniMax-M3.1-Flash')
   })
 
   it('Requesty and Unbound send the app headers', () => {
@@ -125,7 +125,7 @@ describe('resolveCatalogProviderSetup', () => {
   })
 
   it('LiteLLM works with or without a key', () => {
-    expect(updates({ providerPreset: 'litellm' })).toMatchObject({ authType: 'none', baseUrl: 'http://localhost:4000/v1', defaultModel: 'claude-sonnet-5' })
+    expect(updates({ providerPreset: 'litellm' })).toMatchObject({ authType: 'none', baseUrl: 'http://localhost:4000/v1', defaultModel: 'claude-sonnet-5-6' })
     expect(updates({ providerPreset: 'litellm', credential: 'sk-litellm', baseUrl: 'https://llm.corp.example' })).toMatchObject({
       authType: 'api_key_with_endpoint',
       baseUrl: 'https://llm.corp.example/v1',
@@ -156,12 +156,12 @@ describe('resolveCatalogProviderSetup', () => {
       authType: 'environment',
       piAuthProvider: undefined,
       baseUrl: undefined,
-      vertex: { family: 'claude', projectId: 'proj-1', region: 'us-east5', keyFile: '/keys/sa.json' },
+      vertex: { family: 'claude', projectId: 'proj-1', region: 'global', keyFile: '/keys/sa.json' },
       defaultModel: 'claude-opus-5',
       name: 'GCP Vertex AI',
     })
     expect(u.models?.[0]).toMatchObject({ id: 'claude-opus-5', provider: 'anthropic', pricing: { input: 5, output: 25 } })
-    expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'global' } }).defaultModel).toBe('claude-opus-5')
+    expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'global' } }).defaultModel).toBe('claude-opus-5-5')
   })
 
   it('Vertex keeps "Enable 1M context window (Beta)" for Claude, never for Gemini', () => {

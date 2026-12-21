@@ -1,6 +1,7 @@
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { buildCustomEndpointModelDef, type CustomEndpointApi } from '../custom-endpoint-models.ts';
+import { hideBlockedProviders } from '../credential-routing.ts';
 
 export const TEST_ENDPOINT_URL = 'https://llm.example.com/v1';
 export const TEST_ENDPOINT_ORIGIN = 'https://llm.example.com';
@@ -22,6 +23,7 @@ export async function createTestPiRuntime(options: {
     modelsPath: null,
     modelsStore: new InMemoryModelsStore(),
   });
+  hideBlockedProviders(modelRuntime, credentials);
   const modelRegistry = new ModelRegistry(modelRuntime);
   if (options.endpointModels?.length) {
     const api = options.api ?? 'openai-completions';

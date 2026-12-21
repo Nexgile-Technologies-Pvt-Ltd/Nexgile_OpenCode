@@ -210,7 +210,7 @@ describe(SETUP, () => {
       expect(await setup(ctx(), { slug: 'bedrock', piAuthProvider: 'amazon-bedrock', credential: 'k', awsRegion: region }), region).toEqual({ success: false, error: AWS_REGION_MESSAGE })
     }
     expect(await setup(ctx(), { slug: 'bedrock', piAuthProvider: 'amazon-bedrock', credential: 'k', providerOptions: { bedrock: { region: 'x.evil' } } })).toEqual({ success: false, error: AWS_REGION_MESSAGE })
-    for (const region of ['us-central1', 'global', 'northamerica-northeast2', 'europe-west4']) {
+    for (const region of ['us-central1', 'global', 'us', 'eu', 'northamerica-northeast2', 'europe-west4']) {
       expect(await setup(ctx(), { slug: 'vertex', providerPreset: 'vertex', vertexCredentialsJson: '{}', vertex: { projectId: 'p', region } }), region).toEqual({ success: true })
     }
     for (const region of ['us-central1.attacker.example', 'us-central1/', 'localhost']) {
@@ -658,6 +658,7 @@ describe('connectionHost', () => {
     expect(connectionHost({ providerType: 'pi', piAuthProvider: 'amazon-bedrock', awsRegion: 'x.evil' })).toBeNull()
     expect(connectionHost({ providerPreset: 'vertex', vertex: { region: 'europe-west4' } })).toBe('europe-west4-aiplatform.googleapis.com')
     expect(connectionHost({ providerPreset: 'vertex', vertex: { region: 'global' } })).toBe('aiplatform.googleapis.com')
+    expect(connectionHost({ providerPreset: 'vertex', vertex: { region: 'eu' } })).toBe('aiplatform.eu.rep.googleapis.com')
     expect(connectionHost({ foundry: { resource: 'a.b/c' }, providerType: 'anthropic' })).toBe('api.anthropic.com')
     expect(connectionHost({ providerType: 'pi', piAuthProvider: 'no-such' })).toBeNull()
     expect(connectionHost({ baseUrl: 'not a url' })).toBeNull()

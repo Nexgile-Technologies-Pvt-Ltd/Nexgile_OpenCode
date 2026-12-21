@@ -96,7 +96,7 @@ test('the provider list has every new provider, and existing ones keep their lab
   await expect(window.getByText('SambaNova API Key', { exact: true })).toBeVisible()
   await expect(window.getByRole('button', { name: 'Get SambaNova API Key' })).toBeVisible()
   await expect(window.locator('#base-url')).toHaveCount(0)
-  await expect(window.getByRole('button', { name: 'MiniMax-M3' }).first()).toBeVisible()
+  await expect(window.getByRole('button', { name: 'MiniMax-M3.1-Flash' }).first()).toBeVisible()
 
   // Qwen Code: no key, the OAuth credentials file instead
   await openProviderList(window)
@@ -160,11 +160,11 @@ test('Refresh Models says so when the server lists no models (LiteLLM)', async (
   await window.getByRole('button', { name: 'Refresh Models' }).click()
   await expect(window.getByText(/^No models found/)).toBeVisible()
   // The model id can still be typed (prefilled with the reference default)
-  await expect(window.locator('#connection-default-model')).toHaveValue('claude-sonnet-5')
+  await expect(window.locator('#connection-default-model')).toHaveValue('claude-sonnet-5-6')
 })
 
 test('Requesty sends its app headers and the key, at a custom base URL', async ({ launch }) => {
-  llm = await startFakeLlmServer({ reply: 'Hello from Requesty', models: ['anthropic/claude-sonnet-5', 'openai/gpt-5'] })
+  llm = await startFakeLlmServer({ reply: 'Hello from Requesty', models: ['anthropic/claude-sonnet-5-6', 'openai/gpt-5'] })
   const { window, pageErrors } = await launch()
   await openProviderList(window)
   await pickProvider(window, 'Requesty')
@@ -177,7 +177,7 @@ test('Requesty sends its app headers and the key, at a custom base URL', async (
   await window.getByRole('button', { name: 'Refresh Models' }).click()
   await expect(window.getByText('Models list refreshed successfully!')).toBeVisible()
   // The reference default is preselected
-  await expect(window.getByRole('button', { name: 'anthropic/claude-sonnet-5' }).first()).toBeVisible()
+  await expect(window.getByRole('button', { name: 'anthropic/claude-sonnet-5-6' }).first()).toBeVisible()
 
   await finishOnboarding(window)
   await sendMessage(window, 'hi requesty')
@@ -192,7 +192,7 @@ test('Requesty sends its app headers and the key, at a custom base URL', async (
     expect(request.headers.authorization).toBe('Bearer rq-e2e-key')
     expect(request.headers['x-title']).toBe('Nexgile Code')
     expect(request.headers['http-referer']).toBe('https://code.nexgile.com')
-    expect(request.body?.model).toBe('anthropic/claude-sonnet-5')
+    expect(request.body?.model).toBe('anthropic/claude-sonnet-5-6')
   }
   expect(pageErrors).toEqual([])
 })
@@ -206,9 +206,9 @@ test('GCP Vertex AI asks for a project and region, with Claude or Gemini models'
   await expect(window.getByText('To use Google Cloud Vertex AI, you need to:')).toBeVisible()
   await expect(window.getByText('Google Cloud Credentials')).toBeVisible()
   await expect(window.getByText('Google Cloud Key File Path')).toBeVisible()
-  await expect(window.locator('#vertex-region')).toHaveText('us-east5')
+  await expect(window.locator('#vertex-region')).toHaveText('global')
   // Claude models from the Vertex registry, the reference default first
-  await expect(window.getByRole('button', { name: 'claude-opus-5', exact: true }).first()).toBeVisible()
+  await expect(window.getByRole('button', { name: 'claude-opus-5-5', exact: true }).first()).toBeVisible()
 
   // No project id: the form says what is missing
   await window.getByTestId('provider-finish').click()

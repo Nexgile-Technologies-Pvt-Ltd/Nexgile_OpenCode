@@ -122,7 +122,7 @@ export function detectProvider(authType: string): AgentProvider {
  * const backend = createBackend({
  *   provider: 'anthropic',
  *   workspace: myWorkspace,
- *   model: 'claude-sonnet-4-6',
+ *   model: 'claude-sonnet-5-6',
  * });
  *
  * // Create Pi backend (routes OpenAI / Copilot / Bedrock / etc. via Pi SDK)
@@ -656,7 +656,9 @@ export function resolveModelForProvider(
   if (provider === 'pi' && connection?.models?.length) {
     const connectionModelIds = connection.models.map(m => typeof m === 'string' ? m : m.id);
     if (managedModel && !connectionModelIds.includes(managedModel)) {
-      managedModel = undefined;
+      // The provider's own id (`deepseek-flash`, as `nexgile-cli --model` takes it) names the listed `pi/` model.
+      const prefixed = `pi/${managedModel}`;
+      managedModel = connectionModelIds.includes(prefixed) ? prefixed : undefined;
     }
     if (connectionDefault && !connectionModelIds.includes(connectionDefault)) {
       connectionDefault = connectionModelIds[0];

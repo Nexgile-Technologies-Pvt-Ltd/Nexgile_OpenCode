@@ -38,7 +38,7 @@
       "models": [
         "pi/anthropic/claude-opus-4.6",
         "pi/openai/gpt-5.2",
-        "pi/google/gemini-2.5-flash"
+        "pi/google/gemini-3.5-flash-lite"
       ],
       "defaultModel": "pi/anthropic/claude-opus-4.6",
       "createdAt": 1790000000002
@@ -104,10 +104,20 @@
       "authType": "oauth",
       "models": [
         {
+          "id": "claude-opus-5-6",
+          "name": "Opus 5.6",
+          "shortName": "Opus",
+          "description": "Most capable for complex work",
+          "descriptionKey": "model.opusDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-opus-5-5",
           "name": "Opus 5.5",
           "shortName": "Opus",
-          "description": "Most capable for complex work",
+          "description": "Previous Opus generation",
           "descriptionKey": "model.opusDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -150,10 +160,20 @@
           "contextWindow": 200000
         },
         {
+          "id": "claude-sonnet-5-6",
+          "name": "Sonnet 5.6",
+          "shortName": "Sonnet",
+          "description": "Best combination of speed and intelligence",
+          "descriptionKey": "model.sonnetDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-sonnet-5-5",
           "name": "Sonnet 5.5",
           "shortName": "Sonnet",
-          "description": "Best combination of speed and intelligence",
+          "description": "Previous Sonnet generation",
           "descriptionKey": "model.sonnetDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -197,10 +217,20 @@
           "contextWindow": 200000
         },
         {
+          "id": "claude-fable-5-2",
+          "name": "Fable 5.2",
+          "shortName": "Fable",
+          "description": "Next-generation model for complex work",
+          "descriptionKey": "model.fableDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-fable-5-1",
           "name": "Fable 5.1",
           "shortName": "Fable",
-          "description": "Next-generation model for complex work",
+          "description": "Previous Fable generation",
           "descriptionKey": "model.fableDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -217,9 +247,9 @@
           "thinkingAlwaysOn": true
         }
       ],
-      "defaultModel": "claude-opus-5-5",
+      "defaultModel": "claude-opus-5-6",
       "midStreamBehavior": "queue",
-      "createdAt": 1794352186565
+      "createdAt": 1797894582203
     },
     {
       "slug": "chatgpt-plus-601",
@@ -227,6 +257,56 @@
       "providerType": "pi",
       "authType": "oauth",
       "models": [
+        {
+          "id": "pi/gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "shortName": "GPT-6.3 Astra",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "shortName": "GPT-6.2 Sol",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 500000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "shortName": "GPT-6.1 Terra",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 500000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "shortName": "GPT-6 Luna",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-astra",
+          "name": "GPT-6.2 Astra",
+          "shortName": "GPT-6.2 Astra",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
         {
           "id": "pi/gpt-6-astra",
           "name": "GPT-6 Astra",
@@ -241,6 +321,16 @@
           "id": "pi/gpt-6.1-sol",
           "name": "GPT-6.1 Sol",
           "shortName": "GPT-6.1 Sol",
+          "description": "openai-codex model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 500000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6-sol",
+          "name": "GPT-6 Sol",
+          "shortName": "GPT-6 Sol",
           "description": "openai-codex model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 272000,
@@ -276,53 +366,13 @@
           "contextWindow": 272000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.5",
-          "name": "GPT-5.5",
-          "shortName": "GPT-5.5",
-          "description": "openai-codex model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 272000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.3-codex-spark",
-          "name": "GPT-5.3 Codex Spark",
-          "shortName": "GPT-5.3 Codex Spark",
-          "description": "openai-codex model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-6-luna",
-          "name": "GPT-6 Luna",
-          "shortName": "GPT-6 Luna",
-          "description": "openai-codex model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 272000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-6-sol",
-          "name": "GPT-6 Sol",
-          "shortName": "GPT-6 Sol",
-          "description": "openai-codex model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 272000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
         }
       ],
-      "defaultModel": "pi/gpt-6-astra",
+      "defaultModel": "pi/gpt-6.3-astra",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "openai-codex",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352186584
+      "createdAt": 1797894582245
     },
     {
       "slug": "github-copilot-602",
@@ -331,19 +381,9 @@
       "authType": "oauth",
       "models": [
         {
-          "id": "pi/gpt-5-mini",
-          "name": "GPT-5 Mini",
-          "shortName": "GPT-5 Mini",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 264000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/claude-fable-5",
-          "name": "Claude Fable 5",
-          "shortName": "Claude Fable 5",
+          "id": "pi/claude-sonnet-5.6",
+          "name": "Claude Sonnet 5.6",
+          "shortName": "Claude Sonnet 5.6",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -351,9 +391,69 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/claude-fable-5.1",
-          "name": "Claude Fable 5.1",
-          "shortName": "Claude Fable 5.1",
+          "id": "pi/claude-sonnet-5.5",
+          "name": "Claude Sonnet 5.5",
+          "shortName": "Claude Sonnet 5.5",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/claude-opus-5.6",
+          "name": "Claude Opus 5.6",
+          "shortName": "Claude Opus 5.6",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/claude-opus-5.5",
+          "name": "Claude Opus 5.5",
+          "shortName": "Claude Opus 5.5",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "shortName": "GPT-6.3 Astra",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "shortName": "GPT-6.2 Sol",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.1-sol",
+          "name": "GPT-6.1 Sol",
+          "shortName": "GPT-6.1 Sol",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/claude-haiku-5.5",
+          "name": "Claude Haiku 5.5",
+          "shortName": "Claude Haiku 5.5",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -371,9 +471,19 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/claude-opus-4.7",
-          "name": "Claude Opus 4.7",
-          "shortName": "Claude Opus 4.7",
+          "id": "pi/claude-fable-5.1",
+          "name": "Claude Fable 5.1",
+          "shortName": "Claude Fable 5.1",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/claude-fable-5.2",
+          "name": "Claude Fable 5.2",
+          "shortName": "Claude Fable 5.2",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -384,26 +494,6 @@
           "id": "pi/claude-opus-4.8",
           "name": "Claude Opus 4.8",
           "shortName": "Claude Opus 4.8",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/claude-opus-5",
-          "name": "Claude Opus 5",
-          "shortName": "Claude Opus 5",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/claude-opus-5.5",
-          "name": "Claude Opus 5.5",
-          "shortName": "Claude Opus 5.5",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -431,69 +521,49 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/claude-sonnet-5.5",
-          "name": "Claude Sonnet 5.5",
-          "shortName": "Claude Sonnet 5.5",
+          "id": "pi/gemini-4-carbon",
+          "name": "Gemini 4 Carbon",
+          "shortName": "Gemini 4 Carbon",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1000000,
+          "contextWindow": 1048576,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gemini-3.5-flash",
-          "name": "Gemini 3.5 Flash",
-          "shortName": "Gemini 3.5 Flash",
+          "id": "pi/gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "shortName": "Gemini 4 Hydrogen",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1048576,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gemini-3.6-flash",
-          "name": "Gemini 3.6 Flash",
-          "shortName": "Gemini 3.6 Flash",
+          "id": "pi/gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "shortName": "Gemini 4 Neon",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1000000,
+          "contextWindow": 1048576,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gemini-3.7-flash",
-          "name": "Gemini 3.7 Flash",
-          "shortName": "Gemini 3.7 Flash",
+          "id": "pi/gemini-helium",
+          "name": "Gemini Helium",
+          "shortName": "Gemini Helium",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1000000,
+          "contextWindow": 1048576,
           "supportsThinking": true,
-          "supportsMinimalReasoning": false
+          "supportsMinimalReasoning": true
         },
         {
-          "id": "pi/gemini-3.8-flash",
-          "name": "Gemini 3.8 Flash",
-          "shortName": "Gemini 3.8 Flash",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/kimi-k2.7-code",
-          "name": "Kimi K2.7 Code",
-          "shortName": "Kimi K2.7 Code",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 256000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/kimi-k3",
-          "name": "Kimi K3",
-          "shortName": "Kimi K3",
+          "id": "pi/kimi-k3.1-pro",
+          "name": "Kimi K3.1 Pro",
+          "shortName": "Kimi K3.1 Pro",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1048576,
@@ -511,42 +581,12 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5.4",
-          "name": "GPT-5.4",
-          "shortName": "GPT-5.4",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.4-mini",
-          "name": "GPT-5.4 mini",
-          "shortName": "GPT-5.4 mini",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/gpt-5.4-nano",
           "name": "GPT-5.4 nano",
           "shortName": "GPT-5.4 nano",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.5",
-          "name": "GPT-5.5",
-          "shortName": "GPT-5.5",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -564,16 +604,6 @@
           "id": "pi/gpt-5.6-sol",
           "name": "GPT-5.6 Sol",
           "shortName": "GPT-5.6 Sol",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1050000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.6-terra",
-          "name": "GPT-5.6 Terra",
-          "shortName": "GPT-5.6 Terra",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1050000,
@@ -611,9 +641,19 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-6.1-sol",
-          "name": "GPT-6.1 Sol",
-          "shortName": "GPT-6.1 Sol",
+          "id": "pi/gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "shortName": "GPT-6.1 Terra",
+          "description": "github-copilot model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-astra",
+          "name": "GPT-6.2 Astra",
+          "shortName": "GPT-6.2 Astra",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1050000,
@@ -631,16 +671,6 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/grok-4.6",
-          "name": "Grok 4.6",
-          "shortName": "Grok 4.6",
-          "description": "github-copilot model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 500000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/grok-4.7",
           "name": "Grok 4.7",
           "shortName": "Grok 4.7",
@@ -651,31 +681,31 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/mai-code-1-flash-picker",
-          "name": "MAI-Code-1-Flash",
-          "shortName": "MAI-Code-1-Flash",
+          "id": "pi/mai-code-2",
+          "name": "MAI Code 2",
+          "shortName": "MAI Code 2",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 256000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/mai-code-1.1-flash",
-          "name": "MAI-Code-1.1-Flash",
-          "shortName": "MAI-Code-1.1-Flash",
+          "id": "pi/mai-code-2-flash",
+          "name": "MAI Code 2 Flash",
+          "shortName": "MAI Code 2 Flash",
           "description": "github-copilot model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 256000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         }
       ],
-      "defaultModel": "pi/claude-sonnet-5.5",
+      "defaultModel": "pi/claude-sonnet-5.6",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "github-copilot",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187129
+      "createdAt": 1797894582783
     },
     {
       "slug": "anthropic-api-603",
@@ -687,7 +717,7 @@
       ],
       "defaultModel": "qwen3-coder",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187174,
+      "createdAt": 1797894582852,
       "baseUrl": "http://localhost:11434/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -700,10 +730,20 @@
       "authType": "api_key",
       "models": [
         {
+          "id": "claude-opus-5-6",
+          "name": "Opus 5.6",
+          "shortName": "Opus",
+          "description": "Most capable for complex work",
+          "descriptionKey": "model.opusDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-opus-5-5",
           "name": "Opus 5.5",
           "shortName": "Opus",
-          "description": "Most capable for complex work",
+          "description": "Previous Opus generation",
           "descriptionKey": "model.opusDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -746,10 +786,20 @@
           "contextWindow": 200000
         },
         {
+          "id": "claude-sonnet-5-6",
+          "name": "Sonnet 5.6",
+          "shortName": "Sonnet",
+          "description": "Best combination of speed and intelligence",
+          "descriptionKey": "model.sonnetDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-sonnet-5-5",
           "name": "Sonnet 5.5",
           "shortName": "Sonnet",
-          "description": "Best combination of speed and intelligence",
+          "description": "Previous Sonnet generation",
           "descriptionKey": "model.sonnetDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -793,10 +843,20 @@
           "contextWindow": 200000
         },
         {
+          "id": "claude-fable-5-2",
+          "name": "Fable 5.2",
+          "shortName": "Fable",
+          "description": "Next-generation model for complex work",
+          "descriptionKey": "model.fableDesc",
+          "provider": "anthropic",
+          "contextWindow": 1000000,
+          "thinkingAlwaysOn": true
+        },
+        {
           "id": "claude-fable-5-1",
           "name": "Fable 5.1",
           "shortName": "Fable",
-          "description": "Next-generation model for complex work",
+          "description": "Previous Fable generation",
           "descriptionKey": "model.fableDesc",
           "provider": "anthropic",
           "contextWindow": 1000000,
@@ -813,9 +873,9 @@
           "thinkingAlwaysOn": true
         }
       ],
-      "defaultModel": "claude-opus-5-5",
+      "defaultModel": "claude-opus-5-6",
       "midStreamBehavior": "queue",
-      "createdAt": 1794352187193
+      "createdAt": 1797894582944
     },
     {
       "slug": "pi-api-key-605",
@@ -823,6 +883,16 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        {
+          "id": "pi/claude-opus-5-6",
+          "name": "Claude Opus 5.6",
+          "shortName": "Claude Opus 5.6",
+          "description": "anthropic model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
         {
           "id": "pi/claude-opus-5-5",
           "name": "Claude Opus 5.5",
@@ -874,6 +944,16 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/claude-fable-5-2",
+          "name": "Claude Fable 5.2",
+          "shortName": "Claude Fable 5.2",
+          "description": "anthropic model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/claude-fable-5-1",
           "name": "Claude Fable 5.1",
           "shortName": "Claude Fable 5.1",
@@ -887,6 +967,16 @@
           "id": "pi/claude-fable-5",
           "name": "Claude Fable 5",
           "shortName": "Claude Fable 5",
+          "description": "anthropic model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6",
+          "shortName": "Claude Sonnet 5.6",
           "description": "anthropic model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -972,33 +1062,13 @@
           "contextWindow": 200000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/claude-sonnet-4-5",
-          "name": "Claude Sonnet 4.5 (latest)",
-          "shortName": "(latest)",
-          "description": "anthropic model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/claude-sonnet-4-5-20250929",
-          "name": "Claude Sonnet 4.5",
-          "shortName": "Claude Sonnet 4.5",
-          "description": "anthropic model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
         }
       ],
-      "defaultModel": "pi/claude-opus-5-5",
+      "defaultModel": "pi/claude-opus-5-6",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "anthropic",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187197
+      "createdAt": 1797894582952
     },
     {
       "slug": "pi-api-key-606",
@@ -1006,6 +1076,56 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        {
+          "id": "pi/gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "shortName": "GPT-6.3 Astra",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "shortName": "GPT-6.2 Sol",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "shortName": "GPT-6.1 Terra",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "shortName": "GPT-6 Luna",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6.2-astra",
+          "name": "GPT-6.2 Astra",
+          "shortName": "GPT-6.2 Astra",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
         {
           "id": "pi/gpt-6-astra",
           "name": "GPT-6 Astra",
@@ -1020,6 +1140,16 @@
           "id": "pi/gpt-6.1-sol",
           "name": "GPT-6.1 Sol",
           "shortName": "GPT-6.1 Sol",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 272000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6-sol",
+          "name": "GPT-6 Sol",
+          "shortName": "GPT-6 Sol",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 272000,
@@ -1067,12 +1197,12 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5.5-pro",
-          "name": "GPT-5.5 Pro",
-          "shortName": "GPT-5.5 Pro",
+          "id": "pi/gpt-5.4",
+          "name": "GPT-5.4",
+          "shortName": "GPT-5.4",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1050000,
+          "contextWindow": 272000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -1080,26 +1210,6 @@
           "id": "pi/gpt-5.2",
           "name": "GPT-5.2",
           "shortName": "GPT-5.2",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.2-chat-latest",
-          "name": "GPT-5.2 Chat",
-          "shortName": "GPT-5.2 Chat",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.2-pro",
-          "name": "GPT-5.2 Pro",
-          "shortName": "GPT-5.2 Pro",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 400000,
@@ -1117,132 +1227,82 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5",
-          "name": "GPT-5",
-          "shortName": "GPT-5",
+          "id": "pi/gpt-6.3-astra-healthcare",
+          "name": "GPT-6.3 Astra Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gpt-5-chat-latest",
-          "name": "GPT-5 Chat Latest",
-          "shortName": "GPT-5 Chat Latest",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": false,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5-mini",
-          "name": "GPT-5 Mini",
-          "shortName": "GPT-5 Mini",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gpt-5-nano",
-          "name": "GPT-5 Nano",
-          "shortName": "GPT-5 Nano",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gpt-5-pro",
-          "name": "GPT-5 Pro",
-          "shortName": "GPT-5 Pro",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/o4-mini",
-          "name": "o4-mini",
-          "shortName": "o4-mini",
+          "id": "pi/gpt-6.2-sol-healthcare",
+          "name": "GPT-6.2 Sol Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/o3",
-          "name": "o3",
-          "shortName": "o3",
+          "id": "pi/gpt-6.1-terra-healthcare",
+          "name": "GPT-6.1 Terra Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/o3-mini",
-          "name": "o3-mini",
-          "shortName": "o3-mini",
+          "id": "pi/gpt-6-luna-healthcare",
+          "name": "GPT-6 Luna Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/o3-pro",
-          "name": "o3-pro",
-          "shortName": "o3-pro",
+          "id": "pi/gpt-6.2-astra-healthcare",
+          "name": "GPT-6.2 Astra Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5.3-chat-latest",
-          "name": "GPT-5.3 Chat (latest)",
-          "shortName": "(latest)",
+          "id": "pi/gpt-6-astra-healthcare",
+          "name": "GPT-6 Astra Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": false,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-5.3-codex",
-          "name": "GPT-5.3 Codex",
-          "shortName": "GPT-5.3 Codex",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 400000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5.3-codex-spark",
-          "name": "GPT-5.3 Codex Spark",
-          "shortName": "GPT-5.3 Codex Spark",
+          "id": "pi/gpt-6.1-sol-healthcare",
+          "name": "GPT-6.1 Sol Healthcare",
+          "shortName": "Healthcare",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 128000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-5.4",
-          "name": "GPT-5.4",
-          "shortName": "GPT-5.4",
+          "id": "pi/gpt-5.5-pro",
+          "name": "GPT-5.5 Pro",
+          "shortName": "GPT-5.5 Pro",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 272000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -1277,22 +1337,52 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-6-luna",
-          "name": "GPT-6 Luna",
-          "shortName": "GPT-6 Luna",
+          "id": "pi/gpt-5.2-pro",
+          "name": "GPT-5.2 Pro",
+          "shortName": "GPT-5.2 Pro",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 272000,
+          "contextWindow": 400000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gpt-6-sol",
-          "name": "GPT-6 Sol",
-          "shortName": "GPT-6 Sol",
+          "id": "pi/chat-latest",
+          "name": "Chat Latest",
+          "shortName": "Chat Latest",
           "description": "openai model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 272000,
+          "contextWindow": 400000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-5.3-codex",
+          "name": "GPT-5.3 Codex",
+          "shortName": "GPT-5.3 Codex",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 400000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-5.6-cyber",
+          "name": "GPT-5.6 Cyber",
+          "shortName": "GPT-5.6 Cyber",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 400000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gpt-6-cyber",
+          "name": "GPT-6 Cyber",
+          "shortName": "GPT-6 Cyber",
+          "description": "openai model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -1315,43 +1405,13 @@
           "contextWindow": 400000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gpt-realtime-2.1",
-          "name": "GPT-Realtime-2.1",
-          "shortName": "GPT-Realtime-2.1",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/o1",
-          "name": "o1",
-          "shortName": "o1",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 200000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/o1-pro",
-          "name": "o1-pro",
-          "shortName": "o1-pro",
-          "description": "openai model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 200000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
         }
       ],
-      "defaultModel": "pi/gpt-6-astra",
+      "defaultModel": "pi/gpt-6.3-astra",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187232
+      "createdAt": 1797894582974
     },
     {
       "slug": "pi-api-key-607",
@@ -1361,13 +1421,13 @@
       "models": [
         "pi/gpt-5.4-pro",
         "pi/gpt-5.5-pro",
-        "pi/gpt-5-nano"
+        "pi/gpt-6-luna-healthcare"
       ],
       "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai-eu",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187243,
+      "createdAt": 1797894583001,
       "baseUrl": "https://eu.api.openai.com/v1"
     },
     {
@@ -1378,13 +1438,13 @@
       "models": [
         "pi/gpt-5.4-pro",
         "pi/gpt-5.5-pro",
-        "pi/gpt-5-nano"
+        "pi/gpt-6-luna-healthcare"
       ],
       "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai-us",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187257,
+      "createdAt": 1797894583036,
       "baseUrl": "https://us.api.openai.com/v1"
     },
     {
@@ -1393,6 +1453,116 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        {
+          "id": "pi/gemini-helium",
+          "name": "Gemini Helium",
+          "shortName": "Gemini Helium",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": true
+        },
+        {
+          "id": "pi/gemini-4-carbon",
+          "name": "Gemini 4 Carbon",
+          "shortName": "Gemini 4 Carbon",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "shortName": "Gemini 4 Neon",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "shortName": "Gemini 4 Hydrogen",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-3.8-flash",
+          "name": "Gemini 3.8 Flash",
+          "shortName": "Gemini 3.8 Flash",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-3.7-flash",
+          "name": "Gemini 3.7 Flash",
+          "shortName": "Gemini 3.7 Flash",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-3.6-flash",
+          "name": "Gemini 3.6 Flash",
+          "shortName": "Gemini 3.6 Flash",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": true
+        },
+        {
+          "id": "pi/gemini-3.5-flash-lite",
+          "name": "Gemini 3.5 Flash Lite",
+          "shortName": "Lite",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": true
+        },
+        {
+          "id": "pi/gemini-3.5-flash",
+          "name": "Gemini 3.5 Flash",
+          "shortName": "Gemini 3.5 Flash",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": true
+        },
+        {
+          "id": "pi/deep-research-max-preview-04-2026",
+          "name": "Deep Research Max Preview (Apr-21-2026)",
+          "shortName": "2026)",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/deep-research-preview-04-2026",
+          "name": "Deep Research Preview (Apr-21-2026)",
+          "shortName": "2026)",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
         {
           "id": "pi/gemini-2.5-flash",
           "name": "Gemini 2.5 Flash",
@@ -1434,72 +1604,12 @@
           "supportsMinimalReasoning": true
         },
         {
-          "id": "pi/gemini-3.1-flash-lite-preview",
-          "name": "Gemini 3.1 Flash Lite Preview",
-          "shortName": "Preview",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/deep-research-max-preview-04-2026",
-          "name": "Deep Research Max Preview (Apr-21-2026)",
-          "shortName": "2026)",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 131072,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/deep-research-preview-04-2026",
-          "name": "Deep Research Preview (Apr-21-2026)",
-          "shortName": "2026)",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 131072,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gemini-2.5-computer-use-preview-10-2025",
-          "name": "Gemini 2.5 Computer Use Preview 10-2025",
-          "shortName": "2025",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 128000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/gemini-3.1-flash-lite",
           "name": "Gemini 3.1 Flash Lite",
           "shortName": "Lite",
           "description": "google model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gemini-3.1-flash-lite-image",
-          "name": "Nano Banana 2 Lite",
-          "shortName": "Nano Banana 2 Lite",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 65536,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gemini-3.1-flash-live-preview",
-          "name": "Gemini 3.1 Flash Live Preview",
-          "shortName": "Preview",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 131072,
           "supportsThinking": true,
           "supportsMinimalReasoning": true
         },
@@ -1524,49 +1634,9 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/gemini-3.5-flash",
-          "name": "Gemini 3.5 Flash",
-          "shortName": "Gemini 3.5 Flash",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gemini-3.5-flash-lite",
-          "name": "Gemini 3.5 Flash Lite",
-          "shortName": "Lite",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gemini-3.6-flash",
-          "name": "Gemini 3.6 Flash",
-          "shortName": "Gemini 3.6 Flash",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": true
-        },
-        {
-          "id": "pi/gemini-3.7-flash",
-          "name": "Gemini 3.7 Flash",
-          "shortName": "Gemini 3.7 Flash",
-          "description": "google model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1048576,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/gemini-3.8-flash",
-          "name": "Gemini 3.8 Flash",
-          "shortName": "Gemini 3.8 Flash",
+          "id": "pi/gemini-4-argon",
+          "name": "Gemini 4 Argon",
+          "shortName": "Gemini 4 Argon",
           "description": "google model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1048576,
@@ -1581,7 +1651,7 @@
           "provider": "pi",
           "contextWindow": 1048576,
           "supportsThinking": true,
-          "supportsMinimalReasoning": true
+          "supportsMinimalReasoning": false
         },
         {
           "id": "pi/gemini-flash-lite-latest",
@@ -1590,6 +1660,26 @@
           "description": "google model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": true
+        },
+        {
+          "id": "pi/gemini-pro-latest",
+          "name": "Gemini Pro Latest",
+          "shortName": "Gemini Pro Latest",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/gemini-robotics-er-2-preview",
+          "name": "Gemini Robotics-ER 2 Preview",
+          "shortName": "Preview",
+          "description": "google model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 131072,
           "supportsThinking": true,
           "supportsMinimalReasoning": true
         },
@@ -1614,11 +1704,11 @@
           "supportsMinimalReasoning": true
         }
       ],
-      "defaultModel": "pi/gemini-2.5-flash",
+      "defaultModel": "pi/gemini-helium",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "google",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187276
+      "createdAt": 1797894583090
     },
     {
       "slug": "pi-api-key-610",
@@ -1628,13 +1718,13 @@
       "models": [
         "pi/openai/gpt-5.4-pro",
         "pi/openai/gpt-5.5-pro",
-        "pi/typesafe/jev-router"
+        "pi/z-ai/glm-5.3:free"
       ],
       "defaultModel": "pi/openai/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openrouter",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187329,
+      "createdAt": 1797894583222,
       "baseUrl": "https://openrouter.ai/api/v1"
     },
     {
@@ -1645,13 +1735,13 @@
       "models": [
         "pi/gpt-5.4-pro",
         "pi/gpt-5.5-pro",
-        "pi/gpt-5-nano"
+        "pi/gpt-6-luna-healthcare"
       ],
       "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "azure-openai-responses",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187339,
+      "createdAt": 1797894583242,
       "baseUrl": "https://regression.openai.azure.com/openai/v1"
     },
     {
@@ -1664,6 +1754,16 @@
           "id": "pi/us.anthropic.claude-opus-5-5",
           "name": "Claude Opus 5.5 (EU)",
           "shortName": "Claude Opus 5.5 (EU)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.anthropic.claude-opus-5-6",
+          "name": "Claude Opus 5.6 (Global)",
+          "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -1704,6 +1804,16 @@
           "id": "pi/us.anthropic.claude-opus-4-6-v1",
           "name": "Claude Opus 4.6 (EU)",
           "shortName": "Claude Opus 4.6 (EU)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.anthropic.claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6 (Global)",
+          "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -1831,16 +1941,6 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/apac.anthropic.claude-sonnet-4-20250514-v1:0",
-          "name": "Claude Sonnet 4 (APAC)",
-          "shortName": "(APAC)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 200000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/au.anthropic.claude-haiku-4-5-20251001-v1:0",
           "name": "Claude Haiku 4.5 (AU)",
           "shortName": "(AU)",
@@ -1941,6 +2041,16 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/au.anthropic.claude-sonnet-5-5",
+          "name": "Claude Sonnet 5.5 (AU)",
+          "shortName": "(AU)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/ca.amazon.nova-lite-v1:0",
           "name": "Nova Lite (CA)",
           "shortName": "Nova Lite (CA)",
@@ -1948,6 +2058,26 @@
           "provider": "pi",
           "contextWindow": 300000,
           "supportsThinking": false,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/ca.anthropic.claude-haiku-5-5",
+          "name": "Claude Haiku 5.5 (Canada)",
+          "shortName": "(Canada)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/ca.anthropic.claude-sonnet-5-5",
+          "name": "Claude Sonnet 5.5 (Canada)",
+          "shortName": "(Canada)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
@@ -2011,26 +2141,6 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/us.anthropic.claude-fable-5",
-          "name": "Claude Fable 5 (EU)",
-          "shortName": "Claude Fable 5 (EU)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/eu.anthropic.claude-sonnet-4-20250514-v1:0",
-          "name": "Claude Sonnet 4 (EU)",
-          "shortName": "Claude Sonnet 4 (EU)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 200000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/us.anthropic.claude-sonnet-4-5-20250929-v1:0",
           "name": "Claude Sonnet 4.5 (EU)",
           "shortName": "(EU)",
@@ -2051,9 +2161,29 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/global.amazon.ergo-1.0",
+          "name": "Ergo 1.0 (Global)",
+          "shortName": "Ergo 1.0 (Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/global.amazon.nova-2-lite-v1:0",
           "name": "Nova 2 Lite (Global)",
           "shortName": "Nova 2 Lite (Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.anthropic.claude-fable-5",
+          "name": "Claude Fable 5 (Global)",
+          "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -2071,18 +2201,18 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/global.anthropic.claude-opus-4-5-20251101-v1:0",
-          "name": "Claude Opus 4.5 (Global)",
+          "id": "pi/us.anthropic.claude-fable-5-2",
+          "name": "Claude Fable 5.2 (Global)",
           "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 200000,
+          "contextWindow": 1000000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/global.anthropic.claude-sonnet-4-20250514-v1:0",
-          "name": "Claude Sonnet 4 (Global)",
+          "id": "pi/global.anthropic.claude-opus-4-5-20251101-v1:0",
+          "name": "Claude Opus 4.5 (Global)",
           "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
@@ -2104,6 +2234,16 @@
           "id": "pi/global.moonshotai.kimi-k3",
           "name": "Kimi K3 (Global)",
           "shortName": "Kimi K3 (Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/global.moonshotai.kimi-k3.1",
+          "name": "Kimi K3.1 Pro Highspeed (Global)",
+          "shortName": "(Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1048576,
@@ -2181,6 +2321,46 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/global.openai.gpt-6.1-terra",
+          "name": "GPT-6.1 Terra (Global)",
+          "shortName": "(Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/global.openai.gpt-6.2-astra",
+          "name": "GPT-6.2 Astra (Global)",
+          "shortName": "(Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/global.openai.gpt-6.2-sol",
+          "name": "GPT-6.2 Sol (Global)",
+          "shortName": "GPT-6.2 Sol (Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/global.openai.gpt-6.3-astra",
+          "name": "GPT-6.3 Astra (Global)",
+          "shortName": "(Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/global.xai.grok-4.6",
           "name": "Grok 4.6 (Global)",
           "shortName": "Grok 4.6 (Global)",
@@ -2196,7 +2376,7 @@
           "shortName": "Grok 4.7 (Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 500000,
+          "contextWindow": 524288,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -2204,6 +2384,16 @@
           "id": "pi/global.zai.glm-5.3",
           "name": "GLM-5.3 (Global)",
           "shortName": "GLM-5.3 (Global)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/global.zai.glm-5.4",
+          "name": "GLM-5.4 (Global)",
+          "shortName": "GLM-5.4 (Global)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -2251,6 +2441,16 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/in.anthropic.claude-haiku-5-5",
+          "name": "Claude Haiku 5.5 (India)",
+          "shortName": "(India)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/in.anthropic.claude-opus-5",
           "name": "Claude Opus 5 (India)",
           "shortName": "(India)",
@@ -2267,6 +2467,26 @@
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/in.moonshotai.kimi-k3",
+          "name": "Kimi K3 (India)",
+          "shortName": "Kimi K3 (India)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/in.moonshotai.kimi-k3.1",
+          "name": "Kimi K3.1 Pro Highspeed (India)",
+          "shortName": "(India)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -2341,16 +2561,6 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/jp.anthropic.claude-opus-5",
-          "name": "Claude Opus 5 (JP)",
-          "shortName": "Claude Opus 5 (JP)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/jp.anthropic.claude-opus-5-5",
           "name": "Claude Opus 5.5 (JP)",
           "shortName": "Claude Opus 5.5 (JP)",
@@ -2381,9 +2591,9 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/jp.anthropic.claude-sonnet-5",
-          "name": "Claude Sonnet 5 (JP)",
-          "shortName": "Claude Sonnet 5 (JP)",
+          "id": "pi/jp.anthropic.claude-sonnet-5-5",
+          "name": "Claude Sonnet 5.5 (JP)",
+          "shortName": "(JP)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -2626,7 +2836,7 @@
           "shortName": "GPT-5.4",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1000000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -2636,7 +2846,7 @@
           "shortName": "GPT-5.5",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 1000000,
+          "contextWindow": 1050000,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -2704,6 +2914,46 @@
           "id": "pi/openai.gpt-6.1-sol",
           "name": "GPT-6.1 Sol",
           "shortName": "GPT-6.1 Sol",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/openai.gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "shortName": "GPT-6.1 Terra",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/openai.gpt-6.2-astra",
+          "name": "GPT-6.2 Astra",
+          "shortName": "GPT-6.2 Astra",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/openai.gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "shortName": "GPT-6.2 Sol",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/openai.gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "shortName": "GPT-6.3 Astra",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1050000,
@@ -2861,6 +3111,16 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/us.amazon.ergo-1.0",
+          "name": "Ergo 1.0 (US)",
+          "shortName": "Ergo 1.0 (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/us.amazon.nova-2-lite-v1:0",
           "name": "Nova 2 Lite (US)",
           "shortName": "Nova 2 Lite (US)",
@@ -2891,16 +3151,6 @@
           "supportsMinimalReasoning": false
         },
         {
-          "id": "pi/us.amazon.nova-premier-v1:0",
-          "name": "Nova Premier (US)",
-          "shortName": "Nova Premier (US)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 1000000,
-          "supportsThinking": false,
-          "supportsMinimalReasoning": false
-        },
-        {
           "id": "pi/us.amazon.nova-pro-v1:0",
           "name": "Nova Pro (US)",
           "shortName": "Nova Pro (US)",
@@ -2914,16 +3164,6 @@
           "id": "pi/us.anthropic.claude-opus-4-1-20250805-v1:0",
           "name": "Claude Opus 4.1 (US)",
           "shortName": "Claude Opus 4.1 (US)",
-          "description": "amazon-bedrock model via Nexgile Code Backend",
-          "provider": "pi",
-          "contextWindow": 200000,
-          "supportsThinking": true,
-          "supportsMinimalReasoning": false
-        },
-        {
-          "id": "pi/us.anthropic.claude-sonnet-4-20250514-v1:0",
-          "name": "Claude Sonnet 4 (US)",
-          "shortName": "Claude Sonnet 4 (US)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 200000,
@@ -3001,6 +3241,36 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/us.moonshotai.kimi-k3.1",
+          "name": "Kimi K3.1 Pro Highspeed (US)",
+          "shortName": "(US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.openai.gpt-5.4",
+          "name": "GPT-5.4 (US)",
+          "shortName": "GPT-5.4 (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.openai.gpt-5.5",
+          "name": "GPT-5.5 (US)",
+          "shortName": "GPT-5.5 (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/us.openai.gpt-5.6-luna",
           "name": "GPT-5.6 Luna (US)",
           "shortName": "GPT-5.6 Luna (US)",
@@ -3071,6 +3341,46 @@
           "supportsMinimalReasoning": false
         },
         {
+          "id": "pi/us.openai.gpt-6.1-terra",
+          "name": "GPT-6.1 Terra (US)",
+          "shortName": "GPT-6.1 Terra (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.openai.gpt-6.2-astra",
+          "name": "GPT-6.2 Astra (US)",
+          "shortName": "GPT-6.2 Astra (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.openai.gpt-6.2-sol",
+          "name": "GPT-6.2 Sol (US)",
+          "shortName": "GPT-6.2 Sol (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.openai.gpt-6.3-astra",
+          "name": "GPT-6.3 Astra (US)",
+          "shortName": "GPT-6.3 Astra (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1050000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
           "id": "pi/us.writer.palmyra-x4-v1:0",
           "name": "Palmyra X4 (US)",
           "shortName": "Palmyra X4 (US)",
@@ -3106,7 +3416,7 @@
           "shortName": "Grok 4.7 (US)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
-          "contextWindow": 500000,
+          "contextWindow": 524288,
           "supportsThinking": true,
           "supportsMinimalReasoning": false
         },
@@ -3114,6 +3424,16 @@
           "id": "pi/us.zai.glm-5.3",
           "name": "GLM-5.3 (US)",
           "shortName": "GLM-5.3 (US)",
+          "description": "amazon-bedrock model via Nexgile Code Backend",
+          "provider": "pi",
+          "contextWindow": 1000000,
+          "supportsThinking": true,
+          "supportsMinimalReasoning": false
+        },
+        {
+          "id": "pi/us.zai.glm-5.4",
+          "name": "GLM-5.4 (US)",
+          "shortName": "GLM-5.4 (US)",
           "description": "amazon-bedrock model via Nexgile Code Backend",
           "provider": "pi",
           "contextWindow": 1000000,
@@ -3195,7 +3515,7 @@
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "amazon-bedrock",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187351,
+      "createdAt": 1797894583274,
       "providerOptions": {
         "bedrock": {
           "region": "us-east-1"
@@ -3216,7 +3536,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "groq",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187768,
+      "createdAt": 1797894583798,
       "baseUrl": "https://api.groq.com/openai/v1"
     },
     {
@@ -3233,7 +3553,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "mistral",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187785,
+      "createdAt": 1797894583836,
       "baseUrl": "https://api.mistral.ai/v1"
     },
     {
@@ -3249,7 +3569,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "deepseek",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187799,
+      "createdAt": 1797894583862,
       "baseUrl": "https://api.deepseek.com"
     },
     {
@@ -3266,7 +3586,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "xai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187810,
+      "createdAt": 1797894583883,
       "baseUrl": "https://api.x.ai/v1"
     },
     {
@@ -3275,14 +3595,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/inkling-2-small",
         "pi/qwen-3.8-27b",
         "pi/gpt-oss-120b"
       ],
-      "defaultModel": "pi/qwen-3.8-27b",
+      "defaultModel": "pi/inkling-2-small",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "cerebras",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187821,
+      "createdAt": 1797894583904,
       "baseUrl": "https://api.cerebras.ai/v1"
     },
     {
@@ -3291,15 +3612,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/glm-5.2",
         "pi/glm-5.3",
-        "pi/glm-5.4"
+        "pi/glm-5.4",
+        "pi/glm-5.3-flash"
       ],
-      "defaultModel": "pi/glm-5.2",
+      "defaultModel": "pi/glm-5.3",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "zai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187833,
+      "createdAt": 1797894583923,
       "baseUrl": "https://api.z.ai/api/coding/paas/v4"
     },
     {
@@ -3308,15 +3629,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/moonshotai/Kimi-K3",
-        "pi/moonshotai/Kimi-K3.1-Pro",
+        "pi/CohereLabs/c4ai-command-a-03-2025",
+        "pi/CohereLabs/c4ai-command-r-plus-08-2024",
         "pi/meta-llama/Llama-3.1-8B-Instruct"
       ],
-      "defaultModel": "pi/moonshotai/Kimi-K3",
+      "defaultModel": "pi/CohereLabs/c4ai-command-a-03-2025",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "huggingface",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187854,
+      "createdAt": 1797894583947,
       "baseUrl": "https://router.huggingface.co/v1"
     },
     {
@@ -3325,15 +3646,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/MiniMax-M2.7-highspeed",
-        "pi/MiniMax-M2.7",
+        "pi/MiniMax-M4-Highspeed",
+        "pi/MiniMax-M4",
         "pi/MiniMax-M3.1-Flash"
       ],
-      "defaultModel": "pi/MiniMax-M2.7-highspeed",
+      "defaultModel": "pi/MiniMax-M4-Highspeed",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "minimax",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187866,
+      "createdAt": 1797894583967,
       "baseUrl": "https://api.minimax.io/anthropic"
     },
     {
@@ -3342,15 +3663,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/MiniMax-M2.7-highspeed",
-        "pi/MiniMax-M2.7",
+        "pi/MiniMax-M4-Highspeed",
+        "pi/MiniMax-M4",
         "pi/MiniMax-M3.1-Flash"
       ],
-      "defaultModel": "pi/MiniMax-M2.7-highspeed",
+      "defaultModel": "pi/MiniMax-M4-Highspeed",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "minimax-cn",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187877,
+      "createdAt": 1797894583996,
       "baseUrl": "https://api.minimaxi.com/anthropic"
     },
     {
@@ -3367,7 +3688,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "kimi-coding",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187888,
+      "createdAt": 1797894584015,
       "baseUrl": "https://api.kimi.com/coding"
     },
     {
@@ -3384,7 +3705,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "moonshotai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187899,
+      "createdAt": 1797894584035,
       "baseUrl": "https://api.moonshot.ai/v1"
     },
     {
@@ -3401,7 +3722,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "moonshotai-cn",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187915,
+      "createdAt": 1797894584056,
       "baseUrl": "https://api.moonshot.cn/v1"
     },
     {
@@ -3418,7 +3739,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "vercel-ai-gateway",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187927,
+      "createdAt": 1797894584075,
       "baseUrl": "https://ai-gateway.vercel.sh"
     },
     {
@@ -3435,7 +3756,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "cloudflare-ai-gateway",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187938,
+      "createdAt": 1797894584099,
       "baseUrl": "https://gateway.ai.cloudflare.com/v1/acc123/gw456"
     },
     {
@@ -3450,7 +3771,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187950,
+      "createdAt": 1797894584127,
       "baseUrl": "https://app.manifest.build/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3468,7 +3789,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187964,
+      "createdAt": 1797894584155,
       "baseUrl": "https://opencode.ai/zen/go/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3482,13 +3803,13 @@
       "models": [
         "pi/moonshotai/Kimi-K3",
         "pi/moonshotai/Kimi-K3.1-Pro",
-        "pi/deepseek-ai/DeepSeek-V4-Flash-0731"
+        "pi/openai/gpt-oss-120b"
       ],
       "defaultModel": "pi/moonshotai/Kimi-K3",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "baseten",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187987,
+      "createdAt": 1797894584184,
       "providerPreset": "baseten"
     },
     {
@@ -3497,15 +3818,15 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
         "pi/accounts/fireworks/routers/kimi-fast-latest",
-        "pi/accounts/fireworks/routers/kimi-k3-fast",
-        "pi/accounts/fireworks/models/hy4-flash"
+        "pi/accounts/fireworks/routers/nemotron-lightning-3p5-30b-a3b-spot"
       ],
-      "defaultModel": "pi/accounts/fireworks/routers/kimi-fast-latest",
+      "defaultModel": "pi/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "fireworks",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352187998,
+      "createdAt": 1797894584207,
       "providerPreset": "fireworks"
     },
     {
@@ -3514,13 +3835,13 @@
       "providerType": "pi",
       "authType": "environment",
       "models": [
-        "pi/gemini-2.5-pro"
+        "pi/gemini-4-neon"
       ],
-      "defaultModel": "pi/gemini-2.5-pro",
+      "defaultModel": "pi/gemini-4-neon",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "google-vertex",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188008,
+      "createdAt": 1797894584236,
       "providerPreset": "vertex",
       "vertex": {
         "family": "gemini",
@@ -3555,7 +3876,7 @@
       "defaultModel": "claude-opus-5-5",
       "modelSelectionMode": "userDefined3Tier",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188028,
+      "createdAt": 1797894584265,
       "providerPreset": "vertex",
       "vertex": {
         "family": "claude",
@@ -3570,13 +3891,13 @@
       "providerType": "pi_compat",
       "authType": "api_key_with_endpoint",
       "models": [
-        "claude-sonnet-5"
+        "claude-sonnet-5-6"
       ],
-      "defaultModel": "claude-sonnet-5",
+      "defaultModel": "claude-sonnet-5-6",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188031,
+      "createdAt": 1797894584269,
       "baseUrl": "http://localhost:4000/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3595,7 +3916,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188045,
+      "createdAt": 1797894584304,
       "baseUrl": "http://localhost:1234/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3633,7 +3954,7 @@
           "contextWindow": 200000,
           "supportsImages": true,
           "supportsThinking": true,
-          "maxOutputTokens": 8192,
+          "maxOutputTokens": 64000,
           "pricing": {
             "input": 1,
             "output": 5,
@@ -3645,7 +3966,7 @@
       "defaultModel": "claude-opus-5-5",
       "modelSelectionMode": "userDefined3Tier",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188065,
+      "createdAt": 1797894584332,
       "providerPreset": "microsoft-foundry",
       "foundry": {
         "resource": "regression-foundry",
@@ -3664,7 +3985,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188069,
+      "createdAt": 1797894584341,
       "baseUrl": "https://api.poe.com/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3714,7 +4035,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188082,
+      "createdAt": 1797894584371,
       "providerPreset": "qwen-code",
       "baseUrl": "https://portal.qwen.ai/v1",
       "customEndpoint": {
@@ -3728,13 +4049,13 @@
       "providerType": "pi_compat",
       "authType": "api_key_with_endpoint",
       "models": [
-        "anthropic/claude-sonnet-5"
+        "anthropic/claude-sonnet-5-6"
       ],
-      "defaultModel": "anthropic/claude-sonnet-5",
+      "defaultModel": "anthropic/claude-sonnet-5-6",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188099,
+      "createdAt": 1797894584405,
       "baseUrl": "https://router.requesty.ai/v1",
       "customEndpoint": {
         "api": "openai-completions",
@@ -3752,54 +4073,56 @@
       "authType": "api_key_with_endpoint",
       "models": [
         {
-          "id": "Meta-Llama-3.1-8B-Instruct",
-          "name": "Meta-Llama-3.1-8B-Instruct",
-          "shortName": "Meta-Llama-3.1-8B-Instruct",
+          "id": "MiniMax-M3.1-Flash",
+          "name": "MiniMax-M3.1-Flash",
+          "shortName": "MiniMax-M3.1-Flash",
           "description": "",
           "provider": "pi",
-          "contextWindow": 16384,
-          "supportsImages": false,
-          "maxOutputTokens": 8192,
+          "contextWindow": 1048576,
+          "supportsImages": true,
+          "maxOutputTokens": 65536,
           "pricing": {
-            "input": 0.1,
-            "output": 0.2
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0.03
           }
         },
         {
-          "id": "Meta-Llama-3.3-70B-Instruct",
-          "name": "Meta-Llama-3.3-70B-Instruct",
-          "shortName": "Meta-Llama-3.3-70B-Instruct",
+          "id": "GLM-5.3",
+          "name": "GLM-5.3",
+          "shortName": "GLM-5.3",
+          "description": "",
+          "provider": "pi",
+          "contextWindow": 1048576,
+          "supportsImages": false,
+          "supportsThinking": true,
+          "maxOutputTokens": 65536,
+          "pricing": {
+            "input": 2.8,
+            "output": 8.8,
+            "cacheRead": 0.14
+          }
+        },
+        {
+          "id": "gpt-oss-120b",
+          "name": "gpt-oss-120b",
+          "shortName": "gpt-oss-120b",
           "description": "",
           "provider": "pi",
           "contextWindow": 131072,
           "supportsImages": false,
-          "maxOutputTokens": 3072,
+          "maxOutputTokens": 32768,
           "pricing": {
-            "input": 0.6,
-            "output": 1.2
-          }
-        },
-        {
-          "id": "DeepSeek-R1",
-          "name": "DeepSeek-R1",
-          "shortName": "DeepSeek-R1",
-          "description": "",
-          "provider": "pi",
-          "contextWindow": 32768,
-          "supportsImages": false,
-          "supportsThinking": true,
-          "maxOutputTokens": 8192,
-          "pricing": {
-            "input": 5,
-            "output": 7
+            "input": 0.22,
+            "output": 0.59
           }
         }
       ],
-      "defaultModel": "Meta-Llama-3.1-8B-Instruct",
+      "defaultModel": "MiniMax-M3.1-Flash",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188119,
+      "createdAt": 1797894584454,
       "baseUrl": "https://api.sambanova.ai/v1",
       "customEndpoint": {
         "api": "openai-completions"
@@ -3818,7 +4141,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188133,
+      "createdAt": 1797894584486,
       "baseUrl": "https://api.getunbound.ai/v1",
       "customEndpoint": {
         "api": "openai-completions",
@@ -3842,7 +4165,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "anthropic",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188146,
+      "createdAt": 1797894584517,
       "baseUrl": "https://llm.regression.example/v1",
       "customEndpoint": {
         "api": "anthropic-messages"
@@ -3860,7 +4183,7 @@
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai",
       "midStreamBehavior": "steer",
-      "createdAt": 1794352188159,
+      "createdAt": 1797894584552,
       "baseUrl": "https://llm.regression.example/v1",
       "customEndpoint": {
         "api": "openai-completions"

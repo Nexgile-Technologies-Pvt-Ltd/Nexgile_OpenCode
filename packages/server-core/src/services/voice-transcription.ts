@@ -3,7 +3,7 @@
  *
  * The words are transcribed by one of the user's own model connections, through the speech
  * service its provider offers on the same key (`speechRouteFor`):
- * - OpenAI-style `POST …/audio/transcriptions` (multipart `file`, `model`, `language`): OpenAI,
+ * - OpenAI-style `POST …/audio/transcriptions` (multipart `file`, `model`, a language hint): OpenAI,
  *   Groq, OpenRouter, Mistral, z.ai, and any custom OpenAI-compatible endpoint (a gateway, a local
  *   Whisper server);
  * - DeepSeek's `POST /v1/tools/asr` (multipart `file` only; 16-bit WAV, 120 s at most);
@@ -70,8 +70,10 @@ export interface SpeechRoute {
   model: string
   format: VoiceAudioFormat
   maxSeconds?: number
-  /** Whether the request takes a `language` field. */
+  /** Whether the request takes a language hint. */
   language: boolean
+  /** The form field of that hint when it is not `language` (gpt-transcribe takes a list). */
+  languageField?: string
   /** Whether the request takes `response_format=json` (z.ai's GLM-ASR documents none). */
   responseFormat?: boolean
   headers?: Record<string, string>
@@ -116,13 +118,16 @@ function originOf(url: string): string | null {
   }
 }
 
-/** The Gemini model that listens: a Flash model of the connection's, else any Gemini one. */
+/** Gemini's fast models: Flash, and Helium and Hydrogen in Gemini 4 (every one hears audio). */
+const GEMINI_FAST = /flash(?!-lite)|helium|hydrogen/i
+
+/** The Gemini model that listens: a fast model of the connection's, else any Gemini one. */
 function geminiListener(connection: LlmConnection): string | null {
   const ids = [connection.defaultModel, ...(connection.models ?? []).map(m => typeof m === 'string' ? m : m.id)]
     .filter((id): id is string => !!id)
     .map(id => id.startsWith('pi/') ? id.slice(3) : id)
     .filter(id => id.toLowerCase().startsWith('gemini'))
-  return ids.find(id => /flash(?!-lite)/i.test(id)) ?? ids.find(id => /flash/i.test(id)) ?? ids[0] ?? null
+  return ids.find(id => GEMINI_FAST.test(id)) ?? ids.find(id => /flash/i.test(id)) ?? ids[0] ?? null
 }
 
 /**
@@ -155,7 +160,9 @@ export function speechRouteFor(connection: LlmConnection): SpeechRoute | null {
     case 'openai':
     case 'openai-eu':
     case 'openai-us':
-      return { protocol: 'openai-transcriptions', url: `${base}/audio/transcriptions`, model: 'gpt-4o-mini-transcribe', format: 'webm', language: true, responseFormat: true }
+      // https://developers.openai.com/api/docs/guides/speech-to-text: gpt-transcribe replaces whisper-1 and
+      // the gpt-4o transcription models (shut down 2027-02-26) and takes `languages`, not `language`
+      return { protocol: 'openai-transcriptions', url: `${base}/audio/transcriptions`, model: 'gpt-transcribe', format: 'webm', language: true, languageField: 'languages[]', responseFormat: true }
     case 'groq':
       return { protocol: 'openai-transcriptions', url: `${base}/audio/transcriptions`, model: 'whisper-large-v3-turbo', format: 'webm', language: true, responseFormat: true }
     case 'deepseek':
@@ -273,7 +280,7 @@ function buildRequest(route: SpeechRoute, audio: Buffer, mimeType: string, langu
   } else {
     form.append('file', file, fileName)
     form.append('model', route.model)
-    if (language && route.language) form.append('language', language)
+    if (language && route.language) form.append(route.languageField ?? 'language', language)
     if (route.responseFormat) form.append('response_format', 'json')
   }
   return { url: route.url, init: { method: 'POST', headers, body: form } }

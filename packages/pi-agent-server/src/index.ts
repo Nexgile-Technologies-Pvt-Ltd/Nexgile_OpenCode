@@ -71,6 +71,7 @@ import { resolvePiModel, isDeniedMiniModelId, isModelUsableWithAuth } from './mo
 import {
   connectionPiProvider,
   hasCustomEndpoint,
+  hideBlockedProviders,
   pickCustomEndpointUtilityModel,
   sessionModelProviderError,
   syncPiCredentialStore,
@@ -635,6 +636,7 @@ async function createAuthenticatedRuntime(): Promise<{
         modelsPath: null,
         modelsStore: new InMemoryModelsStore(),
       });
+      hideBlockedProviders(modelRuntime, credentials);
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a

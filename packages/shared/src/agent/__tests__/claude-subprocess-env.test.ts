@@ -143,7 +143,11 @@ describe('buildClaudeSubprocessEnv', () => {
     for (let at = bytes.indexOf(prefix); at !== -1; at = bytes.indexOf(prefix, at + prefix.length)) {
       let end = at + prefix.length;
       while (end < bytes.length && isNameByte(bytes[end]!)) end++;
-      if (end > at + prefix.length) names.add(bytes.toString('latin1', at, end));
+      // Newer builds store the names back to back, with nothing between them: one ends where the next begins
+      const name = bytes.toString('latin1', at, end);
+      const next = name.indexOf('CLAUDE_', prefix.length);
+      const only = next === -1 ? name : name.slice(0, next);
+      if (only.length > prefix.length) names.add(only);
     }
     const switches = [...names].filter((name) => !CLI_FEATURE_FLAGS.includes(name));
     expect(switches).toContain('CLAUDE_CODE_USE_BEDROCK');

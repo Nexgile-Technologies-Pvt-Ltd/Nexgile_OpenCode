@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE } from '../../packages/shared/src/config/cloudflare-gateway.ts'
 import { checkCloudEndpointUrl } from '../../packages/shared/src/config/cloud-endpoint-url.ts'
-import { PROVIDER_CATALOG, QWEN_CODE_DEFAULT_BASE_URL, VERTEX_REGIONS } from '../../packages/shared/src/config/provider-catalog.ts'
+import { PROVIDER_CATALOG, QWEN_CODE_DEFAULT_BASE_URL, VERTEX_REGIONS, vertexHost } from '../../packages/shared/src/config/provider-catalog.ts'
 import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '../../packages/shared/src/config/provider-presets.ts'
 
 export const PROVIDER_HOSTS_FILE = join(dirname(fileURLToPath(import.meta.url)), '../../infra/runner/security/provider-hosts.json')
@@ -81,7 +81,7 @@ export function providerHosts(): string[] {
     add(`bedrock.${region}.amazonaws.com`)
   }
   add('aiplatform.googleapis.com')
-  for (const region of VERTEX_REGIONS) if (region !== 'global') add(`${region}-aiplatform.googleapis.com`)
+  for (const region of VERTEX_REGIONS) add(vertexHost(region)!)
   for (const host of EXTRA_PROVIDER_HOSTS) add(host)
   const sortKey = (host: string) => host.replace(/^\*\./, '')
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

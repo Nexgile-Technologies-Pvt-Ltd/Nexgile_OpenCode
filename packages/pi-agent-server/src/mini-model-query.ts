@@ -28,7 +28,7 @@ export async function queryMiniModel(
   runQuery: (model: string) => Promise<string>,
 ): Promise<LLMQueryResult> {
   const fallbackCandidates = [
-    'pi/gpt-5-mini',
+    'pi/gpt-6-luna',
     options.miniModel,
     getDefaultSummarizationModel(),
     options.sessionModel,

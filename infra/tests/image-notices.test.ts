@@ -102,7 +102,7 @@ describe('the Dockerfile rules on fixtures', () => {
 })
 
 describe('the built-image rules on fixtures', () => {
-  const list = renderThirdPartyList([{ name: '@anthropic-ai/claude-agent-sdk', version: '0.3.321', licence: 'SEE LICENSE IN README.md', source: 'resource', texts: [{ file: 'README.md', text: 'Terms' }] }], { intro: ['Intro'] })
+  const list = renderThirdPartyList([{ name: '@anthropic-ai/claude-agent-sdk', version: '0.3.354', licence: 'SEE LICENSE IN README.md', source: 'resource', texts: [{ file: 'README.md', text: 'Terms' }] }], { intro: ['Intro'] })
     + '\n' + '='.repeat(80) + '\nDebian packages: 2\n' + '='.repeat(80) + '\n\nbase-files 13.8: /usr/share/doc/base-files/copyright\ntini 0.19.0-3: /usr/share/doc/tini/copyright\n'
   const files = { ...repository, 'THIRD_PARTY_LICENSES.txt': list }
 

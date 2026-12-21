@@ -49,8 +49,9 @@ describe('ResponsesApiSearchProvider', () => {
     const results = await provider.search('craft agent', 5);
 
     expect(calledUrl).toBe('https://api.openai.com/v1/responses');
-    expect(calledBody.model).toBe('gpt-4o-mini');
+    expect(calledBody.model).toBe('gpt-6-luna');
     expect(calledBody.tools).toEqual([{ type: 'web_search' }]);
+    expect(calledBody.reasoning).toEqual({ effort: 'low' });
     expect(calledHeaders['Authorization']).toBe('Bearer sk-test');
 
     expect(results).toHaveLength(2);
@@ -90,7 +91,7 @@ describe('ResponsesApiSearchProvider', () => {
     const provider = new ResponsesApiSearchProvider({
       apiBase: 'https://openrouter.ai/api/v1',
       apiKey: 'sk-or-test',
-      model: 'openai/gpt-4o-mini',
+      model: 'openai/gpt-6-luna',
     });
 
     expect(provider.name).toBe('OpenRouter');
@@ -98,7 +99,7 @@ describe('ResponsesApiSearchProvider', () => {
     const results = await provider.search('test', 5);
 
     expect(calledUrl).toBe('https://openrouter.ai/api/v1/responses');
-    expect(calledBody.model).toBe('openai/gpt-4o-mini');
+    expect(calledBody.model).toBe('openai/gpt-6-luna');
     expect(results).toHaveLength(1);
   });
 

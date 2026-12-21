@@ -106,7 +106,7 @@ Use cases for parallel calls:
 call_llm({
   prompt: "Summarize the main functionality",
   attachments: ["/src/auth/handler.ts"],
-  model: "claude-haiku-4-5-20251001"
+  model: "claude-haiku-5-5"
 })
 ```
 
@@ -153,7 +153,7 @@ call_llm({
 call_llm({
   prompt: "Analyze this algorithm for edge cases and potential bugs",
   attachments: ["/src/sorting.ts"],
-  model: "claude-sonnet-4-6",
+  model: "claude-sonnet-5-6",
   thinking: true,
   thinkingBudget: 15000
 })
@@ -165,7 +165,7 @@ call_llm({
 call_llm({
   prompt: "Describe the UI issues in this screenshot",
   attachments: ["/screenshots/bug-report.png"],
-  model: "claude-sonnet-4-6"
+  model: "claude-sonnet-5-6"
 })
 ```
 

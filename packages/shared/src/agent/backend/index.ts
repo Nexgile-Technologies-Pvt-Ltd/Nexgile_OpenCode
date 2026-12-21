@@ -17,7 +17,7 @@
  * const agent = createAgent({
  *   provider: 'anthropic',
  *   workspace: myWorkspace,
- *   model: 'claude-sonnet-4-6',
+ *   model: 'claude-sonnet-5-6',
  * });
  *
  * for await (const event of agent.chat('Hello')) {

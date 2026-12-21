@@ -89,7 +89,7 @@ describe('providerBaseUrlOverride (OpenAI EU / US, PRV-05)', () => {
   it('moves the openai models to the region in the registry, and back when removed', async () => {
     const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
     const registry = new ModelRegistry(runtime);
-    // gpt-4o: Pi SDK 1.6.1 retired gpt-4 from its OpenAI registry
+    // gpt-4o: the Pi SDK retired gpt-4 from its OpenAI registry in 1.6.1
     expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://api.openai.com/v1');
     registry.registerProvider('openai', { baseUrl: 'https://eu.api.openai.com/v1' });
     expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://eu.api.openai.com/v1');
@@ -130,13 +130,13 @@ describe('Gemini on Vertex AI in the cloud (RUN-23)', () => {
     const registry = new ModelRegistry(runtime);
     const [override] = providerEndpointOverrides('google-vertex', location, undefined);
     registry.registerProvider(override!.provider, override!.config);
-    const model = registry.find('google-vertex', 'gemini-2.5-flash');
+    const model = registry.find('google-vertex', 'gemini-4-neon');
     expect(model?.baseUrl).toBe(location);
     await (runtime as unknown as { streamSimple: Function })
       .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0 })
       .result();
 
-    expect(seen[0]?.url).toBe(`${location}/publishers/google/models/gemini-2.5-flash:streamGenerateContent?alt=sse`);
+    expect(seen[0]?.url).toBe(`${location}/publishers/google/models/gemini-4-neon:streamGenerateContent?alt=sse`);
     expect(seen[0]?.key).toBe('nxkp_token');
     expect(seen[0]?.auth).toBeNull();
   });

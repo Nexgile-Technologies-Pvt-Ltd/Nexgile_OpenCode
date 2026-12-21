@@ -51,7 +51,7 @@ in the code the runner loads resolves from the production install
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
-| Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
+| Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
 | Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI

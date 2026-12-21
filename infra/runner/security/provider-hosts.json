@@ -3,7 +3,9 @@
   "hosts": [
     "africa-south1-aiplatform.googleapis.com",
     "ai-gateway.vercel.sh",
+    "aiplatform.eu.rep.googleapis.com",
     "aiplatform.googleapis.com",
+    "aiplatform.us.rep.googleapis.com",
     "api.anthropic.com",
     "api.cerebras.ai",
     "api.deepseek.com",

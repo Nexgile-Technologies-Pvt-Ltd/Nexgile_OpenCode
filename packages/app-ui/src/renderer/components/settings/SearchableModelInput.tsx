@@ -45,7 +45,7 @@ export function SearchableModelInput({
   value,
   onChange,
   onBlur,
-  placeholder = 'e.g., claude-sonnet-4-6',
+  placeholder = 'e.g., claude-sonnet-5-6',
   models,
   isLoading,
   onFetchModels,

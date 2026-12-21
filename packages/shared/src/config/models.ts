@@ -14,6 +14,7 @@
 // Must stay in sync with BEDROCK_MODEL_MAP in llm-connections.ts.
 const BEDROCK_TO_BARE: Record<string, string> = {
   // US inference profile IDs (primary)
+  'us.anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'us.anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'us.anthropic.claude-opus-5': 'claude-opus-5',
   'us.anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -23,6 +24,7 @@ const BEDROCK_TO_BARE: Record<string, string> = {
   'us.anthropic.claude-opus-4-7': 'claude-opus-4-7',
   // Compatibility alias for an earlier incorrect 4.7 mapping.
   'us.anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'us.anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'us.anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'us.anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'us.anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -49,6 +51,7 @@ const BEDROCK_TO_BARE: Record<string, string> = {
   'eu.anthropic.claude-opus-4-5-20251101-v1:0': 'claude-opus-4-5-20251101',
   'eu.anthropic.claude-sonnet-4-5-20250929-v1:0': 'claude-sonnet-4-5-20250929',
   // Global inference profile IDs
+  'global.anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'global.anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'global.anthropic.claude-opus-5': 'claude-opus-5',
   'global.anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -57,6 +60,7 @@ const BEDROCK_TO_BARE: Record<string, string> = {
   'global.anthropic.claude-fable-5': 'claude-fable-5',
   'global.anthropic.claude-opus-4-7': 'claude-opus-4-7',
   'global.anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'global.anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'global.anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'global.anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'global.anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -64,6 +68,7 @@ const BEDROCK_TO_BARE: Record<string, string> = {
   'global.anthropic.claude-haiku-4-5-20251001-v1:0': 'claude-haiku-4-5-20251001',
   'global.anthropic.claude-opus-4-6-v1': 'claude-opus-4-6',
   // Base IDs (no region prefix)
+  'anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'anthropic.claude-opus-5': 'claude-opus-5',
   'anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -72,6 +77,7 @@ const BEDROCK_TO_BARE: Record<string, string> = {
   'anthropic.claude-fable-5': 'claude-fable-5',
   'anthropic.claude-opus-4-7': 'claude-opus-4-7',
   'anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -151,7 +157,7 @@ export interface ModelDefinition {
   supportsImages?: boolean;
   /**
    * Adaptive thinking is always on and the Messages API rejects
-   * `thinking: { type: 'disabled' }` (Fable/Mythos, the 5.5 family). Thinking depth is
+   * `thinking: { type: 'disabled' }` (Fable/Mythos, Claude 5.5 and later). Thinking depth is
    * steered with `effort` only; see isAdaptiveThinkingAlwaysOnModel().
    */
   thinkingAlwaysOn?: boolean;
@@ -182,17 +188,29 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
   // Anthropic Claude Models
   // ----------------------------------------
   {
-    id: 'claude-opus-5-5',
-    name: 'Opus 5.5',
+    id: 'claude-opus-5-6',
+    name: 'Opus 5.6',
     // First 'Opus' entry: findModelIdByShortName('Opus') resolves to it, which
     // makes it DEFAULT_MODEL for new Anthropic connections. Existing connections
-    // keep their pinned model - nothing migrates to 5.5.
+    // keep their pinned model - nothing migrates to 5.6. Accounts where the model
+    // is off (Opus 5.6 needs 30-day data retention) get the first model /v1/models
+    // lists for them instead (drivers/anthropic.ts).
     shortName: 'Opus',
     description: 'Most capable for complex work',
     descriptionKey: 'model.opusDesc',
     provider: 'anthropic',
     contextWindow: 1_000_000,
-    // The API returns 400 for `thinking: { type: 'disabled' }` on Opus 5.5.
+    // The API returns 400 for `thinking: { type: 'disabled' }` since Opus 5.5.
+    thinkingAlwaysOn: true,
+  },
+  {
+    id: 'claude-opus-5-5',
+    name: 'Opus 5.5',
+    shortName: 'Opus',
+    description: 'Previous Opus generation',
+    descriptionKey: 'model.opusDesc',
+    provider: 'anthropic',
+    contextWindow: 1_000_000,
     thinkingAlwaysOn: true,
   },
   {
@@ -239,11 +257,21 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
     contextWindow: 200_000,
   },
   {
-    id: 'claude-sonnet-5-5',
-    name: 'Sonnet 5.5',
+    id: 'claude-sonnet-5-6',
+    name: 'Sonnet 5.6',
     // First 'Sonnet' entry: findModelIdByShortName('Sonnet') resolves to it.
     shortName: 'Sonnet',
     description: 'Best combination of speed and intelligence',
+    descriptionKey: 'model.sonnetDesc',
+    provider: 'anthropic',
+    contextWindow: 1_000_000,
+    thinkingAlwaysOn: true,
+  },
+  {
+    id: 'claude-sonnet-5-5',
+    name: 'Sonnet 5.5',
+    shortName: 'Sonnet',
+    description: 'Previous Sonnet generation',
     descriptionKey: 'model.sonnetDesc',
     provider: 'anthropic',
     contextWindow: 1_000_000,
@@ -488,7 +516,7 @@ export function isClaudeModel(modelId: string): boolean {
 
 /**
  * Models where adaptive thinking is ALWAYS ON and `thinking: { type: 'disabled' }`
- * is rejected by the Messages API (Claude Fable 5 / 5.1 / 5.2, Mythos, the 5.5 family).
+ * is rejected by the Messages API (Claude Fable 5 / 5.1 / 5.2, Mythos, Claude 5.5 and 5.6).
  * Callers must use adaptive thinking + the `effort` parameter to control depth on
  * these models — there is no way to turn thinking off. Opus 5 and earlier,
  * Sonnet and Haiku still accept `disabled`.
@@ -496,16 +524,17 @@ export function isClaudeModel(modelId: string): boolean {
  * Source of truth is the registry flag `thinkingAlwaysOn`, resolved for bare,
  * pi/-prefixed and Bedrock-native id forms (mapped or region-prefixed). A pattern
  * fallback covers ids that are not registered: the Fable/Mythos family (e.g.
- * limited-availability Mythos snapshots) and any other Opus/Sonnet/Haiku 5.5 variant, such as
- * a dated snapshot listed by /v1/models or a provider-prefixed id — the whole 5.5
- * family rejects `disabled`, so erring towards adaptive + low is always safe.
+ * limited-availability Mythos snapshots) and any other Opus/Sonnet/Haiku 5.5+ variant, such as
+ * a dated snapshot listed by /v1/models, a provider-prefixed id or the dotted spelling of
+ * gateways (`claude-opus-5.6`). Every Claude released since 5.5 takes adaptive thinking, so
+ * erring towards adaptive + low is always safe.
  */
 export function isAdaptiveThinkingAlwaysOnModel(modelId: string): boolean {
   const bare = modelId.startsWith('pi/') ? modelId.slice(3) : modelId;
   const known = getModelById(bare)
     ?? MODEL_REGISTRY.find(m => m.thinkingAlwaysOn && bare.endsWith(`.${m.id}`));
   if (known?.thinkingAlwaysOn !== undefined) return known.thinkingAlwaysOn;
-  return /claude-(fable|mythos)|claude-(opus|sonnet|haiku)-5-5\b/i.test(modelId);
+  return /claude-(fable|mythos)|claude-(opus|sonnet|haiku)-5[-.][5-9]\b/i.test(modelId);
 }
 
 

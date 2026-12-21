@@ -36,7 +36,7 @@ restart.
 name: Code reviewer
 description: Reviews changes for bugs
 icon: "🔍"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: [read, shell, "@github"]
 permissions:
   mode: ask

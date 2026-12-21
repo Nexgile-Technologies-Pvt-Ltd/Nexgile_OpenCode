@@ -1370,7 +1370,8 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   (`src/key-proxy/token-sources.ts`: Google's JWT bearer grant, signed with the key, sent only to
   `https://oauth2.googleapis.com/token`; one token per connection and key, minted again 5 minutes before it expires).
   The grant is a `bearer` one on the project's location (`https://<region>-aiplatform.googleapis.com/v1/projects/<p>/
-  locations/<region>`, `aiplatform.googleapis.com` for `global`) alone. Gemini (Pi): the Pi server's `google-vertex`
+  locations/<region>`, `aiplatform.googleapis.com` for `global`, `aiplatform.us.rep.googleapis.com` and
+  `aiplatform.eu.rep.googleapis.com` for `us` and `eu`) alone. Gemini (Pi): the Pi server's `google-vertex`
   provider gets that location as its base URL and the token as its API key (`x-goog-api-key`), which the proxy swaps
   for the access token. Claude: `ANTHROPIC_VERTEX_BASE_URL` is the proxy's address for the host,
   `CLAUDE_CODE_SKIP_VERTEX_AUTH=1`, and `ANTHROPIC_CUSTOM_HEADERS` carries `Authorization: Bearer <token>`. No key file

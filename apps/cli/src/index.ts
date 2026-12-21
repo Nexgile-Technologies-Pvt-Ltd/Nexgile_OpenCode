@@ -617,7 +617,7 @@ async function setupLlmConnection(
     setupPayload.customEndpoint = {
       api: provider === 'anthropic' ? 'anthropic-messages' : 'openai-completions',
     }
-    setupPayload.defaultModel = provider === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-4o'
+    setupPayload.defaultModel = provider === 'anthropic' ? 'claude-sonnet-5-6' : 'gpt-6.2-sol'
   } else if (provider === 'anthropic') {
     providerType = 'anthropic'
     authType = 'api_key'
@@ -1145,7 +1145,7 @@ export function getValidateSteps(): ValidateStep[] {
             credential: key,
             baseUrl: ctx.baseUrl,
             customEndpoint: { api: isAnthropicApi ? 'anthropic-messages' : 'openai-completions' },
-            defaultModel: isAnthropicApi ? 'claude-sonnet-4-6' : 'gpt-4o',
+            defaultModel: isAnthropicApi ? 'claude-sonnet-5-6' : 'gpt-6.2-sol',
           }) as { success: boolean; error?: string }
           if (!result?.success) return `setup failed: ${result?.error ?? 'unknown'}`
           await client.invoke('LLM_Connection:setDefault', slug)
@@ -1995,9 +1995,9 @@ Examples:
   nexgile-cli run "What files are in the current directory?"
   nexgile-cli run --source github "List open PRs"
   nexgile-cli run --workspace-dir ./project "Summarize the README"
-  nexgile-cli run --provider openai --model gpt-4o "Summarize this repo"
+  nexgile-cli run --provider openai --model gpt-6.2-sol "Summarize this repo"
   OPENAI_API_KEY=sk-... nexgile-cli run --provider openai "Hello"
-  GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-2.0-flash "Hello"
+  GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-helium "Hello"
   DEEPSEEK_API_KEY=sk-... nexgile-cli run --provider deepseek --model deepseek-flash "Hello"
   echo "Analyze this code" | nexgile-cli run
   nexgile-cli ping

@@ -8,7 +8,11 @@
 
 import type { WebSearchProvider, WebSearchResult } from '../types.ts';
 
-const GROUNDING_MODEL = 'gemini-2.5-flash';
+/**
+ * Google's replacement for gemini-2.5-flash, which now only redirects here. Grounding needs a paid-tier
+ * key on every Gemini 3 and newer model; on a free-tier key the call fails and DuckDuckGo answers.
+ */
+const GROUNDING_MODEL = 'gemini-3.5-flash-lite';
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 interface GroundingChunk {

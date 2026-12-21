@@ -14,6 +14,7 @@ import { getAllPiModels, getPiModelsForAuthProvider } from '../../shared/src/con
 import { getDefaultModelForConnection, registerPiModelResolver } from '../../shared/src/config/llm-connections.ts';
 import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
 import { buildCustomEndpointModelDef, type CustomEndpointApi } from './custom-endpoint-models.ts';
+import { resolvePiModel } from './model-resolution.ts';
 
 const REPLY = 'Hello from the provider.';
 
@@ -91,7 +92,7 @@ const KEPT: KeptProvider[] = [
 /** Presets that are custom endpoints (OpenAI or Anthropic compatible), registered as the subprocess does. */
 const KEPT_CUSTOM: Array<{ label: string; baseUrl: string; api: CustomEndpointApi; model: string }> = [
   { label: 'Manifest', baseUrl: 'https://app.manifest.build/v1', api: 'openai-completions', model: 'auto' },
-  { label: 'OpenCode Go', baseUrl: 'https://opencode.ai/zen/go/v1', api: 'openai-completions', model: 'kimi-k2.6' },
+  { label: 'OpenCode Go', baseUrl: 'https://opencode.ai/zen/go/v1', api: 'openai-completions', model: 'kimi-k3.1-pro' },
   { label: 'Anthropic-compatible endpoint', baseUrl: 'https://llm.example.com', api: 'anthropic-messages', model: 'claude-opus-5-5' },
 ];
 
@@ -137,7 +138,8 @@ describe('kept providers chat through the Pi SDK (PRV-05)', () => {
       const registry = new ModelRegistry(runtime);
       const override = providerBaseUrlOverride(toPiProviderId(kept.provider), kept.baseUrl);
       if (override) registry.registerProvider(override.provider, { baseUrl: override.baseUrl });
-      const model = registry.find(toPiProviderId(kept.provider), defaultModel);
+      // As the subprocess resolves it: Copilot's default is not in the Pi catalog yet (config/pi-catalog-additions.ts)
+      const model = resolvePiModel(registry, defaultModel, toPiProviderId(kept.provider), false);
       expect(model).toBeDefined();
       const message = await (runtime as unknown as { streamSimple: Function })
         .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0 })
@@ -172,9 +174,11 @@ describe('kept providers chat through the Pi SDK (PRV-05)', () => {
       const model = registry.find('custom-endpoint', kept.model);
       expect(model).toBeDefined();
       const message = await (runtime as unknown as { streamSimple: Function })
-        .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0 })
+        .streamSimple(model, { messages: [{ role: 'user', content: 'hi', timestamp: Date.now() }] }, { maxRetries: 0, sessionId: 'session-1' })
         .result();
       expect(seen[0]!.url.startsWith(kept.baseUrl)).toBe(true);
+      // OpenCode Go answers 400 MissingSessionID without it; no other endpoint is told the session
+      expect(seen[0]!.headers.get('x-opencode-session')).toBe(kept.label === 'OpenCode Go' ? 'session-1' : null);
       expect([...seen[0]!.headers.values()].some(value => value.includes('custom-key'))).toBe(true);
       expect(message.errorMessage).toBeUndefined();
       expect((message.content as Array<{ type: string; text?: string }>).filter(part => part.type === 'text').map(part => part.text).join('')).toBe(REPLY);

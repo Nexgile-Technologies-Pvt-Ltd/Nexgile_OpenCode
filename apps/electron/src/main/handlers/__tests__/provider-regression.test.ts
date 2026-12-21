@@ -169,7 +169,7 @@ async function catalogSubmit(provider: CatalogProvider, vertexFamily?: 'gemini' 
   const staticModels = provider.models.kind === 'static' ? provider.models.models.map(m => m.id)
     : provider.models.kind === 'pi' ? [...new Set(await tierModels(provider.piAuthProvider ?? provider.id))] : []
   const models = provider.route === 'vertex'
-    ? (vertexFamily === 'claude' ? ['claude-opus-5-5'] : ['gemini-2.5-pro'])
+    ? (vertexFamily === 'claude' ? ['claude-opus-5-5'] : ['gemini-4-neon'])
     : staticModels.length > 0 ? staticModels.slice(0, 3) : [provider.models.kind === 'fetch' && provider.models.defaultModelId ? provider.models.defaultModelId : 'regression-model']
   const isOpenAiCompat = provider.route === 'openai-compat' || provider.route === 'qwen-code'
   return {
@@ -534,6 +534,21 @@ describe('saved connections (PRV-08)', () => {
       }
     }
     }, 30_000)
+
+  it('lose only the models the catalog has dropped, and keep a default that works', () => {
+    const base = { providerType: 'pi', authType: 'api_key', modelSelectionMode: 'userDefined3Tier', createdAt: 1 } as const
+    const { loaded } = loadInFreshApp([
+      // Gone from the Pi catalog in 1.11: Gemini 2.5 on Vertex AI, GPT-5 mini and nano on OpenAI
+      { ...base, slug: 'openai', name: 'OpenAI', piAuthProvider: 'openai', models: ['pi/gpt-5-mini', 'pi/gpt-5.5', 'pi/gpt-5-nano'], defaultModel: 'pi/gpt-5-mini' },
+      { ...base, slug: 'vertex', name: 'Vertex', piAuthProvider: 'google-vertex', vertex: { family: 'gemini', projectId: 'p', region: 'global' }, models: ['pi/gemini-2.5-pro'], defaultModel: 'pi/gemini-2.5-pro' },
+    ] as LlmConnection[])
+    expect(loaded[0]).toMatchObject({ models: ['pi/gpt-5.5'], defaultModel: 'pi/gpt-5.5' })
+    // Nothing of the list is left: the provider's current models and default take its place
+    expect(loaded[1]!.models!.length).toBeGreaterThan(1)
+    expect(loaded[1]!.defaultModel).toBe('pi/gemini-4-neon')
+    // A chat still on the retired model runs on the connection's default
+    expect(resolveModelForProvider('pi', 'pi/gpt-5-nano', loaded[0]!)).toBe('pi/gpt-5.5')
+  }, 30_000)
 })
 
 // ---------------------------------------------------------------------------

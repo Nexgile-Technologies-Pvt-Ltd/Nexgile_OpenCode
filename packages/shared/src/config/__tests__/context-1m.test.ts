@@ -124,11 +124,12 @@ describe('the effort control (COW-04)', () => {
     expect(en['chat.modelPicker.context1M']).toBe('1M context window')
   })
 
-  it('marks the model\'s recommended level Default: Extra on current Opus models, else Medium', () => {
-    for (const model of ['claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5[1m]', 'pi/claude-opus-4-8', 'us.anthropic.claude-opus-4-8-v1:0', 'anthropic/claude-opus-4.8']) {
+  it('marks the model\'s recommended level Default: Extra on Opus 4.7 to 5, else Medium', () => {
+    for (const model of ['claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5[1m]', 'pi/claude-opus-4-8', 'us.anthropic.claude-opus-4-8-v1:0', 'anthropic/claude-opus-4.8']) {
       expect(recommendedThinkingLevel(model)).toBe('xhigh')
     }
-    for (const model of ['claude-opus-4-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'gpt-5', 'pi/gemini-2.5-pro']) {
+    // Anthropic's own start for Opus 5.5, Opus 5.6 and Sonnet 5.6 is medium.
+    for (const model of ['claude-opus-5-6', 'claude-opus-5-5[1m]', 'us.anthropic.claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-4-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'gpt-5', 'pi/gemini-2.5-pro']) {
       expect(recommendedThinkingLevel(model)).toBe('medium')
     }
     expect(recommendedThinkingLevel(undefined)).toBe('medium')

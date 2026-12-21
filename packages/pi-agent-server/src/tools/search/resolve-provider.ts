@@ -145,7 +145,7 @@ export function resolveSearchProvider({ piAuth, activeModel, baseUrl }: ResolveS
     return new ResponsesApiSearchProvider({
       apiBase: 'https://openrouter.ai/api/v1',
       apiKey,
-      model: 'openai/gpt-4o-mini',
+      model: 'openai/gpt-6-luna',
     });
   }
 

@@ -11,14 +11,14 @@
 import type { WebSearchProvider, WebSearchResult } from '../types.ts';
 import { parseResponsesApiResults, type ResponsesApiResponse } from './responses-api-parser.ts';
 
-const DEFAULT_SEARCH_MODEL = 'gpt-4o-mini';
+const DEFAULT_SEARCH_MODEL = 'gpt-6-luna';
 
 export interface ResponsesApiSearchConfig {
   /** Base URL without trailing slash (e.g. "https://api.openai.com/v1") */
   apiBase: string;
   /** Bearer token for Authorization header */
   apiKey: string;
-  /** Model to use for the search call (default: gpt-4o-mini) */
+  /** Model to use for the search call (default: gpt-6-luna) */
   model?: string;
   /** Additional headers to include in the request */
   extraHeaders?: Record<string, string>;
@@ -44,6 +44,8 @@ export class ResponsesApiSearchProvider implements WebSearchProvider {
       body: JSON.stringify({
         model: this.config.model || DEFAULT_SEARCH_MODEL,
         tools: [{ type: 'web_search' }],
+        // One lookup, not research: keeps a reasoning model inside the timeout below
+        reasoning: { effort: 'low' },
         input: `Search the web for: ${query}\n\nReturn the top ${count} results with title, URL, and a brief description.`,
       }),
       signal: AbortSignal.timeout(30_000),

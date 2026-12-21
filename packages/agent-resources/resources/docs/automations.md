@@ -87,7 +87,7 @@ Send a prompt to Nexgile Code (creates a new session for scheduled prompts).
   "type": "prompt",
   "prompt": "Quick code review of recent changes",
   "llmConnection": "my-copilot-connection",
-  "model": "gemini-2.5-flash"
+  "model": "gemini-helium"
 }
 ```
 

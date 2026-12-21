@@ -7,7 +7,7 @@
  * ---
  * name: Code reviewer
  * description: Reviews diffs for bugs
- * model: claude-sonnet-5-5
+ * model: claude-sonnet-5-6
  * tools: [read, shell, "@github"]
  * permissions: { mode: ask, allow: [read], deny: [write] }
  * resources: ["file://CONTRIBUTING.md", ".nexgile/steering/*.md"]

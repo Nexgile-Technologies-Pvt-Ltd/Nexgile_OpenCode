@@ -535,7 +535,7 @@ export const SpawnSessionSchema = z.object({
   enabledSourceSlugs: z.array(z.string()).optional().describe('Source slugs to enable in the new session'),
   permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional().describe('Permission mode for the new session. Never looser than the spawning session\'s current mode (safe < ask < guarded < allow-all); a looser value is lowered to it.'),
   thinkingLevel: z.enum(['off', 'low', 'medium', 'high', 'xhigh', 'max']).optional()
-    .describe('Reasoning level for the new session. Silently ignored on non-reasoning models (e.g. gpt-4o, gemini-2.5-flash). Omit to inherit the workspace default.'),
+    .describe('Reasoning level for the new session. Silently ignored on non-reasoning models (e.g. gpt-4.1, codestral-latest). Omit to inherit the workspace default.'),
   labels: z.array(z.string()).optional().describe('Labels for the new session'),
   workingDirectory: z.string().optional().describe('Working directory for the new session'),
   mode: z.string().optional().describe('Mode the new session works in (a mode slug such as "code", "tester", "reviewer", "shipper", or "explore" for a read-only question). Omit for Code.'),
@@ -1429,7 +1429,7 @@ Optional overrides: \`model\`, \`llmConnection\`, \`permissionMode\`, \`thinking
 
 For coding work in parallel, give the child its own worktree: create it first (e.g. \`git worktree add ../<repo>-<branch> -b <branch>\` from the repository), then pass its path as \`worktreePath\`. The child starts in Coding mode in that checkout, so its edits never collide with yours.
 
-\`thinkingLevel\` is silently ignored on non-reasoning models (e.g. gpt-4o, gemini-2.5-flash) — the SDK drops the reasoning param rather than erroring. Use it when you want to force deeper reasoning on a supported model, or set it to \`off\` when spawning a session that doesn't need to think.
+\`thinkingLevel\` is silently ignored on non-reasoning models (e.g. gpt-4.1, codestral-latest) — the SDK drops the reasoning param rather than erroring. Use it when you want to force deeper reasoning on a supported model, or set it to \`off\` when spawning a session that doesn't need to think.
 
 The spawned session appears in the session list and runs fire-and-forget.
 Only use 'attachments' for existing file paths on disk — the tool reads them automatically.`,

@@ -6,7 +6,7 @@ import {
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
 } from '../submit-helpers'
-import { pickTierDefaults, resolveTierModels } from '../tier-models'
+import { pickTierDefaults, providerTierDefaults, resolveTierModels } from '../tier-models'
 
 const MODELS = [
   { id: 'pi/zai-best', name: 'Best', costInput: 10, costOutput: 20, contextWindow: 200000, reasoning: true },
@@ -46,6 +46,18 @@ describe('ApiKeyInput tier hydration helpers', () => {
       default_: defaults.default_,
       cheap: defaults.cheap,
     })
+  })
+
+  it('starts a provider with its preferred and utility models, not the most and least expensive ones', () => {
+    const model = (id: string, cost: number) => ({ id: `pi/${id}`, name: id, costInput: cost, costOutput: cost * 5, contextWindow: 1_000_000, reasoning: true })
+    const openai = [model('gpt-5.5-pro', 30), model('gpt-6.3-astra-healthcare', 5), model('gpt-6.3-astra', 5), model('gpt-6.2-sol', 2), model('gpt-6-luna', 0.1), model('gpt-5-nano', 0.05)]
+    const defaults = { best: 'pi/gpt-6.3-astra', default_: 'pi/gpt-6.3-astra', cheap: 'pi/gpt-6-luna' }
+    expect(providerTierDefaults(openai, 'openai')).toEqual(defaults)
+    expect(resolveTierModels(openai, undefined, 'openai')).toEqual(defaults)
+    // A saved choice wins; a provider without a preferred list is sorted by price as before.
+    expect(resolveTierModels(openai, ['pi/gpt-6.2-sol'], 'openai')).toEqual({ ...defaults, best: 'pi/gpt-6.2-sol' })
+    expect(providerTierDefaults(MODELS, 'provider-without-preferences')).toEqual(pickTierDefaults(MODELS))
+    expect(providerTierDefaults(MODELS, 'openai')).toEqual(pickTierDefaults(MODELS))
   })
 })
 

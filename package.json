@@ -22,10 +22,7 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "curry": "workspace:*",
-    "fast-xml-parser": "5.7.3",
-    "@earendil-works/pi-coding-agent": {
-      "minimatch": "11.0.12"
-    }
+    "fast-xml-parser": "5.7.3"
   },
   "scripts": {
     "test": "bun run server:build:subprocess && bun test && bun scripts/run-isolated-tests.ts",
@@ -171,13 +168,13 @@
     "vite": "^6.2.4"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.321",
+    "@anthropic-ai/claude-agent-sdk": "0.3.354",
     "@anthropic-ai/sdk": "^0.100.0",
     "@dnd-kit/dom": "^0.4.0-beta-20260227032529",
     "@dnd-kit/helpers": "^0.4.0-beta-20260227032529",
     "@github/copilot-sdk": "^0.1.23",
-    "@earendil-works/pi-ai": "1.6.1",
-    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-collapsible": "^1.1.12",

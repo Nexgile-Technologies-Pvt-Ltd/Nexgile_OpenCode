@@ -20,7 +20,7 @@ import { toPiProviderId } from './pi-provider-ids.ts';
 import type { CredentialManager } from '../credentials/manager.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
 import type { ProviderOptions } from './provider-options.ts';
-import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
+import { VERTEX_DEFAULT_REGION, type FoundryConnectionConfig, type VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { getAgentKeyBroker } from '../agent/key-broker.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
@@ -526,18 +526,8 @@ function findSmallModel(
   // Explicit per-provider utility models first (Pi connections; the tables use Pi SDK ids)
   const preferredMini = (isPiProvider(connection.providerType) && connection.piAuthProvider
     && PI_PREFERRED_MINI_MODELS[toPiProviderId(connection.piAuthProvider)]) || [];
-  if (preferredMini.length > 0) {
-    let best: ModelDefinition | string | undefined;
-    let bestRank = Infinity;
-    for (const m of connection.models) {
-      const rank = preferredModelRank(toId(m), preferredMini);
-      if (rank >= 0 && rank < bestRank && isAllowedModel(m)) {
-        best = m;
-        bestRank = rank;
-      }
-    }
-    if (best) return toId(best);
-  }
+  const preferredId = findPreferredModelId(connection.models.filter(isAllowedModel).map(m => ({ id: toId(m) })), preferredMini);
+  if (preferredId) return preferredId;
 
   // Provider-aware keyword search
   const keywords: string[] = [];
@@ -854,6 +844,9 @@ export function getModelsForProviderType(providerType: LlmProviderType, piAuthPr
  * @param piAuthProvider - Optional Pi auth provider for filtering Pi models
  * @returns Default model list (ModelDefinition[] for standard, string[] for compat)
  */
+/** OpenAI's models on its own API and on Azure, newest first (see PI_PREFERRED_DEFAULTS). */
+const OPENAI_PREFERRED_MODELS: string[] = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.2', 'gpt-5.1'];
+
 /**
  * Preferred default model IDs per Pi auth provider.
  * The Pi SDK returns models in arbitrary order (alphabetical by ID), which means
@@ -867,31 +860,51 @@ export function getModelsForProviderType(providerType: LlmProviderType, piAuthPr
 export const PI_PREFERRED_DEFAULTS: Record<string, string[]> = {
   // TODO(opus-4.6-sunset): drop 'claude-opus-4-6' from anthropic and amazon-bedrock
   // when Opus 4.6 is deprecated.
-  // Opus 5.5 (in the Pi catalog since SDK 0.87.1) is the default for new
+  // Opus 5.6 (in the Pi catalog since SDK 1.11.0) is the default for new
   // connections, matching the Claude Agent SDK path; older Opus generations follow.
-  anthropic: ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5'],
+  anthropic: ['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5'],
   // The newest Astra is the default for new connections, on the API-key and the
-  // ChatGPT-account (openai-codex) flows alike: GPT-6.2 Astra since Pi 1.6.0
-  // (cheaper than GPT-6 Astra), then GPT-6.2 Sol, then the previous generation.
-  openai: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'o4-mini', 'o3', 'gpt-4o'],
-  'openai-codex': ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'o4-mini', 'o3', 'gpt-4o'],
-  // Stable models first so the connection-setup test (which uses
-  // getDefaultModelForConnection) lands on a reliable model.
-  // gemini-3-pro-preview and gemini-3.1-pro-preview are intermittently
-  // unresponsive on generateContent — verified against the live API in
-  // April 2026 — and are deliberately excluded from defaults.
-  google: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'],
+  // ChatGPT-account (openai-codex) flows alike: GPT-6.3 Astra since Pi 1.11.0 (same
+  // price as GPT-6.2 Astra), then GPT-6.2 Sol, then the previous generations.
+  openai: OPENAI_PREFERRED_MODELS,
+  // Azure deployments are named by the customer; the list mirrors OpenAI's.
+  azure: OPENAI_PREFERRED_MODELS,
+  'openai-codex': ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
+  // Gemini Helium leads because an API key without billing can call it. Gemini Neon and
+  // Carbon are stronger but have no free tier, so as the default they would fail the
+  // connection test of every free AI Studio key. Preview models stay unranked.
+  google: ['gemini-helium', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'],
+  // Google Cloud projects are always billed, and the Pi catalog lists no Helium there.
+  'google-vertex': ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'],
   // Pi 0.86.0 replaced the retired `deepseek-v4-flash` alias (and the experimental
   // vision variant) with `deepseek-flash`; stored ids migrate via DEPRECATED_MODEL_REPLACEMENTS.
   deepseek: ['deepseek-v4-pro', 'deepseek-flash'],
-  // K2.6 is also the utility model (PI_PREFERRED_MINI_MODELS).
-  moonshotai: ['kimi-k3', 'kimi-k2.6'],
-  'moonshotai-cn': ['kimi-k3', 'kimi-k2.6'],
-  // Copilot's catalog writes Claude versions with dots (claude-sonnet-5.5).
-  'github-copilot': ['claude-sonnet-5.5', 'gpt-6.2-sol', 'gpt-6.1-sol', 'claude-haiku-5.5', 'claude-haiku-4.5'],
-  'amazon-bedrock': ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5'],
+  // Moonshot retires the whole K2 series at the end of December 2026.
+  moonshotai: ['kimi-k3.1-pro', 'kimi-k3', 'kimi-k3.1-pro-highspeed'],
+  'moonshotai-cn': ['kimi-k3.1-pro', 'kimi-k3', 'kimi-k3.1-pro-highspeed'],
+  'kimi-coding': ['k3.1-pro', 'k3', 'k3.1-pro-highspeed', 'k3-256k', 'kimi-for-coding'],
+  xai: ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3'],
+  zai: ['glm-5.4', 'glm-5.3', 'glm-5.3-flash'],
+  'zai-coding-cn': ['glm-5.4', 'glm-5.3', 'glm-5.3-flash'],
+  // The catalog also lists DeepSeek-Flash on MiniMax's own endpoint, first in the alphabet.
+  minimax: ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash', 'MiniMax-M3'],
+  'minimax-cn': ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash', 'MiniMax-M3'],
+  mistral: ['mistral-large-4', 'mistral-medium-latest', 'mistral-5-flash', 'mistral-5-nano', 'mistral-small-latest', 'codestral-latest'],
+  // Copilot's catalog writes Claude versions with dots (claude-sonnet-5.6). Sonnet 5.6 is on
+  // every Copilot plan; Opus 5.6 needs Pro+ or higher, so it is listed but not the default.
+  'github-copilot': ['claude-sonnet-5.6', 'claude-sonnet-5.5', 'claude-opus-5.6', 'claude-opus-5.5', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'claude-haiku-5.5', 'claude-haiku-4.5'],
+  // Bedrock refuses Opus 5.6 until the AWS account turns on its data retention mode, so
+  // Opus 5.5 stays the default there and 5.6 comes right after it.
+  'amazon-bedrock': ['claude-opus-5-5', 'claude-opus-5-6', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5'],
   // Cloudflare AI Gateway proxies Anthropic, OpenAI and Workers AI; Claude first.
-  'cloudflare-ai-gateway': ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'claude-haiku-4-5'],
+  'cloudflare-ai-gateway': ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'claude-haiku-5-5', 'claude-haiku-4-5'],
+  // Catalogs of many labs: the current model of each, so a new connection does not start with
+  // whatever is first in the alphabet or most expensive.
+  openrouter: ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-helium', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.4', 'x-ai/grok-4.7', 'minimax/minimax-m4', 'deepseek/deepseek-v4-pro', 'anthropic/claude-haiku-5.5'],
+  'vercel-ai-gateway': ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-helium', 'moonshotai/kimi-k3.1-pro', 'zai/glm-5.4', 'spacexai/grok-4.7', 'minimax/minimax-m4', 'deepseek/deepseek-v4-pro', 'anthropic/claude-haiku-5.5'],
+  huggingface: ['moonshotai/Kimi-K3.1-Pro', 'zai-org/GLM-5.3', 'deepseek-ai/DeepSeek-V4.1-Flash-1214', 'MiniMaxAI/MiniMax-M3.1-Flash', 'mistralai/Mistral-Large-4-1T-A52B', 'openai/gpt-oss-120b'],
+  groq: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'],
+  cerebras: ['gpt-oss-120b', 'qwen-3.8-27b', 'inkling-2-small'],
 };
 
 /**
@@ -905,14 +918,43 @@ export const PI_PREFERRED_DEFAULTS: Record<string, string[]> = {
  * candidates by the subprocess (`pi-agent-server/src/mini-model-query.ts`).
  */
 export const PI_PREFERRED_MINI_MODELS: Record<string, string[]> = {
-  openai: ['gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-nano', 'gpt-5.4-mini'],
+  openai: ['gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-mini'],
+  azure: ['gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-mini'],
   'openai-codex': ['gpt-6-luna', 'gpt-5.6-luna'],
   anthropic: ['claude-haiku-5-5', 'claude-haiku-4-5'],
   'amazon-bedrock': ['claude-haiku-5-5', 'claude-haiku-4-5'],
-  moonshotai: ['kimi-k2.6'],
-  'moonshotai-cn': ['kimi-k2.6'],
-  'cloudflare-ai-gateway': ['claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna'],
+  google: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+  'google-vertex': ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+  'github-copilot': ['gpt-6-luna', 'claude-haiku-5.5', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  // Moonshot has no small K3 model; K3.1 Pro is cheaper than K3. K2.6 serves old lists until its shutdown.
+  moonshotai: ['kimi-k3.1-pro', 'kimi-k3', 'kimi-k2.6'],
+  'moonshotai-cn': ['kimi-k3.1-pro', 'kimi-k3', 'kimi-k2.6'],
+  zai: ['glm-5.3-flash'],
+  'zai-coding-cn': ['glm-5.3-flash'],
+  minimax: ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
+  'minimax-cn': ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
+  mistral: ['mistral-5-nano', 'mistral-5-flash', 'mistral-small-latest'],
+  'cloudflare-ai-gateway': ['claude-haiku-5-5', 'gpt-6-luna', 'claude-haiku-4-5', 'gpt-5.6-luna'],
+  openrouter: ['openai/gpt-6-luna', 'anthropic/claude-haiku-5.5', 'google/gemini-3.5-flash-lite'],
+  'vercel-ai-gateway': ['openai/gpt-6-luna', 'anthropic/claude-haiku-5.5', 'google/gemini-3.5-flash-lite'],
+  groq: ['openai/gpt-oss-20b'],
 };
+
+/**
+ * The model of `models` that comes first in a preferred list, or undefined when none is in it.
+ * Of the variants that share a rank (`gpt-6.3-astra`, `gpt-6.3-astra-fast`) the plain id wins,
+ * whatever the order of `models`.
+ */
+export function findPreferredModelId(models: readonly { id: string }[], preferred: readonly string[] | undefined): string | undefined {
+  if (!preferred?.length) return undefined;
+  let best: { id: string; rank: number } | undefined;
+  for (const { id } of models) {
+    const rank = preferredModelRank(id, preferred);
+    if (rank < 0) continue;
+    if (!best || rank < best.rank || (rank === best.rank && id.length < best.id.length)) best = { id, rank };
+  }
+  return best?.id;
+}
 
 /**
  * Index of a model id in a preferred list (bare ids, `pi/` optional, `{id}-*`
@@ -947,10 +989,15 @@ export function preferredModelRank(id: string, preferred: readonly string[]): nu
 export function sortPiModelsByPreference<T extends { id: string }>(models: readonly T[], piAuthProvider?: string): T[] {
   const preferred = (piAuthProvider && PI_PREFERRED_DEFAULTS[toPiProviderId(piAuthProvider)]) || [];
   if (preferred.length === 0) return [...models];
-  // Unranked entries sort after every preferred model, keeping the SDK's catalog order.
+  const ids = new Set(models.map(m => m.id.startsWith('pi/') ? m.id.slice(3) : m.id));
+  // A variant of a listed model (gpt-6.3-astra-healthcare, kimi-k3.1-pro-highspeed) comes after
+  // every preferred model, not right behind its plain one. Unranked entries sort last, keeping the
+  // SDK's catalog order.
   const rank = (id: string): number => {
     const r = preferredModelRank(id, preferred)
-    return r < 0 ? preferred.length : r
+    if (r < 0) return 2 * preferred.length
+    const bare = id.startsWith('pi/') ? id.slice(3) : id
+    return bare !== preferred[r] && ids.has(preferred[r]!) ? preferred.length + r : r
   }
   return [...models].sort((a, b) => rank(a.id) - rank(b.id));
 }
@@ -1062,6 +1109,7 @@ export function isValidProviderAuthCombination(
  * Source: Pi SDK registry (models.generated.js) — us.* variants
  */
 const BEDROCK_MODEL_MAP: Record<string, string> = {
+  'claude-opus-5-6': 'us.anthropic.claude-opus-5-6',
   'claude-opus-5-5': 'us.anthropic.claude-opus-5-5',
   'claude-opus-5': 'us.anthropic.claude-opus-5',
   'claude-opus-4-8': 'us.anthropic.claude-opus-4-8',
@@ -1069,6 +1117,7 @@ const BEDROCK_MODEL_MAP: Record<string, string> = {
   'claude-fable-5-2': 'us.anthropic.claude-fable-5-2',
   'claude-fable-5-1': 'us.anthropic.claude-fable-5-1',
   'claude-fable-5': 'us.anthropic.claude-fable-5',
+  'claude-sonnet-5-6': 'us.anthropic.claude-sonnet-5-6',
   'claude-sonnet-5-5': 'us.anthropic.claude-sonnet-5-5',
   'claude-sonnet-5': 'us.anthropic.claude-sonnet-5',
   'claude-haiku-5-5': 'us.anthropic.claude-haiku-5-5',
@@ -1079,6 +1128,7 @@ const BEDROCK_MODEL_MAP: Record<string, string> = {
   'claude-opus-4-5-20251101': 'us.anthropic.claude-opus-4-5-20251101-v1:0',
   'claude-sonnet-4-5-20250929': 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
   // Also map base IDs (without region prefix) to US inference profiles
+  'anthropic.claude-opus-5-6': 'us.anthropic.claude-opus-5-6',
   'anthropic.claude-opus-5-5': 'us.anthropic.claude-opus-5-5',
   'anthropic.claude-opus-5': 'us.anthropic.claude-opus-5',
   'anthropic.claude-opus-4-8': 'us.anthropic.claude-opus-4-8',
@@ -1087,6 +1137,7 @@ const BEDROCK_MODEL_MAP: Record<string, string> = {
   'anthropic.claude-fable-5-2': 'us.anthropic.claude-fable-5-2',
   'anthropic.claude-fable-5-1': 'us.anthropic.claude-fable-5-1',
   'anthropic.claude-fable-5': 'us.anthropic.claude-fable-5',
+  'anthropic.claude-sonnet-5-6': 'us.anthropic.claude-sonnet-5-6',
   'anthropic.claude-sonnet-5-5': 'us.anthropic.claude-sonnet-5-5',
   'anthropic.claude-sonnet-5': 'us.anthropic.claude-sonnet-5',
   'anthropic.claude-haiku-5-5': 'us.anthropic.claude-haiku-5-5',
@@ -1099,6 +1150,7 @@ const BEDROCK_MODEL_MAP: Record<string, string> = {
 /** Reverse map: all known Bedrock ID variants → bare Anthropic ID */
 const BEDROCK_REVERSE_MAP: Record<string, string> = {
   // US inference profiles
+  'us.anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'us.anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'us.anthropic.claude-opus-5': 'claude-opus-5',
   'us.anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -1107,6 +1159,7 @@ const BEDROCK_REVERSE_MAP: Record<string, string> = {
   'us.anthropic.claude-fable-5': 'claude-fable-5',
   'us.anthropic.claude-opus-4-7': 'claude-opus-4-7',
   'us.anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'us.anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'us.anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'us.anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'us.anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -1133,6 +1186,7 @@ const BEDROCK_REVERSE_MAP: Record<string, string> = {
   'eu.anthropic.claude-opus-4-5-20251101-v1:0': 'claude-opus-4-5-20251101',
   'eu.anthropic.claude-sonnet-4-5-20250929-v1:0': 'claude-sonnet-4-5-20250929',
   // Global inference profiles
+  'global.anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'global.anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'global.anthropic.claude-opus-5': 'claude-opus-5',
   'global.anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -1141,6 +1195,7 @@ const BEDROCK_REVERSE_MAP: Record<string, string> = {
   'global.anthropic.claude-fable-5': 'claude-fable-5',
   'global.anthropic.claude-opus-4-7': 'claude-opus-4-7',
   'global.anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'global.anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'global.anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'global.anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'global.anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -1148,6 +1203,7 @@ const BEDROCK_REVERSE_MAP: Record<string, string> = {
   'global.anthropic.claude-haiku-4-5-20251001-v1:0': 'claude-haiku-4-5-20251001',
   'global.anthropic.claude-opus-4-6-v1': 'claude-opus-4-6',
   // Base IDs (no region prefix)
+  'anthropic.claude-opus-5-6': 'claude-opus-5-6',
   'anthropic.claude-opus-5-5': 'claude-opus-5-5',
   'anthropic.claude-opus-5': 'claude-opus-5',
   'anthropic.claude-opus-4-8': 'claude-opus-4-8',
@@ -1156,6 +1212,7 @@ const BEDROCK_REVERSE_MAP: Record<string, string> = {
   'anthropic.claude-fable-5': 'claude-fable-5',
   'anthropic.claude-opus-4-7': 'claude-opus-4-7',
   'anthropic.claude-opus-4-7-v1': 'claude-opus-4-7',
+  'anthropic.claude-sonnet-5-6': 'claude-sonnet-5-6',
   'anthropic.claude-sonnet-5-5': 'claude-sonnet-5-5',
   'anthropic.claude-sonnet-5': 'claude-sonnet-5',
   'anthropic.claude-haiku-5-5': 'claude-haiku-5-5',
@@ -1178,8 +1235,22 @@ export function deriveBedrockRegionPrefix(awsRegion?: string): string {
 }
 
 /**
+ * Claude models AWS serves through `us.` and `global.` inference profiles only, with the newest
+ * model of the EU geography to use instead. Anthropic's Bedrock page lists no `eu.` profile for
+ * them, so an `eu.` id would be refused on every request; the replacement keeps the data in the EU.
+ */
+const BEDROCK_EU_REPLACEMENTS: Record<string, string> = {
+  'claude-opus-5-6': 'claude-opus-5-5',
+  'claude-sonnet-5-6': 'claude-sonnet-5-5',
+  'claude-fable-5-2': 'claude-opus-5-5',
+  'claude-fable-5-1': 'claude-opus-5-5',
+  'claude-fable-5': 'claude-opus-5-5',
+}
+
+/**
  * Map a bare Anthropic model ID to its Bedrock-native equivalent.
- * Uses the specified region prefix (default: 'us') for inference profile IDs.
+ * Uses the specified region prefix (default: 'us') for inference profile IDs; with 'eu', a model
+ * without an EU profile maps to the one BEDROCK_EU_REPLACEMENTS names.
  * Pass-through if already native or unknown.
  */
 export function toBedrockNativeId(modelId: string, regionPrefix?: string): string {
@@ -1189,6 +1260,10 @@ export function toBedrockNativeId(modelId: string, regionPrefix?: string): strin
   if (!regionPrefix || regionPrefix === 'us') return nativeId
   // 'none': the in-region model id, without an inference profile (PRV-02)
   if (regionPrefix === 'none') return nativeId.replace(/^us\./, '')
+  if (regionPrefix === 'eu') {
+    const euModel = BEDROCK_EU_REPLACEMENTS[fromBedrockNativeId(nativeId)]
+    if (euModel) return BEDROCK_MODEL_MAP[euModel]!.replace(/^us\./, 'eu.')
+  }
   // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix (eu, global, …)
   return nativeId.replace(/^us\./, `${regionPrefix}.`)
 }
@@ -1435,7 +1510,7 @@ export async function resolveAuthEnvVars(
     const vertexEnv: Record<string, string> = {
       CLAUDE_CODE_USE_VERTEX: '1',
       ANTHROPIC_VERTEX_PROJECT_ID: vertex.projectId.trim(),
-      CLOUD_ML_REGION: vertex.region?.trim() || 'us-east5',
+      CLOUD_ML_REGION: vertex.region?.trim() || VERTEX_DEFAULT_REGION,
     };
     // A pasted key is used only while the connection is set to it (a key file or ADC otherwise).
     // In the cloud (RUN-23) the runner keeps the key and mints the access tokens: no key file is written for the CLI

@@ -7,6 +7,7 @@ import {
   isModelUsableWithAuth,
 } from './model-resolution.ts';
 import { createTestPiRuntime } from './test-fixtures/pi-runtime.ts';
+import { PI_CATALOG_ADDITIONS } from '../../shared/src/config/pi-catalog-additions.ts';
 
 /**
  * Minimal mock of PiModelRegistry.
@@ -91,6 +92,21 @@ describe('resolvePiModel', () => {
       expect(resolvePiModel(modelRegistry, modelId, provider, true)).toBeUndefined();
       expect(resolvePiModel(modelRegistry, `pi/${modelId}`, provider, true)).toBeUndefined();
       expect(resolvePiModel(modelRegistry, 'endpoint-model', provider, true)?.provider).toBe('custom-endpoint');
+    });
+  });
+
+  describe('models the Pi catalog does not list yet', () => {
+    it('run as their sibling under their own id, on their own provider only', async () => {
+      const { modelRegistry } = await createTestPiRuntime();
+      for (const addition of PI_CATALOG_ADDITIONS) {
+        const sibling = modelRegistry.find(addition.provider, addition.sibling);
+        const model = resolvePiModel(modelRegistry, `pi/${addition.id}`, addition.provider, false);
+        expect(sibling).toBeDefined();
+        expect(model).toEqual({ ...sibling!, id: addition.id, name: addition.name });
+      }
+      expect(resolvePiModel(modelRegistry, 'us.anthropic.claude-opus-5-6', 'openai', false)).toBeUndefined();
+      // A custom endpoint labelled with the provider never gets the provider's model
+      expect(resolvePiModel(modelRegistry, 'claude-opus-5.6', 'github-copilot', true)).toBeUndefined();
     });
   });
 

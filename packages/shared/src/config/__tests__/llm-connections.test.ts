@@ -70,12 +70,10 @@ describe('getDefaultModelForConnection', () => {
     expect(modelIds).toContain(defaultModel)
   })
 
-  it('Pi anthropic defaults to Opus 5.5 with Opus 5 and Opus 4.8 ranked directly below it', () => {
+  it('Pi anthropic defaults to Opus 5.6 with Opus 5.5, Opus 5 and Opus 4.8 ranked directly below it', () => {
     const ids = getDefaultModelsForConnection('pi', 'anthropic').map(m => typeof m === 'string' ? m : m.id)
-    expect(ids[0]).toBe('pi/claude-opus-5-5')
-    expect(ids[1]).toBe('pi/claude-opus-5')
-    expect(ids[2]).toBe('pi/claude-opus-4-8')
-    expect(getDefaultModelForConnection('pi', 'anthropic')).toBe('pi/claude-opus-5-5')
+    expect(ids.slice(0, 4)).toEqual(['pi/claude-opus-5-6', 'pi/claude-opus-5-5', 'pi/claude-opus-5', 'pi/claude-opus-4-8'])
+    expect(getDefaultModelForConnection('pi', 'anthropic')).toBe('pi/claude-opus-5-6')
   })
 
   // Regression: the Pi catalogs still list the retired Opus 4.5 snapshot. Its
@@ -87,7 +85,8 @@ describe('getDefaultModelForConnection', () => {
       const defaultModel = getDefaultModelForConnection('pi', provider)
       expect(defaultModel).toBe(ids[0]!)
       expect(normalizeDeprecatedModelId(defaultModel)).toBe(defaultModel)
-      expect(defaultModel).toMatch(/claude-opus-5-5$/)
+      // Bedrock refuses Opus 5.6 until the account turns its data retention mode on.
+      expect(defaultModel).toMatch(provider === 'anthropic' ? /claude-opus-5-6$/ : /claude-opus-5-5$/)
       // Deprecated entries stay listed, but only after every preferred model
       // (matched directly or via the Bedrock reverse mapping).
       const preferred = PI_PREFERRED_DEFAULTS[provider]!
@@ -111,11 +110,11 @@ describe('getDefaultModelForConnection', () => {
     expect(modelIds).toContain(defaultModel)
   })
 
-  it('Pi openai and openai-codex default to GPT-6.2 Astra, then GPT-6.2 Sol and the previous generation', () => {
+  it('Pi openai and openai-codex default to GPT-6.3 Astra, then the current Sol, Terra and Luna and the previous generation', () => {
     for (const provider of ['openai', 'openai-codex'] as const) {
       const ids = getDefaultModelsForConnection('pi', provider).map(m => typeof m === 'string' ? m : m.id)
-      expect(ids.slice(0, 8)).toEqual(['pi/gpt-6.2-astra', 'pi/gpt-6.2-sol', 'pi/gpt-6-astra', 'pi/gpt-6.1-sol', 'pi/gpt-6.1-terra', 'pi/gpt-6-sol', 'pi/gpt-6-luna', 'pi/gpt-5.6-sol'])
-      expect(getDefaultModelForConnection('pi', provider)).toBe('pi/gpt-6.2-astra')
+      expect(ids.slice(0, 8)).toEqual(['pi/gpt-6.3-astra', 'pi/gpt-6.2-sol', 'pi/gpt-6.1-terra', 'pi/gpt-6-luna', 'pi/gpt-6.2-astra', 'pi/gpt-6-astra', 'pi/gpt-6.1-sol', 'pi/gpt-6-sol'])
+      expect(getDefaultModelForConnection('pi', provider)).toBe('pi/gpt-6.3-astra')
     }
   })
 
@@ -129,7 +128,7 @@ describe('getDefaultModelForConnection', () => {
         preferred.some(p => candidate === p || candidate.startsWith(`${p}-`)))
       expect({ provider, matches }).toEqual({ provider, matches: true })
     }
-    expect(getDefaultModelForConnection('pi', 'github-copilot')).toBe('pi/claude-sonnet-5.5')
+    expect(getDefaultModelForConnection('pi', 'github-copilot')).toBe('pi/claude-sonnet-5.6')
   })
 
   it('sorts a live model list (Copilot API order) by preference, keeping the order of the rest', () => {
@@ -140,12 +139,20 @@ describe('getDefaultModelForConnection', () => {
     expect(sortPiModelsByPreference(live, 'provider-without-preferences')).toEqual(live)
   })
 
+  it('lists a variant after every plain model, unless the plain model is not listed', () => {
+    const sorted = (ids: string[], provider: string) => sortPiModelsByPreference(ids.map(id => ({ id })), provider).map(m => m.id)
+    expect(sorted(['pi/o3', 'pi/gpt-6.3-astra-healthcare', 'pi/gpt-6.2-sol-healthcare', 'pi/gpt-6.3-astra', 'pi/gpt-6.2-sol'], 'openai'))
+      .toEqual(['pi/gpt-6.3-astra', 'pi/gpt-6.2-sol', 'pi/gpt-6.3-astra-healthcare', 'pi/gpt-6.2-sol-healthcare', 'pi/o3'])
+    // A dated snapshot stands in for the model when it is the only one listed.
+    expect(sorted(['pi/gpt-6.2-sol', 'pi/gpt-6.3-astra-2026-12-01'], 'openai')).toEqual(['pi/gpt-6.3-astra-2026-12-01', 'pi/gpt-6.2-sol'])
+  })
+
   it('Pi OpenAI EU/US presets get the OpenAI models, default and mini model', () => {
     const openAiIds = getDefaultModelsForConnection('pi', 'openai').map(m => typeof m === 'string' ? m : m.id)
     for (const provider of ['openai-eu', 'openai-us'] as const) {
       const models = getDefaultModelsForConnection('pi', provider)
       expect(models.map(m => typeof m === 'string' ? m : m.id)).toEqual(openAiIds)
-      expect(getDefaultModelForConnection('pi', provider)).toBe('pi/gpt-6.2-astra')
+      expect(getDefaultModelForConnection('pi', provider)).toBe('pi/gpt-6.3-astra')
       const connection = { slug: provider, name: provider, providerType: 'pi', authType: 'api_key', piAuthProvider: provider, models } as const
       expect(getMiniModel(connection as never)).toBe(getMiniModel({ ...connection, piAuthProvider: 'openai' } as never))
     }
@@ -158,10 +165,10 @@ describe('getDefaultModelForConnection', () => {
     expect(modelIds).toContain(defaultModel)
   })
 
-  it('Pi moonshotai defaults to Kimi K3 from its own model list', () => {
+  it('Pi moonshotai defaults to Kimi K3.1 Pro from its own model list', () => {
     for (const provider of ['moonshotai', 'moonshotai-cn'] as const) {
       const defaultModel = getDefaultModelForConnection('pi', provider)
-      expect(defaultModel).toBe('pi/kimi-k3')
+      expect(defaultModel).toBe('pi/kimi-k3.1-pro')
       const models = getDefaultModelsForConnection('pi', provider)
       const modelIds = models.map(m => typeof m === 'string' ? m : m.id)
       expect(modelIds).toContain(defaultModel)
@@ -422,13 +429,14 @@ describe('Claude Fable 5', () => {
     expect(isClaudeModel('claude-fable-5')).toBe(true)
   })
 
-  it('does NOT become the Anthropic default (Opus 5.5 is the default)', () => {
-    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-5')
+  it('does NOT become the Anthropic default (Opus 5.6 is the default)', () => {
+    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-6')
   })
 
   it('round-trips through the Bedrock inference-profile mapping', () => {
     expect(toBedrockNativeId('claude-fable-5')).toBe('us.anthropic.claude-fable-5')
-    expect(toBedrockNativeId('claude-fable-5', 'eu')).toBe('eu.anthropic.claude-fable-5')
+    // No Fable profile exists in the EU: the strongest Claude that has one takes its place.
+    expect(toBedrockNativeId('claude-fable-5', 'eu')).toBe('eu.anthropic.claude-opus-5-5')
     expect(fromBedrockNativeId('us.anthropic.claude-fable-5')).toBe('claude-fable-5')
     expect(fromBedrockNativeId('eu.anthropic.claude-fable-5')).toBe('claude-fable-5')
     expect(fromBedrockNativeId('global.anthropic.claude-fable-5')).toBe('claude-fable-5')
@@ -466,13 +474,14 @@ describe('Claude Fable 5.1', () => {
     expect(isClaudeModel('claude-fable-5-1')).toBe(true)
   })
 
-  it('does NOT become the Anthropic default (Opus 5.5 is the default)', () => {
-    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-5')
+  it('does NOT become the Anthropic default (Opus 5.6 is the default)', () => {
+    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-6')
   })
 
   it('round-trips through the Bedrock inference-profile mapping', () => {
     expect(toBedrockNativeId('claude-fable-5-1')).toBe('us.anthropic.claude-fable-5-1')
-    expect(toBedrockNativeId('claude-fable-5-1', 'eu')).toBe('eu.anthropic.claude-fable-5-1')
+    // No Fable profile exists in the EU: the strongest Claude that has one takes its place.
+    expect(toBedrockNativeId('claude-fable-5-1', 'eu')).toBe('eu.anthropic.claude-opus-5-5')
     expect(fromBedrockNativeId('us.anthropic.claude-fable-5-1')).toBe('claude-fable-5-1')
     expect(fromBedrockNativeId('eu.anthropic.claude-fable-5-1')).toBe('claude-fable-5-1')
     expect(fromBedrockNativeId('global.anthropic.claude-fable-5-1')).toBe('claude-fable-5-1')
@@ -511,13 +520,14 @@ describe('Claude Fable 5.2', () => {
     expect(ids.indexOf('claude-fable-5-2')).toBeLessThan(ids.indexOf('claude-fable-5-1'))
   })
 
-  it('does NOT become the Anthropic default (Opus 5.5 is the default)', () => {
-    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-5')
+  it('does NOT become the Anthropic default (Opus 5.6 is the default)', () => {
+    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-6')
   })
 
   it('round-trips through the Bedrock inference-profile mapping without crossing 5.1', () => {
     expect(toBedrockNativeId('claude-fable-5-2')).toBe('us.anthropic.claude-fable-5-2')
-    expect(toBedrockNativeId('claude-fable-5-2', 'eu')).toBe('eu.anthropic.claude-fable-5-2')
+    // No Fable profile exists in the EU: the strongest Claude that has one takes its place.
+    expect(toBedrockNativeId('claude-fable-5-2', 'eu')).toBe('eu.anthropic.claude-opus-5-5')
     expect(fromBedrockNativeId('us.anthropic.claude-fable-5-2')).toBe('claude-fable-5-2')
     expect(fromBedrockNativeId('eu.anthropic.claude-fable-5-2')).toBe('claude-fable-5-2')
     expect(fromBedrockNativeId('global.anthropic.claude-fable-5-2')).toBe('claude-fable-5-2')
@@ -528,8 +538,48 @@ describe('Claude Fable 5.2', () => {
 })
 
 // ============================================================
-// Claude Opus 5.5 (new default) and Opus 5 registration
+// Claude Opus 5.6 (new default), Sonnet 5.6, Opus 5.5 and Opus 5 registration
 // ============================================================
+
+describe('Claude Opus 5.6 and Sonnet 5.6', () => {
+  it('are registered with the metadata of their product pages', () => {
+    for (const [id, name, shortName, descriptionKey] of [
+      ['claude-opus-5-6', 'Opus 5.6', 'Opus', 'model.opusDesc'],
+      ['claude-sonnet-5-6', 'Sonnet 5.6', 'Sonnet', 'model.sonnetDesc'],
+    ] as const) {
+      const model = ANTHROPIC_MODELS.find(m => m.id === id)
+      expect(model).toMatchObject({ provider: 'anthropic', name, shortName, descriptionKey, contextWindow: 1_000_000, thinkingAlwaysOn: true })
+      expect(isClaudeModel(id)).toBe(true)
+      expect(getModelDisplayName(id)).toBe(name)
+    }
+  })
+
+  it('makes Opus 5.6 the default for new Anthropic connections and lists Sonnet 5.6 ahead of 5.5', () => {
+    const ids = ANTHROPIC_MODELS.map(m => m.id)
+    expect(ids[0]).toBe('claude-opus-5-6')
+    expect(ids.indexOf('claude-sonnet-5-6')).toBeLessThan(ids.indexOf('claude-sonnet-5-5'))
+    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-6')
+    expect(getDefaultModelForConnection('pi', 'anthropic')).toBe('pi/claude-opus-5-6')
+  })
+
+  it('round-trip through the US and global Bedrock profiles, and use the 5.5 models in the EU', () => {
+    for (const family of ['opus', 'sonnet']) {
+      const id = `claude-${family}-5-6`
+      expect(toBedrockNativeId(id)).toBe(`us.anthropic.${id}`)
+      expect(toBedrockNativeId(id, 'global')).toBe(`global.anthropic.${id}`)
+      // Bedrock has no EU profile for them.
+      expect(toBedrockNativeId(id, 'eu')).toBe(`eu.anthropic.claude-${family}-5-5`)
+      expect(normalizeBedrockModelId(`pi/${id}`, 'eu')).toBe(`eu.anthropic.claude-${family}-5-5`)
+      for (const prefix of ['us.', 'global.', '']) expect(fromBedrockNativeId(`${prefix}anthropic.${id}`)).toBe(id)
+    }
+  })
+
+  it('are in the Bedrock and Copilot lists', () => {
+    const list = (provider: string) => getDefaultModelsForConnection('pi', provider).map(m => typeof m === 'string' ? m : m.id)
+    expect(list('amazon-bedrock')).toEqual(expect.arrayContaining(['pi/us.anthropic.claude-opus-5-6', 'pi/global.anthropic.claude-sonnet-5-6']))
+    expect(list('github-copilot')).toEqual(expect.arrayContaining(['pi/claude-opus-5.6', 'pi/claude-sonnet-5.6']))
+  })
+})
 
 describe('Claude Opus 5.5', () => {
   it('is registered as an Anthropic model with the expected metadata', () => {
@@ -543,16 +593,13 @@ describe('Claude Opus 5.5', () => {
     expect(opus!.thinkingAlwaysOn).toBe(true)
   })
 
-  it('is the default for new direct Anthropic connections, listed ahead of Opus 5 and 4.8', () => {
+  it('is listed ahead of Opus 5 and 4.8', () => {
     const ids = ANTHROPIC_MODELS.map(m => m.id)
-    expect(ids[0]).toBe('claude-opus-5-5')
     expect(ids.indexOf('claude-opus-5-5')).toBeLessThan(ids.indexOf('claude-opus-5'))
     expect(ids.indexOf('claude-opus-5')).toBeLessThan(ids.indexOf('claude-opus-4-8'))
-    expect(getDefaultModelForConnection('anthropic')).toBe('claude-opus-5-5')
   })
 
-  it('is the default for new Pi-backed Anthropic and Bedrock connections', () => {
-    expect(getDefaultModelForConnection('pi', 'anthropic')).toBe('pi/claude-opus-5-5')
+  it('stays the default for new Bedrock connections (Opus 5.6 needs a data retention mode there)', () => {
     // Bedrock lists one inference profile per region; they share a rank, so the
     // catalog's own (alphabetical) order decides which region surfaces first.
     // The connection's region prefix is applied later by normalizeBedrockModelId.
@@ -635,8 +682,9 @@ describe('getMiniModel', () => {
       .toBe('pi/claude-haiku-5-5')
   })
 
-  it('uses Kimi K2.6 for Moonshot', () => {
-    expect(getMiniModel({ providerType: 'pi', piAuthProvider: 'moonshotai', models: ['pi/kimi-k3', 'pi/kimi-k2.6'] })).toBe('pi/kimi-k2.6')
+  it('uses the current Kimi for Moonshot', () => {
+    expect(getMiniModel({ providerType: 'pi', piAuthProvider: 'moonshotai', models: ['pi/kimi-k3.1-pro-highspeed', 'pi/kimi-k3.1-pro', 'pi/kimi-k2.6'] })).toBe('pi/kimi-k3.1-pro')
+    expect(getMiniModel({ providerType: 'pi', piAuthProvider: 'moonshotai', models: ['pi/kimi-k3', 'pi/kimi-k2.6'] })).toBe('pi/kimi-k3')
   })
 
   it('keeps the keyword search (whole tokens: "gemini" is not "mini") for other providers and Anthropic connections', () => {
@@ -644,9 +692,9 @@ describe('getMiniModel', () => {
     expect(getMiniModel({ providerType: 'anthropic', models: ['claude-opus-5-5', 'claude-haiku-5-5', 'claude-haiku-4-5-20251001'] })).toBe('claude-haiku-5-5')
   })
 
-  it('defaults Cloudflare AI Gateway to Opus 5.5 with Haiku 4.5 as the utility model', () => {
+  it('defaults Cloudflare AI Gateway to Opus 5.5 with Haiku 5.5 as the utility model', () => {
     expect(getDefaultModelForConnection('pi', 'cloudflare-ai-gateway')).toBe('pi/claude-opus-5-5')
     const models = getDefaultModelsForConnection('pi', 'cloudflare-ai-gateway').map(m => typeof m === 'string' ? m : m.id)
-    expect(getMiniModel({ providerType: 'pi', piAuthProvider: 'cloudflare-ai-gateway', models })).toBe('pi/claude-haiku-4-5')
+    expect(getMiniModel({ providerType: 'pi', piAuthProvider: 'cloudflare-ai-gateway', models })).toBe('pi/claude-haiku-5-5')
   })
 })

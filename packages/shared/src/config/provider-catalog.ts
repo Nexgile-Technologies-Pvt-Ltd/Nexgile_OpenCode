@@ -112,11 +112,13 @@ export const CATALOG_APP_HEADERS: Readonly<Record<string, string>> = {
 
 export const QWEN_CODE_DEFAULT_CREDENTIALS_PATH = '~/.qwen/oauth_creds.json'
 export const QWEN_CODE_DEFAULT_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-export const VERTEX_DEFAULT_REGION = 'us-east5'
+/** Google's recommendation, and with `us` and `eu` the only endpoints that serve Claude models newer than Sonnet 4.6. */
+export const VERTEX_DEFAULT_REGION = 'global'
 
-/** Vertex AI regions, as listed by the reference. */
+/** Vertex AI's global and multi-region (`us`, `eu`) endpoints, then the regions as listed by the reference. */
 export const VERTEX_REGIONS: readonly string[] = [
-  'global', 'us-central1', 'us-east1', 'us-east4', 'us-east5', 'us-south1', 'us-west1', 'us-west2', 'us-west3',
+  'global', 'us', 'eu',
+  'us-central1', 'us-east1', 'us-east4', 'us-east5', 'us-south1', 'us-west1', 'us-west2', 'us-west3',
   'us-west4', 'northamerica-northeast1', 'northamerica-northeast2', 'southamerica-east1', 'europe-west1',
   'europe-west2', 'europe-west3', 'europe-west4', 'europe-west6', 'europe-central2', 'asia-east1', 'asia-east2',
   'asia-northeast1', 'asia-northeast2', 'asia-northeast3', 'asia-south1', 'asia-south2', 'asia-southeast1',
@@ -137,14 +139,22 @@ export interface VertexConnectionConfig {
   enable1MContext?: boolean
 }
 
-/** Google Cloud region names (`us-central1`, `northamerica-northeast2`) and `global` (the cloud setup's own rule). */
-const VERTEX_REGION_NAME = /^(?:global|[a-z]+-[a-z]+\d{1,2})$/
+/** Google Cloud region names (`us-central1`, `northamerica-northeast2`), `global`, and the multi-regions `us` and `eu`. */
+const VERTEX_REGION_NAME = /^(?:global|us|eu|[a-z]+-[a-z]+\d{1,2})$/
+
+/** The host Vertex AI answers a location at, or null for a name that is not one (so it cannot change the host). */
+export function vertexHost(region: string): string | null {
+  if (!VERTEX_REGION_NAME.test(region)) return null
+  if (region === 'global') return 'aiplatform.googleapis.com'
+  if (region === 'us' || region === 'eu') return `aiplatform.${region}.rep.googleapis.com`
+  return `${region}-aiplatform.googleapis.com`
+}
 /** Google Cloud project ids (`my-project-123`, a legacy `example.com:my-project`): nothing a path could carry. */
 const VERTEX_PROJECT_ID = /^(?:[a-z][a-z0-9.-]*:)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
 /** Where Vertex AI is called for a project and region (RUN-23). */
 export interface VertexEndpoint {
-  /** `<region>-aiplatform.googleapis.com`, or `aiplatform.googleapis.com` for `global`. */
+  /** {@link vertexHost} of the region. */
   host: string
   /** `https://<host>/v1`: the Claude CLI's `ANTHROPIC_VERTEX_BASE_URL`. */
   apiBase: string
@@ -161,8 +171,8 @@ export interface VertexEndpoint {
 export function vertexEndpoint(projectId: string | undefined, region: string | undefined): VertexEndpoint | null {
   const project = projectId?.trim() ?? ''
   const location = region?.trim() ?? ''
-  if (!VERTEX_PROJECT_ID.test(project) || !VERTEX_REGION_NAME.test(location)) return null
-  const host = location === 'global' ? 'aiplatform.googleapis.com' : `${location}-aiplatform.googleapis.com`
+  const host = vertexHost(location)
+  if (!host || !VERTEX_PROJECT_ID.test(project)) return null
   const apiBase = `https://${host}/v1`
   return { host, apiBase, locationBase: `${apiBase}/projects/${project}/locations/${location}`, projectId: project, region: location }
 }
@@ -327,7 +337,7 @@ export const FULL_PROVIDER_CATALOG: readonly CatalogProvider[] = [
     baseUrlLabelKey: 'apiSetup.provider.litellmBaseUrl',
     apiKey: 'optional',
     keyName: 'LiteLLM',
-    models: { kind: 'fetch', defaultModelId: 'claude-sonnet-5' },
+    models: { kind: 'fetch', defaultModelId: 'claude-sonnet-5-6' },
   },
   {
     id: 'lmstudio',
@@ -380,7 +390,7 @@ export const FULL_PROVIDER_CATALOG: readonly CatalogProvider[] = [
     apiKey: 'required',
     keyName: 'Requesty',
     getApiKey: { url: 'https://app.requesty.ai/api-keys', labelKey: 'apiSetup.provider.getRequestyApiKey' },
-    models: { kind: 'fetch', defaultModelId: 'anthropic/claude-sonnet-5' },
+    models: { kind: 'fetch', defaultModelId: 'anthropic/claude-sonnet-5-6' },
     headers: { ...CATALOG_APP_HEADERS },
   },
   {
@@ -497,7 +507,8 @@ export interface FetchedProviderModel {
 
 /**
  * Read an OpenAI-style model list (`{ data: [{ id }] }`). LM Studio, LiteLLM, Requesty,
- * Unbound and Poe all answer this shape; some add a context window.
+ * Unbound and Poe all answer this shape; some add a context window (Poe as
+ * `context_window: { context_length }`).
  */
 export function parseProviderModelList(body: unknown): FetchedProviderModel[] {
   const list = Array.isArray(body)
@@ -513,7 +524,10 @@ export function parseProviderModelList(body: unknown): FetchedProviderModel[] {
     if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue
     seen.add(id)
     const raw = entry as Record<string, unknown>
-    const contextWindow = [raw.context_window, raw.context_length, raw.max_context_length]
+    const nested = raw.context_window && typeof raw.context_window === 'object'
+      ? (raw.context_window as { context_length?: unknown }).context_length
+      : undefined
+    const contextWindow = [raw.context_window, raw.context_length, raw.max_context_length, nested]
       .find((v): v is number => typeof v === 'number' && v > 0)
     models.push(contextWindow ? { id, contextWindow } : { id })
   }

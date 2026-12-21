@@ -7,8 +7,9 @@
  * auth/resolve.ts), and when the session model doesn't resolve it picks its default model
  * from every provider that authenticates. So the Pi credential store holds the
  * connection's credential under its provider and a blocking entry for every other
- * built-in provider (`syncPiCredentialStore`); the connection's own provider may still
- * authenticate from the environment (`environment` auth, Bedrock with an AWS profile).
+ * built-in provider (`syncPiCredentialStore`), and the runtime does not count a blocked
+ * provider as one that authenticates (`hideBlockedProviders`); the connection's own provider
+ * may still authenticate from the environment (`environment` auth, Bedrock with an AWS profile).
  *
  * A custom (OpenAI/Anthropic-compatible) endpoint is labelled with a vendor's provider
  * id, `piAuth.provider` 'openai' or 'anthropic', so the Pi SDK formats its requests, but
@@ -21,6 +22,7 @@
  */
 
 import type { Credential as PiSdkCredential, CredentialStore } from '@earendil-works/pi-ai';
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { getProviders } from '@earendil-works/pi-ai/compat';
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
 import { stripPiPrefix, type CustomEndpointConfig } from './custom-endpoint-models.ts';
@@ -69,8 +71,9 @@ export function connectionPiProvider(cfg: CredentialRoutingConfig | null | undef
  * Stored instead of a credential under a provider id a session must never authenticate
  * to. The Pi SDK resolves a stored credential of a type it has no handler for to "no
  * auth", and a stored credential keeps it from reading env vars (pi-ai
- * auth/resolve.ts), so a request to that provider fails before it is sent, and the
- * provider's models are not available to the SDK's default-model pick.
+ * auth/resolve.ts), so a request to that provider fails before it is sent. The SDK's
+ * separate check for which providers authenticate ignores the entry and does read env vars
+ * (pi-ai models.ts `checkProviderAuth`); `hideBlockedProviders` closes that.
  */
 export const BLOCKED_PI_CREDENTIAL = Object.freeze({
   type: 'craft-connection-provider-only',
@@ -93,6 +96,27 @@ export function blockedPiStoreProviders(
   return own ? builtinProviderIds.filter(id => id !== own) : [];
 }
 
+/** The providers the last `syncPiCredentialStore` blocked in each store. */
+const blockedProvidersByStore = new WeakMap<CredentialStore, ReadonlySet<string>>();
+
+/**
+ * Keep the providers blocked in `store` out of what the Pi SDK may use on its own: its
+ * default model when the session model doesn't resolve, and the catalog refreshes it makes
+ * first. Follows every later sync of the store.
+ */
+export function hideBlockedProviders(runtime: ModelRuntime, store: CredentialStore): void {
+  const isBlocked = (provider: string) => blockedProvidersByStore.get(store)?.has(provider) ?? false;
+  const getAvailableSnapshot = runtime.getAvailableSnapshot.bind(runtime);
+  const getAvailable = runtime.getAvailable.bind(runtime);
+  const hasConfiguredAuth = runtime.hasConfiguredAuth.bind(runtime);
+  const checkAuth = runtime.checkAuth.bind(runtime);
+  runtime.getAvailableSnapshot = () => getAvailableSnapshot().filter(model => !isBlocked(model.provider));
+  runtime.getAvailable = async (provider, options) =>
+    (await getAvailable(provider, options)).filter(model => !isBlocked(model.provider));
+  runtime.hasConfiguredAuth = provider => !isBlocked(provider) && hasConfiguredAuth(provider);
+  runtime.checkAuth = async (provider, options) => isBlocked(provider) ? undefined : checkAuth(provider, options);
+}
+
 /**
  * Bring the Pi credential store in line with the connection; run at runtime creation,
  * on token_update and on update_runtime_config.
@@ -113,6 +137,7 @@ export async function syncPiCredentialStore(
   for (const provider of blocked) {
     await store.modify(provider, async () => BLOCKED_PI_CREDENTIAL);
   }
+  blockedProvidersByStore.set(store, new Set(blocked));
   if (hasCustomEndpoint(cfg)) {
     log(`Custom endpoint: its credential goes only to the endpoint; blocked all ${blocked.length} built-in providers`);
     return;

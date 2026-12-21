@@ -4,6 +4,12 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
+- **Claude Opus 5.6 and Sonnet 5.6** — Both are in the model lists for Claude sign-ins and API keys, Amazon Bedrock, Google Vertex AI, Microsoft Foundry and GitHub Copilot, with a 1M-token context window. New Claude connections start on Opus 5.6; connections you already have keep their model. Opus 5.6 needs 30-day data retention, so on Bedrock and Vertex AI the default stays Opus 5.5 until you pick it.
+
+- **Current models for every provider** — GPT-6.3 Astra, 6.2 Sol, 6.1 Terra and 6 Luna, Gemini Carbon, Neon and Helium, Grok 4.7, GLM-5.4, Kimi K3.1 Pro, MiniMax M4, Mistral Large 4 and DeepSeek V4 Pro are in the lists and are the suggested choices. Retired models are no longer suggested.
+
+- **Vertex AI: US and EU regions** — Next to `global`, a Vertex AI connection accepts the `us` and `eu` multi-regions. Claude models newer than Sonnet 4.6 only run on these three, so new connections start on `global`.
+
 - **Nexgile Assist (preview): ask about what you've selected, in any app** — Nexgile Assist is a helper for your whole Mac (from upstream v0.16.0). Select something in any app and double-tap the left ⌘ key, or press ⌃⌥Space: a pie of actions opens at your pointer. **Ask**, **Summarize**, **Explain** and **Reply** open a small panel that streams the answer from a session, with **Insert at cursor** to put it where you were typing. **Rewrite** and **Translate** show a preview, and ↵ puts the result in place of your selection. **Send to** hands the selection to a session, and **Screenshot** captures a region of the screen. Questions go to a new session labelled `nexgile-assist`, or to the session you chose with **Send Nexgile Assist Here** in its menu; with more than one workspace, the panel says which workspace a new session goes to. It is off by default: turn it on in Settings → App → Nexgile Assist (preview), where you can also choose the key to double-tap and whether it opens the pie or the panel. It needs Accessibility access (Screen Recording only for screenshots). The double-tap detection sees only modifier keys, never what you type. When an app doesn't share the selection, Nexgile Assist copies it with ⌘C and then restores your clipboard, so a clipboard manager may still record it. macOS only.
 
 - **Switch Claude accounts in an existing chat** — When you're signed in with more than one Claude subscription, the model picker of a started chat offers Switch account. The conversation, the model and your draft stay, and the next message runs on the account you picked. Available while the chat is idle, for accounts that offer the chat's model.
@@ -21,7 +27,9 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Source setup follows your skills first** — When you ask for a new source, the agent checks your skills first and follows one that covers that service instead of the generic setup steps.
 
-- **Pi SDK 1.6.1** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically.
+- **Pi SDK 1.11.0** — Updated from 1.1.0. Pi connections list newer models and drop retired ones, a connection whose default model is no longer listed gets the new default at the next start, and more temporary provider errors are retried automatically. OpenCode Go answers again: it now needs a session id with each request, which this version sends.
+
+- **The setup form suggests each provider's current models** — Best, Balanced and Fast now start with the models the provider recommends today, not the most expensive ones on its list.
 
 - **New chats show up in every window right away** — A chat created in one window appears at once in the other windows of the same workspace, with its title and labels.
 
@@ -31,6 +39,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - Updates are checked before they are installed: the app downloads the release's signed list of files and installs an update only when its signature is Nexgile's and the download matches it. On Linux, where the package manager installs updates as root, an update that fails the check is deleted and never installed; Settings > App > About says so. Update and site addresses set through environment variables are now used only over HTTPS.
 
 ## Bug Fixes
+
+- **Voice typing and web search use models that aren't being shut down** — Voice typing on an OpenAI key uses GPT-Transcribe. Web search on OpenAI and OpenRouter keys uses GPT-6 Luna, and on a Google key Gemini 3.5 Flash-Lite.
 
 - **Pi sessions see images again** — The packaged app shipped without a file Pi needs to resize images, so Pi sessions replaced every image with "[Image omitted …]". It's now included.
 

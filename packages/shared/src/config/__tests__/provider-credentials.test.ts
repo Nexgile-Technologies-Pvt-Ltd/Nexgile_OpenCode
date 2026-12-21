@@ -127,7 +127,7 @@ describe('GCP Vertex AI credentials', () => {
     })
     expect(buildVertexGeminiEnv({ ...vertex, region: '' })).toEqual({
       GOOGLE_CLOUD_PROJECT: 'my-project',
-      GOOGLE_CLOUD_LOCATION: 'us-east5',
+      GOOGLE_CLOUD_LOCATION: 'global',
     })
   })
 

@@ -11,6 +11,8 @@ import {
   getCatalogProvider,
   isCatalogProviderId,
   VERTEX_1M_CONTEXT_MODEL_IDS,
+  VERTEX_DEFAULT_REGION,
+  VERTEX_REGIONS,
   vertexEndpoint,
   vertexUses1MContext,
   parseFoundryServicePrincipal,
@@ -112,6 +114,31 @@ describe('PRV-01 provider catalog', () => {
   })
 })
 
+describe('current models in the static lists', () => {
+  const ids = (providerId: string) => {
+    const { models } = provider(providerId)
+    if (models.kind !== 'static') throw new Error('static')
+    return { all: models.models.map(m => m.id), offered: catalogPickerModels(models.models).map(m => m.id), defaultModelId: models.defaultModelId }
+  }
+
+  it('has Claude Opus 5.6 and Sonnet 5.6 on Vertex AI and Foundry, at Anthropic\'s prices', () => {
+    for (const id of ['vertex', 'microsoft-foundry']) {
+      expect(ids(id).offered).toEqual(expect.arrayContaining(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']))
+      expect(findCatalogModel(id, 'claude-opus-5-6')).toMatchObject({ contextWindow: 1_000_000, maxTokens: 128_000, inputPrice: 4, outputPrice: 20 })
+      expect(findCatalogModel(id, 'claude-sonnet-5-6')).toMatchObject({ contextWindow: 1_000_000, maxTokens: 128_000, inputPrice: 2, outputPrice: 10 })
+    }
+  })
+
+  it('starts each static provider with a model it still offers', () => {
+    for (const id of ['vertex', 'microsoft-foundry', 'sambanova']) {
+      const { offered, defaultModelId } = ids(id)
+      expect(offered, id).toContain(defaultModelId!)
+    }
+    // Vertex AI refuses Opus 5.6 until the project turns data sharing on.
+    expect(ids('vertex').defaultModelId).toBe('claude-opus-5-5')
+  })
+})
+
 describe('parseProviderModelList', () => {
   it('reads OpenAI-style lists with context windows, sorted and deduplicated', () => {
     expect(parseProviderModelList({
@@ -120,6 +147,8 @@ describe('parseProviderModelList', () => {
         { id: 'a-model', context_window: 128_000 },
         { id: 'a-model' },
         { id: 'c-model', max_context_length: 8192 },
+        // Poe
+        { id: 'd-model', context_window: { context_length: 1_000_000, max_output_tokens: 128_000 } },
         { name: 'no id' },
         { id: '' },
       ],
@@ -127,6 +156,7 @@ describe('parseProviderModelList', () => {
       { id: 'a-model', contextWindow: 128_000 },
       { id: 'b-model', contextWindow: 32_000 },
       { id: 'c-model', contextWindow: 8192 },
+      { id: 'd-model', contextWindow: 1_000_000 },
     ])
   })
 
@@ -218,6 +248,13 @@ describe('vertexEndpoint (RUN-23)', () => {
     })
     expect(vertexEndpoint(' p ', 'global')).toMatchObject({ host: 'aiplatform.googleapis.com', locationBase: 'https://aiplatform.googleapis.com/v1/projects/p/locations/global' })
     expect(vertexEndpoint('example.com:my-project', 'us-east5')?.locationBase).toBe('https://us-east5-aiplatform.googleapis.com/v1/projects/example.com:my-project/locations/us-east5')
+  })
+
+  it('reaches the us and eu multi-regions, and has a host for every region it lists', () => {
+    expect(VERTEX_DEFAULT_REGION).toBe('global')
+    expect(vertexEndpoint('p', 'us')?.locationBase).toBe('https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/us')
+    expect(vertexEndpoint('p', 'eu')?.host).toBe('aiplatform.eu.rep.googleapis.com')
+    for (const region of VERTEX_REGIONS) expect(vertexEndpoint('p', region), region).not.toBeNull()
   })
 
   it('is null for a project or region that could change the host or path', () => {

@@ -31,9 +31,9 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-async function openAiRuntime() {
+async function keyRuntime(provider: string) {
   const credentials = new InMemoryCredentialStore();
-  await credentials.modify('openai', async () => ({ type: 'api_key', key: 'sk-test' }) as never);
+  await credentials.modify(provider, async () => ({ type: 'api_key', key: 'sk-test' }) as never);
   const runtime = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
   return { runtime, registry: new ModelRegistry(runtime) };
 }
@@ -48,27 +48,31 @@ describe('Minimal reasoning (PRV-04)', () => {
   it('is sent as `minimal` to a model that takes it', async () => {
     const seen: Seen[] = [];
     captureFetch(seen);
-    const { runtime, registry } = await openAiRuntime();
-    const model = registry.find('openai', 'gpt-5');
+    const { runtime, registry } = await keyRuntime('google');
+    const model = registry.find('google', 'gemini-helium');
     expect(model).toBeTruthy();
     await send(runtime, model, { reasoning: THINKING_TO_PI.minimal });
-    expect((seen[0]!.body.reasoning as { effort?: string }).effort).toBe('minimal');
+    expect(seen[0]!.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: 'MINIMAL' } });
   });
 
   it('is never sent to a model that does not take it (Pi uses the next level up)', async () => {
     const seen: Seen[] = [];
     captureFetch(seen);
-    const { runtime, registry } = await openAiRuntime();
+    const { runtime, registry } = await keyRuntime('openai');
     await send(runtime, registry.find('openai', 'gpt-5.5'), { reasoning: 'minimal' });
     expect((seen[0]!.body.reasoning as { effort?: string }).effort).toBe('low');
   });
 
   it('is offered exactly for the catalog models that send `minimal`', () => {
-    const openai = getPiModelsForAuthProvider('openai');
-    const offered = openai.filter(m => supportsMinimalReasoning(m)).map(m => m.id);
-    expect(offered).toEqual(expect.arrayContaining(['pi/gpt-5', 'pi/gpt-5-mini', 'pi/gpt-5-nano']));
-    expect(offered).not.toContain('pi/gpt-5.5');
+    const offered = getPiModelsForAuthProvider('google').filter(m => supportsMinimalReasoning(m)).map(m => m.id);
+    expect(offered).toEqual(expect.arrayContaining(['pi/gemini-helium', 'pi/gemini-3.6-flash', 'pi/gemini-3.5-flash-lite']));
+    // Gemini 3.7 and later dropped it, except Helium
+    for (const id of ['pi/gemini-3.8-flash', 'pi/gemini-4-hydrogen', 'pi/gemini-4-neon', 'pi/gemini-4-carbon']) expect(offered).not.toContain(id);
+    expect(getPiModelsForAuthProvider('openai').filter(m => supportsMinimalReasoning(m))).toEqual([]);
     // The id fallback agrees with the catalog for saved plain ids
+    for (const { id } of getPiModelsForAuthProvider('google').filter(m => /^pi\/gemini-(?!robotics)/.test(m.id))) {
+      expect([id, supportsMinimalReasoning(id)]).toEqual([id, offered.includes(id)]);
+    }
     expect(supportsMinimalReasoning('pi/gpt-5-mini')).toBe(true);
     expect(supportsMinimalReasoning('pi/gpt-5.5')).toBe(false);
     expect(supportsMinimalReasoning('claude-opus-5-5')).toBe(false);

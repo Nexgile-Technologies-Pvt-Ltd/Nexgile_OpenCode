@@ -156,7 +156,7 @@ describe('Z.ai entrypoint (PRV-02)', () => {
       for (const override of providerEndpointOverrides('zai', baseUrl, undefined)) {
         registry.registerProvider(override.provider, override.config as never);
       }
-      await send(runtime, registry.find('zai', 'glm-4.7'));
+      await send(runtime, registry.find('zai', 'glm-5.4'));
       expect(seen[0]!.url.startsWith(baseUrl)).toBe(true);
     }
   });

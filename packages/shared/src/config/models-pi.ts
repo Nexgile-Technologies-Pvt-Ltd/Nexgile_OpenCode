@@ -16,12 +16,22 @@
 import { getProviders, getModels } from '@earendil-works/pi-ai/compat';
 import type { Model, Api } from '@earendil-works/pi-ai';
 import type { ModelDefinition } from './models.ts';
+import { withCatalogAdditions } from './pi-catalog-additions.ts';
 import { fromPiProviderId, toPiProviderId } from './pi-provider-ids.ts';
 import { isModelExcludedInEdition, isProviderExcludedInEdition } from './taa.ts';
 
 // ============================================
 // PI MODEL DISCOVERY
 // ============================================
+
+/**
+ * A provider's models: the Pi SDK catalog plus what it does not list yet (pi-catalog-additions.ts).
+ * Takes Craft's provider id or Pi's; throws or returns nothing for an unknown provider, as `getModels`.
+ */
+export function getPiCatalogModels(provider: string): Model<Api>[] {
+  const piProvider = toPiProviderId(provider);
+  return withCatalogAdditions(piProvider, getModels(piProvider as Parameters<typeof getModels>[0]) as Model<Api>[]);
+}
 
 /**
  * Convert a Pi SDK Model to our ModelDefinition format.
@@ -96,7 +106,7 @@ export function getPiModelsForAuthProvider(piAuthProvider: string): ModelDefinit
   // PRV-07: a provider the edition leaves out has no models
   if (isProviderExcludedInEdition(piAuthProvider)) return [];
   try {
-    const models = getModels(toPiProviderId(piAuthProvider) as Parameters<typeof getModels>[0]);
+    const models = getPiCatalogModels(piAuthProvider);
     if (models.length > 0) {
       return models
         .filter(m => !isExcludedPiModel(m.id))
@@ -120,7 +130,7 @@ export function getAllPiModels(): ModelDefinition[] {
   for (const provider of getProviders()) {
     if (isProviderExcludedInEdition(fromPiProviderId(provider))) continue;
     try {
-      const models = getModels(provider);
+      const models = getPiCatalogModels(provider);
       allModels.push(...models
         .filter(m => !isExcludedPiModel(m.id))
         .map(piModelToDefinition)
@@ -163,15 +173,21 @@ const PI_PROVIDER_DISPLAY: Partial<Record<string, { label: string; placeholder: 
   'moonshotai':             { label: 'Moonshot AI',        placeholder: 'sk-...' },
   'moonshotai-cn':          { label: 'Moonshot AI (CN)',   placeholder: 'sk-...' },
   'zai':                    { label: 'z.ai (GLM)',         placeholder: 'Paste your key here...' },
+  'meta':                   { label: 'Meta (Muse)',        placeholder: 'Paste your key here...' },
+  'nvidia':                 { label: 'NVIDIA NIM',         placeholder: 'nvapi-...' },
 };
 
 /**
- * Providers to EXCLUDE from the Pi API key dropdown.
+ * Providers to EXCLUDE from the Pi API key dropdown: signed in or configured another way, or
+ * without chat models (`typesafe` serves decision models only).
  */
 const PI_EXCLUDED_PROVIDERS: Set<string> = new Set([
   'github-copilot',
   'openai-codex',
   'google-vertex',
+  'google-ai-ultra',
+  'radius',
+  'typesafe',
 ]);
 
 /** Info for a Pi provider available in the API key flow. */
@@ -219,7 +235,7 @@ export function getPiApiKeyProviders(): PiProviderInfo[] {
  */
 export function getPiProviderBaseUrl(provider: string): string | undefined {
   try {
-    const models = getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]);
+    const models = getPiCatalogModels(provider);
     return models[0]?.baseUrl || undefined;
   } catch {
     return undefined;
@@ -232,7 +248,7 @@ export function getPiProviderBaseUrl(provider: string): string | undefined {
  */
 export function getPiProviderBaseUrls(provider: string): string[] {
   try {
-    const models = getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]) as Model<Api>[];
+    const models = getPiCatalogModels(provider);
     return [...new Set(models.map(m => m.baseUrl).filter((url): url is string => !!url))];
   } catch {
     return [];
@@ -250,7 +266,7 @@ export function piModelPricing(modelId: string, piAuthProvider?: string): import
   for (const provider of providers) {
     let models: Model<Api>[] = [];
     try {
-      models = getModels(provider as Parameters<typeof getModels>[0]) as Model<Api>[];
+      models = getPiCatalogModels(provider);
     } catch {
       continue;
     }
@@ -279,7 +295,7 @@ export function piModelAcceptsImages(modelId: string, piAuthProvider?: string): 
   for (const provider of providers) {
     let models: Model<Api>[] = [];
     try {
-      models = getModels(provider as Parameters<typeof getModels>[0]) as Model<Api>[];
+      models = getPiCatalogModels(provider);
     } catch {
       continue;
     }

@@ -219,7 +219,7 @@ export function customAgentTemplate(input: Omit<NewCustomAgentInput, 'scope'>): 
     '---',
     `name: ${JSON.stringify(name)}`,
     `description: ${JSON.stringify(description)}`,
-    '# model: claude-sonnet-5-5            # model the session switches to',
+    '# model: claude-sonnet-5-6            # model the session switches to',
     '# tools: [read, write, shell, web]     # read, write, shell, web, spec, @mcp, @<source>, tool names',
     '# permissions:',
     '#   mode: ask                          # explore, ask, guarded or execute',

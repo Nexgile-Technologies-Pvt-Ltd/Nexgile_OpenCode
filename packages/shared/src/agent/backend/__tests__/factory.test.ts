@@ -355,6 +355,18 @@ describe('resolveModelForProvider', () => {
 
     expect(resolveModelForProvider('pi', 'pi/claude-opus-4-6', connection)).toBe('pi/claude-opus-4-7');
   });
+
+  it('takes a listed Pi model by the provider\'s own id, and still falls back for one that is not listed', () => {
+    const connection = {
+      providerType: 'pi',
+      defaultModel: 'pi/deepseek-v4-pro',
+      models: ['pi/deepseek-v4-pro', 'pi/deepseek-flash'],
+    } as unknown as LlmConnection;
+
+    expect(resolveModelForProvider('pi', 'deepseek-flash', connection)).toBe('pi/deepseek-flash');
+    expect(resolveModelForProvider('pi', 'pi/deepseek-flash', connection)).toBe('pi/deepseek-flash');
+    expect(resolveModelForProvider('pi', 'deepseek-old', connection)).toBe('pi/deepseek-v4-pro');
+  });
 });
 
 describe('ClaudeAgent model switching', () => {

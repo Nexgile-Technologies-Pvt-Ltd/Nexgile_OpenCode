@@ -270,8 +270,8 @@ export function backfillAllConnectionModels(config: StoredConfig): boolean {
 }
 
 // Targets of the legacy Opus migrations (4.5 / 4.7 -> 4.8) and of the Bedrock
-// catalog fallback. Deliberately NOT the current DEFAULT_MODEL (Opus 5.5):
-// existing connections keep their pinned Opus; only new connections get 5.5.
+// catalog fallback. Deliberately NOT the current DEFAULT_MODEL (Opus 5.6):
+// existing connections keep their pinned Opus; only new connections get 5.6.
 export const OPUS_48_ID = 'claude-opus-4-8';
 
 export const OPUS_47_ID = 'claude-opus-4-7';
@@ -363,7 +363,7 @@ export function modelEntryForDefault(connection: LlmConnection, modelId: string)
 
 /**
  * Migrate deprecated Opus 4.5 IDs and previous direct-Anthropic Opus 4.7 defaults to Opus 4.8.
- * Opus 5.5 (the default for new connections) is intentionally not force-migrated.
+ * Opus 5.6 (the default for new connections) is intentionally not force-migrated.
  * Custom/compat endpoints are intentionally skipped because provider-specific aliases may differ.
  */
 export function migrateLegacyOpusToDefaultOpus(config: StoredConfig): boolean {

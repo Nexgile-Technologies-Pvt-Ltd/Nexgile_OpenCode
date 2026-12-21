@@ -30,7 +30,7 @@ import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { getLlmConnection, getLlmConnections, uniqueProfileSlug } from '@nexgile/shared/config'
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { cloudEndpointHost } from '@nexgile/shared/config/cloud-endpoint-url'
-import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
+import { getCatalogProvider, vertexHost } from '@nexgile/shared/config/provider-catalog'
 import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { providerInputOfSetup, type CloudProviderPolicy, type CloudSignInKind } from '@nexgile/shared/config/provider-availability'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -110,7 +110,7 @@ export function connectionHost(connection: Record<string, unknown> | null): stri
   const vertex = record(connection.vertex)
   if (catalog?.id === 'vertex' || Object.keys(vertex).length > 0) {
     const region = typeof vertex.region === 'string' ? vertex.region.trim() : ''
-    return /^[a-z]+-[a-z]+\d{1,2}$/.test(region) ? `${region}-aiplatform.googleapis.com` : 'aiplatform.googleapis.com'
+    return vertexHost(region) ?? 'aiplatform.googleapis.com'
   }
   if (catalog?.defaultBaseUrl) return cloudEndpointHost(catalog.defaultBaseUrl)
   const pi = typeof connection.piAuthProvider === 'string' ? connection.piAuthProvider : undefined

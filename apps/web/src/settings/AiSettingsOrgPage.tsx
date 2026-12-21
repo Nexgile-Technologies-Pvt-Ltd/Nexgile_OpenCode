@@ -480,7 +480,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
               <input
                 id={`${id}-test`}
                 value={testId}
-                placeholder="gpt-4.1-mini"
+                placeholder="gpt-6-luna"
                 autoComplete="off"
                 spellCheck={false}
                 autoCapitalize="none"

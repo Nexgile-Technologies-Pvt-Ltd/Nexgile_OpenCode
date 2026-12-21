@@ -107,16 +107,19 @@ describe('getModelShortName', () => {
 });
 
 describe('Opus registry', () => {
-  it('lists Opus 5.5 first, then Opus 5, 4.8, 4.7 and 4.6', () => {
+  it('lists Opus 5.6 first, then Opus 5.5, 5, 4.8, 4.7 and 4.6', () => {
     const opusIds = ANTHROPIC_MODELS.map(m => m.id).filter(id => id.startsWith('claude-opus-'));
-    expect(opusIds).toEqual(['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6']);
+    expect(opusIds).toEqual(['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6']);
   });
 
-  it('resolves "Opus" shortName to 5.5 (the default for new connections)', () => {
-    expect(getModelIdByShortName('Opus')).toBe('claude-opus-5-5');
+  it('resolves "Opus" shortName to 5.6 (the default for new connections)', () => {
+    expect(getModelIdByShortName('Opus')).toBe('claude-opus-5-6');
   });
 
-  it('exposes Opus 5.5 and Opus 5 metadata', () => {
+  it('exposes Opus 5.6, Opus 5.5 and Opus 5 metadata', () => {
+    expect(getModelDisplayName('claude-opus-5-6')).toBe('Opus 5.6');
+    expect(getModelShortName('claude-opus-5-6')).toBe('Opus');
+    expect(getModelById('us.anthropic.claude-opus-5-6')?.id).toBe('claude-opus-5-6');
     expect(getModelDisplayName('claude-opus-5-5')).toBe('Opus 5.5');
     expect(getModelShortName('claude-opus-5-5')).toBe('Opus');
     expect(getModelContextWindow('claude-opus-5-5')).toBe(1_000_000);
@@ -157,12 +160,12 @@ describe('Sonnet registry', () => {
     expect(ids).toContain('claude-sonnet-4-6');
   });
 
-  it('resolves "Sonnet" shortName to Sonnet 5.5', () => {
-    expect(getModelIdByShortName('Sonnet')).toBe('claude-sonnet-5-5');
+  it('resolves "Sonnet" shortName to Sonnet 5.6', () => {
+    expect(getModelIdByShortName('Sonnet')).toBe('claude-sonnet-5-6');
   });
 
-  it('registers the 5.5 Sonnet and Haiku as adaptive-only, 1M-context models', () => {
-    for (const id of ['claude-sonnet-5-5', 'claude-haiku-5-5']) {
+  it('registers the 5.6 Opus and Sonnet and the 5.5 Sonnet and Haiku as adaptive-only, 1M-context models', () => {
+    for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5']) {
       expect(getModelContextWindow(id)).toBe(1_000_000);
       expect(isAdaptiveThinkingAlwaysOnModel(id)).toBe(true);
       expect(isAdaptiveThinkingAlwaysOnModel(`pi/${id}`)).toBe(true);

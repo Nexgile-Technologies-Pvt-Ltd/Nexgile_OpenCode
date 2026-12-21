@@ -36,6 +36,7 @@ export const CLAUDE_AUTH_ENV_KEYS = [
   'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
   'CLAUDE_CODE_USE_MANTLE',
   'CLAUDE_CODE_USE_GATEWAY',
+  'CLAUDE_CODE_USE_GATEWAY_AUTH',
   // Microsoft Foundry's endpoint and key (COW-03): another connection's must never reach this one
   'ANTHROPIC_FOUNDRY_API_KEY',
   'ANTHROPIC_FOUNDRY_BASE_URL',

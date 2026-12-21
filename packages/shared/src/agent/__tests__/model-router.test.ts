@@ -12,7 +12,7 @@ import {
   type RoutableConnection,
 } from '../model-router.ts'
 
-const anthropic: RoutableConnection = { providerType: 'anthropic', models: ANTHROPIC_MODELS, defaultModel: 'claude-opus-5-5' }
+const anthropic: RoutableConnection = { providerType: 'anthropic', models: ANTHROPIC_MODELS, defaultModel: 'claude-opus-5-6' }
 const custom = (models: string[], extra: Partial<RoutableConnection> = {}): RoutableConnection =>
   ({ providerType: 'pi_compat', models, defaultModel: models[0], customEndpoint: { api: 'openai-completions' }, ...extra })
 
@@ -37,6 +37,10 @@ describe('modelCapabilityRank', () => {
     expect(modelCapabilityRank('claude-fable-5-1')).toBe(4)
     expect(modelCapabilityRank('llama-3.1-8b')).toBe(1)
     expect(modelCapabilityRank('qwen-72b')).toBe(3)
+    // Google's names since Gemini 4: Helium and Hydrogen are mid-sized, Neon and up are large.
+    expect(modelCapabilityRank('gemini-helium')).toBe(2)
+    expect(modelCapabilityRank('gemini-4-hydrogen')).toBe(2)
+    expect(modelCapabilityRank('gemini-4-neon')).toBe(3)
     // "gemini" is not "mini"
     expect(modelCapabilityRank('gemini-exp')).toBeUndefined()
   })
@@ -44,7 +48,7 @@ describe('modelCapabilityRank', () => {
 
 describe('resolveAutoModelTiers', () => {
   it('uses Haiku, the newest Sonnet and the default for Anthropic', () => {
-    expect(resolveAutoModelTiers(anthropic)).toEqual({ fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' })
+    expect(resolveAutoModelTiers(anthropic)).toEqual({ fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-6', strong: 'claude-opus-5-6' })
   })
 
   it('never goes above the default model the user picked', () => {
@@ -84,8 +88,8 @@ describe('routeTurnModel', () => {
   it('routes simple turns to the fast model and complex ones to the strongest', () => {
     expect(routeTurnModel(anthropic, { demand: 0, source: 'heuristic', reasons: ['small-talk'] }))
       .toEqual({ model: 'claude-haiku-5-5', tier: 'fast', source: 'heuristic', reasons: ['small-talk'] })
-    expect(routeTurnModel(anthropic, { demand: 1, source: 'decision' })?.model).toBe('claude-sonnet-5-5')
-    expect(routeTurnModel(anthropic, { demand: 3, source: 'decision' })?.model).toBe('claude-opus-5-5')
+    expect(routeTurnModel(anthropic, { demand: 1, source: 'decision' })?.model).toBe('claude-sonnet-5-6')
+    expect(routeTurnModel(anthropic, { demand: 3, source: 'decision' })?.model).toBe('claude-opus-5-6')
   })
 
   it('sends balanced turns to the strong model when there is no mid-sized one', () => {

@@ -24,7 +24,7 @@ const anthropicCompat = compat({ slug: 'ac', customEndpoint: { api: 'anthropic-m
 
 describe('speech routes', () => {
   it('reaches each provider with a speech service on the same key', () => {
-    expect(speechRouteFor(openai)).toMatchObject({ protocol: 'openai-transcriptions', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'gpt-4o-mini-transcribe', format: 'webm' })
+    expect(speechRouteFor(openai)).toMatchObject({ protocol: 'openai-transcriptions', url: 'https://api.openai.com/v1/audio/transcriptions', model: 'gpt-transcribe', format: 'webm' })
     expect(speechRouteFor(compat())).toMatchObject({ url: 'https://gw.example/v1/audio/transcriptions', model: 'whisper-1', headers: { 'x-team': 'a' } })
     expect(speechRouteFor(deepseek)).toMatchObject({ protocol: 'deepseek-asr', url: 'https://api.deepseek.com/v1/tools/asr', format: 'wav', maxSeconds: 120, language: false })
     expect(speechRouteFor(pi('openrouter'))).toMatchObject({ url: 'https://openrouter.ai/api/v1/audio/transcriptions', model: 'openai/whisper-large-v3', format: 'wav' })
@@ -44,6 +44,8 @@ describe('speech routes', () => {
       // Gemini cannot hear the recorder's WebM
       format: 'wav',
     })
+    // Gemini 4 has no Flash: Helium and Hydrogen are its fast models
+    expect(speechRouteFor(pi('google', { models: ['pi/gemini-4-neon', 'pi/gemini-3.5-flash-lite', 'pi/gemini-helium'], defaultModel: 'pi/gemini-4-neon' }))?.model).toBe('gemini-helium')
     expect(speechRouteFor(pi('google', { models: ['pi/gemma-3-27b'] }))).toBeNull()
   })
 
@@ -62,7 +64,7 @@ describe('speech routes', () => {
     expect(listVoiceEngines([claude, compat(), openai, chatgpt, deepseek], 'deepseek')).toEqual([
       { connectionSlug: 'deepseek', connectionName: 'DeepSeek', model: 'DeepSeek ASR', format: 'wav', maxSeconds: 120 },
       { connectionSlug: 'gateway', connectionName: 'Gateway', model: 'whisper-1', format: 'webm' },
-      { connectionSlug: 'openai', connectionName: 'OpenAI', model: 'gpt-4o-mini-transcribe', format: 'webm' },
+      { connectionSlug: 'openai', connectionName: 'OpenAI', model: 'gpt-transcribe', format: 'webm' },
     ])
   })
 
@@ -105,6 +107,15 @@ describe('transcribeVoice', () => {
     const file = form.get('file') as File
     expect(file.name).toBe('speech.webm')
     expect(Buffer.from(await file.arrayBuffer()).toString()).toBe('fake-opus-bytes')
+  })
+
+  it('gives gpt-transcribe the language in its own field', async () => {
+    const { seen, fetch } = capture({ text: 'hello' })
+    await transcribeVoice({ audioBase64, mimeType: 'audio/webm', language: 'en' }, { connections: [openai], defaultSlug: 'openai', getApiKey: async () => 'k', fetch })
+    const form = seen[0]?.init.body as FormData
+    expect(form.get('model')).toBe('gpt-transcribe')
+    expect(form.getAll('languages[]')).toEqual(['en'])
+    expect(form.has('language')).toBe(false)
   })
 
   it('leaves the language out on auto-detect', async () => {

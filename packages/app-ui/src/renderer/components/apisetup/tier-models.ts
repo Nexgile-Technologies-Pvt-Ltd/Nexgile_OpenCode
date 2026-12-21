@@ -1,3 +1,6 @@
+import { findPreferredModelId, PI_PREFERRED_DEFAULTS, PI_PREFERRED_MINI_MODELS } from '@config/llm-connections'
+import { toPiProviderId } from '@config/pi-provider-ids'
+
 export interface PiModelInfo {
   id: string
   name: string
@@ -19,8 +22,27 @@ export function pickTierDefaults(models: PiModelInfo[]): { best: string; default
   return { best, default_, cheap }
 }
 
-export function resolveTierModels(models: PiModelInfo[], savedModels?: string[]): { best: string; default_: string; cheap: string } {
-  const defaults = pickTierDefaults(models)
+/**
+ * Tier defaults for a Pi catalog provider: its preferred model (PI_PREFERRED_DEFAULTS, the one a
+ * connection made without a choice gets) for Best and Balanced, its utility model for Fast. Price
+ * alone picked wrong ones: the most expensive entry of OpenAI's list is `gpt-5.5-pro` at six times
+ * the price of the newest flagship, and restricted models cost more too. Providers without a
+ * preferred list keep {@link pickTierDefaults}.
+ */
+export function providerTierDefaults(models: PiModelInfo[], provider: string | undefined): { best: string; default_: string; cheap: string } {
+  const byPrice = pickTierDefaults(models)
+  const piProvider = provider ? toPiProviderId(provider) : undefined
+  const preferred = piProvider ? findPreferredModelId(models, PI_PREFERRED_DEFAULTS[piProvider]) : undefined
+  if (!piProvider || !preferred) return byPrice
+  return {
+    best: preferred,
+    default_: preferred,
+    cheap: findPreferredModelId(models, PI_PREFERRED_MINI_MODELS[piProvider]) ?? byPrice.cheap,
+  }
+}
+
+export function resolveTierModels(models: PiModelInfo[], savedModels?: string[], provider?: string): { best: string; default_: string; cheap: string } {
+  const defaults = providerTierDefaults(models, provider)
   const saved = (savedModels ?? []).filter(Boolean)
   if (saved.length === 0) return defaults
 

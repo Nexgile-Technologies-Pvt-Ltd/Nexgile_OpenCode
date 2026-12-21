@@ -1,7 +1,7 @@
 import type { ProviderDriver } from '../driver-types.ts';
 import { applyAnthropicRuntimeBootstrap } from '../runtime-resolver.ts';
 import { validateAnthropicConnection } from '../../../../config/llm-validation.ts';
-import { DEFAULT_MODEL, getModelById, getModelContextWindow, normalizeDeprecatedModelId } from '../../../../config/models.ts';
+import { ANTHROPIC_MODELS, getModelById, getModelContextWindow, normalizeDeprecatedModelId } from '../../../../config/models.ts';
 
 export const anthropicDriver: ProviderDriver = {
   provider: 'anthropic',
@@ -114,7 +114,9 @@ export const anthropicDriver: ProviderDriver = {
 
     return {
       models,
-      serverDefault: models.some(m => m.id === DEFAULT_MODEL) ? DEFAULT_MODEL : models[0]?.id,
+      // DEFAULT_MODEL is the registry's first entry. An account that cannot use it (Opus 5.6 needs
+      // 30-day data retention) gets the next one it lists, not whatever the API returned first.
+      serverDefault: ANTHROPIC_MODELS.find(known => models.some(m => m.id === known.id))?.id ?? models[0]?.id,
     };
   },
   validateStoredConnection: async ({ slug, connection, credentialManager }) => {

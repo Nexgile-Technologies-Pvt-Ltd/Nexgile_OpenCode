@@ -178,11 +178,11 @@ export function rememberedEffortFor(
  * Model ids that take `minimal` as their reasoning effort when the catalog entry
  * does not say (connection models saved as plain ids or before the flag existed).
  * Matches the Pi catalog: GPT-5 / -mini / -nano (not 5.1 and later, which dropped
- * it) and the Gemini Flash family. Provider prefixes (`pi/`, `openai/`, …) are ignored.
+ * it), Gemini Flash up to 3.6 (3.7 and later dropped it), Flash-Lite and Helium. Provider prefixes (`pi/`, `openai/`, …) are ignored.
  */
 const MINIMAL_REASONING_PATTERNS: readonly RegExp[] = [
   /^gpt-5(?:-mini|-nano)?(?:-\d{4}-\d{2}-\d{2})?(?::batch)?$/,
-  /^gemini-(?:3(?:\.\d+)?-)?flash(?:-lite)?(?:-[a-z0-9.-]+)?(?::batch)?$/,
+  /^gemini-(?:3(?:\.[0-6])?-flash(?:-lite)?|flash-lite|helium)(?:-[a-z0-9.-]+)?(?::batch)?$/,
 ]
 
 /**
@@ -210,12 +210,15 @@ export function thinkingLevelsForModel(
   return supportsMinimalReasoning(model) ? THINKING_LEVELS : THINKING_LEVELS.filter(level => level.id !== 'minimal')
 }
 
-/** Current Opus models (4.7 and later): they take `xhigh`, Anthropic's recommended effort for agentic work there. */
-const XHIGH_RECOMMENDED_PATTERN = /claude-opus-(?:4[-.][7-9]|[5-9])(?![0-9])/
+/**
+ * Opus 4.7, 4.8 and 5: Anthropic recommends `xhigh` for agentic work on them. Not on Opus 5.5 and
+ * 5.6, where the effort levels were recalibrated and Anthropic says to start with `medium`.
+ */
+const XHIGH_RECOMMENDED_PATTERN = /claude-opus-(?:4[-.][7-9]|5)(?![0-9])(?![-.]\d{1,2}(?!\d))/
 
 /**
- * The level the effort control marks "Default" for a model (COW-04): `xhigh` on current Opus
- * models, where Anthropic recommends it for agentic and coding work, else the app's default level.
+ * The level the effort control marks "Default" for a model (COW-04): `xhigh` on Opus 4.7,
+ * 4.8 and 5, where Anthropic recommends it for agentic and coding work, else the app's default level.
  */
 export function recommendedThinkingLevel(
   model: string | { id: string } | null | undefined,

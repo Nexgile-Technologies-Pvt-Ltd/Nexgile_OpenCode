@@ -43,7 +43,7 @@ export const LOCAL_DEFAULT_MESSAGE = 'This provider\'s default address is on you
 export const NOT_IN_EDITION_MESSAGE = 'This provider is not available in this edition.'
 export const UNKNOWN_PROVIDER_MESSAGE = 'This provider is not available in the cloud.'
 export const AWS_REGION_MESSAGE = 'Enter an AWS region such as us-east-1.'
-export const VERTEX_REGION_MESSAGE = 'Enter a Google Cloud region such as us-central1, or global.'
+export const VERTEX_REGION_MESSAGE = 'Enter a Google Cloud region such as us-central1, or global, us or eu.'
 export const FOUNDRY_RESOURCE_MESSAGE = 'Enter the Foundry resource name or its https:// address.'
 
 export interface ProviderRefusal {
@@ -78,8 +78,8 @@ const AVAILABILITY_CODES: Record<ProviderAvailabilityReason, string> = {
 
 /** AWS region names (`us-east-1`, `us-gov-west-1`, `ap-southeast-4`). */
 const AWS_REGION = /^[a-z]{2}(?:-gov|-iso[a-z]?)?-[a-z]+-\d{1,2}$/
-/** Google Cloud region names (`us-central1`, `northamerica-northeast2`) and `global`. */
-const VERTEX_REGION = /^(?:global|[a-z]+-[a-z]+\d{1,2})$/
+/** Google Cloud region names (`us-central1`, `northamerica-northeast2`), `global`, and the multi-regions `us` and `eu`. */
+const VERTEX_REGION = /^(?:global|us|eu|[a-z]+-[a-z]+\d{1,2})$/
 /** A Foundry resource name, as Azure allows it (`provider-catalog.ts`'s own rule). */
 const FOUNDRY_RESOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$/
 

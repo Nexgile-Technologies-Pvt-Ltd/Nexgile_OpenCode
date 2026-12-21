@@ -24,7 +24,7 @@ const codexOptions = {
   authProvider: 'openai-codex',
   modelRegistry: registry({
     'openai-codex': ['gpt-5.4-mini', 'gpt-5.4', 'gpt-5.5'],
-    openai: ['gpt-5-mini'],
+    openai: ['gpt-6-luna'],
     anthropic: ['claude-haiku-4-5'],
   }),
   customEndpointOnly: false,
@@ -149,14 +149,14 @@ describe('queryMiniModel', () => {
     const result = await queryMiniModel({
       ...codexOptions,
       authProvider: 'openai',
-      modelRegistry: registry({ openai: ['gpt-5.4-mini', 'gpt-5-mini', 'gpt-5.4'] }),
+      modelRegistry: registry({ openai: ['gpt-5.4-mini', 'gpt-6-luna', 'gpt-5.4'] }),
     }, async model => {
       tried.push(model);
       if (model === 'pi/gpt-5.4-mini') throw new Error('model_not_found');
       return 'API Title';
     });
-    expect(tried).toEqual(['pi/gpt-5.4-mini', 'pi/gpt-5-mini']);
-    expect(result.model).toBe('pi/gpt-5-mini');
+    expect(tried).toEqual(['pi/gpt-5.4-mini', 'pi/gpt-6-luna']);
+    expect(result.model).toBe('pi/gpt-6-luna');
   });
 
   it('retries a model a custom endpoint rejects on the endpoint\'s own models only', async () => {

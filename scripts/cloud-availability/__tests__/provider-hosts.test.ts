@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { allowListAnswer, parseAllowEntry, PROVIDER_HOSTS, readEgressRules, type AllowEntry } from '../../../apps/cloud-runner/src/egress-allow-list.ts'
-import { PROVIDER_CATALOG, VERTEX_REGIONS } from '../../../packages/shared/src/config/provider-catalog.ts'
+import { PROVIDER_CATALOG, VERTEX_REGIONS, vertexHost } from '../../../packages/shared/src/config/provider-catalog.ts'
 import { API_KEY_PRESETS, GOOGLE_PRESETS, OPENAI_PRESETS, PI_PRESETS } from '../../../packages/shared/src/config/provider-presets.ts'
 import { BEDROCK_REGIONS, EXTRA_PROVIDER_HOSTS, PROVIDER_HOSTS_FILE, providerHosts, publicHostOf, renderProviderHostsFile } from '../provider-hosts.ts'
 
@@ -30,7 +30,7 @@ describe('provider-hosts.json', () => {
   it('covers tenant addresses by pattern or region, and the sign-in and usage hosts', () => {
     for (const host of ['acme.openai.azure.com', 'acme.cognitiveservices.azure.com', 'acme.services.ai.azure.com', 'api.individual.githubcopilot.com']) expect(allowed(host)).toBe(true)
     for (const region of BEDROCK_REGIONS) expect(allowed(`bedrock-runtime.${region}.amazonaws.com`)).toBe(true)
-    for (const region of VERTEX_REGIONS) expect(allowed(region === 'global' ? 'aiplatform.googleapis.com' : `${region}-aiplatform.googleapis.com`)).toBe(true)
+    for (const region of VERTEX_REGIONS) expect(allowed(vertexHost(region)!)).toBe(true)
     for (const host of EXTRA_PROVIDER_HOSTS) expect(fileHosts()).toContain(host)
     // Not the whole of a cloud: no other amazonaws.com or azure.com host
     expect(allowed('s3.amazonaws.com')).toBe(false)

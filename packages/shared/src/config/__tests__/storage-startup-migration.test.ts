@@ -141,7 +141,7 @@ describe('startup migration (integration)', () => {
     expect(connection.piAuthProvider).toBe('openai-eu')
     expect(connection.baseUrl).toBe('https://eu.api.openai.com/v1')
     expect([...getModelIds(connection)].sort()).toEqual(getPiModelsForAuthProvider('openai').map(m => m.id).sort())
-    expect(connection.defaultModel).toBe('pi/gpt-6.2-astra')
+    expect(connection.defaultModel).toBe('pi/gpt-6.3-astra')
   })
 
   it('preserves userDefined3Tier model subsets during startup migration', () => {
