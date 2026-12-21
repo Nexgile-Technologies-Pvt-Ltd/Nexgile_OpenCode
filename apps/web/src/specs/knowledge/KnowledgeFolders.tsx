@@ -15,6 +15,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type KnowledgeFolder } from '@nexgile/platform-client'
+import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderPlus } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
@@ -36,7 +37,7 @@ export interface FolderTreeProps {
   reveal?: { folderId: string } | null
 }
 
-const ROW = 'flex min-h-9 cursor-pointer items-center gap-1 rounded-md px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const ROW = 'flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function FolderTree({ folders, selected, onSelect, canManage, onDropFile, onDropFolder, onRefused, reveal = null }: FolderTreeProps) {
   const { t } = useTranslation()
@@ -129,7 +130,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
   })
 
   const rowClass = (id: string | null) =>
-    `${ROW} ${selected === id ? 'bg-accent/15 font-medium' : 'hover:bg-muted'} ${dropOn === id ? 'ring-2 ring-accent' : ''}`
+    `${ROW} ${selected === id ? 'border-accent/20 bg-accent-tint font-medium text-accent' : 'border-transparent hover:bg-fill-hover'} ${dropOn === id ? 'ring-2 ring-accent' : ''}`
 
   return (
     <ul role="tree" aria-label={t('specs.knowledge.folders.tree')} className="flex flex-col gap-0.5" onKeyDown={onKeyDown} data-knowledge-folder-tree="">
@@ -155,10 +156,12 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
         data-knowledge-folder-all=""
         data-knowledge-drop-target={dropOn === null ? '' : undefined}
       >
+        <Files aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 break-words">{t('specs.knowledge.folders.all')}</span>
       </li>
       {rows.map((row) => {
         const f = row.folder
+        const FolderIcon = row.expanded || selected === f.id ? FolderOpen : Folder
         return (
           <li
             key={f.id}
@@ -174,7 +177,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
               else rowRefs.current.delete(f.id)
             }}
             className={rowClass(f.id)}
-            style={{ paddingInlineStart: `${0.5 + row.level * 0.75}rem` }}
+            style={{ paddingInlineStart: `min(${0.5 + row.level * 0.75}rem, 24%)` }}
             onClick={() => {
               setFocused(f.id)
               onSelect(f.id)
@@ -197,12 +200,13 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
                 toggle(f.id)
               }}
             >
-              {row.expanded ? '▾' : '▸'}
+              {row.expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:rotate-180" />}
             </span>
+            <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 break-words" data-knowledge-folder-name="">
               {f.name}
             </span>
-            <span className="shrink-0 text-label-xs tabular-nums text-foreground/60" data-knowledge-folder-count="">
+            <span className="max-w-[35%] shrink-0 break-words text-end text-label-xs text-muted-foreground tabular-nums" data-knowledge-folder-count="">
               {t('specs.knowledge.folders.fileCount', { count: f.fileCount })}
             </span>
           </li>
@@ -297,7 +301,8 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   return (
     <div className="flex flex-col gap-2" data-knowledge-folder-actions="">
       <div className="flex flex-wrap gap-2">
-        <SecondaryButton onClick={() => show('new')} aria-expanded={open === 'new'} aria-controls={`${id}-form`} disabled={!canAdd} data-knowledge-folder-new="">
+        <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => show('new')} aria-expanded={open === 'new'} aria-controls={`${id}-form`} disabled={!canAdd} data-knowledge-folder-new="">
+          <FolderPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           {folder ? t('specs.knowledge.folders.newIn') : t('specs.knowledge.folders.new')}
         </SecondaryButton>
         {folder && (

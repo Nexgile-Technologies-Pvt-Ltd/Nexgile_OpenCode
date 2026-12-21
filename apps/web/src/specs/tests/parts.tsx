@@ -6,8 +6,9 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
+import { Bug, CirclePlay, ListChecks } from 'lucide-react'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { ShellLink } from '../components/parts'
+import { SpecsSubNav } from '../components/SpecsSubNav'
 import { testBugsPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
 import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
@@ -21,28 +22,11 @@ export const LABEL = 'text-label-sm font-medium'
 export function TestsNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'cases' | 'runs' | 'bugs' | null }) {
   const { t } = useTranslation()
   const links = [
-    { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey) },
-    { id: 'runs' as const, label: t('specs.tests.nav.runs'), href: testRunsPath(orgSlug, projectKey) },
-    { id: 'bugs' as const, label: t('specs.tests.nav.bugs'), href: testBugsPath(orgSlug, projectKey) },
+    { id: 'cases' as const, label: t('specs.tests.nav.cases'), href: testsPath(orgSlug, projectKey), icon: ListChecks },
+    { id: 'runs' as const, label: t('specs.tests.nav.runs'), href: testRunsPath(orgSlug, projectKey), icon: CirclePlay },
+    { id: 'bugs' as const, label: t('specs.tests.nav.bugs'), href: testBugsPath(orgSlug, projectKey), icon: Bug },
   ]
-  return (
-    <nav aria-label={t('specs.tests.nav.label')} data-tests-nav="">
-      <ul className="flex gap-1">
-        {links.map((link) => (
-          <li key={link.id}>
-            <ShellLink
-              href={link.href}
-              aria-current={link.id === current ? 'page' : undefined}
-              data-tests-nav-link={link.id}
-              className={`block rounded-md px-3 py-1 text-label-sm no-underline ${link.id === current ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
-            >
-              {link.label}
-            </ShellLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
+  return <SpecsSubNav name="tests" label={t('specs.tests.nav.label')} current={current} links={links} />
 }
 
 export function CaseStatusBadge({ status }: { status: TestCaseStatus }) {

@@ -14,8 +14,14 @@ interface Choice<T extends string> {
   hint: string
 }
 
+const CHOICE_COLUMNS = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-1 @xs:grid-cols-2',
+  3: 'grid-cols-1 @sm:grid-cols-3',
+}
+
 function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabled, columns = 2 }: {
-  columns?: 2 | 3
+  columns?: keyof typeof CHOICE_COLUMNS
   label: string
   value: T
   choices: Choice<T>[]
@@ -23,7 +29,7 @@ function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabl
   disabled?: boolean
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('grid gap-1.5', columns === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+    <div role="radiogroup" aria-label={label} className={cn('grid gap-2.5', CHOICE_COLUMNS[columns])}>
       {choices.map(choice => {
         const selected = choice.value === value
         return (
@@ -35,9 +41,9 @@ function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabl
             disabled={disabled}
             onClick={() => onChange(choice.value)}
             className={cn(
-              'motion-press flex flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left shadow-elev-0',
-              'hover:bg-fill-hover disabled:pointer-events-none disabled:opacity-60',
-              selected && 'bg-accent-tint text-accent hover:bg-accent-tint',
+              'motion-press flex min-w-0 flex-col items-start gap-0.5 rounded-md border px-2.5 py-2 text-start shadow-elev-0',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-60',
+              selected ? 'border-accent/40 bg-accent-tint text-accent' : 'border-border hover:bg-fill-hover',
             )}
           >
             <span className="text-label font-medium">{choice.label}</span>
@@ -58,18 +64,19 @@ export interface SpecFlowPickerProps {
   onFlowChange: (flow: FeatureSpecFlow) => void
   onDesignLevelChange: (level: DesignLevel) => void
   disabled?: boolean
+  stackWorkflow?: boolean
 }
 
-export function SpecFlowPicker({ flow, designLevel, onFlowChange, onDesignLevelChange, disabled }: SpecFlowPickerProps) {
+export function SpecFlowPicker({ flow, designLevel, onFlowChange, onDesignLevelChange, disabled, stackWorkflow = false }: SpecFlowPickerProps) {
   const { t } = useTranslation()
   return (
-    <div className="space-y-1.5">
+    <div className="@container flex flex-col gap-4">
       <ChoiceGroup<FeatureSpecFlow>
         label={t('specs.flow.label')}
         value={flow}
         onChange={onFlowChange}
         disabled={disabled}
-        columns={3}
+        columns={stackWorkflow ? 1 : 3}
         choices={[
           { value: 'requirements-first', label: t('specs.flow.requirementsFirst'), hint: t('specs.flow.requirementsFirstHint') },
           { value: 'design-first', label: t('specs.flow.designFirst'), hint: t('specs.flow.designFirstHint') },

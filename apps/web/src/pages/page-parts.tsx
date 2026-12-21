@@ -7,6 +7,7 @@ import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type R
 import { LegalLinks } from '../legal/LegalLinks'
 
 const BUTTON = 'inline-flex items-center justify-center rounded-md px-4 py-1.5 text-label font-medium disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+export const SECONDARY_BUTTON_CLASS = `${BUTTON} border border-border bg-background text-foreground hover:bg-foreground/5`
 
 export function PageColumn({ children, wide = false, className = '' }: { children: ReactNode; wide?: boolean; className?: string }) {
   return (
@@ -21,7 +22,7 @@ export const PrimaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<
 })
 
 export const SecondaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function SecondaryButton({ className = '', type = 'button', ...props }, ref) {
-  return <button ref={ref} type={type} className={`${BUTTON} border border-border bg-background text-foreground hover:bg-foreground/5 ${className}`} {...props} />
+  return <button ref={ref} type={type} className={`${SECONDARY_BUTTON_CLASS} ${className}`} {...props} />
 })
 
 export const DangerButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function DangerButton({ className = '', type = 'button', ...props }, ref) {

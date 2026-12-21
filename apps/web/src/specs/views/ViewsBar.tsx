@@ -43,10 +43,10 @@ export function ViewsBar(props: ViewsBarProps) {
   const owner = (v: SavedView) => (v.ownerFormer || !v.ownerName ? t('specs.workItems.formerMember') : v.ownerName)
   const known = props.builtIns.some((b) => b.id === props.openId) || (props.views ?? []).some((v) => v.id === props.openId)
   return (
-    <div className="flex flex-col gap-2" data-views-bar="">
+    <div className="flex min-w-0 max-w-full flex-col gap-2" data-views-bar="">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${id}-view`} className="text-label-sm font-medium">{t('specs.views.view')}</label>
-        <select id={`${id}-view`} className="h-8 max-w-full rounded-md border border-border bg-background px-2 text-label-sm" value={known ? props.openId : ''} onChange={(e) => props.onOpen(e.target.value)} data-view-select="">
+        <select id={`${id}-view`} className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2.5 text-label-sm" value={known ? props.openId : ''} onChange={(e) => props.onOpen(e.target.value)} data-view-select="">
           {!known && <option value="">{t('specs.views.custom')}</option>}
           <optgroup label={t('specs.views.builtIn')}>
             {props.builtIns.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
@@ -62,9 +62,9 @@ export function ViewsBar(props: ViewsBarProps) {
             </optgroup>
           )}
         </select>
-        <SecondaryButton className="!px-3 !py-1" onClick={() => { setName(''); setShared(false); setDialog('save') }} disabled={props.busy} data-view-save-as="">{t('specs.views.saveAs')}</SecondaryButton>
-        {props.open?.canEdit && props.changed && <PrimaryButton className="!px-3 !py-1" onClick={props.onSaveChanges} disabled={props.busy} data-view-save="">{t('specs.views.saveChanges')}</PrimaryButton>}
-        {props.open?.canEdit && <DangerButton className="!px-3 !py-1" onClick={() => setDialog('delete')} disabled={props.busy} data-view-delete="">{t('specs.views.delete')}</DangerButton>}
+        <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => { setName(''); setShared(false); setDialog('save') }} disabled={props.busy} data-view-save-as="">{t('specs.views.saveAs')}</SecondaryButton>
+        {props.open?.canEdit && props.changed && <PrimaryButton className="h-9 !px-2.5 text-label-sm" onClick={props.onSaveChanges} disabled={props.busy} data-view-save="">{t('specs.views.saveChanges')}</PrimaryButton>}
+        {props.open?.canEdit && <DangerButton className="h-9 !px-2.5 text-label-sm" onClick={() => setDialog('delete')} disabled={props.busy} data-view-delete="">{t('specs.views.delete')}</DangerButton>}
       </div>
       {props.outdated && (
         <div className="flex flex-wrap items-center gap-2" data-view-outdated="">

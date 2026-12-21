@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat } from '@nexgile/platform-client'
+import { MessageSquare, Plus } from 'lucide-react'
 import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -362,16 +363,21 @@ export interface ChatHistoryListProps {
 export function ChatHistoryList(props: ChatHistoryListProps) {
   const { t } = useTranslation()
   const { chats, open } = props
+  const sidebar = props.tall
   const archivedId = useId()
   const groupId = useId()
   const shown = chats?.filter((c) => props.showArchived || c.archivedAt === null)
   const groups = shown ? chatGroups(shown, { now: props.now ?? new Date(), ...(props.timeZone ? { timeZone: props.timeZone } : {}) }) : []
   return (
-    <nav aria-label={t('specs.agent.chat.chats')} className="flex flex-col gap-1" data-chat-list="">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => props.onOpen(null)} aria-pressed={open === null} data-chat-new="">
-          {t('specs.agent.chat.newChat')}
-        </SecondaryButton>
+    <nav aria-label={t('specs.agent.chat.chats')} className={sidebar ? 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' : 'flex flex-col gap-1'} data-chat-list="">
+      <div className={sidebar ? 'flex flex-col gap-2.5 border-b border-border pb-3' : 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1'}>
+        <div className={sidebar ? 'flex flex-wrap items-center justify-between gap-2' : 'contents'}>
+          {sidebar && <h3 className="text-label font-semibold">{t('specs.agent.chat.chats')}</h3>}
+          <SecondaryButton className={sidebar ? 'min-h-9 gap-1.5 !px-2.5 text-label-sm' : 'h-7 px-2 text-label-sm'} onClick={() => props.onOpen(null)} aria-pressed={open === null} data-chat-new="">
+            {sidebar && <Plus aria-hidden="true" className="size-4 shrink-0" />}
+            {t('specs.agent.chat.newChat')}
+          </SecondaryButton>
+        </div>
         {props.onShowArchived && (
           <label htmlFor={archivedId} className="flex items-center gap-1.5 text-label-sm text-foreground/80">
             <input id={archivedId} type="checkbox" checked={props.showArchived} onChange={(e) => props.onShowArchived?.(e.target.checked)} className="size-4 accent-[var(--color-accent)]" data-chat-show-archived="" />
@@ -389,7 +395,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         <div className={`flex flex-col gap-1.5 overflow-y-auto ${props.tall ? 'max-h-56 md:max-h-[60vh]' : 'max-h-56'}`} data-chat-groups="">
           {groups.map((g, gi) => (
             <section key={`${g.key}:${g.day}`} aria-labelledby={`${groupId}-${gi}`} data-chat-group={g.key} data-chat-group-day={g.day}>
-              <h3 id={`${groupId}-${gi}`} className="px-1.5 text-label-sm font-medium text-foreground/60">
+              <h3 id={`${groupId}-${gi}`} className={sidebar ? 'px-1.5 pb-1 text-caption font-medium text-muted-foreground' : 'px-1.5 text-label-sm font-medium text-foreground/60'}>
                 {groupHeading(g, t, props.locale)}
               </h3>
               <ul className="flex flex-col">
@@ -400,10 +406,11 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
                       onClick={() => props.onOpen(c.id)}
                       aria-current={c.id === open ? 'true' : undefined}
                       title={c.title || undefined}
-                      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left text-label-sm hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${c.id === open ? 'bg-foreground/[0.07] font-medium' : ''} ${c.unread ? 'font-semibold' : ''}`}
+                      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-label-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${sidebar ? 'min-h-9' : ''} ${c.id === open ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-fill-hover'} ${c.unread ? 'font-semibold' : ''}`}
                       data-chat-item={c.id}
                     >
                       <ChatMarkDot chat={c} />
+                      {sidebar && <MessageSquare aria-hidden="true" className="size-4 shrink-0" />}
                       <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
                       {c.archivedAt && (
                         <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/60" data-chat-archived="">

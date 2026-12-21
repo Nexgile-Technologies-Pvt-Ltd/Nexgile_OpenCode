@@ -12,6 +12,7 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemListItem } from '@nexgile/platform-client'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { dateTimeFormat } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -59,6 +60,8 @@ export const AXIS_PX = 44
 export const DROPPED_DAYS = 5
 /** Key presses are gathered for this long before the dates are saved. */
 const KEY_SETTLE_MS = 500
+const ROADMAP_SELECT = 'h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2.5 text-label-sm'
+const PERIOD_CONTROL = 'inline-flex h-8 items-center justify-center rounded-md text-label-sm font-medium text-foreground hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 /** A layout effect in the browser (the scroll is set before the first paint); nothing on the server. */
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -84,6 +87,7 @@ export interface RoadmapViewProps {
   window: RoadmapWindow
   today: string
   items: readonly WorkItemListItem[]
+  loading?: boolean
   /** The items without dates, or null while they are read. */
   unscheduled: Section | null
   phases: readonly PhaseInfo[]
@@ -363,13 +367,13 @@ export function RoadmapView(props: RoadmapViewProps) {
   // in view change), so they are made once per layout
   const axisRow = useMemo(
     () => (
-      <div className="sticky top-0 z-20 flex border-b border-border bg-background" style={{ height: AXIS_PX }}>
-        <div className="sticky left-0 z-30 shrink-0 border-r border-border bg-background px-2 py-1 text-caption text-foreground/70" style={{ width: LABEL_PX }}>
+      <div className="sticky top-0 z-20 flex border-b border-border bg-sunken" style={{ height: AXIS_PX }}>
+        <div className="sticky left-0 z-30 flex shrink-0 items-center border-r border-border bg-sunken px-3 text-label-sm font-medium" style={{ width: LABEL_PX }}>
           {t(LANE_KEYS[lanes])}
         </div>
         <div className="relative shrink-0" style={{ width: layout.width }} aria-hidden="true" data-roadmap-axis="">
           {ticks.map((tk) => (
-            <span key={tk.date} className={`absolute whitespace-nowrap border-l border-border pl-1 ${tk.major ? 'top-0 text-caption font-medium' : 'bottom-0 text-caption text-foreground/60'}`} style={{ left: tk.x, height: tk.major ? AXIS_PX : AXIS_PX / 2 }}>
+            <span key={tk.date} className={`absolute whitespace-nowrap border-l border-border ps-1.5 text-caption ${tk.major ? 'top-0 font-semibold' : 'bottom-0 text-muted-foreground'}`} style={{ left: tk.x, height: tk.major ? AXIS_PX : AXIS_PX / 2 }}>
               {tk.label}
             </span>
           ))}
@@ -382,7 +386,7 @@ export function RoadmapView(props: RoadmapViewProps) {
     () => (
       <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
         {layout.lanes.map((lane) => (
-          <div key={lane.id} className="absolute w-full border-b border-border px-2 py-1" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
+          <div key={lane.id} className="absolute w-full border-b border-border px-3 py-1.5" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
             <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane)}</p>
             {lane.band && (lane.band.start || lane.band.end) && (
               <p className="truncate text-caption text-foreground/70" data-phase-dates="">
@@ -435,7 +439,7 @@ export function RoadmapView(props: RoadmapViewProps) {
           <li
             key={item.id}
             onPointerDown={(e) => ghostRef.current(item, e)}
-            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm ${editable ? 'cursor-grab touch-none' : ''}`}
+            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-label-sm ${editable ? 'cursor-grab touch-none' : ''}`}
             data-unscheduled={item.key}
           >
             <span className="min-w-0 truncate">
@@ -476,102 +480,127 @@ export function RoadmapView(props: RoadmapViewProps) {
     }
   }, [t])
   const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus }
-  const dated = layout.bars.length
   const height = Math.min(layout.height + AXIS_PX + 2, 640)
   const unscheduled = props.unscheduled
+  const unscheduledEmpty = unscheduled?.complete && unscheduled.items.length === 0
+  const showUnscheduled = unscheduled && !unscheduledEmpty
+  const unscheduledCount = unscheduled && t('specs.views.board.count', { count: unscheduled.complete ? unscheduled.items.length : (unscheduled.count ?? unscheduled.items.length) })
+  const periodEmpty = !props.loading && layout.bars.length === 0
+  const earlier = t('specs.views.roadmap.earlier')
+  const later = t('specs.views.roadmap.later')
 
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-roadmap="">
-      <div className="flex flex-wrap items-center gap-2" data-roadmap-toolbar="">
-        <label className="flex items-center gap-1.5 text-label-sm">
-          {t('specs.views.roadmap.zoom')}
-          <select value={zoom} onChange={(e) => props.onZoom(e.target.value as Zoom)} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm" data-roadmap-zoom="">
-            <option value="week">{t('specs.views.roadmap.zoomWeek')}</option>
-            <option value="month">{t('specs.views.roadmap.zoomMonth')}</option>
-            <option value="quarter">{t('specs.views.roadmap.zoomQuarter')}</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 text-label-sm">
-          {t('specs.views.roadmap.lanes')}
-          <select value={lanes} onChange={(e) => props.onLanes(e.target.value as Lanes)} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm" data-roadmap-lanes="">
-            <option value="phase">{t('specs.views.lanes.phase')}</option>
-            <option value="assignee">{t('specs.views.lanes.assignee')}</option>
-            <option value="spec">{t('specs.views.lanes.spec')}</option>
-          </select>
-        </label>
-        <div className="flex items-center gap-1" role="group" aria-label={t('specs.views.roadmap.period')}>
-          <SecondaryButton onClick={() => props.onShift(-1)} data-roadmap-earlier="">{t('specs.views.roadmap.earlier')}</SecondaryButton>
-          <SecondaryButton
-            onClick={() => {
-              if (todayX === null) props.onShift(0)
-              else region.current?.scrollTo({ left: Math.max(0, todayX - Math.max(0, region.current.clientWidth - LABEL_PX) / 3) })
-            }}
-            data-roadmap-today=""
-          >
-            {t('specs.views.roadmap.today')}
-          </SecondaryButton>
-          <SecondaryButton onClick={() => props.onShift(1)} data-roadmap-later="">{t('specs.views.roadmap.later')}</SecondaryButton>
+    <div className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="group" aria-label={t('specs.views.roadmap.period')}>
+            <button type="button" className={`${PERIOD_CONTROL} size-8`} onClick={() => props.onShift(-1)} aria-label={earlier} title={earlier} data-roadmap-earlier="">
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </button>
+            <button
+              type="button"
+              className={`${PERIOD_CONTROL} px-2.5`}
+              onClick={() => {
+                if (todayX === null) props.onShift(0)
+                else region.current?.scrollTo({ left: Math.max(0, todayX - Math.max(0, region.current.clientWidth - LABEL_PX) / 3) })
+              }}
+              data-roadmap-today=""
+            >
+              {t('specs.views.roadmap.today')}
+            </button>
+            <button type="button" className={`${PERIOD_CONTROL} size-8`} onClick={() => props.onShift(1)} aria-label={later} title={later} data-roadmap-later="">
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <span className="inline-flex min-w-0 items-center gap-2 text-label-sm font-medium tabular-nums" aria-live="polite" data-roadmap-range={`${w.from}..${w.to}`}>
+            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            {t('specs.views.roadmap.range', { from: label(w.from, 'week'), to: label(w.to, 'week') })}
+          </span>
         </div>
-        <span className="text-label-sm text-foreground/70" data-roadmap-range={`${w.from}..${w.to}`}>
-          {t('specs.views.roadmap.range', { from: label(w.from, 'week'), to: label(w.to, 'week') })}
-        </span>
-        {props.onManagePhases && (
-          <SecondaryButton onClick={props.onManagePhases} data-roadmap-phases="">{t('specs.views.phases.manage')}</SecondaryButton>
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+          <label className="flex min-w-0 items-center gap-1.5 text-label-sm">
+            {t('specs.views.roadmap.zoom')}
+            <select value={zoom} onChange={(e) => props.onZoom(e.target.value as Zoom)} className={ROADMAP_SELECT} data-roadmap-zoom="">
+              <option value="week">{t('specs.views.roadmap.zoomWeek')}</option>
+              <option value="month">{t('specs.views.roadmap.zoomMonth')}</option>
+              <option value="quarter">{t('specs.views.roadmap.zoomQuarter')}</option>
+            </select>
+          </label>
+          <label className="flex min-w-0 items-center gap-1.5 text-label-sm">
+            {t('specs.views.roadmap.lanes')}
+            <select value={lanes} onChange={(e) => props.onLanes(e.target.value as Lanes)} className={ROADMAP_SELECT} data-roadmap-lanes="">
+              <option value="phase">{t('specs.views.lanes.phase')}</option>
+              <option value="assignee">{t('specs.views.lanes.assignee')}</option>
+              <option value="spec">{t('specs.views.lanes.spec')}</option>
+            </select>
+          </label>
+          {props.onManagePhases && (
+            <SecondaryButton className="h-9 !px-3 text-label-sm" onClick={props.onManagePhases} data-roadmap-phases="">{t('specs.views.phases.manage')}</SecondaryButton>
+          )}
+        </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-3 lg:flex-row">
-        <div
-          ref={region}
-          role="region"
-          aria-label={props.label}
-          tabIndex={0}
-          onFocus={(e) => {
-            const key = (e.target as HTMLElement).closest('[data-roadmap-bar]')?.getAttribute('data-roadmap-bar')
-            setFocused(key ? (items.find((i) => i.key === key)?.id ?? null) : null)
-          }}
-          className="relative min-w-0 flex-1 overflow-auto rounded-md border border-border bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          style={{ height, maxHeight: '70vh' }}
-          data-roadmap-region=""
-        >
-          <div className="relative" style={{ width: LABEL_PX + layout.width }}>
-            {axisRow}
-            <div className="flex">
-              {laneColumn}
-              <div ref={canvas} className="relative shrink-0" style={{ width: layout.width, height: layout.height, contain: 'strict' }} data-roadmap-canvas="">
-                {backdrop}
-                <ScrolledBars
-                  region={region}
-                  measure={measure}
-                  initialRect={props.initialRect}
-                  tiles={tiles}
-                  bars={layout.bars}
-                  lines={allLines}
-                  width={layout.width}
-                  height={layout.height}
-                  keepIds={keepIds}
-                  preview={preview}
-                  previewTile={previewTile}
-                  {...barProps}
-                />
-                {dated === 0 && (
-                  <p className="sticky left-2 top-2 w-fit rounded-md bg-background/90 px-2 py-1 text-label-sm text-foreground/70" style={{ position: 'absolute', top: LANE_HEAD_PX }} data-roadmap-empty="">
-                    {t('specs.views.roadmap.empty')}
-                  </p>
-                )}
+      <div className="flex min-w-0 flex-col lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          <div
+            ref={region}
+            role="region"
+            aria-label={props.label}
+            tabIndex={0}
+            onFocus={(e) => {
+              const key = (e.target as HTMLElement).closest('[data-roadmap-bar]')?.getAttribute('data-roadmap-bar')
+              setFocused(key ? (items.find((i) => i.key === key)?.id ?? null) : null)
+            }}
+            className="relative min-w-0 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            style={{ height, maxHeight: '70vh' }}
+            data-roadmap-region=""
+          >
+            <div className="relative" style={{ width: LABEL_PX + layout.width }}>
+              {axisRow}
+              <div className="flex">
+                {laneColumn}
+                <div ref={canvas} className="relative shrink-0" style={{ width: layout.width, height: layout.height, contain: 'strict' }} data-roadmap-canvas="">
+                  {backdrop}
+                  <ScrolledBars
+                    region={region}
+                    measure={measure}
+                    initialRect={props.initialRect}
+                    tiles={tiles}
+                    bars={layout.bars}
+                    lines={allLines}
+                    width={layout.width}
+                    height={layout.height}
+                    keepIds={keepIds}
+                    preview={preview}
+                    previewTile={previewTile}
+                    {...barProps}
+                  />
+                </div>
               </div>
             </div>
           </div>
+          {(periodEmpty || unscheduledEmpty) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border px-3 py-2.5 text-label-sm text-muted-foreground sm:px-4">
+              {periodEmpty && <p data-roadmap-empty="">{t('specs.views.roadmap.empty')}</p>}
+              {unscheduledEmpty && (
+                <p className="ms-auto flex items-baseline gap-2" data-roadmap-unscheduled="" data-unscheduled-empty="">
+                  <span className="font-medium text-foreground">{t('specs.views.roadmap.unscheduled')}</span>
+                  <span className="tabular-nums" data-unscheduled-count={0}>{unscheduledCount}</span>
+                </p>
+              )}
+            </div>
+          )}
         </div>
-        <aside className="flex w-full shrink-0 flex-col gap-2 lg:w-64" aria-labelledby={`${id}-unscheduled`} data-roadmap-unscheduled="">
-          <h3 id={`${id}-unscheduled`} className="text-label-sm font-semibold">
-            {t('specs.views.roadmap.unscheduled')}{' '}
-            {unscheduled && <span className="font-normal text-foreground/70" data-unscheduled-count={unscheduled.items.length}>{t('specs.views.board.count', { count: unscheduled.complete ? unscheduled.items.length : (unscheduled.count ?? unscheduled.items.length) })}</span>}
-          </h3>
-          {editable && <p className="text-caption text-foreground/70">{t('specs.views.roadmap.unscheduledHint')}</p>}
-          {unscheduledList}
-          {unscheduled && unscheduled.items.length === 0 && unscheduled.complete && <p className="text-caption text-foreground/70" data-unscheduled-empty="">{t('specs.views.roadmap.noneUnscheduled')}</p>}
-          {unscheduled && !unscheduled.complete && <MoreCards section={unscheduled} onLoadMore={props.onLoadMoreUnscheduled} />}
-        </aside>
+        {showUnscheduled && (
+          <aside className="flex w-full shrink-0 flex-col gap-3 rounded-b-lg border-t border-border bg-sunken p-3 lg:w-64 lg:self-stretch lg:rounded-es-none lg:border-s lg:border-t-0" aria-labelledby={`${id}-unscheduled`} data-roadmap-unscheduled="">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
+              <h3 id={`${id}-unscheduled`} className="text-label-sm font-semibold">{t('specs.views.roadmap.unscheduled')}</h3>
+              <span className="rounded-full bg-background px-2 py-0.5 text-caption text-muted-foreground tabular-nums" data-unscheduled-count={unscheduled.items.length}>{unscheduledCount}</span>
+            </div>
+            {editable && <p className="text-caption text-muted-foreground">{t('specs.views.roadmap.unscheduledHint')}</p>}
+            {unscheduledList}
+            {!unscheduled.complete && <MoreCards section={unscheduled} onLoadMore={props.onLoadMoreUnscheduled} />}
+          </aside>
+        )}
       </div>
       {ghost && (
         <div className="pointer-events-none fixed z-modal rounded-md border border-accent bg-background px-2 py-1 text-label-sm shadow-elev-2" style={{ left: ghost.x + 8, top: ghost.y + 8 }} aria-hidden="true" data-unscheduled-ghost="">

@@ -70,6 +70,7 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
               onFlowChange={flow => onChange({ ...values, flow })}
               onDesignLevelChange={designLevel => onChange({ ...values, designLevel })}
               disabled={busy}
+              stackWorkflow
             />
           )
         : <p className="text-label-sm text-foreground/70" data-bugfix-flow="">{t('specs.project.newSpec.bugfixFlow')}</p>}

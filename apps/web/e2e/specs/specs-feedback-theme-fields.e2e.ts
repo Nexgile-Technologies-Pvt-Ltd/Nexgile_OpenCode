@@ -184,6 +184,7 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await expectNoSeriousViolations(editor)
 
   // filters, one at a time
+  await editor.locator('[data-themes-filter-toggle]').click()
   const one = async (name: string, value: string, keys: readonly string[]) => {
     await filter(editor, name).selectOption(value)
     await expectListed(editor, keys)
@@ -214,6 +215,7 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   expect(Object.fromEntries(address.searchParams)).toMatchObject({ feature: checkout.id, label: 'web 🌐', priority: 'high' })
   await editor.reload()
   await expectListed(editor, [slow.key])
+  await editor.locator('[data-themes-filter-toggle]').click()
   await expect(filter(editor, 'priority')).toHaveValue('high')
   await filter(editor, 'type').selectOption('feature_request')
   await expectListed(editor, [])

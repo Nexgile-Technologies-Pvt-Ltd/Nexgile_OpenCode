@@ -323,6 +323,7 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   await editor.goto(itemsPath(team, target.project.key))
   const row = (key: string) => editor.locator(`[data-work-item-row="${key}"]`)
   await expect(row(other.key)).toBeVisible()
+  await editor.locator('[data-filters-toggle]').click()
   const linkedTo = editor.locator('[data-filter="linkedTo"]')
   await linkedTo.locator('summary').click()
   await expect(linkedTo.locator('[data-context-picker-kind]')).toHaveValue('spec')
@@ -335,6 +336,7 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   // from the address: the name is read back; Remove lists everything again
   await editor.reload()
   await expect(row(other.key)).toHaveCount(0)
+  await editor.locator('[data-filters-toggle]').click()
   await expect(linkedTo.locator('summary')).toContainText(`Specs: ${SPEC_NAME}`)
   await linkedTo.locator('summary').click()
   await linkedTo.locator('[data-linked-to-remove]').click()
@@ -343,6 +345,7 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   await editor.goto(`${itemsPath(team, target.project.key)}?linked=knowledge_file`)
   await expect(row(linked.key)).toBeVisible()
   await expect(row(other.key)).toHaveCount(0)
+  await editor.locator('[data-filters-toggle]').click()
   await expect(editor.locator('[data-filter="linked"] summary')).toContainText('Knowledge files')
   await editor.goto(`${itemsPath(team, target.project.key)}?linked=theme`)
   await expect(row(linked.key)).toHaveCount(0)

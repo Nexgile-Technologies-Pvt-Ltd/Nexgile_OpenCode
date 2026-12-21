@@ -22,10 +22,10 @@
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
  * the agent drawer. This page is the project's Specs tab too, so the button shows once.
  */
-import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
-import { ArrowLeft, FileText } from 'lucide-react'
+import { ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -42,7 +42,7 @@ import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { SPECS_PAGE } from '../components/SpecsScreen'
+import { SPECS_CONTROL, SPECS_PAGE } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
@@ -93,6 +93,7 @@ export interface SpecListProps {
   snapshot: ListSnapshot<Spec>
   now: number
   mayCreate: boolean
+  actions?: ReactNode
   onNewSpec(): void
   onRetry(): void
   /**
@@ -103,7 +104,7 @@ export interface SpecListProps {
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewSpec, onRetry, download }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download }: SpecListProps) {
   const { t, i18n } = useTranslation()
   const [type, setType] = useState<TypeFilter>('all')
   const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
@@ -112,15 +113,26 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
   const filtered = type !== 'all' || phase !== 'all'
   const shownIds = useMemo(() => (filtered ? shown.map(spec => spec.id) : undefined), [filtered, shown])
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
+  const showNewSpec = mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0
   const locale = i18n.language || 'en'
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
     <section aria-labelledby="specs-list-heading" className="flex flex-col gap-3" data-spec-list-section="">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="specs-list-heading" className="text-label-lg font-semibold">{t('specs.project.specs.title')}</h2>
-        {mayCreate && snapshot.status === 'ready' && snapshot.items.length > 0 && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
-      </div>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <h2 id="specs-list-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.specs.title')}</h2>
+        {(actions || showNewSpec) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+            {actions}
+            {showNewSpec && (
+              <PrimaryButton className={`${SPECS_CONTROL} gap-2`} onClick={onNewSpec} data-new-spec="">
+                <Plus aria-hidden="true" className="size-4 shrink-0" />
+                {t('specs.project.specs.newSpec')}
+              </PrimaryButton>
+            )}
+          </div>
+        )}
+      </header>
       {snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
       {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && (
@@ -284,16 +296,23 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
-        {mayCopy && <SecondaryButton onClick={() => setCopying(true)} data-copy-project-open="">{t('specs.project.copy.open')}</SecondaryButton>}
-      </div>
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}
         snapshot={snapshot}
         now={Date.now()}
         mayCreate={mayCreate}
+        actions={(
+          <>
+            <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
+            {mayCopy && (
+              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setCopying(true)} data-copy-project-open="">
+                <Copy aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                {t('specs.project.copy.open')}
+              </SecondaryButton>
+            )}
+          </>
+        )}
         onNewSpec={() => setCreating(true)}
         onRetry={() => void store.refresh()}
         download={(specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}

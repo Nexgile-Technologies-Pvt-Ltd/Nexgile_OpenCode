@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListTodo } from 'lucide-react'
+import { ListTodo, ScanLine } from 'lucide-react'
 import type { MoveWorkItemBody, SavedView, SpecProjectDetail, WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -477,25 +477,26 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   return (
     <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6`} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 id={`${id}-heading`} className="text-lg font-semibold tracking-tight">{title}</h2>
           {snap.total !== null && <span className="text-label-sm text-foreground/70" data-views-total={snap.total}>{t('specs.views.total', { count: snap.total })}</span>}
         </div>
         {project && (
           <div className="flex flex-wrap items-center gap-2">
-            <SecondaryButton aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
+            <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
+              <ScanLine aria-hidden="true" className="size-4 shrink-0" />
               {t('specs.agent.check.open')}
             </SecondaryButton>
             {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
             <nav aria-label={t('specs.views.kinds.label')}>
-              <ul className="flex flex-wrap gap-1">
+              <ul className="flex flex-wrap gap-0.5 rounded-lg border border-border bg-sunken p-0.5">
                 {(['table', 'board', 'roadmap'] as const).map((k) => (
                   <li key={k}>
                     <ShellLink
                       href={`${workItemsPath(org.slug, project.key, k)}${kindSearch}`}
                       aria-current={k === kind ? 'page' : undefined}
-                      className={`inline-block rounded-md border px-3 py-1 text-label-sm no-underline ${k === kind ? 'border-accent bg-accent-tint font-medium text-foreground' : 'border-border text-foreground/80 hover:bg-foreground/5'}`}
+                      className={`inline-flex min-h-8 items-center rounded-md px-2.5 text-label-sm font-medium no-underline ${k === kind ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                       data-view-kind={k}
                     >
                       {t(KIND_TABS[k])}
@@ -522,27 +523,29 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           onClose={() => setChecking(false)}
         />
       )}
-      <ViewsBar
-        builtIns={builtIns}
-        views={views}
-        openId={state.view ?? implicitView(state, kind, myWork)}
-        open={open}
-        changed={changed}
-        outdated={outdatedId !== null && outdatedId === state.view}
-        shareable={!myWork && !org.personal}
-        canShare={canEdit}
-        busy={viewBusy}
-        problem={viewProblem}
-        onOpen={onOpen}
-        onSaveAs={onSaveAs}
-        onSaveChanges={onSaveChanges}
-        onDelete={onDelete}
-        onFix={onFix}
-      />
       {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}
       <FiltersBar
         state={state}
         onChange={(next) => setState(next)}
+        viewControls={(
+          <ViewsBar
+            builtIns={builtIns}
+            views={views}
+            openId={state.view ?? implicitView(state, kind, myWork)}
+            open={open}
+            changed={changed}
+            outdated={outdatedId !== null && outdatedId === state.view}
+            shareable={!myWork && !org.personal}
+            canShare={canEdit}
+            busy={viewBusy}
+            problem={viewProblem}
+            onOpen={onOpen}
+            onSaveAs={onSaveAs}
+            onSaveChanges={onSaveChanges}
+            onDelete={onDelete}
+            onFix={onFix}
+          />
+        )}
         myWork={myWork}
         people={lookups.people}
         phases={lookups.phases}
@@ -647,6 +650,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             window={roadWindow}
             today={today}
             items={snap.sections.flatMap((s) => s.items)}
+            loading={snap.status === 'loading'}
             unscheduled={sideSnap.sections[0] ?? null}
             phases={props.phases ?? lookups.phases}
             specs={lookups.specs}

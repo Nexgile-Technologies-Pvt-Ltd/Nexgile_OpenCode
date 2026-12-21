@@ -75,12 +75,11 @@ describe('the table of one month', () => {
     expect(textOf(total![1]!)).toBe(`${en('specs.skills.ratings.total')} 1,205 3`)
   })
 
-  test('the columns have headers and the emoji are hidden from screen readers', () => {
+  test('the columns have headers and the icons are hidden from screen readers', () => {
     const markup = table({ status: 'ready', ratings: ratings() })
     expect(markup.match(/<th scope="col"/g)).toHaveLength(3)
     expect(markup.match(/<th scope="row"/g)).toHaveLength(6)
-    expect(markup).toContain('<span aria-hidden="true">👍 </span>')
-    expect(markup).toContain('<span aria-hidden="true">👎 </span>')
+    expect(markup.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(2)
   })
 
   test('a month nobody rated says so, naming the month', () => {

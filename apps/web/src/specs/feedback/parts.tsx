@@ -5,8 +5,9 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeedbackStatus, ThemeStatus } from '@nexgile/platform-client'
+import { Inbox, Layers3 } from 'lucide-react'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { ShellLink } from '../components/parts'
+import { SpecsSubNav } from '../components/SpecsSubNav'
 import { feedbackPath, themesPath } from '../paths'
 import { STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 
@@ -17,27 +18,10 @@ export const TEXTAREA = 'rounded-md border bg-background px-3 py-2 text-label-sm
 export function FeedbackNav({ orgSlug, projectKey, current }: { orgSlug: string; projectKey: string; current: 'inbox' | 'themes' | null }) {
   const { t } = useTranslation()
   const links = [
-    { id: 'inbox' as const, label: t('specs.feedback.nav.inbox'), href: feedbackPath(orgSlug, projectKey) },
-    { id: 'themes' as const, label: t('specs.feedback.nav.themes'), href: themesPath(orgSlug, projectKey) },
+    { id: 'inbox', label: t('specs.feedback.nav.inbox'), href: feedbackPath(orgSlug, projectKey), icon: Inbox },
+    { id: 'themes', label: t('specs.feedback.nav.themes'), href: themesPath(orgSlug, projectKey), icon: Layers3 },
   ]
-  return (
-    <nav aria-label={t('specs.feedback.nav.label')} data-feedback-nav="">
-      <ul className="flex gap-1">
-        {links.map((link) => (
-          <li key={link.id}>
-            <ShellLink
-              href={link.href}
-              aria-current={link.id === current ? 'page' : undefined}
-              data-feedback-nav-link={link.id}
-              className={`block rounded-md px-3 py-1 text-label-sm no-underline ${link.id === current ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
-            >
-              {link.label}
-            </ShellLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
+  return <SpecsSubNav name="feedback" label={t('specs.feedback.nav.label')} current={current} links={links} />
 }
 
 /** A select with its own visible label. */

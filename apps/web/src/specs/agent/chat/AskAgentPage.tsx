@@ -67,7 +67,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const share = useMemo(() => ({ client, orgId: org.orgId, canShare: project.allowed.includes('document.comment') }), [client, org.orgId, project.allowed])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
-      <div className={`${SPECS_PANEL} min-w-0 p-4 sm:p-5`} data-project-ask="">
+      <div className={`${SPECS_PANEL} min-w-0`} data-project-ask="">
         <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} models={pick} canDownload={typeof client.download === 'function'} />
       </div>
     </ProjectFrame>

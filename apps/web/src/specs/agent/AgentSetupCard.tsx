@@ -18,7 +18,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentReadiness, AiConnection, PlatformClient } from '@nexgile/platform-client'
-import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { Plug2, Settings2 } from 'lucide-react'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ConnectionDialog } from '../../settings/AiConnectionDialog'
 import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
 import { codeOf, isHandledBySession } from '../../shell/errors'
@@ -66,40 +67,37 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
   const headingId = useId()
   // the error's own sentence, from the AI settings page's words
   const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
+  const settingsLabel = t(card.kind === 'askAdmin' ? 'specs.agent.setup.viewSettings' : 'specs.agent.setup.openSettings')
   return (
-    <section className="flex min-w-0 flex-col gap-2 break-words rounded-md border border-border bg-foreground/[0.03] p-3" aria-labelledby={headingId} data-agent-setup={readiness.reason ?? ''}>
-      <h3 id={headingId} className="text-label-sm font-semibold">
-        {t(card.titleKey)}
-      </h3>
-      <p className="text-label-sm text-foreground/80" data-agent-setup-body="">
-        {t(card.bodyKey, values)}
-      </p>
-      {readiness.hostedModel === 'turned_off' && card.kind !== 'off' && (
-        <p className="text-label-sm text-foreground/80" data-agent-setup-hosted-off="">
-          {t('specs.agent.setup.hostedOff')}
+    <section className="flex min-w-0 items-start gap-3 break-words rounded-lg border border-border bg-sunken p-4" aria-labelledby={headingId} data-agent-setup={readiness.reason ?? ''}>
+      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+        <Plug2 className="size-5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <h3 id={headingId} className="text-label-lg font-semibold">{t(card.titleKey)}</h3>
+        <p className="text-label-sm text-muted-foreground" data-agent-setup-body="">
+          {t(card.bodyKey, values)}
         </p>
-      )}
-      {problem && <Notice>{t(problem)}</Notice>}
-      {card.kind === 'setUp' && (
-        <div className="flex flex-wrap items-center gap-2">
-          <PrimaryButton className="h-8 px-3 text-label-sm" disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
-            {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
-          </PrimaryButton>
-          <ShellLink href={settingsHref} className="text-label-sm underline" data-agent-setup-settings="">
-            {t('specs.agent.setup.openSettings')}
-          </ShellLink>
-        </div>
-      )}
-      {card.kind === 'openSettings' && (
-        <ShellLink href={settingsHref} className="self-start text-label-sm underline" data-agent-setup-settings="">
-          {t('specs.agent.setup.openSettings')}
-        </ShellLink>
-      )}
-      {card.kind === 'askAdmin' && (
-        <ShellLink href={settingsHref} className="self-start text-label-sm underline" data-agent-setup-settings="">
-          {t('specs.agent.setup.viewSettings')}
-        </ShellLink>
-      )}
+        {readiness.hostedModel === 'turned_off' && card.kind !== 'off' && (
+          <p className="text-label-sm text-muted-foreground" data-agent-setup-hosted-off="">
+            {t('specs.agent.setup.hostedOff')}
+          </p>
+        )}
+        {problem && <Notice>{t(problem)}</Notice>}
+        {card.kind !== 'off' && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {card.kind === 'setUp' && (
+              <PrimaryButton className="min-h-9 !px-3 text-label-sm" disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
+                {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
+              </PrimaryButton>
+            )}
+            <ShellLink href={settingsHref} className={`${SECONDARY_BUTTON_CLASS} min-h-9 gap-2 !px-3 text-label-sm no-underline`} data-agent-setup-settings="">
+              <Settings2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              {settingsLabel}
+            </ShellLink>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

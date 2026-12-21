@@ -847,7 +847,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const orgSettings = projectId === null
   const sectionStyle = orgSettings ? 'gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6' : 'gap-2'
   const iconStyle = 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent'
-  const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
+  const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(orgSettings && canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
   const showFolder = (next: string | null) => {
     if (next === folderId) return
     setFolderId(next)
@@ -965,11 +965,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
       <SpecsProblemNotice problem={actionProblem} />
 
-      <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row' : 'flex flex-col gap-4 md:flex-row md:items-start'}>
+      <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row' : 'flex min-w-0 flex-col rounded-lg border border-border bg-background md:flex-row'} data-knowledge-browser="">
         {showFolders && (
-          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${sectionStyle} ${orgSettings ? 'xl:w-80 xl:shrink-0 [&_input]:min-w-0' : 'md:w-64 md:shrink-0'}`} data-knowledge-folders="">
+          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${orgSettings ? `${sectionStyle} xl:w-80 xl:shrink-0 [&_input]:min-w-0` : 'gap-3 rounded-t-lg border-b border-border bg-sunken p-3 md:w-56 md:shrink-0 md:rounded-e-none md:rounded-s-lg md:border-e md:border-b-0 lg:w-64'}`} data-knowledge-folders="">
             <h2 id={`${id}-folders`} className="flex items-center gap-3 text-label-lg font-semibold">
-              {orgSettings && <FolderOpen aria-hidden="true" className={iconStyle} />}
+              <FolderOpen aria-hidden="true" className={orgSettings ? iconStyle : 'size-5 shrink-0 text-accent'} />
               {t('specs.knowledge.folders.title')}
             </h2>
             <FolderTree folders={folders ?? []} selected={folderId} onSelect={showFolder} canManage={canManage} onDropFile={dropFile} onDropFolder={dropFolder} onRefused={(message) => setAnnouncement(message)} reveal={reveal} />
@@ -977,20 +977,29 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
             {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
           </section>
         )}
-      <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-1 flex-col ${sectionStyle}`}>
+      <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-1 flex-col ${orgSettings ? sectionStyle : 'gap-3 p-3 sm:p-4'}`}>
         <h2 id={`${id}-files`} className="flex min-w-0 items-center gap-3 text-label-lg font-semibold">
           {orgSettings && <Files aria-hidden="true" className={iconStyle} />}
           <span className="min-w-0 break-words">
             <span data-knowledge-files-title="">{shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}</span>
-            {orgSettings && list.status === 'ready' && <ListCount count={files.length} more={!!list.nextCursor} />}
+            {list.status === 'ready' && <ListCount count={files.length} more={!!list.nextCursor} />}
           </span>
         </h2>
         {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
         {list.status === 'ready' && files.length === 0 && (
-          <p className="text-label-sm text-foreground/70" data-knowledge-empty="">
-            {orgSettings ? <ListEmpty icon={Files} title={emptyLabel} /> : emptyLabel}
-          </p>
+          orgSettings ? <div data-knowledge-empty=""><ListEmpty icon={Files} title={emptyLabel} /></div> : (
+            <div className="flex flex-col items-center gap-2.5 rounded-lg border border-border bg-sunken px-4 py-6 text-center sm:py-7" data-knowledge-empty="">
+              <Files aria-hidden="true" className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
+              <p className="text-label-sm font-medium">{emptyLabel}</p>
+              {canManage && (
+                <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
+                  <UploadCloud aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  {t('specs.knowledge.add.choose')}
+                </SecondaryButton>
+              )}
+            </div>
+          )
         )}
         {files.length > 0 && (
           <ul className="flex flex-col divide-y divide-border rounded-md border border-border" data-knowledge-files="">

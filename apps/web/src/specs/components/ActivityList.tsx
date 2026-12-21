@@ -8,12 +8,14 @@
 import { useTranslation } from 'react-i18next'
 import type { SpecActivityEntry, SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { shortName } from '../../shell/display'
 import { specsProblem } from '../specs-errors'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
+import { SPECS_CONTROL, SPECS_PANEL } from './SpecsScreen'
 
 export interface ActivityLookup {
   person(userId: string): string | null
@@ -125,28 +127,49 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
   const { t, i18n } = useTranslation()
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   return (
-    <section aria-labelledby="specs-activity-heading" className="flex flex-col gap-2" data-activity-list="">
-      <h2 id="specs-activity-heading" className="text-label-lg font-semibold">{t('specs.project.activity.title')}</h2>
-      {snapshot.status === 'loading' && <SkeletonRows rows={2} label={t('specs.project.activity.loading')} />}
-      {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
-      {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.activity.empty')}</p>}
+    <section aria-labelledby="specs-activity-heading" className={`${SPECS_PANEL} min-w-0`} data-activity-list="">
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent" aria-hidden="true">
+          <History className="size-5" />
+        </span>
+        <h2 id="specs-activity-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.activity.title')}</h2>
+      </header>
+      {snapshot.status === 'loading' && (
+        <div className="p-4 sm:px-5">
+          <SkeletonRows rows={2} label={t('specs.project.activity.loading')} />
+        </div>
+      )}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && (
+        <p className="px-4 py-6 text-label-sm text-muted-foreground sm:px-5">{t('specs.project.activity.empty')}</p>
+      )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
-        <ol className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ol role="list" className="py-1">
           {snapshot.items.map((entry) => {
             const words = activityWords(entry, lookup, key => t(key))
             return (
-              <li key={entry.id} className="flex flex-col gap-0.5 px-3 py-2 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-3" data-activity-verb={entry.verb}>
-                <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
-                <time dateTime={entry.at} className="shrink-0 text-foreground/70">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
+              <li key={entry.id} className="group grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 px-4 sm:px-5" data-activity-verb={entry.verb}>
+                <span aria-hidden="true" className="relative flex justify-center before:absolute before:inset-y-0 before:w-px before:bg-border group-first:before:top-6 group-last:before:bottom-auto group-last:before:h-6 group-only:before:hidden">
+                  <span className="relative mt-5 size-2 rounded-full bg-accent" />
+                </span>
+                <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                  <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
+                  <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">
+                    {relativeTime(entry.at, now, i18n.language || 'en') ?? ''}
+                  </time>
+                </div>
               </li>
             )
           })}
         </ol>
       )}
-      {snapshot.status === 'ready' && snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+      {(snapshot.status === 'error' || snapshot.status === 'ready') && problem && !problem.silent && (
+        <div className="p-4 sm:px-5">
+          <SpecsProblemNotice problem={problem} onRetry={onRetry} />
+        </div>
+      )}
       {snapshot.status === 'ready' && snapshot.hasMore && (
-        <div>
-          <SecondaryButton onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
+        <div className="border-t border-border px-4 py-3 sm:px-5">
+          <SecondaryButton className={SPECS_CONTROL} onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
             {snapshot.loadingMore ? t('specs.project.loading') : t('specs.project.activity.loadMore')}
           </SecondaryButton>
         </div>

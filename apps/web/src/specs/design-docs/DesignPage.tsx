@@ -20,8 +20,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { Palette } from 'lucide-react'
-import { ProjectEmpty } from '../components/ProjectEmpty'
+import { FileText, Palette, Plus } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -200,6 +199,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [creating, setCreating] = useState(false)
   const round = useRef(0)
   const mayCreate = projectAllows(project, 'spec.create')
+  const hasDocuments = state.status === 'ready' && state.items.length > 0
   const registry = useDesignRegistry(org.orgId, project.id, client)
 
   const load = useCallback(
@@ -224,28 +224,44 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.designDocs.page.title')}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.intro')}</p>
-        <div className="flex flex-wrap items-start gap-2">
-          {state.status === 'ready' && state.items.length > 0 && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" />}
-          {mayCreate && (
-            <PrimaryButton onClick={() => setCreating(true)} data-new-design-doc="">
-              {t('specs.designDocs.page.new')}
-            </PrimaryButton>
+      <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
+        <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+              <Palette className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="design-documents-title" className="text-xl font-semibold tracking-tight">{t('specs.search.groups.documents')}</h2>
+              <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.page.intro')}</p>
+            </div>
+          </div>
+          {(hasDocuments || mayCreate) && (
+            <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-10">
+              {hasDocuments && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" />}
+              {mayCreate && (
+                <PrimaryButton className="gap-2" onClick={() => setCreating(true)} data-new-design-doc="">
+                  <Plus aria-hidden="true" className="size-4 shrink-0" />
+                  {t('specs.designDocs.page.new')}
+                </PrimaryButton>
+              )}
+            </div>
           )}
+        </header>
+        <div className="border-t border-border p-4 sm:px-5">
+          {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.designDocs.page.loading')} />}
+          {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+          {state.status === 'ready' &&
+            (state.items.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-3 py-5 text-center sm:py-7" data-design-docs="0">
+                <FileText aria-hidden="true" className="size-5 text-muted-foreground" />
+                <p className="text-label-sm text-muted-foreground">{t('specs.designDocs.page.none')}</p>
+              </div>
+            ) : (
+              <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
+            ))}
         </div>
-      </div>
-      {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.designDocs.page.loading')} />}
-      {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-      {state.status === 'ready' &&
-        (state.items.length === 0 ? (
-          <ProjectEmpty icon={Palette} data-design-docs="0">
-            <p className="text-label-sm text-muted-foreground">{t('specs.designDocs.page.none')}</p>
-          </ProjectEmpty>
-        ) : (
-          <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
-        ))}
-      {state.status === 'ready' && state.items.length > 0 && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry} />}
+      </section>
+      {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry} />}
       <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       {creating && (
         <NewDesignDocDialog

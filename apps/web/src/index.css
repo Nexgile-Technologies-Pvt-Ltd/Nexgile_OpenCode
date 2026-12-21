@@ -9,6 +9,7 @@
 @import "tailwindcss" source(none);
 
 @source "./**/*.{ts,tsx}";
+@source "../../../packages/app-ui/src/renderer/components/specs/SpecFlowPicker.tsx";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
 /* WEB-18's usage chart (settings/pages/UsageChart.tsx) */

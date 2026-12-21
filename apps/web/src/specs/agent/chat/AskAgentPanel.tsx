@@ -39,6 +39,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Bot } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
@@ -879,17 +880,28 @@ export function AskAgentView(props: AskAgentViewProps) {
     />
   )
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
-      <h2 id={headingId} className="text-label-lg font-semibold">
-        {t('specs.agent.chat.title')}
-      </h2>
-      <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.intro')}</p>
+    <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-2'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
+      <header className={split ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
+        {split && (
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+            <Bot className="size-5" />
+          </span>
+        )}
+        <div className={split ? 'min-w-0 flex-1' : 'contents'}>
+          <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'text-label-lg font-semibold'}>
+            {t('specs.agent.chat.title')}
+          </h2>
+          <p className={split ? 'mt-1 text-label-sm text-muted-foreground' : 'text-label-sm text-foreground/70'}>{t('specs.agent.chat.intro')}</p>
+        </div>
+      </header>
       {split ? (
-        <div className="flex min-w-0 flex-col gap-3 md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-start md:gap-6" data-chat-split="">
-          <div className="min-w-0 md:sticky md:top-0">
-            <ChatList props={props} tall />
+        <div className="flex min-w-0 flex-col md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]" data-chat-split="">
+          <div className="min-w-0 border-b border-border bg-sunken md:rounded-es-xl md:border-e md:border-b-0">
+            <div className="min-w-0 md:sticky md:top-0">
+              <ChatList props={props} tall />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-2" data-chat-column="">
+          <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-5" data-chat-column="">
             {chat}
           </div>
         </div>

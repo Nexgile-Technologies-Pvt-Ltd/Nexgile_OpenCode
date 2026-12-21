@@ -8,6 +8,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, WorkItemTableColumn } from '@nexgile/platform-client'
+import { Download } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -72,7 +73,8 @@ export function ExportCsvButton({ status, onRun }: { status: CsvExportStatus; on
   const { t } = useTranslation()
   const running = status.kind === 'running'
   return (
-    <SecondaryButton onClick={onRun} disabled={running} aria-disabled={running} data-export-csv={running ? 'running' : ''}>
+    <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={onRun} disabled={running} aria-disabled={running} data-export-csv={running ? 'running' : ''}>
+      <Download aria-hidden="true" className="size-4 shrink-0" />
       {running ? t('specs.views.export.running') : t('specs.views.export.button')}
     </SecondaryButton>
   )

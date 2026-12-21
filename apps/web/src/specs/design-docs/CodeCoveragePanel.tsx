@@ -9,9 +9,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
+import { ChartColumn, GitBranch, RefreshCw } from 'lucide-react'
 import { formatNumber, formatPercent } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectSettingsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -125,12 +127,15 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey }: { coverage: 
   if (coverage.paused) return <p className="text-label-sm" data-coverage-paused="">{t('specs.designDocs.coverage.paused')}</p>
   if (coverage.repositories.length === 0) {
     return (
-      <p className="text-label-sm" data-coverage-repos="0">
-        {t('specs.designDocs.coverage.noRepository')}{' '}
-        <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className="underline underline-offset-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sunken p-3" data-coverage-repos="0">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <GitBranch aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+          <p className="text-label-sm text-muted-foreground">{t('specs.designDocs.coverage.noRepository')}</p>
+        </div>
+        <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className={`${SECONDARY_BUTTON_CLASS} min-h-9 max-w-full !px-3 text-label-sm no-underline`}>
           {t('specs.designDocs.coverage.openSettings')}
         </ShellLink>
-      </p>
+      </div>
     )
   }
   const counted = coverage.repositories.filter(r => r.error === null).length
@@ -175,21 +180,29 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
   }, [load])
 
   return (
-    <section aria-labelledby="code-coverage-title" className="flex flex-col gap-2" data-code-coverage="">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="code-coverage-title" className="text-label-lg font-semibold">
-          {t('specs.designDocs.coverage.title')}
-        </h2>
+    <section aria-labelledby="code-coverage-title" className={`${SPECS_PANEL} min-w-0`} data-code-coverage="">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+            <ChartColumn className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="code-coverage-title" className="text-xl font-semibold tracking-tight">{t('specs.designDocs.coverage.title')}</h2>
+            <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.coverage.intro')}</p>
+          </div>
+        </div>
         {state.status !== 'loading' && (
-          <SecondaryButton onClick={() => void load(true)} disabled={refreshing} aria-busy={refreshing} data-coverage-refresh="">
+          <SecondaryButton className="min-h-10 gap-2" onClick={() => void load(true)} disabled={refreshing} aria-busy={refreshing} data-coverage-refresh="">
+            <RefreshCw aria-hidden="true" className={`size-4 shrink-0 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
             {refreshing ? t('specs.designDocs.coverage.refreshing') : t('specs.designDocs.coverage.refresh')}
           </SecondaryButton>
         )}
+      </header>
+      <div className="border-t border-border p-4 sm:px-5">
+        {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
+        {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+        {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} />}
       </div>
-      <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.intro')}</p>
-      {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
-      {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-      {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} />}
     </section>
   )
 }

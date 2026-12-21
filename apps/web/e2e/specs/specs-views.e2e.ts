@@ -208,7 +208,13 @@ async function at360(page: Page, what: string): Promise<void> {
   if (size) await page.setViewportSize(size)
 }
 
+async function openFilters(page: Page): Promise<void> {
+  const toggle = page.locator('[data-filters-toggle]')
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+}
+
 async function tick(page: Page, filter: string, values: string[]): Promise<void> {
+  await openFilters(page)
   await page.locator(`[data-filter="${filter}"] summary`).click()
   for (const v of values) await page.locator(`[data-filter="${filter}"] [data-filter-value="${v}"]`).check()
   await page.keyboard.press('Escape')
@@ -278,6 +284,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
     await signInAs(other, team.owner.email, '/account')
     await open(other, link, other.locator('[data-group-row]').first())
     expect(await scrollAll(other)).toEqual(grouped)
+    await openFilters(other)
     await expect(other.locator('[data-filter="status"] [data-filter-value="ready"]')).toBeChecked()
   } finally {
     await context.close()
@@ -1050,6 +1057,7 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   await open(page, itemsPath(team, 'PH', '?sort=key'), rows(page).first())
   await expect(rows(page)).toHaveCount(5)
   // the menu lists the relative phases first, then No phase and the project's phases
+  await openFilters(page)
   await page.locator('[data-filter="phase"] summary').click()
   const values = await page.locator('[data-filter="phase"] [data-filter-value]').evaluateAll((els) => els.map((el) => el.getAttribute('data-filter-value')))
   expect(values).toEqual(['current', 'previous', 'next', 'past', 'upcoming', 'none', s1.id, s2.id, s3.id, someday.id])
@@ -1108,6 +1116,7 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   // 320 px wide: the menu and its choices are reachable (scrolled to, whole: nothing cuts them off at the side)
   await page.setViewportSize({ width: 320, height: 720 })
   await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
+  await openFilters(page)
   await page.locator('[data-filter="phase"] summary').click()
   for (const v of ['current', 'upcoming']) {
     const choice = page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)
@@ -1147,6 +1156,8 @@ test('WI-5: "today" is the browser\'s: a viewer in a time zone where the date di
     const inUtc = await client.call('specs.workItems.list', { params: { orgId: team.orgId, projectId: project.id }, query: { phase: ['current'], fields: ['title'] } })
     expect(inUtc.items.map((i: WorkItemListItem) => i.key)).toEqual([utc === late ? 'TZ-2' : 'TZ-1'])
     // a viewer reads only: no Save changes, and the filter still works by keyboard
+    await viewer.locator('[data-filters-toggle]').focus()
+    await viewer.keyboard.press('Enter')
     await viewer.locator('[data-filter="phase"] summary').focus()
     await viewer.keyboard.press('Enter')
     await viewer.locator('[data-filter="phase"] [data-filter-value="previous"]').focus()

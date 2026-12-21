@@ -41,7 +41,7 @@ import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { Sparkles } from 'lucide-react'
+import { BookOpen, CheckSquare, ClipboardList, FlaskConical, Library, MessageSquareText, Palette, Pencil, Plus, Puzzle, Share2, Sparkles, Trash2, Upload } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -55,6 +55,17 @@ import { isLibraryCopy, libraryCopyProblem, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEY
 
 /** How often an open Skills tab reads its list again when no event came. */
 export const SKILLS_REFRESH_MS = 60_000
+
+const CATEGORY_ICONS = {
+  general: Sparkles,
+  knowledge: BookOpen,
+  requirements: ClipboardList,
+  design: Palette,
+  work_items: CheckSquare,
+  feedback: MessageSquareText,
+  tests: FlaskConical,
+}
+const SKILL_ACTION = 'inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 py-1 text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 export type SkillListState = { status: 'loading' } | { status: 'ready'; items: SkillSummary[]; error: unknown } | { status: 'error'; error: unknown }
 
@@ -89,54 +100,81 @@ export interface SkillListsProps {
 export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit, onNew, onUpload, onRename, onDelete, onRetry, onAddBuiltin, onUpdate, onKeep, libraryOn = false, onPublish, onAddFromLibrary, onMerge, keeping = null, keepProblem = null }: SkillListsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
-  if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.skills.page.loading')} />
-  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
+  const intro = <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.skills.page.intro')}</p>
+  if (state.status === 'loading') return <>{intro}<SkeletonRows rows={6} label={t('specs.skills.page.loading')} /></>
+  if (state.status === 'error') return <>{intro}<SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} /></>
   const items = state.items
   const full = items.length >= MAX_SKILLS_PER_PROJECT
   const actions = mayCreate && (
-    <div className="flex flex-wrap gap-2">
-      <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">{t('specs.skills.page.newSkill')}</PrimaryButton>
-      <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">{t('specs.skills.page.upload')}</SecondaryButton>
+    <div className="flex min-w-0 flex-wrap gap-2 [&>button]:min-h-10 [&>button]:gap-2 [&>button]:px-3">
+      <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-skill="">
+        <Plus aria-hidden="true" className="size-4 shrink-0" />
+        {t('specs.skills.page.newSkill')}
+      </PrimaryButton>
+      <SecondaryButton onClick={onUpload} disabled={full} aria-disabled={full} data-upload-skills-open="">
+        <Upload aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        {t('specs.skills.page.upload')}
+      </SecondaryButton>
       {onAddBuiltin && (
-        <SecondaryButton onClick={onAddBuiltin} disabled={full} aria-disabled={full} data-add-builtin-open="">{t('specs.skills.page.addBuiltin')}</SecondaryButton>
+        <SecondaryButton onClick={onAddBuiltin} disabled={full} aria-disabled={full} data-add-builtin-open="">
+          <Puzzle aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {t('specs.skills.page.addBuiltin')}
+        </SecondaryButton>
       )}
       {libraryOn && onAddFromLibrary && (
-        <SecondaryButton onClick={onAddFromLibrary} disabled={full} aria-disabled={full} data-add-library-open="">{t('specs.skills.page.addFromLibrary')}</SecondaryButton>
+        <SecondaryButton onClick={onAddFromLibrary} disabled={full} aria-disabled={full} data-add-library-open="">
+          <Library aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {t('specs.skills.page.addFromLibrary')}
+        </SecondaryButton>
       )}
     </div>
   )
+  const toolbar = (
+    <header className={`${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:gap-4 sm:px-5 sm:py-4`} data-skills-toolbar="">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
+        {intro}
+        <p className="text-label-sm font-medium tabular-nums" data-skills-count={items.length}>{t('specs.skills.page.count', { count: items.length, shown: formatNumber(items.length, { locale }), max: formatNumber(MAX_SKILLS_PER_PROJECT, { locale }) })}</p>
+        {full && mayCreate && <p className="text-label-sm text-muted-foreground" data-skills-full="">{t('specs.skills.page.full', { max: MAX_SKILLS_PER_PROJECT })}</p>}
+      </div>
+      {actions}
+    </header>
+  )
   if (items.length === 0) {
     return (
-      <ProjectEmpty icon={Sparkles} data-skills-empty="">
-        <h2 className="text-label-lg font-semibold">{t('specs.skills.page.emptyTitle')}</h2>
-        <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.skills.page.emptyCreate') : t('specs.skills.page.emptyReadOnly')}</p>
-        {actions}
-        {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
-      </ProjectEmpty>
+      <>
+        {toolbar}
+        <ProjectEmpty icon={Sparkles} data-skills-empty="">
+          <h2 className="text-label-lg font-semibold">{t('specs.skills.page.emptyTitle')}</h2>
+          <p className="text-label-sm text-muted-foreground">{mayCreate ? t('specs.skills.page.emptyCreate') : t('specs.skills.page.emptyReadOnly')}</p>
+          {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
+        </ProjectEmpty>
+      </>
     )
   }
   const groups = SKILL_CATEGORIES.map((category) => ({ category, skills: items.filter((skill) => skill.category === category) })).filter((group) => group.skills.length > 0)
   return (
-    <div className="flex flex-col gap-6" data-skill-lists="">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <p className="text-label-sm" data-skills-count={items.length}>{t('specs.skills.page.count', { count: items.length, shown: formatNumber(items.length, { locale }), max: formatNumber(MAX_SKILLS_PER_PROJECT, { locale }) })}</p>
-          {full && mayCreate && <p className="text-label-sm text-foreground/70" data-skills-full="">{t('specs.skills.page.full', { max: MAX_SKILLS_PER_PROJECT })}</p>}
-        </div>
-        {actions}
-      </div>
+    <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-skill-lists="">
+      {toolbar}
       {groups.map(({ category, skills }) => {
         const id = `skills-${category}`
+        const Icon = CATEGORY_ICONS[category]
         return (
-      <section key={category} aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-skill-category-section={category}>
-            <h2 id={id} className="text-label-lg font-semibold">{t(SKILL_CATEGORY_KEYS[category].label)}</h2>
-            <p className="text-label-sm text-foreground/70">{t(SKILL_CATEGORY_KEYS[category].hint)}</p>
-            <ul className="flex flex-col gap-2" aria-labelledby={id}>
+          <section key={category} aria-labelledby={id} className={`${SPECS_PANEL} min-w-0`} data-skill-category-section={category}>
+            <header className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+                <Icon className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 id={id} className="text-xl font-semibold tracking-tight">{t(SKILL_CATEGORY_KEYS[category].label)}</h2>
+                <p className="text-label-sm text-muted-foreground">{t(SKILL_CATEGORY_KEYS[category].hint)}</p>
+              </div>
+            </header>
+            <ul role="list" className="grid min-w-0 gap-3 p-3 sm:p-4 lg:grid-cols-2" aria-labelledby={id}>
               {skills.map((skill) => (
-                <li key={skill.id} className="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between" data-skill={skill.name}>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <li key={skill.id} className="flex min-w-0 flex-col rounded-lg border border-border bg-background" data-skill={skill.name}>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <ShellLink href={skillPath(orgSlug, projectKey, skill.name)} className="break-words text-label-md font-medium underline-offset-2 hover:underline" data-skill-link="">
+                      <ShellLink href={skillPath(orgSlug, projectKey, skill.name)} className="min-w-0 break-words text-label font-semibold underline-offset-4 hover:text-accent hover:underline" data-skill-link="">
                         <span {...nameProps(skill.title, 120)} />
                       </ShellLink>
                       {skill.protected && (
@@ -155,7 +193,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                         </span>
                       )}
                     </div>
-                    <span className="break-all font-mono text-label-sm text-foreground/70">{skillFilePath(skill.name)}</span>
+                    <span className="break-all font-mono text-caption text-muted-foreground">{skillFilePath(skill.name)}</span>
                     {skill.library !== null && (
                       <p className="text-label-sm text-foreground/80" data-skill-library-source={skill.library.skillId} data-skill-library-state={skill.library.state}>
                         <ShellLink href={librarySkillPath(orgSlug, skill.library.skillId)} className="underline underline-offset-2">
@@ -165,7 +203,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                       </p>
                     )}
                     {skill.description ? (
-                      <p className="line-clamp-3 break-words text-label-sm" data-skill-description="">{skill.description}</p>
+                      <p className="line-clamp-3 break-words text-label-sm text-muted-foreground" data-skill-description="">{skill.description}</p>
                     ) : (
                       <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>
                     )}
@@ -181,9 +219,6 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                         ))}
                       </ul>
                     )}
-                    <span className="text-label-sm text-foreground/60">
-                      {t('specs.skills.page.updated')} <time dateTime={skill.updatedAt}>{relativeTime(skill.updatedAt, now, locale) ?? ''}</time>
-                    </span>
                     {skill.protected && mayEdit && (
                       <p className="text-label-sm text-foreground/70" data-skill-protected-hint="">{t('specs.skills.page.protectedHint')}</p>
                     )}
@@ -214,23 +249,31 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     )}
                     {keepProblem?.skillId === skill.id && <SpecsProblemNotice problem={keepProblem.problem} />}
                   </div>
-                  {mayEdit && (
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      {libraryOn && onPublish && (
-                        <SecondaryButton onClick={() => onPublish(skill)} aria-label={t('specs.skills.page.publishOf', { title: skill.title })} data-publish-skill="">
-                          {t('specs.skills.page.publish')}
-                        </SecondaryButton>
-                      )}
-                      <SecondaryButton onClick={() => onRename(skill)} aria-label={t('specs.skills.page.renameOf', { title: skill.title })} data-rename-skill="">
-                        {t('specs.skills.page.rename')}
-                      </SecondaryButton>
-                      {!skill.protected && (
-                        <SecondaryButton onClick={() => onDelete(skill)} aria-label={t('specs.skills.page.deleteOf', { title: skill.title })} data-delete-skill="">
-                          {t('specs.skills.page.delete')}
-                        </SecondaryButton>
-                      )}
-                    </div>
-                  )}
+                  <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-b-lg border-t border-border bg-sunken px-3 py-1.5 sm:px-4">
+                    <span className="py-1 text-caption text-muted-foreground">
+                      {t('specs.skills.page.updated')} <time dateTime={skill.updatedAt}>{relativeTime(skill.updatedAt, now, locale) ?? ''}</time>
+                    </span>
+                    {mayEdit && (
+                      <div className="flex min-w-0 flex-wrap gap-1">
+                        {libraryOn && onPublish && (
+                          <button type="button" className={SKILL_ACTION} onClick={() => onPublish(skill)} aria-label={t('specs.skills.page.publishOf', { title: skill.title })} data-publish-skill="">
+                            <Share2 aria-hidden="true" className="size-3.5 shrink-0" />
+                            {t('specs.skills.page.publish')}
+                          </button>
+                        )}
+                        <button type="button" className={SKILL_ACTION} onClick={() => onRename(skill)} aria-label={t('specs.skills.page.renameOf', { title: skill.title })} data-rename-skill="">
+                          <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+                          {t('specs.skills.page.rename')}
+                        </button>
+                        {!skill.protected && (
+                          <button type="button" className={SKILL_ACTION} onClick={() => onDelete(skill)} aria-label={t('specs.skills.page.deleteOf', { title: skill.title })} data-delete-skill="">
+                            <Trash2 aria-hidden="true" className="size-3.5 shrink-0" />
+                            {t('specs.skills.page.delete')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </footer>
                 </li>
               ))}
             </ul>
@@ -315,7 +358,6 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
-      <p className="max-w-3xl text-label text-muted-foreground">{t('specs.skills.page.intro')}</p>
       <SkillLists
         orgSlug={org.slug}
         projectKey={project.key}
