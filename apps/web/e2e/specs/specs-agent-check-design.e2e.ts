@@ -260,7 +260,7 @@ test('SYNC-2.2: the Recommended automation Requirements and design in step: list
   const trigger = card.locator('[data-recommended-trigger]')
   for (const k of kinds) await expect(trigger).toContainText(k)
   await expect(trigger).toContainText('10 quiet minutes')
-  await expect(trigger).toContainText(en('specs.automations.recommended.skill', { skill: ENTRY }))
+  await expect(trigger.locator('[data-recommended-skill]')).toHaveText(ENTRY)
   await expectNoSeriousViolations(editor, { include: '[data-recommended-section]' })
 
   // a double click on Add: one automation, off, as the Editor

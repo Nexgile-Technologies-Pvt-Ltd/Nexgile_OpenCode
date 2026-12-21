@@ -5,7 +5,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPECS_ROLES, type SpecsRole } from '@nexgile/platform-client'
+import { ChevronDown } from 'lucide-react'
+import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ROLE_KEYS } from './parts'
+import { PROJECT_SETTINGS_SECTION } from './ProjectSettingsParts'
 
 export function RoleSelect({ value, options, onChange, label, disabled = false, id }: { value: SpecsRole; options: readonly SpecsRole[]; onChange(role: SpecsRole): void; label: string; disabled?: boolean; id?: string }) {
   const { t } = useTranslation()
@@ -17,7 +20,7 @@ export function RoleSelect({ value, options, onChange, label, disabled = false, 
       disabled={disabled}
       data-member-role={value}
       onChange={event => onChange(event.target.value as SpecsRole)}
-      className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+      className="min-h-9 rounded-lg border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {options.map(role => <option key={role} value={role}>{t(ROLE_KEYS[role])}</option>)}
     </select>
@@ -56,12 +59,13 @@ export function RoleHelp() {
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         onClick={() => setOpen(value => !value)}
-        className="w-fit rounded-sm text-label-sm font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={`${SECONDARY_BUTTON_CLASS} group gap-2 self-start`}
       >
         {t('specs.members.help.button')}
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-aria-expanded:rotate-180" />
       </button>
-      <div id={`${id}-panel`} hidden={!open} className="rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm">
-        <dl className="flex flex-col gap-2">
+      <div id={`${id}-panel`} hidden={!open} className={`${PROJECT_SETTINGS_SECTION} text-label-sm`}>
+        <dl className="grid gap-3 @2xl:grid-cols-2">
           {SPECS_ROLES.map(role => (
             <div key={role} className="flex flex-col gap-0.5">
               <dt className="font-medium">{t(ROLE_KEYS[role])}</dt>

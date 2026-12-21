@@ -15,8 +15,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { Zap } from 'lucide-react'
-import { ProjectEmpty } from '../components/ProjectEmpty'
+import { Plus, Zap } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -44,15 +43,15 @@ function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automat
   const action = actionWords(a.action, (k) => t(k))
   const runAs = a.runAs ? (a.runAs.name ?? t('specs.automations.person.deleted')) : t('specs.automations.runAs.nobody')
   return (
-    <li className="flex flex-col gap-1 px-3 py-3" data-automation={a.id}>
+    <li className="flex min-w-0 flex-col gap-1.5 px-4 py-3 sm:px-5 sm:py-4" data-automation={a.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <ShellLink href={automationPath(orgSlug, projectKey, a.id)} className="min-w-0 break-words font-medium underline-offset-2 hover:underline" data-automation-name="">
+        <ShellLink href={automationPath(orgSlug, projectKey, a.id)} className="min-w-0 break-words text-label font-semibold underline-offset-4 hover:text-accent hover:underline" data-automation-name="">
           {a.name}
         </ShellLink>
         <StateBadge automation={a} />
         {a.recommended?.updateAvailable && <UpdateBadge />}
       </div>
-      <p className="text-label-sm" data-automation-trigger="">
+      <p className="break-words text-label-sm" data-automation-trigger="">
         {trigger} · {t(action.key, action.values)}
       </p>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">
@@ -79,31 +78,42 @@ export function AutomationsListView({ orgSlug, projectKey, items, orgPause, canM
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   return (
-    <section className="flex flex-col gap-4" data-automations="">
+    <section aria-labelledby="project-automations-heading" className="flex min-w-0 flex-col gap-4" data-automations="">
       <PauseBanner pause={orgPause} orgSlug={orgSlug} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-label-sm text-foreground/70">{t('specs.automations.intro')}</p>
-        {canManage && (
-          <ShellLink
-            href={automationPath(orgSlug, projectKey, null)}
-            className={`${LINK_BUTTON} bg-accent-solid text-on-accent no-underline`}
-            data-automation-new=""
-          >
-            {t('specs.automations.new')}
-          </ShellLink>
+      <div className={`${SPECS_PANEL} min-w-0`}>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+              <Zap className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="project-automations-heading" className="text-xl font-semibold tracking-tight">{t('specs.automations.list.label')}</h2>
+              <p className="mt-1 text-label-sm text-muted-foreground">{t('specs.automations.intro')}</p>
+            </div>
+          </div>
+          {canManage && (
+            <ShellLink
+              href={automationPath(orgSlug, projectKey, null)}
+              className={`${LINK_BUTTON} min-h-10 gap-2 bg-accent-solid text-on-accent no-underline`}
+              data-automation-new=""
+            >
+              <Plus aria-hidden="true" className="size-4 shrink-0" />
+              {t('specs.automations.new')}
+            </ShellLink>
+          )}
+        </header>
+        {items.length === 0 ? (
+          <p className="px-4 py-4 text-label-sm text-muted-foreground sm:px-5" data-automations-empty="">
+            {t('specs.automations.empty')}
+          </p>
+        ) : (
+          <ul role="list" aria-label={t('specs.automations.list.label')} className="divide-y divide-border" data-automations-list="">
+            {items.map((a) => (
+              <Row key={a.id} a={a} orgSlug={orgSlug} projectKey={projectKey} repositories={repositories} now={now} locale={locale} />
+            ))}
+          </ul>
         )}
       </div>
-      {items.length === 0 ? (
-        <ProjectEmpty icon={Zap} data-automations-empty="">
-          <p className="text-label-sm text-muted-foreground">{t(canManage ? 'specs.automations.emptyManage' : 'specs.automations.empty')}</p>
-        </ProjectEmpty>
-      ) : (
-        <ul aria-label={t('specs.automations.list.label')} className={`${SPECS_PANEL} divide-y divide-border`} data-automations-list="">
-          {items.map((a) => (
-            <Row key={a.id} a={a} orgSlug={orgSlug} projectKey={projectKey} repositories={repositories} now={now} locale={locale} />
-          ))}
-        </ul>
-      )}
     </section>
   )
 }
@@ -218,7 +228,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
       {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.automations.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (
-        <div className="flex flex-col gap-8">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <AutomationsListView orgSlug={org.slug} projectKey={project.key} items={state.items} orgPause={state.orgPause} canManage={state.canManage} repositories={repositories} now={Date.now()} />
           <RecommendedSection
             orgSlug={org.slug}

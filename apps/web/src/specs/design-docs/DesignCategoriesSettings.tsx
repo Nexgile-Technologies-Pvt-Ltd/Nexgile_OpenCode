@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Palette } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { DESIGN_CATEGORY_NAME_CHARS, DESIGN_CATEGORY_TEXT_CHARS, DESIGN_REGISTRY_LIMITS, type CreateDesignCategoryBody, type DesignCategory, type SpecProjectDetail } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
@@ -15,13 +16,15 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 
-const INPUT = 'h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
-const TEXTAREA = 'min-h-28 rounded-md border border-border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const INPUT = 'min-h-11 min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const TEXTAREA = 'min-h-28 min-w-0 rounded-lg border border-border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface CategoryValues {
   name: string
@@ -183,14 +186,14 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   const full = state.items.length >= DESIGN_REGISTRY_LIMITS.categoriesPerProject
   return (
     <div className="flex flex-col gap-6" data-design-categories="">
-      <p className="text-label-sm text-foreground/70">{t('specs.designCategories.intro')}</p>
+      <ProjectSettingsHeading title={t('specs.designCategories.title')} description={t('specs.designCategories.intro')} />
       <p className="sr-only" aria-live="polite">{announcement}</p>
       {state.items.length === 0 ? (
-        <p className="text-label-sm" data-design-categories-none="">{t('specs.designCategories.none')}</p>
+        <ProjectEmpty icon={Palette}><p className="text-label-sm text-muted-foreground" data-design-categories-none="">{t('specs.designCategories.none')}</p></ProjectEmpty>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.designCategories.title')}>
+        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border" aria-label={t('specs.designCategories.title')}>
           {state.items.map(c => (
-            <li key={c.id} className="flex flex-col gap-2 p-3" data-design-category={c.name}>
+            <li key={c.id} className="flex min-w-0 flex-col gap-3 p-4" data-design-category={c.name}>
               {editing?.id === c.id ? (
                 <CategoryForm
                   name="edit"
@@ -226,7 +229,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
         </ul>
       )}
       {mayManage && (
-        <section aria-labelledby="design-category-add" className="flex flex-col gap-3">
+        <section aria-labelledby="design-category-add" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
           <h3 id="design-category-add" className="text-label font-semibold">{t('specs.designCategories.add')}</h3>
           {full ? (
             <p className="text-label-sm" role="status">{t('specs.designCategories.full', { max: DESIGN_REGISTRY_LIMITS.categoriesPerProject })}</p>

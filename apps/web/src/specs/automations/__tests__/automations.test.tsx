@@ -485,7 +485,9 @@ describe('the list', () => {
   test('readers get no New automation; an empty list says so; a pending take-over is named', () => {
     expect(list({ canManage: false })).not.toContain('data-automation-new')
     expect(textOf(list({ items: [], canManage: false }))).toContain(en('specs.automations.empty'))
-    expect(textOf(list({ items: [], canManage: true }))).toContain('Press New automation')
+    const manageableEmpty = list({ items: [], canManage: true })
+    expect(textOf(manageableEmpty)).toContain(en('specs.automations.empty'))
+    expect(manageableEmpty).toContain('data-automation-new')
     expect(textOf(list({ items: [automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' } })] }))).toContain('Waiting for Bob Admin to take over')
     expect(textOf(list({ items: [automation({ runAs: null })] }))).toContain('Runs as nobody')
   })

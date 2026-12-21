@@ -17,6 +17,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -50,7 +51,7 @@ export interface DriftSettingsViewProps {
 
 function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -96,7 +97,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
   return (
     <li
       ref={row}
-      className={`flex flex-col gap-1 rounded-md border p-2 text-label-sm ${linked ? 'border-accent bg-accent/5 ring-1 ring-accent' : 'border-border'}`}
+      className={`flex min-w-0 flex-col gap-2 rounded-lg border bg-raised p-3 text-label-sm ${linked ? 'border-accent bg-accent/5 ring-1 ring-accent' : 'border-border'}`}
       aria-current={linked ? 'true' : undefined}
       data-drift-check={check.id}
       data-drift-status={check.status}
@@ -153,14 +154,12 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
   const responsible = settings.responsible
   return (
     <div className="flex flex-col gap-6" data-drift-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.drift.settings.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.description')}</p>
+      <ProjectSettingsHeading title={t('specs.drift.settings.title')} description={t('specs.drift.settings.description')}>
         <p className="text-label-sm text-foreground/70" data-drift-gitlab="">{t('specs.drift.settings.gitlab')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
-      </div>
+      </ProjectSettingsHeading>
       <SpecsProblemNotice problem={problem} />
-      <section aria-label={t('specs.drift.settings.label')} className="flex max-w-xl flex-col gap-4">
+      <section aria-label={t('specs.drift.settings.label')} className="grid min-w-0 gap-3 @2xl:grid-cols-2">
         <Switch
           id={`${uid}-checks`}
           name="checks"
@@ -170,8 +169,8 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
           disabled={disabled}
           onChange={on => onChange({ checks: on ? 'linked_prs' : 'off' })}
         />
-        <fieldset className="flex flex-col gap-1" disabled={disabled} data-drift-setting="conclusionOnDifference">
-          <legend className="text-label-sm font-medium">{t('specs.drift.settings.conclusion')}</legend>
+        <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised px-3 pb-3" disabled={disabled} data-drift-setting="conclusionOnDifference">
+          <legend className="px-1 text-label-sm font-medium">{t('specs.drift.settings.conclusion')}</legend>
           {CONCLUSION_OPTIONS.map(({ value, key }) => (
             <label key={value} className="flex items-center gap-2 text-label-sm">
               <input
@@ -180,6 +179,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
                 value={value}
                 checked={settings.conclusionOnDifference === value}
                 onChange={() => onChange({ conclusionOnDifference: value })}
+                className="size-4 shrink-0 accent-accent-solid"
                 data-drift-conclusion-option={value}
               />
               {t(key)}
@@ -206,20 +206,20 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
           disabled={disabled}
           onChange={on => onChange({ forkPullRequests: on })}
         />
-        <div className="flex flex-col gap-1" data-drift-responsible={responsible?.userId ?? ''}>
+        <div className="col-span-full flex flex-col gap-1 rounded-lg border border-border bg-sunken p-3" data-drift-responsible={responsible?.userId ?? ''}>
           <p className="text-label-sm">
             {responsible ? t('specs.drift.settings.responsible', { name: responsible.displayName ?? t('specs.drift.settings.someone') }) : t('specs.drift.settings.noResponsible')}
           </p>
           {canManage && <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.responsibleHint')}</p>}
         </div>
         {(!responsible || !responsible.canSuggest) && (
-          <Notice tone="info">
+          <div className="col-span-full"><Notice tone="info">
             <span data-drift-responsible-missing="">{t('specs.drift.responsibleMissing')}</span>
-          </Notice>
+          </Notice></div>
         )}
-        {!canManage && <p className="text-label-sm text-foreground/70" data-drift-read-only="">{t('specs.drift.settings.readOnly')}</p>}
+        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-drift-read-only="">{t('specs.drift.settings.readOnly')}</p>}
       </section>
-      <section aria-labelledby={`${uid}-list`} className="flex flex-col gap-3">
+      <section aria-labelledby={`${uid}-list`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id={`${uid}-list`} className="text-label font-semibold">{t('specs.drift.list.title')}</h3>
         {checks.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-drift-empty="">{t('specs.drift.list.empty')}</p>

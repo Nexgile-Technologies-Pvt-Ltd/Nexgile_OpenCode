@@ -76,7 +76,7 @@ test('SYNC-3: the Recommended automation Check design references: listed after R
   for (const k of kinds) await expect(trigger).toContainText(k)
   await expect(trigger).not.toContainText(en('specs.automations.documentKind.requirements'))
   await expect(trigger).toContainText('10 quiet minutes')
-  await expect(trigger).toContainText(en('specs.automations.recommended.skill', { skill: ENTRY }))
+  await expect(trigger.locator('[data-recommended-skill]')).toHaveText(ENTRY)
   await expectNoSeriousViolations(editor, { include: '[data-recommended-section]' })
 
   // at 320 px the section wraps: nothing scrolls sideways

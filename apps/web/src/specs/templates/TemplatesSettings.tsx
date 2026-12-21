@@ -19,6 +19,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -237,15 +238,13 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const updated = current?.updatedAt ? relativeTime(current.updatedAt, Date.now(), i18n.language || 'en') : null
 
   return (
-    <div className="flex flex-col gap-4" data-templates-settings="" data-template-scope={scope}>
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.project.templates.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.project.templates.description')}</p>
+    <div className="flex min-w-0 flex-col gap-5" data-templates-settings="" data-template-scope={scope}>
+      <ProjectSettingsHeading title={t('specs.project.templates.title')} description={t('specs.project.templates.description')}>
         <p className="text-label-sm text-foreground/70" data-template-placeholders="">
           {t('specs.project.templates.placeholders', { titlePlaceholder: TITLE_PLACEHOLDER, descriptionPlaceholder: DESCRIPTION_PLACEHOLDER })}{' '}
           {t('specs.project.templates.prefixPlaceholder', { prefixPlaceholder: PREFIX_PLACEHOLDER })}
         </p>
-      </div>
+      </ProjectSettingsHeading>
 
       {scope === 'project' && (
         <WritingStandardSettings
@@ -263,10 +262,10 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       {orgAdmin && (
         <fieldset className="flex flex-col gap-1.5" data-template-scope-picker="">
           <legend className="text-label-sm font-medium">{t('specs.project.templates.scope.label')}</legend>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-2">
             {(['project', 'org'] as const).map(value => (
-              <label key={value} className="flex items-center gap-2 text-label-sm">
-                <input type="radio" name={`${id}-scope`} value={value} checked={scope === value} onChange={() => setScope(value)} disabled={busy !== null} data-template-scope-option={value} />
+              <label key={value} className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-1.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
+                <input type="radio" name={`${id}-scope`} value={value} checked={scope === value} onChange={() => setScope(value)} disabled={busy !== null} className="size-4 shrink-0 accent-accent-solid" data-template-scope-option={value} />
                 {t(value === 'project' ? 'specs.project.templates.scope.project' : 'specs.project.templates.scope.org')}
               </label>
             ))}
@@ -276,11 +275,11 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       )}
 
       {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => void loadList()} />}
-      <div className="flex flex-col gap-6 lg:flex-row">
-        <nav aria-label={t('specs.project.templates.listLabel')} className="lg:w-72 lg:shrink-0" data-template-list="">
+      <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @5xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+        <nav aria-label={t('specs.project.templates.listLabel')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-sunken p-2.5" data-template-list="">
           {list.status === 'loading' && <SkeletonRows rows={6} />}
           {groups.map(({ group, items }) => (
-            <div key={group} className="mb-3 flex flex-col gap-1">
+            <div key={group} className="flex min-w-0 flex-col gap-1">
               <h3 className="px-3 text-label-sm font-semibold text-foreground/70">{t(TEMPLATE_GROUP_KEYS[group])}</h3>
               <ul className="flex flex-col gap-0.5">
                 {items.map(item => {
@@ -293,7 +292,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                         aria-current={item.type === selected ? 'true' : undefined}
                         data-template-type={item.type}
                         data-template-customised={item.customised ? '' : undefined}
-                        className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${item.type === selected ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/80 hover:bg-foreground/[0.04]'}`}
+                        className={`flex min-h-9 w-full flex-wrap items-center justify-between gap-1 rounded-lg px-3 py-1.5 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${item.type === selected ? 'bg-accent-tint font-semibold text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                       >
                         <span>{t(TEMPLATE_TYPE_KEYS[item.type])}</span>
                         <span className="flex shrink-0 gap-1">
@@ -309,7 +308,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
           ))}
         </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-3" data-template-editor={selected}>
+        <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-template-editor={selected}>
           {(detail.status === 'loading' || (detail.status === 'ready' && !current)) && <SkeletonRows rows={8} />}
           {detail.status === 'error' && <SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} />}
           {current && (

@@ -266,8 +266,9 @@ describe('the Recommended section', () => {
     expect(text).toContain(en('specs.automations.recommended.intro'))
     expect(text).toContain('Review design changes')
     expect(text).toContain('After someone edits a design, checks it against the design writing rules.')
-    expect(text).toContain('follows the skill design-writing-rules')
-    expect(text).toContain('A push to main in the repository you choose · Agent with a prompt')
+    expect(html).toContain('data-recommended-skill="">design-writing-rules</dd>')
+    expect(text).toContain('A push to main in the repository you choose')
+    expect(text).toContain('Agent with a prompt')
     expect(html.match(/data-recommended-add=""/g)).toHaveLength(2)
     // each card is named by its heading
     const labelled = [...html.matchAll(/<li [^>]*aria-labelledby="([^"]+)"[^>]*data-recommended="/g)].map((m) => m[1]!)

@@ -9,6 +9,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SpecRepositoryRoot, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { FolderGit2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
@@ -19,6 +20,8 @@ import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
+import { ProjectEmpty } from './ProjectEmpty'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 
 export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
 export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
@@ -129,24 +132,21 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const noInstallation = choices.status === 'ready' && choices.installations === 0
 
   return (
-    <div className="flex flex-col gap-4" data-repositories-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.project.repositories.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.description')}</p>
-      </div>
+    <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
+      <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
       {connected.status === 'ready' && connected.items.length === 0 && (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-6" data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
+        <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
             ? (
                 <p className="text-label-sm text-foreground/70">
                   {t('specs.project.repositories.noInstallation')}{' '}
-                  <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-foreground underline underline-offset-2" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
+                  <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
                 </p>
               )
             : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
-        </div>
+        </ProjectEmpty>
       )}
       {(connected.status !== 'ready' || connected.items.length > 0) && (
         <SettingsTable
@@ -253,7 +253,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     return <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
   }
   return (
-    <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-3 rounded-md border border-border p-3" aria-labelledby={`${id}-title`} data-connect-repository="">
+    <form noValidate onSubmit={event => void submit(event)} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} aria-labelledby={`${id}-title`} data-connect-repository="">
       <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.project.repositories.connectTitle')}</h3>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.project.repositories.repository')}</label>
@@ -278,7 +278,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
         {truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.truncated')}</p>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 @lg:grid-cols-2">
         <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
         <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
       </div>

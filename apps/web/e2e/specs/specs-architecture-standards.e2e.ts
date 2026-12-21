@@ -85,7 +85,7 @@ test('SYNC-5: the Recommended automation Architecture standards: listed after Ch
   for (const k of kinds) await expect(trigger).toContainText(k)
   await expect(trigger).not.toContainText(en('specs.automations.documentKind.requirements'))
   await expect(trigger).toContainText('10 quiet minutes')
-  await expect(trigger).toContainText(en('specs.automations.recommended.skill', { skill: 'review-design' }))
+  await expect(trigger.locator('[data-recommended-skill]')).toHaveText('review-design')
 
   // no knowledge file yet: why, a link to Knowledge, and no Add
   const notice = card.locator('[data-recommended-no-knowledge-file]')

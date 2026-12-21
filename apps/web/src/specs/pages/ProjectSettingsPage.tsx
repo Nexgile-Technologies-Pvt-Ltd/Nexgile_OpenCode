@@ -25,6 +25,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, ScanLine, Settings2, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -35,7 +36,8 @@ import { navigateShell } from '../../shell/router'
 import { MembersSettings } from '../components/MembersTable'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
@@ -71,6 +73,19 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'test-accounts': 'specs.project.settings.testAccounts',
 }
 
+const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
+  general: Settings2,
+  members: UsersRound,
+  repositories: FolderGit2,
+  'pull-requests': GitPullRequest,
+  'drift-checks': ScanLine,
+  'feedback-form': MessageSquareText,
+  templates: FileText,
+  statuses: ListChecks,
+  'design-categories': Palette,
+  'test-accounts': FlaskConical,
+}
+
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
   return (
     <WithProject
@@ -83,6 +98,7 @@ export default function ProjectSettingsPage({ projectKey, tab, client = platform
 
 function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
+  const navList = useRef<HTMLDivElement>(null)
   // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
   const testsOn = useFlag('specs.tests', org.orgId)
   const tabs = visibleSettingsTabs(project).filter(item => item !== 'test-accounts' || testsOn)
@@ -93,29 +109,50 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (tab === null && first) navigateShell(projectSettingsPath(org.slug, project.key, first), { replace: true })
   }, [first, org.slug, project.key, tab])
 
+  useEffect(() => {
+    const list = navList.current
+    const current = list?.querySelector('[aria-current="page"]')
+    if (!list || !current) return
+    const viewport = list.getBoundingClientRect()
+    const link = current.getBoundingClientRect()
+    const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
+    const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
+    list.scrollBy({ left, top })
+  }, [tab, testsOn])
+
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!tabs.includes(tab)) return <NotFoundPage />
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="settings">
       <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
-        <nav aria-label={t('specs.project.settings.label')} className="overflow-x-auto rounded-xl border border-border bg-sunken p-1.5 [scrollbar-width:thin] md:w-52 md:shrink-0">
-          <ul className="flex w-max min-w-full gap-1 md:w-full md:flex-col">
-            {tabs.map(item => (
-              <li key={item}>
-                <ShellLink
-                  href={projectSettingsPath(org.slug, project.key, item)}
-                  aria-current={item === tab ? 'page' : undefined}
-                  data-settings-tab={item}
-                  className={`block rounded-lg px-3 py-2 text-label-sm font-medium whitespace-nowrap no-underline focus-visible:ring-inset ${item === tab ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-                >
-                  {t(SETTINGS_TAB_KEYS[item])}
-                </ShellLink>
-              </li>
-            ))}
-          </ul>
+        <nav aria-label={t('specs.project.settings.label')} className={`${SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
+          <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
+            {t('specs.project.settings.label')}
+          </div>
+          <div ref={navList} className="min-h-0 overflow-x-auto rounded-xl p-1.5 [scrollbar-width:thin] md:overflow-x-hidden md:overflow-y-auto md:rounded-t-none">
+            <ul className="flex w-max min-w-full gap-0.5 md:w-full md:flex-col">
+              {tabs.map(item => {
+                const Icon = SETTINGS_TAB_ICONS[item]
+                const active = item === tab
+                return (
+                  <li key={item}>
+                    <ShellLink
+                      href={projectSettingsPath(org.slug, project.key, item)}
+                      aria-current={active ? 'page' : undefined}
+                      data-settings-tab={item}
+                      className={`flex min-h-9 items-center gap-2.5 rounded-lg border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                    >
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>
+                    </ShellLink>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         </nav>
-        <div className={`${SPECS_PANEL} min-w-0 flex-1 p-4 sm:p-6`}>
+        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-6`}>
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
           {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
@@ -201,12 +238,9 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
   }
 
   return (
-    <div className="flex flex-col gap-4" data-general-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.project.settings.generalTitle')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.project.settings.generalDescription')}</p>
-      </div>
-      <form noValidate onSubmit={event => void save(event)} className="flex max-w-xl flex-col gap-4" aria-busy={busy}>
+    <div className="flex flex-col gap-6" data-general-settings="">
+      <ProjectSettingsHeading title={t('specs.project.settings.generalTitle')} description={t('specs.project.settings.generalDescription')} />
+      <form noValidate onSubmit={event => void save(event)} className="grid min-w-0 gap-5 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" aria-busy={busy}>
         <TextField
           ref={nameRef}
           id={`${id}-name`}
@@ -216,6 +250,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           maxLength={PROJECT_NAME_MAX + 20}
           value={values.name}
           error={nameError}
+          className="min-h-11 min-w-0 rounded-lg [&:not([aria-invalid=true])]:border-[color:var(--border-control)]"
           onChange={event => change({ name: event.target.value })}
         />
         <div className="flex flex-col gap-1.5">
@@ -232,13 +267,13 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             aria-invalid={keyError ? true : undefined}
             aria-describedby={[`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')}
             onChange={event => change({ key: normaliseKeyInput(event.target.value) })}
-            className={`h-9 w-40 rounded-md border bg-background px-3 font-mono text-label-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-accent ${keyError ? 'border-destructive' : 'border-border'}`}
+            className={`${SPECS_FIELD} font-mono uppercase ${keyError ? 'border-destructive' : ''}`}
             data-project-key-input=""
           />
           <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">{t('specs.project.settings.keyHint')}</p>
           {keyError && <p id={`${id}-key-error`} className="text-label-sm text-destructive">{keyError}</p>}
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="col-span-full flex flex-col gap-1.5">
           <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.form.description')}</label>
           <textarea
             ref={descriptionRef}
@@ -250,14 +285,14 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             aria-invalid={descriptionError ? true : undefined}
             aria-describedby={descriptionError ? `${id}-description-error` : undefined}
             onChange={event => change({ description: event.target.value })}
-            className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${descriptionError ? 'border-destructive' : 'border-border'}`}
+            className={`${SPECS_FIELD} py-2 ${descriptionError ? 'border-destructive' : ''}`}
           />
           {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
         </div>
-        <VisibilityField value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
-        <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void save() : undefined} retrying={busy} />
-        <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.project.settings.saved')}</Notice>}</div>
-        <div className="flex flex-wrap gap-2">
+        <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
+        {formProblem && <div className="col-span-full"><SpecsProblemNotice problem={formProblem} onRetry={formProblem.retryable ? () => void save() : undefined} retrying={busy} /></div>}
+        <div className="col-span-full empty:-mt-5" aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.project.settings.saved')}</Notice>}</div>
+        <div className="col-span-full flex flex-wrap gap-2 border-t border-border pt-4">
           <PrimaryButton type="submit" disabled={busy || !dirty} data-save-project="">
             {busy ? t('specs.project.settings.saving') : t('specs.project.settings.save')}
           </PrimaryButton>
@@ -287,10 +322,12 @@ function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; p
   // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
   const purgeDate = formatDate(new Date(Date.now() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
   return (
-    <section aria-labelledby={`${id}-archive`} className="mt-4 flex max-w-xl flex-col items-start gap-2 rounded-md border border-destructive/40 p-4" data-archive-project="">
-      <h3 id={`${id}-archive`} className="text-label-lg font-semibold">{t('specs.project.archive.title')}</h3>
-      <p className="text-label-sm text-foreground/70">{t('specs.project.archive.description')}</p>
-      <DangerButton onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
+    <section aria-labelledby={`${id}-archive`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between`} data-archive-project="">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 id={`${id}-archive`} className="text-label-lg font-semibold">{t('specs.project.archive.title')}</h3>
+        <p className="text-label-sm text-muted-foreground">{t('specs.project.archive.description')}</p>
+      </div>
+      <DangerButton className="shrink-0" onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
       {confirming && (
         <ConfirmDialog
           name="archive-project"

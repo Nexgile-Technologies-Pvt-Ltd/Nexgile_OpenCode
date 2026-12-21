@@ -6,12 +6,12 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
-import { SecondaryButton } from '../../pages/page-parts'
+import { ArrowRight, CalendarDays, History } from 'lucide-react'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { History } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
@@ -76,24 +76,25 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
-  const select = `${SPECS_FIELD} max-w-full`
+  const field = `${SPECS_FIELD} min-w-0`
+  const dateField = `${field} max-[379px]:px-1.5 max-[379px]:text-xs`
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history">
-      <section className="flex flex-col gap-4" aria-labelledby={`${id}-title`} data-project-history="">
-        <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
-        <fieldset className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>label]:min-w-0 [&>label]:max-w-full" data-history-filters="">
+      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-project-history="">
+        <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
+        <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
           <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.spec')}
-            <select className={select} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
+            <select className={field} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
               <option value="">{t('specs.versions.timeline.all')}</option>
               {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.document')}
-            <select className={select} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
+            <select className={field} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
               <option value="">{t('specs.versions.timeline.all')}</option>
               {filters.documentId && !documents.has(filters.documentId) && <option value={filters.documentId}>{t('specs.versions.timeline.thisDocument')}</option>}
               {documentChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
@@ -101,61 +102,65 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.person')}
-            <select className={select} value={filters.userId} onChange={(e) => set({ userId: e.target.value })} data-history-filter="person">
+            <select className={field} value={filters.userId} onChange={(e) => set({ userId: e.target.value })} data-history-filter="person">
               <option value="">{t('specs.versions.timeline.everyone')}</option>
               {members.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.versions.someone')}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.kind')}
-            <select className={select} value={filters.kind} onChange={(e) => set({ kind: e.target.value as TimelineFilters['kind'] })} data-history-filter="kind">
+            <select className={field} value={filters.kind} onChange={(e) => set({ kind: e.target.value as TimelineFilters['kind'] })} data-history-filter="kind">
               <option value="">{t('specs.versions.timeline.allKinds')}</option>
               {DOCUMENT_VERSION_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.since')}
-            <input type="date" className={select} value={filters.since} onChange={(e) => set({ since: e.target.value })} data-history-filter="since" />
+            <input type="date" className={dateField} value={filters.since} onChange={(e) => set({ since: e.target.value })} data-history-filter="since" />
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.until')}
-            <input type="date" className={select} value={filters.until} onChange={(e) => set({ until: e.target.value })} data-history-filter="until" />
+            <input type="date" className={dateField} value={filters.until} onChange={(e) => set({ until: e.target.value })} data-history-filter="until" />
           </label>
         </fieldset>
         {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}
         {groups.map((group) => (
-          <section key={group.day} aria-label={day(group.day)} data-history-day={group.day}>
-            <h3 className="pb-1 text-label-sm font-medium text-foreground/70">{day(group.day)}</h3>
-            <ul className={`${SPECS_PANEL} flex flex-col divide-y divide-border`}>
+          <section key={group.day} className={SPECS_PANEL} aria-labelledby={`${id}-${group.day}`} data-history-day={group.day}>
+            <h3 id={`${id}-${group.day}`} className="flex items-center gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-3 text-label-sm font-semibold sm:px-5">
+              <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-accent" />
+              <time dateTime={group.day}>{day(group.day)}</time>
+            </h3>
+            <ul className="divide-y divide-border sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto]">
               {group.rows.map(({ version }) => {
                 const doc = documents.get(version.documentId)
                 const title = titleOf(version)
                 return (
-                  <li key={version.id} className="flex flex-col gap-1 px-3 py-2" data-history-row={version.id} data-history-kind={version.kind}>
-                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
-                      <span className="shrink-0 tabular-nums text-foreground/70">{time(version.createdAt)}</span>
-                      <KindBadge kind={version.kind} />
-                      {version.name !== null && <span className="min-w-0 break-words font-medium" data-history-name="">{version.name}</span>}
-                      <span className="min-w-0 break-words text-foreground/70" data-history-document={version.documentId}>{doc?.label ?? t('specs.versions.timeline.unknownDocument')}</span>
-                    </span>
-                    <span className="flex min-w-0 flex-wrap items-center gap-2">
-                      <Authors version={version} />
-                      <SourceBadges sources={version.sources} />
-                      <VersionChats version={version} orgSlug={org.slug} projectKey={project.key} />
-                      {doc && (
-                        <ShellLink
-                          href={doc.href}
-                          onClick={() => setVersionView(version.documentId, { kind: 'preview', versionId: version.id })}
-                          className="text-label-sm underline underline-offset-2"
-                          aria-label={t('specs.versions.timeline.openOf', { name: title, document: doc.label })}
-                          data-history-open-version=""
-                        >
-                          {t('specs.versions.timeline.open')}
-                        </ShellLink>
-                      )}
-                    </span>
+                  <li key={version.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:col-span-full sm:grid-cols-subgrid sm:px-5" data-history-row={version.id} data-history-kind={version.kind}>
+                    <div className="col-span-full flex min-w-0 flex-col gap-1.5 sm:col-span-1">
+                      <span className="break-words text-label font-semibold" data-history-document={version.documentId}>{doc?.label ?? t('specs.versions.timeline.unknownDocument')}</span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                        <KindBadge kind={version.kind} />
+                        {version.name !== null && <span className="min-w-0 break-words text-label-sm font-medium" data-history-name="">{version.name}</span>}
+                        <Authors version={version} />
+                        <SourceBadges sources={version.sources} />
+                        <VersionChats version={version} orgSlug={org.slug} projectKey={project.key} />
+                      </div>
+                    </div>
+                    <time dateTime={version.createdAt} className="text-label-sm tabular-nums text-muted-foreground">{time(version.createdAt)}</time>
+                    {doc && (
+                      <ShellLink
+                        href={doc.href}
+                        onClick={() => setVersionView(version.documentId, { kind: 'preview', versionId: version.id })}
+                        className={`${SECONDARY_BUTTON_CLASS} gap-1.5 justify-self-end`}
+                        aria-label={t('specs.versions.timeline.openOf', { name: title, document: doc.label })}
+                        data-history-open-version=""
+                      >
+                        {t('specs.versions.timeline.open')}
+                        <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground rtl:rotate-180" />
+                      </ShellLink>
+                    )}
                   </li>
                 )
               })}
@@ -163,7 +168,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           </section>
         ))}
         {page.status === 'ready' && page.nextCursor && (
-          <SecondaryButton onClick={() => void loadMore()} disabled={page.loadingMore} data-history-more="">
+          <SecondaryButton className="self-center" onClick={() => void loadMore()} disabled={page.loadingMore} data-history-more="">
             {page.loadingMore ? t('specs.versions.panel.loading') : t('specs.versions.panel.more')}
           </SecondaryButton>
         )}

@@ -24,6 +24,7 @@ import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, memberControls, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 import { RoleHelp, RoleSelect } from './RoleSelect'
 
 const ORG_NOTE_KEYS: Record<Exclude<OrgRoleNote, null>, string> = {
@@ -147,11 +148,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const memberIds = useMemo(() => new Set(members.items.map(m => m.userId)), [members.items])
 
   return (
-    <div className="flex flex-col gap-4" data-members-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.members.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{manage ? t('specs.members.description') : t('specs.members.descriptionReadOnly')}</p>
-      </div>
+    <div className="flex min-w-0 flex-col gap-5" data-members-settings="">
+      <ProjectSettingsHeading title={t('specs.members.title')} description={t(manage ? 'specs.members.description' : 'specs.members.descriptionReadOnly')} />
       <RoleHelp />
       {notice && <Notice tone="info">{notice}</Notice>}
       <SpecsProblemNotice problem={problem} />
@@ -177,7 +175,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       )}
       {canInviteToOrg(org.role) && !org.personal && (
         <p className="text-label-sm">
-          <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium underline underline-offset-2" data-invite-link="">{t('specs.members.invite')}</ShellLink>
+          <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-invite-link="">{t('specs.members.invite')}</ShellLink>
         </p>
       )}
       <SettingsTable
@@ -256,7 +254,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
   return (
     <form
-      className="flex flex-col gap-3 rounded-md border border-border p-3"
+      className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}
       aria-labelledby={`${id}-title`}
       data-add-member=""
       onSubmit={async (event) => {
@@ -273,7 +271,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
       }}
     >
       <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.members.addTitle')}</h3>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start">
         <div className="relative flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor={`${id}-person`} className="text-label-sm font-medium">{t('specs.members.person')}</label>
           <input

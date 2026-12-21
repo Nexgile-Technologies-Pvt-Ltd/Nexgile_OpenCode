@@ -15,6 +15,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -47,7 +48,7 @@ export interface PullRequestSettingsViewProps {
 
 function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -79,12 +80,9 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
   const noComment = pullRequests.repositories.filter(r => !r.removed && !r.canComment)
   return (
     <div className="flex flex-col gap-6" data-pr-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.prs.settings.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.prs.settings.description')}</p>
-      </div>
+      <ProjectSettingsHeading title={t('specs.prs.settings.title')} description={t('specs.prs.settings.description')} />
       <SpecsProblemNotice problem={problem} />
-      <section aria-label={t('specs.prs.settings.switches')} className="flex max-w-xl flex-col gap-4">
+      <section aria-label={t('specs.prs.settings.switches')} className="grid min-w-0 gap-3 @3xl:grid-cols-3">
         {SWITCHES.map(s => (
           <Switch
             key={s.key}
@@ -99,13 +97,13 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
           />
         ))}
         {prSync.commentOnPr && noComment.length > 0 && (
-          <Notice tone="info">
-            <span data-pr-no-comment="">{t('specs.prs.settings.noCommentPermission', { repositories: noComment.map(r => r.fullName).join(', ') })}</span>
-          </Notice>
+          <div className="col-span-full"><Notice tone="info">
+            <span className="wrap-anywhere" data-pr-no-comment="">{t('specs.prs.settings.noCommentPermission', { repositories: noComment.map(r => r.fullName).join(', ') })}</span>
+          </Notice></div>
         )}
-        {!canManage && <p className="text-label-sm text-foreground/70" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
+        {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
       </section>
-      <section aria-labelledby={`${uid}-repos`} className="flex flex-col gap-3">
+      <section aria-labelledby={`${uid}-repos`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id={`${uid}-repos`} className="text-label font-semibold">{t('specs.prs.settings.repositories')}</h3>
         <p className="text-label-sm text-foreground/70" data-pr-last-delivery={pullRequests.lastDeliveryAt ?? ''}>
           {last && pullRequests.lastDeliveryAt ? t('specs.prs.settings.lastDelivery', { when: last }) : t('specs.prs.settings.noDelivery')}
@@ -119,8 +117,8 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
               const scanned = r.rescannedAt ?? r.backfilledAt
               const when = scanned ? relativeTime(scanned, now, locale) : null
               return (
-                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border p-2 text-label-sm" data-pr-repository={r.fullName}>
-                  <span className="font-mono">{r.fullName}</span>
+                <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
+                  <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
                   {r.removed && <span className="text-foreground/70" data-pr-repository-removed="">{t('specs.prs.settings.repositoryRemoved')}</span>}
                   {!r.removed && !r.canComment && <span className="text-foreground/70" data-pr-repository-no-comment="">{t('specs.prs.settings.cannotComment')}</span>}
                   <span className="text-foreground/70">{when ? t('specs.prs.settings.scanned', { when }) : t('specs.prs.settings.notScanned')}</span>

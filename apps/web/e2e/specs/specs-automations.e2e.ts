@@ -120,7 +120,7 @@ test.describe('automations with runner containers', () => {
     // the empty list
     await page.goto(automationsPath(team.orgSlug, project.key))
     await expect(page.locator('[data-project-tab="automations"]')).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.emptyManage'))
+    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
     await expectNoSeriousViolations(page)
 
     // the editor, with each trigger and each action type
@@ -591,12 +591,12 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
 
     // the section: both entries, not the one whose skill does not ship; a code push entry asks for a repository first
     await page.goto(list)
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.emptyManage'))
+    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
     await expect(section.getByRole('heading', { name: en('specs.automations.recommended.title') })).toBeVisible()
     await expect(section).toContainText(en('specs.automations.recommended.intro'))
     await expect(reviewCard).toHaveAttribute('data-recommended-version', '1')
     await expect(reviewCard.locator('[data-recommended-name]')).toHaveText(`Review design changes ${tag}`)
-    await expect(reviewCard.locator('[data-recommended-trigger]')).toContainText(en('specs.automations.recommended.skill', { skill: 'design-writing-rules' }))
+    await expect(reviewCard.locator('[data-recommended-skill]')).toHaveText('design-writing-rules')
     await expect(card(`${tag}-unshipped`)).toHaveCount(0)
     await expect(driftCard.locator('[data-recommended-trigger]')).toContainText(en('specs.automations.recommended.yourRepository'))
     await expect(driftCard.locator('[data-recommended-no-repository]')).toHaveText(en('specs.automations.recommended.noRepository'))

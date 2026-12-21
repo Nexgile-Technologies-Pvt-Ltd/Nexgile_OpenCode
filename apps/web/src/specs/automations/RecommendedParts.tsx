@@ -20,13 +20,23 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
+import { CalendarClock, ChevronDown, FileText, GitBranch, Info, MessageSquare, Plus, Sparkles, Workflow, type LucideIcon } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
+const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], LucideIcon>> = {
+  code_push: GitBranch,
+  document_created: FileText,
+  document_edited: FileText,
+  feedback_created: MessageSquare,
+  once: CalendarClock,
+  schedule: CalendarClock,
+}
 
 /** Whether the focus was lost: the button that had it is gone (Add once added, Review once the update is out of date). */
 const focusLost = (): boolean => typeof document !== 'undefined' && (document.activeElement === null || document.activeElement === document.body)
@@ -152,6 +162,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
   const fileRef = useRef<HTMLSelectElement>(null)
   const trigger = recommendedTriggerWords(entry.trigger, locale, (k) => t(k))
   const action = actionWords(entry.action, (k) => t(k))
+  const TriggerIcon = TRIGGER_ICONS[entry.trigger.type] ?? Workflow
   const problem = p.problems[entry.id]
   const busy = p.adding !== null
   const offered = mayAdd(entry, canManage, left.length) && (!needsFile || files.length > 0)
@@ -176,17 +187,27 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
     if (problem?.knowledgeFile) fileRef.current?.focus()
   }, [problem])
   return (
-    <li className="flex flex-col gap-2 px-3 py-3" aria-labelledby={`${id}-name`} data-recommended={entry.id} data-recommended-version={entry.version}>
-      <h3 id={`${id}-name`} className="break-words text-label font-semibold" data-recommended-name="">
-        {entry.name}
-      </h3>
-      <p className="max-w-2xl break-words text-label-sm" data-recommended-description="">
-        {entry.description}
-      </p>
-      <p className="text-label-sm text-foreground/70" data-recommended-trigger="">
-        {t(trigger.key, trigger.values)} · {t(action.key, action.values)}
-        {entry.skill && <> · {t('specs.automations.recommended.skill', { skill: entry.skill })}</>}
-      </p>
+    <li className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4" aria-labelledby={`${id}-name`} data-recommended={entry.id} data-recommended-version={entry.version}>
+      <header className="flex min-w-0 items-center gap-3">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+          <TriggerIcon className="size-4.5" />
+        </span>
+        <h3 id={`${id}-name`} className="min-w-0 break-words text-label font-semibold" data-recommended-name="">
+          {entry.name}
+        </h3>
+      </header>
+      <dl className="grid min-w-0 grid-cols-[minmax(0,4.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-md bg-sunken px-3 py-2.5 text-label-sm" data-recommended-trigger="">
+        <dt className="break-words font-medium text-muted-foreground">{t('specs.automations.editor.triggerType')}</dt>
+        <dd className="min-w-0 wrap-anywhere">{t(trigger.key, trigger.values)}</dd>
+        <dt className="break-words font-medium text-muted-foreground">{t('specs.automations.editor.actionType')}</dt>
+        <dd className="min-w-0 wrap-anywhere">{t(action.key, action.values)}</dd>
+        {entry.skill && (
+          <>
+            <dt className="break-words font-medium text-muted-foreground">{t('specs.automations.editor.agentSkill')}</dt>
+            <dd className="min-w-0 wrap-anywhere font-mono text-caption" data-recommended-skill="">{entry.skill}</dd>
+          </>
+        )}
+      </dl>
       {entry.added.length > 0 && (
         <ul className="flex flex-col gap-1 text-label-sm" aria-label={t('specs.automations.recommended.addedLabel', { name: entry.name })} data-recommended-added="">
           {entry.added.map((a) => (
@@ -202,8 +223,9 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
         </ul>
       )}
       {canManage && needsRepository && p.repositories !== null && p.repositories.length === 0 && (
-        <p className="text-label-sm text-foreground/70" data-recommended-no-repository="">
-          {t('specs.automations.recommended.noRepository')}
+        <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-no-repository="">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>{t('specs.automations.recommended.noRepository')}</span>
         </p>
       )}
       {canManage && needsRepository && p.repositories !== null && p.repositories.length > 0 && left.length === 0 && (
@@ -212,15 +234,18 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
         </p>
       )}
       {canManage && needsFile && p.knowledgeFiles != null && files.length === 0 && entry.added.length === 0 && (
-        <p className="text-label-sm text-foreground/70" data-recommended-no-knowledge-file="">
-          {t('specs.automations.recommended.noKnowledgeFile')}{' '}
-          <ShellLink href={knowledgePath(p.orgSlug, p.projectKey)} className="underline underline-offset-2" data-recommended-knowledge-link="">
-            {t('specs.automations.recommended.openKnowledge')}
-          </ShellLink>
+        <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-no-knowledge-file="">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {t('specs.automations.recommended.noKnowledgeFile')}{' '}
+            <ShellLink href={knowledgePath(p.orgSlug, p.projectKey)} className="text-accent underline underline-offset-2" data-recommended-knowledge-link="">
+              {t('specs.automations.recommended.openKnowledge')}
+            </ShellLink>
+          </span>
         </p>
       )}
-      {offered && (
-        <div className="flex flex-wrap items-end gap-2">
+      {offered && (needsFile || needsRepository) && (
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
           {needsFile && (
             <div className="flex min-w-0 max-w-full flex-col gap-1">
               <label htmlFor={`${id}-knowledge-file`} className="text-label-sm font-medium">
@@ -251,7 +276,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
             </div>
           )}
           {needsRepository && (
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 max-w-full flex-col gap-1">
               <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">
                 {t('specs.automations.recommended.repository')}
               </label>
@@ -273,19 +298,32 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
               </select>
             </div>
           )}
-          {confirming === null && (
-            <PrimaryButton
-              ref={addRef}
-              disabled={busy}
-              onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository, false, needsFile ? fileId || null : null))}
-              aria-describedby={problem ? `${id}-problem` : undefined}
-              data-recommended-add=""
-            >
-              {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.add')}
-            </PrimaryButton>
-          )}
         </div>
       )}
+      <div className="mt-auto flex min-w-0 flex-wrap items-start justify-between gap-2 border-t border-border pt-2">
+        <details className="group min-w-0 flex-1">
+          <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-labelledby={`${id}-details ${id}-name`}>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+            <span id={`${id}-details`}>{t('specs.workItems.page.fields')}</span>
+          </summary>
+          <p className="px-2 pt-1 text-label-sm text-muted-foreground wrap-anywhere" data-recommended-description="">
+            {entry.description}
+          </p>
+        </details>
+        {offered && confirming === null && (
+          <SecondaryButton
+            ref={addRef}
+            className="min-h-9 gap-1.5 !px-3 text-label-sm"
+            disabled={busy}
+            onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository, false, needsFile ? fileId || null : null))}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            data-recommended-add=""
+          >
+            <Plus aria-hidden="true" className="size-4 shrink-0 text-accent" />
+            {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.add')}
+          </SecondaryButton>
+        )}
+      </div>
       {confirming && <FirstRunConfirm entry={entry} p={p} repositoryId={confirming.repositoryId} />}
       {problem && (
         <div ref={problemRef} id={`${id}-problem`} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-problem={problem.key}>
@@ -325,59 +363,68 @@ export function RecommendedSection(p: RecommendedSectionProps) {
   if (p.state.status === 'loading') return null
   if (p.state.status === 'ready' && p.state.items.length === 0 && gone.length === 0) return null
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-recommended-section="">
-      <h2 id={`${id}-title`} className="text-label-lg font-semibold">
-        {t('specs.automations.recommended.title')}
-      </h2>
-      {p.state.status === 'error' ? (
-        <div className="flex flex-col items-start gap-2" data-recommended-error="">
-          <Notice>{t(p.state.problem.key, p.state.problem.values)}</Notice>
-          <SecondaryButton onClick={p.onRetry}>{t('specs.project.retry')}</SecondaryButton>
+    <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-recommended-section="">
+      <header className="flex items-start gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+          <Sparkles className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.automations.recommended.title')}</h2>
+          {p.state.status === 'ready' && (
+            <p className="mt-1 text-label-sm text-muted-foreground">{t(p.state.canManage ? 'specs.automations.recommended.intro' : 'specs.automations.recommended.introRead')}</p>
+          )}
         </div>
-      ) : (
-        <>
-          <p className="max-w-2xl text-label-sm text-foreground/70">{t(p.state.canManage ? 'specs.automations.recommended.intro' : 'specs.automations.recommended.introRead')}</p>
-          {gone.length > 0 && (
-            <div ref={goneRef} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-gone="">
-              {gone.map(([entryId, problem]) => (
-                <Notice key={entryId}>{t('specs.automations.recommended.errors.notOfferedNamed', { name: problem.name })}</Notice>
-              ))}
-            </div>
-          )}
-          {p.added && (
-            <p ref={statusRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-recommended-added-status="">
-              {t('specs.automations.recommended.addedOff', { name: p.added.name })}{' '}
-              <ShellLink href={automationPath(p.orgSlug, p.projectKey, p.added.automationId)} className="underline underline-offset-2" data-recommended-added-open="">
-                {t('specs.automations.recommended.openToTurnOn')}
-              </ShellLink>
-              {p.added.firstRun && (
-                <>
-                  {' '}
-                  <span data-recommended-first-run-status={p.added.firstRun.skipped ? 'skipped' : 'started'}>
-                    {t(p.added.firstRun.skipped ? 'specs.automations.recommended.firstRun.skipped' : 'specs.automations.recommended.firstRun.started')}
-                  </span>{' '}
-                  <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, p.added.firstRun.runId)} className="underline underline-offset-2" data-recommended-first-run-open="">
-                    {t('specs.automations.recommended.firstRun.open')}
-                  </ShellLink>
-                </>
-              )}
-              {p.added.firstRun === null && (
-                <>
-                  {' '}
-                  <span data-recommended-first-run-status="none">{t('specs.automations.recommended.firstRun.nothing')}</span>
-                </>
-              )}
-            </p>
-          )}
-          {listed.length > 0 && (
-            <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('specs.automations.recommended.title')} data-recommended-list="">
-              {listed.map((entry) => (
-                <EntryCard key={entry.id} entry={entry} p={p} canManage={p.state.status === 'ready' && p.state.canManage} />
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+      </header>
+      <div className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
+        {p.state.status === 'error' ? (
+          <div className="flex flex-col items-start gap-2" data-recommended-error="">
+            <Notice>{t(p.state.problem.key, p.state.problem.values)}</Notice>
+            <SecondaryButton onClick={p.onRetry}>{t('specs.project.retry')}</SecondaryButton>
+          </div>
+        ) : (
+          <>
+            {gone.length > 0 && (
+              <div ref={goneRef} tabIndex={-1} className="flex flex-col gap-1 outline-none" data-recommended-gone="">
+                {gone.map(([entryId, problem]) => (
+                  <Notice key={entryId}>{t('specs.automations.recommended.errors.notOfferedNamed', { name: problem.name })}</Notice>
+                ))}
+              </div>
+            )}
+            {p.added && (
+              <p ref={statusRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-recommended-added-status="">
+                {t('specs.automations.recommended.addedOff', { name: p.added.name })}{' '}
+                <ShellLink href={automationPath(p.orgSlug, p.projectKey, p.added.automationId)} className="underline underline-offset-2" data-recommended-added-open="">
+                  {t('specs.automations.recommended.openToTurnOn')}
+                </ShellLink>
+                {p.added.firstRun && (
+                  <>
+                    {' '}
+                    <span data-recommended-first-run-status={p.added.firstRun.skipped ? 'skipped' : 'started'}>
+                      {t(p.added.firstRun.skipped ? 'specs.automations.recommended.firstRun.skipped' : 'specs.automations.recommended.firstRun.started')}
+                    </span>{' '}
+                    <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, p.added.firstRun.runId)} className="underline underline-offset-2" data-recommended-first-run-open="">
+                      {t('specs.automations.recommended.firstRun.open')}
+                    </ShellLink>
+                  </>
+                )}
+                {p.added.firstRun === null && (
+                  <>
+                    {' '}
+                    <span data-recommended-first-run-status="none">{t('specs.automations.recommended.firstRun.nothing')}</span>
+                  </>
+                )}
+              </p>
+            )}
+            {listed.length > 0 && (
+              <ul role="list" className="grid min-w-0 gap-3 lg:grid-cols-2" aria-label={t('specs.automations.recommended.title')} data-recommended-list="">
+                {listed.map((entry) => (
+                  <EntryCard key={entry.id} entry={entry} p={p} canManage={p.state.status === 'ready' && p.state.canManage} />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }

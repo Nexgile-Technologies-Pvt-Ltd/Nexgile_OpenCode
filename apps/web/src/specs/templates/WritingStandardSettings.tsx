@@ -19,6 +19,7 @@ import { REQUIREMENT_ID_STYLES, type SpecProjectDetail, type WritingStandard } f
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { rememberIdStyle } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -138,16 +139,16 @@ export function WritingStandardSettings({
 
   const disabled = !editable || busy
   return (
-    <section ref={sectionRef} aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-writing-standard="" data-writing-standard-ids={loaded.value.requirementIds}>
-      <div className="flex flex-col gap-1">
+    <section ref={sectionRef} aria-labelledby={`${id}-title`} className={`${PROJECT_SETTINGS_SECTION} grid gap-4 @2xl:grid-cols-2`} data-writing-standard="" data-writing-standard-ids={loaded.value.requirementIds}>
+      <div className="col-span-full flex flex-col gap-1">
         <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.project.writingStandard.title')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.description')}</p>
       </div>
-      {!editable && <Notice tone="info">{t('specs.project.writingStandard.readOnly')}</Notice>}
-      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+      {!editable && <div className="col-span-full"><Notice tone="info">{t('specs.project.writingStandard.readOnly')}</Notice></div>}
+      <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled}>
         <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.ids.label')}</legend>
         {REQUIREMENT_ID_STYLES.map((style) => (
-          <label key={style} className="flex items-start gap-2 text-label-sm">
+          <label key={style} className="flex items-start gap-2 rounded-lg border border-border bg-raised p-2.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
             <input
               type="radio"
               name={`${id}-ids`}
@@ -155,7 +156,7 @@ export function WritingStandardSettings({
               checked={current.requirementIds === style}
               onChange={() => change({ requirementIds: style })}
               aria-describedby={`${id}-ids-${style}`}
-              className="mt-1"
+              className="mt-0.5 size-4 shrink-0 accent-accent-solid"
               data-writing-standard-id-style={style}
             />
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -165,16 +166,16 @@ export function WritingStandardSettings({
           </label>
         ))}
       </fieldset>
-      <fieldset className="flex flex-col gap-2" disabled={disabled}>
+      <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled}>
         <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.sections.label')}</legend>
         {(['terminology', 'behaviourRules'] as const).map((key) => (
-          <label key={key} className="flex items-start gap-2 text-label-sm">
+          <label key={key} className="flex items-start gap-2 rounded-lg border border-border bg-raised p-2.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
             <input
               type="checkbox"
               checked={current[key]}
               onChange={(event) => change({ [key]: event.target.checked })}
               aria-describedby={`${id}-section-${key}`}
-              className="mt-1"
+              className="mt-0.5 size-4 shrink-0 accent-accent-solid"
               data-writing-standard-section={key}
             />
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -184,12 +185,12 @@ export function WritingStandardSettings({
           </label>
         ))}
       </fieldset>
-      <div aria-live="polite">
+      <div className="col-span-full empty:-mt-4" aria-live="polite">
         {saved && <Notice tone="info">{t('specs.project.writingStandard.saved')}</Notice>}
         <SpecsProblemNotice problem={problem} />
       </div>
       {editable && (
-        <div className="flex flex-wrap gap-2">
+        <div className="col-span-full flex flex-wrap gap-2">
           <PrimaryButton ref={saveRef} onClick={() => void save()} disabled={busy || !dirty} data-writing-standard-save="">
             {busy ? t('specs.project.writingStandard.saving') : t('specs.project.writingStandard.save')}
           </PrimaryButton>

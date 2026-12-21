@@ -15,6 +15,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -122,19 +123,19 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
   }
 
   return (
-    <div className="flex flex-col gap-6" data-statuses-settings="" data-statuses-custom={list.custom ? 'true' : 'false'}>
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.workItems.statuses.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.workItems.statuses.description')}</p>
-        {!list.custom && <p className="text-label-sm text-foreground/70" data-statuses-builtin="">{t(canManage ? 'specs.workItems.statuses.builtinNote' : 'specs.workItems.statuses.builtinNoteReadOnly')}</p>}
-        {!canManage && <p className="text-label-sm text-foreground/70" data-statuses-read-only="">{t('specs.workItems.statuses.readOnly')}</p>}
+    <div className="grid min-w-0 items-start gap-4 @5xl:grid-cols-2" data-statuses-settings="" data-statuses-custom={list.custom ? 'true' : 'false'}>
+      <div className="col-span-full">
+        <ProjectSettingsHeading title={t('specs.workItems.statuses.title')} description={t('specs.workItems.statuses.description')}>
+          {!list.custom && <p className="text-label-sm text-muted-foreground" data-statuses-builtin="">{t(canManage ? 'specs.workItems.statuses.builtinNote' : 'specs.workItems.statuses.builtinNoteReadOnly')}</p>}
+          {!canManage && <p className="text-label-sm text-muted-foreground" data-statuses-read-only="">{t('specs.workItems.statuses.readOnly')}</p>}
+        </ProjectSettingsHeading>
       </div>
       {WORK_ITEM_STATUSES.map(category => {
         const rows = draft.rows.filter(r => r.category === category)
         const headingId = `${uid}-${category}`
         const mayDefault = (WORK_ITEM_DEFAULT_CATEGORIES as readonly string[]).includes(category)
         return (
-          <section key={category} aria-labelledby={headingId} className="flex flex-col gap-2" data-statuses-category={category}>
+          <section key={category} aria-labelledby={headingId} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-statuses-category={category}>
             <h3 id={headingId} className="text-label font-semibold">{t(STATUS_KEYS[category])}</h3>
             <ul className="flex flex-col gap-2">
               {rows.map((row, i) => {
@@ -144,7 +145,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
                 const describedBy = [error ? `${fieldId}-error` : null, left < 10 ? `${fieldId}-left` : null, `${fieldId}-items`].filter(Boolean).join(' ')
                 const label = t('specs.workItems.statuses.nameLabel', { n: i + 1, category: t(STATUS_KEYS[category]) })
                 return (
-                  <li key={row.key} className="flex flex-col gap-1 rounded-md border border-border p-2" data-status-row={row.id ?? row.key} data-status-category={category}>
+                  <li key={row.key} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-raised p-2.5" data-status-row={row.id ?? row.key} data-status-category={category}>
                     <div className="flex flex-wrap items-center gap-2">
                       {canManage ? (
                         <input
@@ -236,7 +237,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
         )
       })}
       {canManage && (
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
+        <div className="col-span-full flex flex-col gap-3 border-t border-border pt-4">
           <p className="text-label-sm text-foreground/70" data-statuses-count={draft.rows.length}>
             {t('specs.workItems.statuses.count', { count: draft.rows.length, max: WORK_ITEM_STATUS_LIMITS.statusesPerProject })}
           </p>

@@ -10,6 +10,7 @@ import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSetti
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { publicFormPath } from '../paths'
 import { feedbackProblem, fieldProblem, type FeedbackProblem } from './model'
@@ -36,7 +37,7 @@ export interface FormSettingsViewProps {
 
 function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; name: string }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -66,14 +67,15 @@ export function FormSettingsView(props: FormSettingsViewProps) {
   const introError = props.problem?.field === 'intro' ? t(props.problem.key, props.problem.values) : null
   const busy = Boolean(props.busy)
   return (
-    <div className="flex flex-col gap-6" data-feedback-form-settings="">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-label-lg font-semibold">{t('specs.feedback.formSettings.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.description')}</p>
+    <div className="grid min-w-0 gap-5 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-feedback-form-settings="">
+      <div className="col-span-full">
+        <ProjectSettingsHeading title={t('specs.feedback.formSettings.title')} description={t('specs.feedback.formSettings.description')} />
       </div>
-      <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
-      <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
-      <div className="flex max-w-xl flex-col gap-1.5">
+      <div className="col-span-full grid gap-3 @xl:grid-cols-2">
+        <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
+        <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
+      </div>
+      <div className={`${PROJECT_SETTINGS_SECTION} col-span-full flex flex-col gap-2`}>
         <label htmlFor={`${id}-intro`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.intro')}</label>
         <textarea
           id={`${id}-intro`}
@@ -92,15 +94,15 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           {props.busy === 'intro' ? t('specs.feedback.formSettings.saving') : t('specs.feedback.formSettings.saveIntro')}
         </PrimaryButton>
       </div>
-      <div className="flex max-w-xl flex-col gap-1.5">
+      <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-2`}>
         <label htmlFor={`${id}-link`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.link')}</label>
         <div className="flex flex-wrap gap-2">
-          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 rounded-md border border-border bg-foreground/[0.03] px-3 font-mono text-label-sm" onFocus={(event) => event.target.select()} data-form-link="" />
+          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
           <SecondaryButton onClick={props.onCopy} data-form-copy="">{props.copied ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
         </div>
         {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}
       </div>
-      <div className="flex max-w-xl flex-col gap-2" data-form-rotate="">
+      <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-2`} data-form-rotate="">
         <h3 className="text-label font-semibold">{t('specs.feedback.formSettings.rotate')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.rotateHint')}</p>
         {props.confirmRotate ? (
@@ -112,7 +114,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           <SecondaryButton onClick={() => props.onConfirmRotate(true)} disabled={busy} className="self-start" data-form-rotate-start="">{t('specs.feedback.formSettings.rotate')}</SecondaryButton>
         )}
       </div>
-      <div aria-live="polite">
+      <div className="col-span-full empty:-mt-5" aria-live="polite">
         {props.saved && <Notice tone="info">{t('specs.feedback.formSettings.saved')}</Notice>}
         <FeedbackProblemNotice problem={props.problem && props.problem.field !== 'intro' ? props.problem : null} />
       </div>

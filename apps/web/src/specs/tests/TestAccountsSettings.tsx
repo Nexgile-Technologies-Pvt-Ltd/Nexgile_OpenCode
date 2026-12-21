@@ -34,6 +34,7 @@ import { formatShortDateTime } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -230,11 +231,13 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   const person = (p: { name: string | null } | null) => p?.name ?? t('specs.tests.assignee.former')
 
   return (
-    <div ref={root} className="flex flex-col gap-8" data-test-accounts="">
-      <p className="text-label-sm text-foreground/70">{t('specs.tests.accounts.intro')}</p>
+    <div ref={root} className="grid min-w-0 items-start gap-5 @4xl:grid-cols-2" data-test-accounts="">
+      <div className="col-span-full">
+        <ProjectSettingsHeading title={t('specs.project.settings.testAccounts')} description={t('specs.tests.accounts.intro')} />
+      </div>
       <p className="sr-only" aria-live="polite">{announcement}</p>
 
-      <section aria-labelledby="test-accounts-file" className="flex flex-col gap-3">
+      <section aria-labelledby="test-accounts-file" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="test-accounts-file" className="text-label font-semibold">{t('specs.tests.accounts.fileTitle')}</h3>
         <p className="text-label-sm" data-test-accounts-approval={approval ? 'approved' : 'none'}>
           {approval
@@ -265,13 +268,13 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
         )}
       </section>
 
-      <section aria-labelledby="test-accounts-secrets" className="flex flex-col gap-3">
+      <section aria-labelledby="test-accounts-secrets" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="test-accounts-secrets" className="text-label font-semibold">{t('specs.tests.accounts.secretsTitle')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.tests.accounts.secretsIntro')}</p>
         {secrets.length === 0 ? (
           <p className="text-label-sm" data-test-accounts-secrets-none="">{t('specs.tests.accounts.secretsNone')}</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.tests.accounts.secretsTitle')}>
+          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border bg-raised" aria-label={t('specs.tests.accounts.secretsTitle')}>
             {secrets.map((s) => (
               <li key={s.key} className="flex flex-col gap-2 p-3" data-test-account-secret={s.key}>
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
@@ -337,7 +340,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
         )}
 
         {mayManage && (
-          <div className="flex flex-col gap-3" data-test-accounts-add="">
+          <div className="flex flex-col gap-3 border-t border-border pt-4" data-test-accounts-add="">
             <h4 className="text-label-sm font-semibold">{t('specs.tests.accounts.addTitle')}</h4>
             {full ? (
               <p className="text-label-sm" role="status">{t('specs.tests.accounts.errors.full', { max: TEST_ACCOUNT_LIMITS.secretsPerProject })}</p>
@@ -449,7 +452,7 @@ export function FileView({ answer, secretKeys, mayManage, approving, onApprove }
             </div>
           )}
           {file.environments.map((environment) => (
-            <div key={environment.name} className="flex flex-col gap-2 rounded-md border border-border p-3" data-test-accounts-environment={environment.name}>
+            <div key={environment.name} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-raised p-3" data-test-accounts-environment={environment.name}>
               <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                 <span className="text-label font-medium">{environment.name}</span>
                 <span className="rounded bg-foreground/[0.06] px-1.5 text-label-sm">{t(KIND_KEYS[environment.kind])}</span>
