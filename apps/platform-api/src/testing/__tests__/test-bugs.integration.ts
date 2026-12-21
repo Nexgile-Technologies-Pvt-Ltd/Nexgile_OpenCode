@@ -614,6 +614,22 @@ describe('resolution when the work is done', () => {
     expect((await getBug(P.editor, lone.id)).body.bug.status).toBe('planned')
   })
 
+  test('linking an item that is already Done makes the bug Planned, also when the job of its move to Done runs after the link; its next move to Done resolves it', async () => {
+    const p = await project()
+    const bug = await aBug(P.editor, p)
+    const x = await anItem(p)
+    await moveItem(x.key, 'done')
+    // the move's job has not run yet when the item is linked
+    expect((await promote(P.editor, bug.id, { workItem: x.key })).body.bug.status).toBe('planned')
+    expect(await settle()).toEqual([null])
+    expect((await getBug(P.editor, bug.id)).body.bug.status).toBe('planned')
+    expect((await call(P.editor, 'GET', `${bugPath(bug.id)}/comments`)).body.items).toEqual([])
+    await moveItem(x.key, 'in_progress')
+    await moveItem(x.key, 'done')
+    await settle()
+    expect((await getBug(P.editor, bug.id)).body.bug.status).toBe('resolved')
+  })
+
   test('removing the one link that was not Done resolves a bug whose other items are Done', async () => {
     const p = await project()
     const bug = await aBug(P.editor, p)
