@@ -10,13 +10,13 @@ export function LegalLinks({ current, className = '' }: { current?: LegalDocumen
   const { t } = useTranslation()
   return (
     <nav aria-label={t('web.legal.links.label')} className={className} data-legal-links="">
-      <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-label-sm">
+      <ul className="flex flex-wrap justify-center gap-x-2 gap-y-1 text-label-sm">
         {LEGAL_LINKS.map((link) => (
           <li key={link.document}>
             <a
               href={link.href}
               aria-current={link.document === current ? 'page' : undefined}
-              className={`underline-offset-4 hover:underline ${link.document === current ? 'font-medium text-foreground' : 'text-foreground/70'}`}
+              className={`inline-flex min-h-8 items-center rounded-md px-2 text-center font-medium focus-visible:outline-offset-2 ${link.document === current ? 'bg-accent-tint text-accent' : 'text-tertiary hover:bg-foreground/5 hover:text-accent'}`}
             >
               {t(link.labelKey)}
             </a>

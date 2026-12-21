@@ -29,13 +29,13 @@ export function SubprocessorListForm({ client = platform }: { client?: Parameter
   }
 
   const heading = (
-    <h2 id={`${id}-title`} className="mt-4 text-label-lg font-semibold">
+    <h2 id="subprocessor-updates" className="mt-4 text-label-lg font-semibold">
       {t('web.legal.subprocessorList.title')}
     </h2>
   )
   if (outcome?.kind === 'received') {
     return (
-      <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2" data-subprocessor-list="">
+      <section aria-labelledby="subprocessor-updates" className="flex flex-col gap-2" data-subprocessor-list="">
         {heading}
         <Notice tone="info" id={`${id}-received`}>
           <span data-subprocessor-list-received="">{t('web.legal.subprocessorList.received')}</span>
@@ -53,7 +53,7 @@ export function SubprocessorListForm({ client = platform }: { client?: Parameter
           : t('web.common.unexpected')
         : null
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-subprocessor-list="">
+    <section aria-labelledby="subprocessor-updates" className="flex flex-col gap-3" data-subprocessor-list="">
       {heading}
       <p>{t('web.legal.subprocessorList.body', { days: SUBPROCESSOR_NOTICE_DAYS })}</p>
       {problem && <Notice>{problem}</Notice>}

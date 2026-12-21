@@ -4,7 +4,7 @@
  * another site opens in a new tab. A wide table scrolls on its own and can be reached with the keyboard.
  */
 import { Fragment, type ReactNode } from 'react'
-import { isSafeHref, type Block, type Inline } from './markdown'
+import { inlineText, isSafeHref, type Block, type Inline } from './markdown'
 
 const LINK = 'text-accent underline underline-offset-4'
 
@@ -72,7 +72,11 @@ export function LegalMarkdown({ blocks, labelledBy }: { blocks: Block[]; labelle
               <tbody>
                 {block.rows.map((row, r) => (
                   <tr key={r} className="border-b border-border/60 last:border-b-0">
-                    {block.head.map((_, i) => <td key={i} className="px-3 py-2 align-top"><InlineContent content={row[i] ?? []} /></td>)}
+                    {block.head.map((column, i) => (
+                      <td key={i} data-column={inlineText(column)} className="px-3 py-2 align-top">
+                        <InlineContent content={row[i] ?? []} />
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

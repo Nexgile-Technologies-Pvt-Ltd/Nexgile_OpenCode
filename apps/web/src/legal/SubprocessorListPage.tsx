@@ -6,7 +6,8 @@
  */
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PageColumn, PrimaryButton } from '../pages/page-parts'
+import { PrimaryButton } from '../pages/page-parts'
+import { LegalAction } from './LegalAction'
 import NotFoundPage from '../shell/NotFoundPage'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { useShellTitle } from '../shell/titles'
@@ -94,11 +95,11 @@ function ListLinkPage({ action }: { action: ListAction }) {
   }
 
   return (
-    <PageColumn>
+    <LegalAction>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">
         {confirm ? t('web.legal.subprocessorList.confirm.title') : t('web.legal.subprocessorList.unsubscribe.title')}
       </h1>
       {body}
-    </PageColumn>
+    </LegalAction>
   )
 }

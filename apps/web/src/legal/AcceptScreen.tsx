@@ -14,12 +14,12 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LegalRequirement } from '@nexgile/platform-client'
-import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
 import { LEGAL_LINK_LABELS } from './links'
-import { LegalLinks } from './LegalLinks'
+import { LegalAction } from './LegalAction'
 import { formatLegalDate } from './dates'
 
 type Load = { status: 'loading' } | { status: 'ready'; required: LegalRequirement[] } | { status: 'failed' }
@@ -71,10 +71,10 @@ export default function AcceptScreen() {
   }
 
   return (
-    <PageColumn className="min-h-full justify-center">
+    <LegalAction>
       <div className="flex flex-col gap-2" data-legal-accept="">
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.legal.accept.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('web.legal.accept.body')}</p>
+        <p className="text-label leading-relaxed text-secondary">{t('web.legal.accept.body')}</p>
       </div>
       {load.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.legal.accept.loading')}</p>}
       {load.status === 'failed' && (
@@ -93,13 +93,13 @@ export default function AcceptScreen() {
             void accept()
           }}
         >
-          <ul className="flex flex-col gap-2 rounded-md border border-border p-3 text-label-sm">
+          <ul className="divide-y divide-border rounded-md border border-border bg-background text-label">
             {load.required.map((item) => (
-              <li key={item.document} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <li key={item.document} className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-3">
                 <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline underline-offset-4">
                   {t(LEGAL_LINK_LABELS[item.document])}
                 </a>
-                <span className="text-foreground/70">{t('web.legal.accept.version', { date: formatLegalDate(item.version, i18n.language) })}</span>
+                <span className="text-label-sm text-tertiary">{t('web.legal.accept.version', { date: formatLegalDate(item.version, i18n.language) })}</span>
               </li>
             ))}
           </ul>
@@ -125,9 +125,6 @@ export default function AcceptScreen() {
           <SecondaryButton onClick={() => void sessionStore.signOut()}>{t('web.legal.accept.signOut')}</SecondaryButton>
         </div>
       )}
-      <footer className="mt-auto pt-6">
-        <LegalLinks />
-      </footer>
-    </PageColumn>
+    </LegalAction>
   )
 }
