@@ -115,6 +115,14 @@ in the Comments panel (`?thread=<id>`). A work item result opens the item's page
 **Snippets** are text and `<mark>` built from the `marks` ranges (`Snippet.tsx`). A range that overlaps another, runs
 backwards or goes past the text is dropped, and nothing of a document is read as HTML.
 
+**Angle brackets.** PostgreSQL's text search parser reads `<DatePicker>`, `List<Order>` or `<b onmouseover="…">` as
+HTML tags: it indexes no word of them, and `ts_headline` leaves them out of a snippet. So the indexer writes U+001F
+after each `<` of a chunk's text (`chunking.ts`), which the parser takes for a space in any locale: `DatePicker` and
+`Order` are found by their words, and the snippet keeps every character, brackets included. The search reads the
+words typed the same way (`<DatePicker>` typed finds it), and `marks.ts` drops U+001F from the snippet, so no answer
+carries it. Chunks written before this change are read the old way until a document changes or the rebuild below
+runs once.
+
 **Failures.** A search is never retried by the browser: the box and the page call the API with the platform client's
 `retry: false`. A search stopped at 3 s says "Search took too long. Try more specific words."
 (`specs.search.errors.timeout`) at once, and the next key press searches again. Any other failure says SPC-16's

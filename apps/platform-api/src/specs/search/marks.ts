@@ -6,11 +6,19 @@
  * PostgreSQL warns that `ts_headline` output "is not guaranteed to be safe for direct inclusion in web pages", so the
  * answer never carries HTML: `text` is the words as written (an HTML tag in a document stays the characters it is), and
  * `marks` the `[start, end)` ranges in UTF-16 code units that a client draws `<mark>` from.
+ *
+ * PostgreSQL's parser reads `<b onmouseover="…">`, `<Button>` or `List<Order>` as HTML tags: it indexes no word of
+ * them, and `ts_headline` leaves them out of a snippet. So the indexer writes U+001F (`TAG_BREAK`, an ASCII control
+ * character: the parser takes it for a space in any locale, where a non-ASCII character would join the word after it)
+ * after each `<` of a chunk's text (`chunking.ts`): the parser then finds no tag, the words after `<` are words, and
+ * the snippet keeps every character. `snippetMarks` drops U+001F again, so a client never sees it.
  */
 import type { SpecsSearchSnippet } from '@nexgile/platform-client'
 
 export const MARK_START = ''
 export const MARK_END = ''
+/** Written by the indexer after each `<` of a chunk's text, so PostgreSQL reads no HTML tag in it (see above). */
+export const TAG_BREAK = '\u001F'
 
 /**
  * The headline as text and marks. White space runs become one space (the snippet is one line), the text is cut to
@@ -32,6 +40,7 @@ export function snippetMarks(headline: string, maxChars: number): SpecsSearchSni
       open = null
       continue
     }
+    if (ch === TAG_BREAK) continue
     if (/\s/u.test(ch)) {
       space = true
       continue

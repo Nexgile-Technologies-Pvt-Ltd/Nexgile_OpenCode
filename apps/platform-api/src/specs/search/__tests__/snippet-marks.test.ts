@@ -1,6 +1,6 @@
 /** SPC-14: a `ts_headline` snippet as plain text and ranges (no database). */
 import { describe, expect, test } from 'bun:test'
-import { MARK_END as E, MARK_START as S, snippetMarks } from '../marks.ts'
+import { MARK_END as E, MARK_START as S, snippetMarks, TAG_BREAK as B } from '../marks.ts'
 
 const marked = (s: { text: string; marks: Array<[number, number]> }) => s.marks.map(([a, b]) => s.text.slice(a, b))
 
@@ -19,6 +19,12 @@ describe('snippet marks', () => {
     const s = snippetMarks(`The ${S}lockout${E} page shows <img src=x onerror=alert(1)> as text`, 500)
     expect(s.text).toBe('The lockout page shows <img src=x onerror=alert(1)> as text')
     expect(marked(s)).toEqual(['lockout'])
+  })
+
+  test("the indexer's U+E002 after each < goes, and the ranges count without it", () => {
+    const s = snippetMarks(`Uses <${B}${S}DatePicker${E}> and List<${B}Order>; <${B}b onmouseover="x">${S}bold${E}<${B}/b>`, 500)
+    expect(s.text).toBe('Uses <DatePicker> and List<Order>; <b onmouseover="x">bold</b>')
+    expect(marked(s)).toEqual(['DatePicker', 'bold'])
   })
 
   test('white space becomes one space, and a mark after a line break starts after the space', () => {

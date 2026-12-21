@@ -31,7 +31,7 @@ import {
   type SpecsSearchResult,
 } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../authz.ts'
-import { snippetMarks } from './marks.ts'
+import { snippetMarks, TAG_BREAK } from './marks.ts'
 
 /** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
 export interface SpecsSearchViewer {
@@ -139,6 +139,8 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const offset = input.cursor?.offset ?? 0
   const { text: words, filters } = parseSpecsSearchQuery(input.q)
   const text = words.trim()
+  // the words as the chunks hold them: `<DatePicker>` typed finds the word datepicker (chunking.ts)
+  const tsText = text.replaceAll('<', `<${TAG_BREAK}`)
 
   // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
@@ -159,7 +161,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
 
   // Words an index can find: not only stop words or punctuation, and not only excluded words (`querytree` is T).
   const [shape] = await tx.named('specs.search.words')<{ searchable: boolean }>`
-    select numnode(q) > 0 and querytree(q) <> 'T' as searchable from websearch_to_tsquery('english', ${text}) q`
+    select numnode(q) > 0 and querytree(q) <> 'T' as searchable from websearch_to_tsquery('english', ${tsText}) q`
   if (!shape?.searchable) return { items: [], nextCursor: null, skipped: 'no_words' }
 
   let specIds: string[] | null = null
@@ -190,7 +192,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
       s.document_id as "documentId", s.spec_id as "specId", s.heading_path as "headingPath", s.anchor, s.snippet,
       s.updated_at as "updatedAt"
     from spec_search(
-      websearch_to_tsquery('english', ${text}) || websearch_to_tsquery('simple', ${text}),
+      websearch_to_tsquery('english', ${tsText}) || websearch_to_tsquery('simple', ${tsText}),
       ${uuids(projectIds)}::uuid[],
       ${allTypes ? null : texts(types)}::text[],
       ${specIds ? uuids(specIds) : null}::uuid[],
