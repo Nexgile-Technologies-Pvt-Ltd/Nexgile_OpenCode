@@ -16,7 +16,9 @@ import type { ExportPartContext } from '../../privacy/export-job.ts'
 import { stepsFor } from '../../privacy/deletion-job.ts'
 import type { SpecsRole } from '../../specs/authz.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
+import { startAutomationAccessPauses } from '../access.ts'
 import { automationsOrgPart, automationsPersonLeft, AUTOMATIONS_DELETION_STEP, registerAutomationDeletionStep } from '../privacy.ts'
+import { automationsEnvOf } from '../routes.ts'
 
 setDefaultTimeout(60_000)
 
@@ -406,6 +408,33 @@ describe('run-as and Take over', () => {
       ['system', 'skipped', 'run_as_no_access'],
       ['system', 'skipped', 'automation_paused'],
     ])
+  })
+
+  test('the run-as person is removed from the organisation: the automation pauses then, people are told, and Turn on waits for a take-over', async () => {
+    const stop = startAutomationAccessPauses({ db: w.t.db, logger: w.deps.logger, env: () => automationsEnvOf(w.deps) })
+    try {
+      const p = await project()
+      const gone = await w.signIn(uniqueEmail('auto-gone'))
+      await addMember(w, A, gone, 'editor')
+      await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, gone.userId, 'editor'), { userId: P.owner.userId })
+      const auto = await made(gone, p.id, { action: TASK })
+      const other = await made(P.editor, p.id, { action: TASK })
+      expect((await call(P.owner, 'DELETE', `${org()}/members/${gone.userId}`)).status).toBe(204)
+      // no run happened: the removal paused it
+      const view = (await getA(P.editor, auto.id)).body.automation
+      expect([view.state, view.pausedReason, view.nextRunAt, view.lastRun]).toEqual(['paused', 'run_as_no_access', null, null])
+      expect((await getA(P.editor, other.id)).body.automation.state).toBe('active')
+      // the project's owner is told; the person who left is not (notices go to members only)
+      expect((await notices(P.owner.userId, 'automations.paused')).map((n) => n.payload)).toContainEqual({ automationId: auto.id, projectId: p.id, projectKey: p.key, automationName: auto.name, reason: 'run_as_no_access' })
+      expect(await notices(gone.userId, 'automations.paused')).toEqual([])
+      const on = await post(P.editor, auto.id, 'enable')
+      expect([...errorOf(on), on.body.error.details]).toEqual([409, 'conflict', { reason: 'run_as_no_access' }])
+      tick()
+      const taken = await patchA(P.editor, auto.id, { runAsUserId: P.editor.userId })
+      expect([taken.body.automation.state, taken.body.automation.runAs.userId]).toEqual(['active', P.editor.userId])
+    } finally {
+      stop()
+    }
   })
 })
 

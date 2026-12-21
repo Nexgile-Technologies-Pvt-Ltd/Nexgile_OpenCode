@@ -117,6 +117,7 @@ import { registerFeedbackResolvers } from './feedback/authz.ts'
 import { registerTestsResolvers } from './testing/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
+import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -517,6 +518,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-04 M3: an automation's agent job that ends ends its run at once (the watchdog would within 30 seconds)
     const stopRunWatch = startAutomationRunWatch({ db, logger, env: () => automationsEnvOf(deps) })
     deps.lifecycle.onShutdown('specs.automations.runs', async () => stopRunWatch())
+    // AUTO-1: an automation whose run-as person leaves the organisation or the project is paused then, with notices
+    const stopAccessPauses = startAutomationAccessPauses({ db, logger, env: () => automationsEnvOf(deps) })
+    deps.lifecycle.onShutdown('specs.automations.access', async () => stopAccessPauses())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())

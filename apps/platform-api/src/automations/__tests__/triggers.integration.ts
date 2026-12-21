@@ -24,9 +24,10 @@ import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type SpecsVerb } from '../../specs/activity.ts'
 import type { SpecsRole } from '../../specs/authz.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
 import { createSpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { createWorkItemsFixture } from '../../specs/work-items/__tests__/fixtures.ts'
+import { AUTOMATIONS_ACCESS_SUBSCRIBER, startAutomationAccessPauses } from '../access.ts'
 import { nextRunTime } from '../rules.ts'
 import { automationsEnvOf } from '../routes.ts'
 import { createAutomation } from '../service.ts'
@@ -45,6 +46,7 @@ let sctx: SpecsContext
 let registry: JobRegistry
 let queue: JobQueue
 let stopTriggers: () => void = () => undefined
+let stopAccess: () => void = () => undefined
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer', Person>
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 let keys = 0
@@ -240,6 +242,7 @@ beforeAll(async () => {
   registry = new JobRegistry()
   queue = createJobQueue(w.t.db)
   stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: w.deps.git.bus })
+  stopAccess = startAutomationAccessPauses({ db: w.t.db, logger: log.logger, env: () => automationsEnvOf(w.deps) })
   // as main.ts registers them for the worker role
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerSpecsActivityJobs(registry)
@@ -248,6 +251,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   stopTriggers()
+  stopAccess()
   await gh?.stop()
   await w?.close()
 })
@@ -433,6 +437,32 @@ describe('project events', () => {
 })
 
 // ---- generated work items ----
+
+describe('the run-as person loses the project (AUTO-1)', () => {
+  test('removed from the project: its activity job pauses the automations they run there and tells people; others stay on; a second delivery does nothing', async () => {
+    const p = await project()
+    const elsewhere = await project()
+    const trigger = { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }
+    const theirs = await automation(p.id, trigger)
+    const kept = await automation(elsewhere.id, trigger)
+    const made = await call(P.editor2, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'Not theirs', trigger, action: JOB })
+    expect(made.status).toBe(201)
+    const other = made.body.automation
+    await w.t.db.withOrg(A, (tx) => removeMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, P.editor.userId), { userId: P.owner.userId })
+    const kind = specsActivityJobKind(AUTOMATIONS_ACCESS_SUBSCRIBER)
+    expect(await runJobs(kind)).toEqual([null])
+    const view = async (id: string) => (await call(P.owner, 'GET', `${org()}/automations/${id}`)).body.automation
+    const paused = await view(theirs.id)
+    expect([paused.state, paused.pausedReason, paused.nextRunAt, paused.lastRun]).toEqual(['paused', 'run_as_no_access', null, null])
+    expect([(await view(kept.id)).state, (await view(other.id)).state]).toEqual(['active', 'active'])
+    const told = (await w.t.admin`select user_id as "userId" from notifications where type = 'automations.paused' and payload->>'automationId' = ${theirs.id} order by user_id`) as Array<{ userId: string }>
+    expect(told.map((r) => r.userId).sort()).toEqual([P.editor.userId, P.owner.userId].sort())
+    // the same job again (a retry after a crash): already paused, nobody is told twice
+    const [done] = (await w.t.admin`select id, org_id as "orgId", payload from jobs where kind = ${kind} and org_id = ${A} and status = 'done' order by created_at desc limit 1`) as Array<{ id: string; orgId: string; payload: Record<string, unknown> }>
+    await registry.get(kind)!.handler(done!.payload, jobContext(kind, { id: done!.id, orgId: done!.orgId, attempt: 2, maxAttempts: 5 }, w.clock.now))
+    expect(((await w.t.admin`select count(*)::int as n from notifications where type = 'automations.paused' and payload->>'automationId' = ${theirs.id}`) as Array<{ n: number }>)[0]!.n).toBe(2)
+  })
+})
 
 describe('generated work items', () => {
   test("SPC-10's generation of five items starts one run per item; a failing run job leaves the items and its retry runs", async () => {

@@ -22,6 +22,11 @@ cloud task or a webhook), a member it runs as and the restrictions they agreed t
 - `automations.run_watchdog` (every 30 seconds while a run is going) ends it with its agent job or cloud run, or
   `lost`; `automations.webhook_retry` sends a webhook again 5, 30 and 60 minutes after a failed send;
   `automations.stop` stops the agent job or cloud run of a canceled run.
+- `specs.activity.automations.run_as_access` (a SPC-01 activity job of `specs.member.removed`) pauses the automations
+  a person runs in a project when they are removed from it and have no role there any more (`run_as_no_access`, with
+  notices). A person who leaves or is removed from the organisation is handled in that removal's own transaction
+  (PLT-04's `onMemberRemoved`), not by a job. `automations.run` still pauses one whose run-as person has no access
+  when it runs (a project made private, for one).
 
 - **`SpecsAutomationsSchedulerLag`**: the p99 of `automation_scheduler_lag_seconds` (from a schedule's due time to its
   run starting) has been over 5 minutes for 15 minutes. Schedule and once automations start late; a time missed while
