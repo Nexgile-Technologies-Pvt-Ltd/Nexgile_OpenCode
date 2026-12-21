@@ -276,8 +276,8 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
       }}
     >
       <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.members.addTitle')}</h3>
-      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start">
-        <div className="relative flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex flex-col gap-3 @lg:grid @lg:grid-cols-[minmax(0,1fr)_auto_auto] @lg:gap-y-1.5">
+        <div className="relative flex min-w-0 flex-col gap-1.5 @lg:col-start-1 @lg:row-span-4 @lg:row-start-1 @lg:grid @lg:grid-rows-subgrid">
           <label htmlFor={`${id}-person`} className="text-label-sm font-medium">{t('specs.members.person')}</label>
           <input
             ref={input}
@@ -335,11 +335,11 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
             {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
           </p>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:grid @lg:grid-rows-subgrid">
           <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('specs.members.role')}</label>
           <RoleSelect id={`${id}-role`} value={role} options={roles} onChange={setRole} label={t('specs.members.role')} disabled={busy} />
         </div>
-        <PrimaryButton type="submit" disabled={!chosen || busy} aria-disabled={!chosen || busy} data-add-member-button="">
+        <PrimaryButton type="submit" className="@lg:col-start-3 @lg:row-start-2" disabled={!chosen || busy} aria-disabled={!chosen || busy} data-add-member-button="">
           {busy ? t('specs.members.adding') : t('specs.members.add')}
         </PrimaryButton>
       </div>
