@@ -44,11 +44,11 @@ text, and works on an approved document too.
 - Type `@` and the start of a name to mention a project member: arrow keys move in the list, Enter or Tab picks. A
   mentioned person must be able to read the document; a comment can mention at most 10 people.
 - **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
-  at any time: it shows as "Comment deleted" and its text is removed for good. Project Admins and Owners can delete
-  anyone's comment.
+  at any time: it shows as "Comment deleted" and its text is removed for good. Project Editors, Admins and Owners can
+  delete anyone's comment (`comment.moderate` in [roles](roles.md)); nobody edits another person's comment.
 - **Resolve** closes the thread when it is settled; **Reopen** opens it again. The person who started the thread and
-  project Admins and Owners can do both. A reply to a resolved thread keeps it resolved unless you tick **Reopen the
-  thread with this reply**.
+  project Editors, Admins and Owners can do both. A reply to a resolved thread keeps it resolved unless you tick
+  **Reopen the thread with this reply**, which only someone who may reopen it can do.
 - A thread the agent started (its first comment has the **Agent** badge, or an **Automation** badge from an agent
   run) asks when you resolve it whether the agent's comment was useful: **👍 Useful**, **👎 Not useful** or **Skip**.
   Each one resolves the thread; the thumbs also rate the comment, and the thread then shows "Rated useful by …" or
