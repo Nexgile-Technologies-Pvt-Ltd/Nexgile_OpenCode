@@ -53,6 +53,8 @@ export const SPECS_COLLAB_CLOSE_CODES = {
   schema: 4422,
   /** Too many messages. */
   rateLimited: 4429,
+  /** The document's stored live state cannot be read: it cannot be opened, so do not reconnect (its Markdown still downloads). */
+  unreadable: 4500,
   /** The server is shutting down or cannot reach the database: reconnect with a new ticket. */
   unavailable: 4503,
 } as const

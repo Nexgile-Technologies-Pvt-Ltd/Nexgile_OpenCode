@@ -99,3 +99,30 @@ test(`people joining during every read: ${RIGHTS_READS_PER_CHECK} reads, then th
   reads.at(-1)!.answer(rights(joined.map((c) => [c.userId, 'write'])))
   await service.close()
 })
+
+test('a stored state Yjs cannot read closes with 4500 (do not retry) and logs specs.collab.state_unreadable; a load that fails otherwise is 4503', async () => {
+  const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
+  let load: () => Promise<ReturnType<typeof loaded>> = async () => loaded({ updates: [{ id: 1n, update: new Uint8Array([0xff, 0x13, 0x00, 0x7f, 0x01, 0x02]), actorUserId: null, source: 'server' } as never] })
+  const service = new CollabService({
+    db: fakeDb(),
+    config: { ...testConfig().specsCollab, groupCommitMs: 5, roomUnloadMs: 50 },
+    events: { audit: { record: async () => undefined } as never },
+    logger,
+    storage: new MemoryStorage(),
+    load: () => load(),
+  })
+  const a = conn('a')
+  service.open(ORG, DOC, a)
+  await until(() => a.closedWith !== null, 'a closed')
+  expect(a.closedWith?.code).toBe(CLOSE.unreadable)
+  expect(entries().filter((e) => e.event === 'specs.collab.state_unreadable').map((e) => [e.level, e.document_id])).toEqual([['error', DOC]])
+  // the next connection tries to load again: a database error is worth a retry
+  load = async () => {
+    throw new Error('connection terminated')
+  }
+  const b = conn('b')
+  service.open(ORG, DOC, b)
+  await until(() => b.closedWith !== null, 'b closed')
+  expect(b.closedWith?.code).toBe(CLOSE.unavailable)
+  await service.close()
+})

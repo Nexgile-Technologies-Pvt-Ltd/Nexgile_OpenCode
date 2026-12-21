@@ -46,6 +46,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 | 4413 | A message or the document over its size limit (`specs.collab.too_large`) | The document must shrink; `SPECS_MAX_DOCUMENT_BYTES` |
 | 4422 | An update outside the schema (`specs.collab.update_rejected`, `reason = "schema"`) | See [Schema rejections](#schema-rejections) |
 | 4429 | More messages than the rate allows | One client: a bug or a script; many: `SPECS_COLLAB_MESSAGES_PER_SECOND` |
+| 4500 | The document's stored state cannot be read (`specs.collab.state_unreadable`, an error naming the document): it cannot be opened, and the browser stops trying and offers its Markdown | Data damage, not load: open an incident with the log line; the document's Markdown copy and its versions still download |
 | 4503 | An instance shutting down, or updates it could not store for 60 s or 16 MiB | Shutdowns: expected during deploys; `specs.collab.buffer_exceeded`: [updates stored slowly](specs-collab-persist-slow.md) |
 | 1006 | The network dropped the socket | Many at once from one instance: that instance or its load balancer |
 

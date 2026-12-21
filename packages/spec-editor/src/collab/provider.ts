@@ -13,6 +13,8 @@
  *   the offline copy.
  * - Edits that waited offline longer than the ticket's `offlineMaxDays` are not sent on their own: the status is
  *   `offline-stale` until `sendStale()` or `discardStale()`.
+ * - 4500 (the server cannot read the document's stored state) is `unreadable`: the document cannot be opened, so the
+ *   provider does not connect again; the offline copy stays.
  * - 4413 (the document is past its size limit, and the server refuses updates that make it larger) is `too-large`:
  *   the provider does not connect again on its own, and edits stay in the document and the offline copy. The first
  *   local edit that deletes something connects again and sends them all; the server takes them if they do not make
@@ -40,6 +42,7 @@ export const COLLAB_CLOSE = {
   tooLarge: 4413,
   schema: 4422,
   rateLimited: 4429,
+  unreadable: 4500,
   unavailable: 4503,
 } as const
 
@@ -47,7 +50,7 @@ const SYNC_STEP1 = 0
 const SYNC_STEP2 = 1
 const SYNC_UPDATE = 2
 
-export type CollabStatus = 'connecting' | 'connected' | 'synced' | 'offline' | 'read-only' | 'denied' | 'too-large' | 'signed-out' | 'offline-stale'
+export type CollabStatus = 'connecting' | 'connected' | 'synced' | 'offline' | 'read-only' | 'denied' | 'too-large' | 'signed-out' | 'offline-stale' | 'unreadable'
 
 /**
  * Why the server holds a connection read-only: the person's role, an approved document, OPS-16's `specs.coediting`
@@ -111,6 +114,8 @@ export interface CollabProvider {
   access(): 'write' | 'read'
   pendingUpdates(): number
   unsentText(): string | null
+  /** When the oldest local edit not sent yet was made (epoch ms), or null: what `offline-stale` names. */
+  oldestUnsentAt(): number | null
   sendStale(): void
   discardStale(): void
   /** Resolves once the offline copy is loaded (at once without one). */
@@ -486,6 +491,12 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         stopped = true
         setStatus('denied')
         return
+      case COLLAB_CLOSE.unreadable:
+        // the server cannot read the document's stored state: trying again would get the same answer. The offline
+        // copy stays (edits typed meanwhile are not lost).
+        stopped = true
+        setStatus('unreadable')
+        return
       default:
         setStatus('offline')
         schedule()
@@ -511,6 +522,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     access: () => access,
     pendingUpdates: () => pending,
     unsentText: () => unsent,
+    oldestUnsentAt: () => oldestUnsentAt,
     sendStale() {
       if (!staleHold) return
       staleHold = false

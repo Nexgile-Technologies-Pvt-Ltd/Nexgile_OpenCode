@@ -2,7 +2,9 @@
  * A document room (SPC-02 step 4): one in-memory Yjs document per open document per instance, with the
  * connections that edit or read it.
  *
- * - Loading: the latest snapshot and the updates after it (`persistence.ts`; the first load seeds from Markdown).
+ * - Loading: the latest snapshot and the updates after it (`persistence.ts`; the first load seeds from Markdown). A
+ *   stored state Yjs cannot read throws `UnreadableStateError`: the document cannot be opened (its connections close
+ *   with 4500), whereas a database error is worth a retry (4503).
  * - Updates: a `read` connection's update is never applied (it gets `read-only`); a `write` connection's update is
  *   checked with SPC-15's `validateUpdate` against the room's document first (a misfit closes the socket with 4422,
  *   is counted and logged without its bytes), then applied, broadcast at once to the room's other connections and
@@ -121,6 +123,17 @@ export class ServerChangeStoredError extends ApiError {
   constructor() {
     super('unavailable', 'The change was stored but its Markdown copy was not written yet.')
     this.name = 'ServerChangeStoredError'
+  }
+}
+
+/** The stored snapshot or updates of a document that Yjs cannot read: the room cannot load, now or on a retry. */
+export class UnreadableStateError extends Error {
+  constructor(
+    readonly documentId: string,
+    options: { cause: unknown },
+  ) {
+    super('The stored state of the document cannot be read.', options)
+    this.name = 'UnreadableStateError'
   }
 }
 
@@ -315,11 +328,16 @@ export class Room {
     this.revision = loaded.revision
     this.log = host.log.child({ document_id: loaded.documentId, org_id: orgId })
     this.doc = new Y.Doc()
-    Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
     let bytes = 0
-    for (const u of loaded.updates) {
-      Y.applyUpdate(this.doc, u.update, 'load')
-      bytes += u.update.byteLength
+    try {
+      Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
+      for (const u of loaded.updates) {
+        Y.applyUpdate(this.doc, u.update, 'load')
+        bytes += u.update.byteLength
+      }
+    } catch (err) {
+      this.doc.destroy()
+      throw new UnreadableStateError(loaded.documentId, { cause: err })
     }
     // everything loaded is stored: the room's document is the stored state
     this.stored = new StoredState(Y.encodeStateAsUpdate(this.doc))

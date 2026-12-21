@@ -11,7 +11,7 @@ import type { CollabStatus } from '@nexgile/spec-editor'
 import { caretLabelColours, contrastRatio, isProjectDocKind, PASTE_MAX_BYTES, pasteRefusal, pasteRefusalKey, readOnlyReasonKey, statusLine } from '../status'
 
 const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
-const STATUSES: CollabStatus[] = ['connecting', 'connected', 'synced', 'offline', 'read-only', 'denied', 'too-large', 'signed-out', 'offline-stale']
+const STATUSES: CollabStatus[] = ['connecting', 'connected', 'synced', 'offline', 'read-only', 'denied', 'too-large', 'signed-out', 'offline-stale', 'unreadable']
 
 /** The colours the collaboration server gives people (`colourOf` in platform-api's collab socket). */
 function serverColours(): string[] {
@@ -39,6 +39,7 @@ describe('the status line', () => {
     expect(say('too-large')).toBe('This document reached its size limit (512 KB)')
     expect(say('signed-out')).toBe('You were signed out. Sign in again to send your changes.')
     expect(say('offline-stale')).toBe('You have changes from {{date}} that were never sent.')
+    expect(say('unreadable')).toBe('This document cannot be opened.')
     // the kill switch is OPS-16's own sentence
     expect(say('read-only', 'feature_disabled')).toBe('This feature is turned off for now.')
   })
@@ -46,6 +47,7 @@ describe('the status line', () => {
   test('tones: errors stand out, quiet states do not', () => {
     expect(statusLine('denied', null, 0).tone).toBe('danger')
     expect(statusLine('too-large', null, 0).tone).toBe('danger')
+    expect(statusLine('unreadable', null, 0).tone).toBe('danger')
     expect(statusLine('offline', null, 0).tone).toBe('warning')
     expect(statusLine('synced', null, 0).tone).toBe('neutral')
     expect(statusLine('connecting', null, 0).tone).toBe('busy')
