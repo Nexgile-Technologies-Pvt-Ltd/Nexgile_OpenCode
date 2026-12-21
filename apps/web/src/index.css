@@ -31,6 +31,27 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* Apply across web pages, workspaces and portalled dialogs. Keep control-specific
+ * cursors (such as wait and grab) in the utility layer. */
+@layer base {
+  :where(
+    button, a[href], summary, select,
+    input:is([type="button"], [type="submit"], [type="reset"], [type="image"], [type="checkbox"], [type="radio"]),
+    [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"],
+    [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]),
+  input[type="file"]:not(:disabled, [aria-disabled="true"])::file-selector-button {
+    cursor: pointer;
+  }
+}
+
+/* Shared menus explicitly use the desktop arrow cursor. */
+@layer utilities {
+  .cursor-default:is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+}
+
 #root {
   position: fixed;
   top: var(--webui-viewport-top, 0px);

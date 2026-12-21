@@ -306,18 +306,10 @@ function SecretUsage({ workspace, orgSlug }: { workspace: boolean; orgSlug: stri
             {t('web.settings.secrets.providerHelp')}
           </p>
           {!workspace && (
-            <a
-              href={aiPath}
-              onClick={event => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-                event.preventDefault()
-                navigateShell(aiPath)
-              }}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-            >
+            <SecondaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => navigateShell(aiPath)}>
               {t('web.settings.secrets.openAiSettings')}
               <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-            </a>
+            </SecondaryButton>
           )}
         </div>
       }
