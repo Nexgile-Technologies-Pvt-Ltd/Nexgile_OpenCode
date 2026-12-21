@@ -70,7 +70,6 @@ export function CopyProjectFields({ values, keyField, keyCheck, personal, faults
         name="name"
         label={t('specs.project.form.name')}
         autoComplete="off"
-        autoFocus
         maxLength={PROJECT_NAME_MAX + 20}
         value={values.name}
         error={nameError}
@@ -203,6 +202,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
 
   useEffect(() => {
     open.current = true
+    nameRef.current?.focus()
     return () => {
       open.current = false
     }
@@ -264,6 +264,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
         title={t('specs.project.copy.title')}
         onClose={onClose}
         wide
+        scrollBody
         actions={
           <>
             <SecondaryButton onClick={onClose} data-copy-close="">{t('specs.project.copy.close')}</SecondaryButton>
@@ -283,6 +284,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
       description={<p>{t('specs.project.copy.description')}</p>}
       busy={busy}
       wide
+      scrollBody
       onClose={onClose}
       onSubmit={event => void submit(event)}
       actions={
