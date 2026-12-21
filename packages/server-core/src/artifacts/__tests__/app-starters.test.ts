@@ -228,7 +228,8 @@ describe('the starter apps work when used (ART-72)', () => {
     const { page } = app
     try {
       const rows = page.locator('tbody tr')
-      expect(await rows.count()).toBe(5)
+      // the rows can be drawn after setContent returns: wait for them (macOS, Tests on 21 Dec, read 0)
+      expect(await settled(() => rows.count(), 5)).toBe(5)
       expect(await page.getByRole('combobox', { name: 'Status of Book the venue' }).isDisabled()).toBe(true)
       const addItem = async (title: string) => {
         await page.getByRole('button', { name: 'Add item' }).first().click()

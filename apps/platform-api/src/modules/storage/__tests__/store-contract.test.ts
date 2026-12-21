@@ -51,7 +51,10 @@ describe('the fs store when its folder cannot be used', () => {
         reasons.push((err as ObjectStoreUnavailableError).reason)
         expect((err as Error).message).not.toContain(root)
       }
-      expect(new Set(reasons)).toEqual(new Set(['ENOTDIR']))
+      // A path through a file is ENOTDIR on Linux and macOS; Windows answers some calls ENOENT (Tests, windows-latest,
+      // 21 Dec). Either way the folder is unusable, so the call fails as a bucket that does not answer.
+      const codes = process.platform === 'win32' ? ['ENOTDIR', 'ENOENT'] : ['ENOTDIR']
+      expect(reasons.filter((reason) => !codes.includes(reason))).toEqual([])
       const signedPut = await store.handleSigned(new Request(put.url, { method: 'PUT', headers: put.headers, body }))
       expect([signedPut.status, await signedPut.text()]).toEqual([503, '<Error><Code>ServiceUnavailable</Code></Error>'])
       expect((await store.handleSigned(new Request(get.url))).status).toBe(503)
