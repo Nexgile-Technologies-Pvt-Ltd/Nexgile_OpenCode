@@ -24,6 +24,7 @@ import type { KnowledgeHit } from '@nexgile/platform-client'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes } from './authz.ts'
+import { breakTags, unbreakTags } from './chunker.ts'
 import { fileFolderPaths } from './folders.ts'
 
 export type { KnowledgeHit }
@@ -90,7 +91,8 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     async search(tx, input) {
       const started = performance.now()
       try {
-        const query = input.query.trim().slice(0, QUERY_MAX_CHARS)
+        // the words as the chunks hold them: `<DatePicker>` typed finds the word (chunker.ts, TAG_BREAK)
+        const query = breakTags(input.query.trim().slice(0, QUERY_MAX_CHARS))
         const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
         const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
         if (!query) return []
@@ -117,7 +119,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
           projectId: r.projectId,
           folderPath: folders.get(r.fileId) ?? [],
           headingPath: r.headingPath,
-          snippet: redactSecretsInText(cutSnippet(r.text, each)),
+          snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
           score: Number(r.score),
         }))
       } finally {

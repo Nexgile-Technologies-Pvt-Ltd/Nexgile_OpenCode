@@ -30,7 +30,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
-import { chunkMarkdown, type Chunk } from './chunker.ts'
+import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError, type ExtractFailure, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
@@ -141,12 +141,12 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number): 
   return out
 }
 
-/** Replaces the file's chunks with `chunks` of `version` (in the caller's transaction). */
+/** Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in. */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
   for (let i = 0; i < input.chunks.length; i += INSERT_BATCH) {
     // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
-    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c) => ({ ordinal: c.ordinal, heading_path: c.headingPath, heading_text: c.headingText, text: c.text }))
+    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c) => ({ ordinal: c.ordinal, heading_path: c.headingPath, heading_text: breakTags(c.headingText), text: breakTags(c.text) }))
     await tx.named('knowledge.chunks.insert')`
       insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,

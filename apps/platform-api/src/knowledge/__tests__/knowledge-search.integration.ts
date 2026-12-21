@@ -14,7 +14,9 @@ import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platf
 import { createAuditSink } from '../../audit/sink.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../specs/store.ts'
+import { replaceChunks } from '../ingest.ts'
 import { createPgKnowledgeRetriever } from '../retrieve.ts'
+import { knowledgeFileText } from '../text.ts'
 
 let t: PlatformTestDb
 let f: SpecsFixture
@@ -74,5 +76,27 @@ describe('knowledge_search (SAG-02)', () => {
         exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) as public
       from pg_proc p where p.proname = 'knowledge_search'`
     expect(fn).toEqual({ prosecdef: true, provolatile: 's', proconfig: ['search_path=pg_catalog, public'], app: true, system: false, public: false })
+  })
+
+  test('words in angle brackets are found; the snippet and the file text keep the brackets, never the stored break', async () => {
+    const owner = f.people.owner.userId
+    const [row] = await t.admin`
+      insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
+      values (gen_random_uuid(), ${f.orgA.id}, ${f.project.id}, 'components.md', 'note', 1, 'ready', ${owner}) returning id`
+    const fileId = row.id as string
+    const text = 'The checkout uses <DatePicker> and returns List<Order>; see <b onmouseover="x">bold</b>.'
+    await t.db.withOrg(f.orgA.id, (tx) => replaceChunks(tx, { fileId, version: 1, projectId: f.project.id, chunks: [{ ordinal: 0, headingPath: ['The <Form> part'], headingText: 'The <Form> part', text }] }), { userId: owner })
+    const retriever = createPgKnowledgeRetriever()
+    const editor = f.people.editor.userId
+    const find = (query: string, match?: 'any') => t.db.withOrg(f.orgA.id, (tx) => retriever.search(tx, { projectId: f.project.id, viewerId: editor, query, ...(match ? { match } : {}) }), { userId: editor })
+    for (const q of ['DatePicker', '<DatePicker>', 'Order', 'Form']) expect([q, (await find(q)).map((h) => h.fileId)]).toEqual([q, [fileId]])
+    expect((await find('DatePicker nothing', 'any')).map((h) => h.fileId)).toEqual([fileId])
+    const [hit] = await find('DatePicker')
+    expect(hit!.snippet).toBe(text)
+    const read = await t.db.withOrg(f.orgA.id, (tx) => knowledgeFileText(tx, fileId), { userId: owner })
+    expect(read!.markdown).toContain(text)
+    expect(read!.markdown).not.toContain('\u001F')
+    const [stored] = await t.admin`select text from knowledge_chunks where file_id = ${fileId}`
+    expect(stored.text).toContain('<\u001FDatePicker>')
   })
 })
