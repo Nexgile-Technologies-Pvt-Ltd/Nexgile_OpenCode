@@ -36,6 +36,9 @@ export type McpClientKind = (typeof MCP_CLIENT_KINDS)[number]
 export const MCP_AUTH_FAILURE_REASONS = ['malformed', 'unknown', 'expired', 'revoked', 'service_token'] as const
 export type McpAuthFailureReason = (typeof MCP_AUTH_FAILURE_REASONS)[number]
 
+/** Why `/mcp` did not let a request in while its caller's requests ran (`mcp_inflight_refusals_total{reason}`, inflight.ts). */
+export const MCP_INFLIGHT_REFUSAL_REASONS = ['queue_full', 'timeout'] as const
+
 /** Tool call durations, 5 ms to the 15-second timeout. */
 export const MCP_TOOL_DURATION_BUCKETS_MS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 15_000] as const
 
@@ -50,6 +53,8 @@ export interface McpMetrics {
   toolDuration: Histogram
   clientsActive: Gauge
   authFailures: Counter
+  /** Requests refused because too many of their caller's requests ran at once (inflight.ts), by reason. */
+  inflightRefusals: Counter
   /** A request of the grant or token `callerKey` (actor.ts) at `now`: updates `mcp_clients_active`. */
   seen(callerKey: string, now: number): void
 }
@@ -67,6 +72,11 @@ export function createMcpMetrics(registry: MetricsRegistry): McpMetrics {
     toolDuration: registry.histogram('mcp_tool_duration_ms', 'How long MCP tool calls took, in milliseconds.', ['tool'], MCP_TOOL_DURATION_BUCKETS_MS),
     clientsActive,
     authFailures: registry.counter('mcp_auth_failures_total', 'API tokens refused on /mcp, by reason (malformed, unknown, expired, revoked, service_token).', ['reason']),
+    inflightRefusals: registry.counter(
+      'mcp_inflight_refusals_total',
+      "MCP requests refused (429) while MCP_CONCURRENT_REQUESTS_PER_GRANT of their caller's requests ran on this instance, by reason (queue_full, timeout).",
+      ['reason'],
+    ),
     seen(callerKey, now) {
       lastSeen.delete(callerKey)
       lastSeen.set(callerKey, now)
@@ -82,6 +92,7 @@ export function createMcpMetrics(registry: MetricsRegistry): McpMetrics {
     for (const outcome of MCP_TOOL_OUTCOMES) for (const client_kind of MCP_CLIENT_KINDS) m.toolCalls.inc({ tool, outcome, client_kind }, 0)
   }
   for (const reason of MCP_AUTH_FAILURE_REASONS) m.authFailures.inc({ reason }, 0)
+  for (const reason of MCP_INFLIGHT_REFUSAL_REASONS) m.inflightRefusals.inc({ reason }, 0)
   clientsActive.set(0)
   byRegistry.set(registry, m)
   return m

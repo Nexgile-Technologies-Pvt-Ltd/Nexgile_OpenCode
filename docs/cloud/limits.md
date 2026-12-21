@@ -884,6 +884,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3) | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| MCP requests of one app (or one Ask the agent answer) running at once on a platform-api instance; the others wait their turn | OAuth grant, personal API token or answer | 4 (`MCP_CONCURRENT_REQUESTS_PER_GRANT`) | at once | a request that waits 30 s, or finds 256 waiting, answers 429 `rate_limited` with `Retry-After` | HND-01 |
 | A cloud run's budget when the request names none | run | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the runner stops the thread at it: the run ends `stopped` / `budget_reached` | HND-02 |
 | A cloud run's budget | run | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | HND-02 |
 | Cloud runs a person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After` | HND-02 |

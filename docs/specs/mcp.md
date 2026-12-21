@@ -1103,6 +1103,7 @@ retries; pass `organisation` when asked.
 | Requests of one person, every client together | 1,200 an hour (`MCP_CALLS_PER_HOUR_PER_USER`) |
 | Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
 | Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`); an Ask the agent answer's writes have their own limits instead (AGT-2.3, above) |
+| Requests of one sign-in (or one Ask the agent answer) running at once | 4 on each server (`MCP_CONCURRENT_REQUESTS_PER_GRANT`); more wait their turn, and one that waits 30 seconds, or finds 256 waiting, answers 429 with `Retry-After` |
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
 | Request body | 2 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |

@@ -326,6 +326,11 @@ export interface McpConfig {
   writesPerHourPerGrant: number
   /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200). */
   callsPerHourPerUser: number
+  /**
+   * MCP_CONCURRENT_REQUESTS_PER_GRANT: requests of one OAuth grant, personal API token or Ask the agent answer that one
+   * instance runs at once (4); the others wait their turn (mcp/inflight.ts).
+   */
+  concurrentRequestsPerGrant: number
 }
 
 export interface OAuthConfig {
@@ -1507,6 +1512,7 @@ const EnvSchema = z.object({
   MCP_CALLS_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(600),
   MCP_WRITES_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(60),
   MCP_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(1200),
+  MCP_CONCURRENT_REQUESTS_PER_GRANT: int(1, 100).default(4),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -2231,6 +2237,7 @@ function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
     callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
     writesPerHourPerGrant: e.MCP_WRITES_PER_HOUR_PER_GRANT,
     callsPerHourPerUser: e.MCP_CALLS_PER_HOUR_PER_USER,
+    concurrentRequestsPerGrant: e.MCP_CONCURRENT_REQUESTS_PER_GRANT,
   }
 }
 

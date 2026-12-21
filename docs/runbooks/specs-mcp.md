@@ -104,6 +104,12 @@ When many people are limited in normal use, raise `MCP_CALLS_PER_HOUR_PER_GRANT`
 `MCP_CALLS_PER_HOUR_PER_USER` in the deployment's configuration and redeploy, and record the new values in
 [limits.md](../cloud/limits.md) through the limits catalogue.
 
+`mcp_inflight_refusals_total` counts requests refused because too many of one caller's requests ran at once on an
+instance (`MCP_CONCURRENT_REQUESTS_PER_GRANT`, 4): a client or an Ask the agent answer that sends hundreds of tool calls
+together. The others waited their turn and were answered. Raise the setting only with the database pool in mind: each
+running request holds about one connection of `DATABASE_POOL_MAX`, and a caller that takes the pool makes every other
+request of the instance answer 503.
+
 ### Database errors
 
 Fix the database as [api-availability.md](api-availability.md) says; tool calls recover by themselves, and agents retry.

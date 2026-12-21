@@ -902,6 +902,15 @@ function mcpRows(c: PlatformConfig): Limit[] {
     row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
     row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
     row("MCP tool calls that change something (status, links, comments, suggestions) of one app; an Ask the agent answer's are bounded by its own limits instead (AGT-2.3)", 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+    {
+      what: 'MCP requests of one app (or one Ask the agent answer) running at once on a platform-api instance; the others wait their turn',
+      key: 'OAuth grant, personal API token or answer',
+      limit: withVariable(num(m.concurrentRequestsPerGrant), 'MCP_CONCURRENT_REQUESTS_PER_GRANT'),
+      window: 'at once',
+      over: 'a request that waits 30 s, or finds 256 waiting, answers 429 `rate_limited` with `Retry-After`',
+      owner: 'HND-01',
+      variables: ['MCP_CONCURRENT_REQUESTS_PER_GRANT'],
+    },
   ]
 }
 

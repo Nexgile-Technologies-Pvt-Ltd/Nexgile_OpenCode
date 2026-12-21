@@ -223,6 +223,54 @@ describe('POST /mcp: a stateless server per request', () => {
   })
 })
 
+describe('POST /mcp: one caller\'s requests at once (step 2.5)', () => {
+  test('a burst of tool calls from one grant runs MCP_CONCURRENT_REQUESTS_PER_GRANT at a time, and every call is answered', async () => {
+    const s = await setup({ mcp: { concurrentRequestsPerGrant: 2 } })
+    await s.request({ body: initialize() })
+    let running = 0
+    let most = 0
+    const whoami = s.store.whoami.bind(s.store)
+    s.store.whoami = async (...args: Parameters<typeof whoami>) => {
+      running++
+      most = Math.max(most, running)
+      await new Promise((r) => setTimeout(r, 15))
+      running--
+      return whoami(...args)
+    }
+    const calls = Array.from({ length: 12 }, (_, i) => s.request({ body: { jsonrpc: '2.0', id: 10 + i, method: 'tools/call', params: { name: 'whoami', arguments: {} } } }))
+    const answers = await Promise.all(calls)
+    expect(answers.map((a) => a.status)).toEqual(Array.from({ length: 12 }, () => 200))
+    for (const a of answers) expect(((await a.json()) as { result: { isError?: boolean } }).result.isError).toBeUndefined()
+    expect(most).toBe(2)
+    expect(s.store.whoamiCalls).toBe(12)
+  })
+
+  test('past 256 waiting requests of one grant, the next answers 429 rate_limited with Retry-After and is counted', async () => {
+    const s = await setup({ mcp: { concurrentRequestsPerGrant: 1, callsPerHourPerGrant: 10_000, callsPerHourPerUser: 10_000 } })
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const whoami = s.store.whoami.bind(s.store)
+    s.store.whoami = async (...args: Parameters<typeof whoami>) => {
+      await gate
+      return whoami(...args)
+    }
+    const call = (id: number) => s.request({ body: { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'whoami', arguments: {} } }, socketIp: `10.0.${id >> 8}.${id & 255}` })
+    // one runs, 256 wait
+    const held = Array.from({ length: 257 }, (_, i) => call(i + 1))
+    await new Promise((r) => setTimeout(r, 50))
+    const refused = await call(999)
+    expect(refused.status).toBe(429)
+    expect(refused.headers.get('retry-after')).toBe('5')
+    const body = (await refused.json()) as { error: { code: string; details: { limit: string } } }
+    expect(body.error.code).toBe('rate_limited')
+    expect(body.error.details.limit).toBe('concurrent_requests')
+    expect(s.logs().some((l) => l.event === 'mcp_inflight_refused' && l.reason === 'queue_full')).toBe(true)
+    open()
+    const answers = await Promise.all(held)
+    expect(answers.every((a) => a.status === 200)).toBe(true)
+  })
+})
+
 describe('POST /mcp with the SDK client', () => {
   test('Client over StreamableHTTPClientTransport with a bearer token: initialize, tools/list and a call, on a real listener', async () => {
     const s = await setup({ serve: true })

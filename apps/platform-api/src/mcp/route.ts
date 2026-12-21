@@ -13,7 +13,10 @@
  * 3.5 AGT-2: a `tools/call` with an Ask the agent turn's token reads the turn the token was issued for, so its writes
  *    act as the person's chat agent (source `agent`, agent-turn.ts). TST-4: a test agent turn's token reads its agent
  *    run and execution the same way (test-turn.ts); it has the hourly limits of a turn too.
- * 2.5 The grant's (or token's) hourly limits (limits.ts): 429 with `Retry-After` before any tool runs.
+ * 2.5 The grant's (or token's) hourly limits (limits.ts): 429 with `Retry-After` before any tool runs. Before them, the
+ *    request waits for one of its caller's places (inflight.ts): a grant, token or Ask the agent answer has at most
+ *    `MCP_CONCURRENT_REQUESTS_PER_GRANT` requests running on this instance, so that one caller's burst of tool calls
+ *    cannot take every connection of the database pool; a request that cannot get a place in time answers 429.
  * 3. An `initialize` keeps its `clientInfo` `{ name, version }` on the grant or token (`last_client_info.mcpClient`);
  *    a `tools/call` reads it back, so the item history and the audit log name the client in a stateless server.
  * 4. A server and a transport for this request only (stateless, JSON answers): any platform-api instance answers any
@@ -38,6 +41,7 @@ import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, type McpCli
 import { newCallScope, toolCallRecorder } from './audit.ts'
 import { clientMayCall, SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
 import { jsonRpcErrorBody } from './errors.ts'
+import { InflightLimiter, InflightRefusal, MCP_INFLIGHT_RETRY_AFTER_SECONDS } from './inflight.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
 import { createSpecsMcpServer } from './server.ts'
@@ -114,6 +118,23 @@ function authInfoOf(principal: McpPrincipal, token: string) {
 export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)): { 'mcp.post': HandlerDef<Routes['mcp.post']> } {
   const toolDeps: McpToolDeps = { app: deps, store }
   const metrics = createMcpMetrics(deps.metrics.registry)
+  const inflight = new InflightLimiter(deps.config.mcp.concurrentRequestsPerGrant)
+
+  /** Step 2.5's place of the caller `key` (limits.ts' `limitKeyOf`); 429 when it cannot get one in time. */
+  async function admit(ctx: RequestContext, key: string, principal: McpPrincipal): Promise<() => void> {
+    try {
+      return await inflight.acquire(key, ctx.signal)
+    } catch (err) {
+      if (!(err instanceof InflightRefusal)) throw err
+      metrics.inflightRefusals.inc({ reason: err.reason })
+      ctx.log.warn('MCP request refused: too many requests of its caller at once', { event: 'mcp_inflight_refused', reason: err.reason, ...callerLogFields(principal) })
+      const retryAfter = MCP_INFLIGHT_RETRY_AFTER_SECONDS
+      throw new ApiError('rate_limited', `This app has too many requests in progress at once. Try again in ${retryAfter} s.`, {
+        headers: { 'Retry-After': String(retryAfter) },
+        details: { retryAfterSeconds: retryAfter, limit: 'concurrent_requests' },
+      })
+    }
+  }
 
   /**
    * The caller as the tools see it, and the client a personal API token's last `initialize` named (read with the
@@ -149,63 +170,68 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         ? { ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }
         : caller
     const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : null)
-    const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
-    if (writes.length > 0 && !principal.scopes.includes('specs:write')) {
-      ctx.log.info('MCP write tool refused: the token has no specs:write', { event: 'mcp_insufficient_scope', tool: writes[0], ...callerLogFields(principal) })
-      const record = toolCallRecorder(deps, metrics, { principal, client: null, meta, log: ctx.log })
-      for (const message of messagesOf(body)) {
-        const tool = calledTool(message)
-        if (tool && writes.includes(tool)) {
-          await record({ tool, code: 'insufficient_scope', durationMs: 0, input: ((message as JsonRpcRequestLike).params as { arguments?: unknown } | undefined)?.arguments, scope: newCallScope() })
-        }
-      }
-      throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
-    }
-    const messages = messagesOf(body)
-    const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, limitTurn), chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
-    if (over) {
-      ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
-      throw over.error
-    }
-    const init = messages.find((m) => isRequest(m, 'initialize')) as JsonRpcRequestLike | undefined
-    let client: McpClientInfo | null = null
-    if (init) {
-      client = clientInfoOf(init.params)
-      if (client) {
-        await store.recordClientInfo(principal, client).catch((err: unknown) => {
-          ctx.log.warn('MCP client name could not be kept on the grant', { event: 'mcp_client_info_failed', ...callerLogFields(principal), err })
-        })
-      }
-    } else if (messages.some((m) => calledTool(m) !== null)) {
-      client = principal.kind === 'oauth' ? await store.clientInfo(principal) : tokenClient
-    }
-    const server = createSpecsMcpServer(toolDeps, {
-      principal,
-      actor: specsActorOf(principal, client, agentTurn, testTurn),
-      agentTurn,
-      testTurn,
-      client,
-      requestId: ctx.requestId,
-      meta,
-      log: ctx.log,
-      signal: ctx.signal,
-      scope: newCallScope(),
-      recordCall: toolCallRecorder(deps, metrics, { principal, client, meta, log: ctx.log }),
-      // AUTO-1.2: an automation's turn keeps its calls of Confirm tools for a person
-      ...(agentTurn?.automation && store.holdAutomationCall
-        ? { holdCall: (tool: string, input: Record<string, unknown>) => store.holdAutomationCall!({ ...agentTurn, automation: agentTurn.automation! }, tool, input, deps.now()) }
-        : {}),
-    })
-    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    const release = await admit(ctx, limitKeyOf(principal, limitTurn), principal)
     try {
-      await server.connect(transport)
-      const request = new Request(new URL(SPECS_MCP_PATH, deps.config.publicUrl).href, { method: 'POST', headers: transportHeaders(ctx.headers) })
-      const token = bearerToken(ctx.headers.get('authorization')) ?? ''
-      const res = await transport.handleRequest(request, { authInfo: authInfoOf(principal, token), parsedBody: body })
-      const answer = new Uint8Array(await res.arrayBuffer())
-      return { body: answer, contentType: res.headers.get('content-type') ?? 'application/json', status: res.status }
+      const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
+      if (writes.length > 0 && !principal.scopes.includes('specs:write')) {
+        ctx.log.info('MCP write tool refused: the token has no specs:write', { event: 'mcp_insufficient_scope', tool: writes[0], ...callerLogFields(principal) })
+        const record = toolCallRecorder(deps, metrics, { principal, client: null, meta, log: ctx.log })
+        for (const message of messagesOf(body)) {
+          const tool = calledTool(message)
+          if (tool && writes.includes(tool)) {
+            await record({ tool, code: 'insufficient_scope', durationMs: 0, input: ((message as JsonRpcRequestLike).params as { arguments?: unknown } | undefined)?.arguments, scope: newCallScope() })
+          }
+        }
+        throw insufficientScope(deps.config.publicUrl, writes, principal.kind)
+      }
+      const messages = messagesOf(body)
+      const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKeyOf(principal, limitTurn), chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
+      if (over) {
+        ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
+        throw over.error
+      }
+      const init = messages.find((m) => isRequest(m, 'initialize')) as JsonRpcRequestLike | undefined
+      let client: McpClientInfo | null = null
+      if (init) {
+        client = clientInfoOf(init.params)
+        if (client) {
+          await store.recordClientInfo(principal, client).catch((err: unknown) => {
+            ctx.log.warn('MCP client name could not be kept on the grant', { event: 'mcp_client_info_failed', ...callerLogFields(principal), err })
+          })
+        }
+      } else if (messages.some((m) => calledTool(m) !== null)) {
+        client = principal.kind === 'oauth' ? await store.clientInfo(principal) : tokenClient
+      }
+      const server = createSpecsMcpServer(toolDeps, {
+        principal,
+        actor: specsActorOf(principal, client, agentTurn, testTurn),
+        agentTurn,
+        testTurn,
+        client,
+        requestId: ctx.requestId,
+        meta,
+        log: ctx.log,
+        signal: ctx.signal,
+        scope: newCallScope(),
+        recordCall: toolCallRecorder(deps, metrics, { principal, client, meta, log: ctx.log }),
+        // AUTO-1.2: an automation's turn keeps its calls of Confirm tools for a person
+        ...(agentTurn?.automation && store.holdAutomationCall
+          ? { holdCall: (tool: string, input: Record<string, unknown>) => store.holdAutomationCall!({ ...agentTurn, automation: agentTurn.automation! }, tool, input, deps.now()) }
+          : {}),
+      })
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+      try {
+        await server.connect(transport)
+        const request = new Request(new URL(SPECS_MCP_PATH, deps.config.publicUrl).href, { method: 'POST', headers: transportHeaders(ctx.headers) })
+        const token = bearerToken(ctx.headers.get('authorization')) ?? ''
+        const res = await transport.handleRequest(request, { authInfo: authInfoOf(principal, token), parsedBody: body })
+        const answer = new Uint8Array(await res.arrayBuffer())
+        return { body: answer, contentType: res.headers.get('content-type') ?? 'application/json', status: res.status }
+      } finally {
+        await server.close()
+      }
     } finally {
-      await server.close()
+      release()
     }
   }
 
