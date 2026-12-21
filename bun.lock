@@ -652,6 +652,7 @@
   ],
   "patchedDependencies": {
     "app-builder-lib@26.4.0": "patches/app-builder-lib@26.4.0.patch",
+    "@tiptap/y-tiptap@3.3.3": "patches/@tiptap%2Fy-tiptap@3.3.3.patch",
   },
   "overrides": {
     "@earendil-works/pi-coding-agent": {
