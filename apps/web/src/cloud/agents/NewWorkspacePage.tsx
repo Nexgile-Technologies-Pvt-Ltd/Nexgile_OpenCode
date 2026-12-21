@@ -354,9 +354,9 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
 
   return (
     <div className="min-h-full bg-background font-sans text-foreground">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-8 sm:py-6 [@media(min-width:40rem)_and_(min-height:44rem)]:gap-8 [@media(min-width:40rem)_and_(min-height:44rem)]:py-12">
-        <div className="flex max-w-[42rem] flex-col gap-2">
-          <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none sm:text-4xl">{t('cloud.newWorkspace.title')}</h1>
+      <div className="flex w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-6 sm:px-8 sm:pt-4 sm:pb-6 [@media(min-width:40rem)_and_(min-height:44rem)]:gap-8 [@media(min-width:40rem)_and_(min-height:44rem)]:pt-6 [@media(min-width:40rem)_and_(min-height:44rem)]:pb-12">
+        <div className="flex flex-col gap-2">
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('cloud.newWorkspace.title')}</h1>
           {mayCreate && <p className="text-label text-muted-foreground sm:text-copy">{t('cloud.newWorkspace.description')}</p>}
         </div>
 

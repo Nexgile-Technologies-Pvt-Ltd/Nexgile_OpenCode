@@ -12,19 +12,29 @@
  */
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { Bell, Bot, Building2, CheckCheck, CreditCard, FileText, Inbox, Shield, UserRound, type LucideIcon } from 'lucide-react'
+import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
+import { notificationTypeInfo, subjectOf, titleKeyOf, type NotificationCategory } from './catalogue'
 import { dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
 
 const ALL_ORGS = 'all'
 
-const CATEGORY_GLYPHS: Record<string, string> = { agents: 'A', specs: 'S', organization: 'O', account: 'U', security: '!', billing: '$' }
+const CATEGORY_ICONS: Record<NotificationCategory, LucideIcon> = {
+  agents: Bot,
+  specs: FileText,
+  organization: Building2,
+  account: UserRound,
+  security: Shield,
+  billing: CreditCard,
+}
+
+const ROW_ACTION = 'min-h-9 rounded-lg px-2.5 py-1 text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function InboxPage() {
   const { t, i18n } = useTranslation()
@@ -80,16 +90,17 @@ export default function InboxPage() {
   const every = everySpaceWording(memberships)
 
   return (
-    <PageColumn wide>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 ref={heading} tabIndex={-1} className="mr-auto text-title font-semibold outline-none">{t('web.notifications.inbox.title')}</h1>
-        <SecondaryButton onClick={() => void inbox.markAllRead()} disabled={!inbox.unread} data-inbox-mark-all="">
+    <div className="flex w-full flex-col gap-4 px-4 pt-3 pb-5 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('web.notifications.inbox.title')}</h1>
+        <SecondaryButton className="min-h-11 gap-2 rounded-lg" onClick={() => void inbox.markAllRead()} disabled={!inbox.unread} data-inbox-mark-all="">
+          <CheckCheck aria-hidden="true" className="size-4 shrink-0" />
           {t('web.notifications.markAllRead')}
         </SecondaryButton>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label={t('web.notifications.inbox.filter')} className="inline-flex rounded-md border border-border p-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label={t('web.notifications.inbox.filter')} className="inline-flex gap-0.5 rounded-xl border border-border bg-sunken p-1">
           {[false, true].map(only => (
             <button
               key={String(only)}
@@ -97,20 +108,20 @@ export default function InboxPage() {
               aria-pressed={unreadOnly === only}
               onClick={() => setUnreadOnly(only)}
               data-inbox-filter={only ? 'unread' : 'all'}
-              className={`rounded px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${unreadOnly === only ? 'bg-foreground/10 font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/5'}`}
+              className={`min-h-9 rounded-lg px-3.5 py-1 text-label font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${unreadOnly === only ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
             >
               {only ? t('web.notifications.inbox.unread') : t('web.notifications.inbox.all')}
             </button>
           ))}
         </div>
         {memberships.length > 1 && (
-          <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
-            <span className="text-foreground/70">{t('web.notifications.inbox.organisation', every)}</span>
+          <label className="flex min-w-0 max-w-full items-center gap-2.5 text-label-sm">
+            <span className="text-muted-foreground">{t('web.notifications.inbox.organisation', every)}</span>
             <select
               value={orgId ?? ALL_ORGS}
               onChange={event => setOrg(event.target.value)}
               data-inbox-org=""
-              className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-11 min-w-0 max-w-60 rounded-lg border border-border bg-raised px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {memberships.map(m => (
                 <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
@@ -122,22 +133,27 @@ export default function InboxPage() {
       </div>
 
       {inbox.status === 'error' && (
-        <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
-          <span className="flex-1">{t('web.notifications.error.load')}</span>
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive-tint p-4 text-label-sm text-destructive">
+          <span className="min-w-0 flex-1">{t('web.notifications.error.load')}</span>
           <SecondaryButton onClick={() => void inbox.reload()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}
-      {(inbox.status === 'loading' || inbox.status === 'idle') && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
+      {(inbox.status === 'loading' || inbox.status === 'idle') && <p role="status" className="text-label-sm text-muted-foreground">{t('web.notifications.loading')}</p>}
       {inbox.status === 'ready' && inbox.items.length === 0 && (
-        <p className="rounded-md border border-border px-4 py-8 text-center text-label-sm text-foreground/70" data-inbox-empty="">{t('web.notifications.empty')}</p>
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-raised px-4 py-8 text-center shadow-lift-1 sm:gap-5 sm:py-12" data-inbox-empty="">
+          <span className="grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-14 sm:rounded-2xl">
+            <Inbox aria-hidden="true" className="size-6" strokeWidth={1.75} />
+          </span>
+          <p className="text-xl font-semibold tracking-tight sm:text-2xl">{t('web.notifications.empty')}</p>
+        </div>
       )}
 
       {groups.length > 0 && (
-        <div ref={list} className="flex flex-col gap-4">
+        <div ref={list} className="flex flex-col gap-5 sm:gap-6">
           {groups.map(group => (
-            <section key={group.key} aria-labelledby={`inbox-day-${group.key}`} className="flex flex-col gap-2">
-              <h2 id={`inbox-day-${group.key}`} className="text-label-sm font-semibold text-foreground/70">{group.label}</h2>
-              <ul className="flex flex-col divide-y divide-border/60 rounded-md border border-border">
+            <section key={group.key} aria-labelledby={`inbox-day-${group.key}`} className="flex flex-col gap-2.5">
+              <h2 id={`inbox-day-${group.key}`} className="text-label font-semibold text-muted-foreground">{group.label}</h2>
+              <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1">
                 {group.items.map(item => (
                   <InboxRow key={item.id} item={item} store={store} minute={minute} locale={locale} fromOrg={orgId === null ? orgName(item.orgId) : null} personal={memberships.some(m => m.orgId === item.orgId && m.personal === true)} />
                 ))}
@@ -149,14 +165,14 @@ export default function InboxPage() {
 
       {/* Stays when the last page takes the button away: the page keeps its height, and a long list is not laid out
           again (WebKit took over 100 ms for that at 500 items) */}
-      <div className="flex min-h-8 justify-center">
+      <div className="flex min-h-10 justify-center">
         {inbox.hasMore && (
-          <PrimaryButton ref={more} onClick={loadMore} aria-disabled={inbox.loadingMore} className={inbox.loadingMore ? 'cursor-wait opacity-50' : ''} data-inbox-more="">
+          <PrimaryButton ref={more} onClick={loadMore} aria-disabled={inbox.loadingMore} className={`min-h-10 rounded-lg ${inbox.loadingMore ? 'cursor-wait opacity-50' : ''}`} data-inbox-more="">
             {inbox.loadingMore ? t('web.notifications.loading') : t('web.notifications.inbox.loadMore')}
           </PrimaryButton>
         )}
       </div>
-    </PageColumn>
+    </div>
   )
 }
 
@@ -194,41 +210,42 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
   const title = t(titleKeyOf(item.type), spaceWording({ personal }))
-  const category = notificationTypeInfo(item.type)?.category ?? ''
+  const category = notificationTypeInfo(item.type)?.category
+  const Icon = category ? CATEGORY_ICONS[category] : Bell
   const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
     openItem(item, store)
   }
   return (
-    <li className="flex items-start gap-3 px-3 py-2.5" data-inbox-item={item.id} data-unread={unread ? '' : undefined}>
-      <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-label-sm font-semibold text-foreground/70">
-        {CATEGORY_GLYPHS[category] ?? '•'}
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-5 sm:py-4" data-inbox-item={item.id} data-unread={unread ? '' : undefined}>
+      <span className={`relative grid size-9 place-items-center rounded-lg sm:size-10 ${unread ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground'}`}>
+        <Icon aria-hidden="true" className="size-[18px]" />
+        {unread && <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-raised bg-accent-solid" />}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
+      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+        <div>
           {link ? (
-            <a href={link} onClick={onOpen} className={`min-w-0 text-label-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${unread ? 'font-semibold' : ''}`} data-inbox-link="">
+            <a href={link} onClick={onOpen} className={`min-w-0 rounded-sm text-label text-foreground underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${unread ? 'font-semibold' : 'font-medium'}`} data-inbox-link="">
               {title}
             </a>
           ) : (
-            <span className={`min-w-0 text-label-sm ${unread ? 'font-semibold' : ''}`}>{title}</span>
+            <span className={`min-w-0 text-label ${unread ? 'font-semibold' : 'font-medium'}`}>{title}</span>
           )}
           {unread && <span className="sr-only">{t('web.notifications.unreadMark')}</span>}
         </div>
-        {subject && <p className="break-words text-label-sm text-foreground/80" data-inbox-subject="">{subject}</p>}
-        <p className="text-label-sm text-foreground/60">
+        {subject && <p className="text-label-sm" data-inbox-subject="">{subject}</p>}
+        <p className="text-label-sm text-muted-foreground">
           {[item.actor?.displayName ? t('web.notifications.inbox.by', { name: item.actor.displayName }) : null, fromOrg, when].filter(Boolean).join(' · ')}
         </p>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-1">
+      <div className="col-start-2 flex min-w-0 flex-wrap gap-1 sm:col-start-3 sm:max-w-52 sm:justify-end">
         {unread && (
-          <button type="button" onClick={() => void store.markRead([item.id])} data-inbox-read="" aria-label={t('web.notifications.inbox.markReadOf', { title })} className="rounded px-2 py-1 text-label-sm text-foreground/80 hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <button type="button" onClick={() => void store.markRead([item.id])} data-inbox-read="" aria-label={t('web.notifications.inbox.markReadOf', { title })} className={ROW_ACTION}>
             {t('web.notifications.inbox.markRead')}
           </button>
         )}
-        <button type="button" onClick={() => void store.archive(item.id)} data-inbox-archive="" aria-label={t('web.notifications.inbox.archiveOf', { title })} className="rounded px-2 py-1 text-label-sm text-foreground/80 hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <button type="button" onClick={() => void store.archive(item.id)} data-inbox-archive="" aria-label={t('web.notifications.inbox.archiveOf', { title })} className={ROW_ACTION}>
           {t('web.notifications.inbox.archive')}
         </button>
       </div>

@@ -167,11 +167,11 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
     </PrimaryButton>
   )
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 font-sans text-foreground sm:gap-7 sm:px-8 sm:py-10" data-specs-home="">
+    <div className="flex w-full flex-col gap-4 px-4 pt-3 pb-4 font-sans text-foreground sm:gap-7 sm:px-8 sm:pt-6 sm:pb-10" data-specs-home="">
       <div>
         <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="flex min-w-0 flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-4xl">{t('specs.project.home.title')}</h1>
+            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('specs.project.home.title')}</h1>
             <p className="text-label text-muted-foreground [overflow-wrap:anywhere] sm:text-copy">{t('specs.project.home.description', { org: orgName })}</p>
           </div>
           <div className="flex min-w-0 flex-col gap-3 lg:items-end">

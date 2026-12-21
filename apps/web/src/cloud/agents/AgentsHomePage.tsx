@@ -234,10 +234,10 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
 
   return (
     <div className="min-h-full bg-background font-sans text-foreground">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-8 sm:px-8 sm:py-12">
+      <div className="flex w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-          <div className="flex min-w-0 max-w-[42rem] flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none sm:text-4xl">
+          <div className="flex min-w-0 flex-col gap-2">
+            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
               {t('cloud.agents.title')}
             </h1>
             <p className="text-label text-muted-foreground sm:text-copy">{t('cloud.agents.description')}</p>
