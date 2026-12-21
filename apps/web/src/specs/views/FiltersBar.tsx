@@ -3,14 +3,13 @@
  * next phase, and all past or upcoming ones, as the calendar moves) and labels as lists to tick, due date,
  * blocked, words of the title or a key, the group rows and the columns shown (the board: its columns' field and its
  * swimlanes). Each change writes the address
- * (`viewSearch`), so a copied link shows the same rows. The lists open in place (`<details>`): on a narrow screen they
- * open below the bar rather than over the page's edge.
+ * (`viewSearch`), so a copied link shows the same rows. The lists open from their disclosure and fit the filter bar.
  *
  * WI-3: **Linked** ticks kinds of an item's Context (documents, knowledge files, feedback, themes); **Linked to** (a
  * project's views) picks targets with the Context's picker, a spec standing for any of its documents, and names those of
  * the address by reading them (`context-targets?id=`).
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
 import {
@@ -56,6 +55,7 @@ export const RELATIVE_PHASE_KEYS: Readonly<Record<WorkItemRelativePhase, string>
 }
 
 const SELECT = 'h-9 max-w-full rounded-md border border-border bg-background px-2.5 text-label-sm'
+const FILTER_MENU = 'absolute top-full z-30 mt-1 flex min-w-0 max-h-[min(18rem,var(--filter-menu-height,18rem))] flex-col gap-1 overflow-auto rounded-md border border-border bg-background p-2 shadow-modal-small data-[filter-menu-above]:top-auto data-[filter-menu-above]:bottom-full data-[filter-menu-above]:mt-0 data-[filter-menu-above]:mb-1'
 
 interface Choice {
   value: string
@@ -65,26 +65,25 @@ interface Choice {
 /** A list of values to tick, opened from its button; it closes on a click outside or Escape. */
 function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string; label: string; choices: readonly Choice[]; selected: readonly string[]; onChange(next: string[]): void }) {
   const { t } = useTranslation()
-  const ref = useRef<HTMLDetailsElement>(null)
-  useClickOutside(ref)
+  const ref = useFilterMenu()
   const shown = selected.length === 0 ? t('specs.views.filters.any') : selected.length === 1 ? choices.find((c) => c.value === selected[0])?.label ?? selected[0] : t('specs.views.filters.many', { count: selected.length })
   return (
     <details ref={ref} className="relative" data-filter={name}>
       <summary className={`${SELECT} flex cursor-pointer list-none items-center gap-1`}>
         <span className="font-medium">{label}:</span> <span className="max-w-40 truncate">{shown}</span> <span aria-hidden="true">▾</span>
       </summary>
-      <fieldset className="z-20 mt-1 flex max-h-72 w-full flex-col gap-1 overflow-auto rounded-md border border-border bg-background p-2 shadow-modal-small sm:absolute sm:left-0 sm:top-full sm:w-56">
+      <fieldset className={`${FILTER_MENU} w-56`} data-filter-menu="">
         <legend className="sr-only">{label}</legend>
         {choices.map((c) => (
           <label key={c.value} className="flex items-center gap-2 text-label-sm">
             <input
               type="checkbox"
-              className="size-4"
+              className="size-4 shrink-0"
               checked={selected.includes(c.value)}
               onChange={(event) => onChange(event.target.checked ? [...selected, c.value] : selected.filter((v) => v !== c.value))}
               data-filter-value={c.value}
             />
-            <span className="truncate">{c.label}</span>
+            <span className="min-w-0 wrap-anywhere">{c.label}</span>
           </label>
         ))}
       </fieldset>
@@ -92,11 +91,40 @@ function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string
   )
 }
 
-function useClickOutside(ref: RefObject<HTMLDetailsElement | null>) {
+/** Keep the menu inside the work area when the toolbar wraps, scrolls, or narrows beside the Agent drawer. */
+function useFilterMenu(align: 'start' | 'end' = 'start') {
+  const [el, setDetails] = useState<HTMLDetailsElement | null>(null)
   useEffect(() => {
+    const menu = el?.querySelector<HTMLElement>('[data-filter-menu]')
+    const bar = el?.closest('[data-views-filters]')
+    if (!el || !menu || !bar) return
+    const main = bar.closest('main')
+    const specs = bar.closest('[data-specs-area]')
+    const place = () => {
+      if (!el.open || el.closest('[hidden]')) return
+      const anchor = el.getBoundingClientRect()
+      if (!el.offsetWidth) return
+      const scale = anchor.width / el.offsetWidth || 1
+      const edges = bar.getBoundingClientRect()
+      const drawer = specs?.querySelector('[data-agent-drawer]')?.getBoundingClientRect()
+      const gutter = 8 * scale
+      const left = Math.max(edges.left, 0) + gutter
+      const right = Math.min(edges.right, document.documentElement.clientWidth, drawer && drawer.left > left ? drawer.left : Infinity) - gutter
+      menu.style.maxWidth = `${Math.max(0, (right - left) / scale)}px`
+      const width = menu.getBoundingClientRect().width
+      const rtl = getComputedStyle(el).direction === 'rtl'
+      const aligned = (align === 'end') !== rtl ? anchor.right - width : anchor.left
+      menu.style.left = `${(Math.max(left, Math.min(aligned, right - width)) - anchor.left) / scale}px`
+
+      const viewport = main?.getBoundingClientRect()
+      const roomAbove = (anchor.top - Math.max(0, viewport?.top ?? 0) - gutter) / scale
+      const roomBelow = (Math.min(document.documentElement.clientHeight, viewport?.bottom ?? Infinity) - anchor.bottom - gutter) / scale
+      const moveAbove = roomBelow < menu.scrollHeight && roomAbove > roomBelow
+      menu.style.setProperty('--filter-menu-height', `${Math.max(0, moveAbove ? roomAbove : roomBelow)}px`)
+      menu.toggleAttribute('data-filter-menu-above', moveAbove)
+    }
     const close = (event: Event) => {
-      const el = ref.current
-      if (!el?.open || el.closest('[hidden]')) return
+      if (!el.open || el.closest('[hidden]')) return
       if (event instanceof KeyboardEvent) {
         if (event.key !== 'Escape') return
         el.open = false
@@ -105,13 +133,25 @@ function useClickOutside(ref: RefObject<HTMLDetailsElement | null>) {
       }
       if (!el.contains(event.target as Node)) el.open = false
     }
+    const observer = new ResizeObserver(place)
+    observer.observe(bar)
+    observer.observe(menu)
+    if (main) observer.observe(main)
+    el.addEventListener('toggle', place)
+    window.addEventListener('resize', place)
+    document.addEventListener('scroll', place, true)
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', close)
     return () => {
+      observer.disconnect()
+      el.removeEventListener('toggle', place)
+      window.removeEventListener('resize', place)
+      document.removeEventListener('scroll', place, true)
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', close)
     }
-  }, [ref])
+  }, [align, el])
+  return setDetails
 }
 
 /** A text filter sent with Enter or by leaving the field. */
@@ -153,8 +193,7 @@ export interface ContextTargetsSource {
 /** "Linked to": the targets picked (each removable) and the picker that adds one; it closes on a click outside or Escape. */
 function LinkedToFilter({ value, source, onChange }: { value: readonly string[]; source: ContextTargetsSource; onChange(next: string[]): void }) {
   const { t } = useTranslation()
-  const ref = useRef<HTMLDetailsElement>(null)
-  useClickOutside(ref)
+  const ref = useFilterMenu()
   // the picker reads targets only while the list is open
   const [open, setOpen] = useState(false)
   const [named, setNamed] = useState<ReadonlyMap<string, WorkItemContextTarget>>(new Map())
@@ -182,7 +221,7 @@ function LinkedToFilter({ value, source, onChange }: { value: readonly string[];
       <summary className={`${SELECT} flex cursor-pointer list-none items-center gap-1`}>
         <span className="font-medium">{t('specs.views.filters.linkedTo')}:</span> <span className="max-w-48 truncate">{shown}</span> <span aria-hidden="true">▾</span>
       </summary>
-      <div className="z-20 mt-1 flex w-full flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-modal-small sm:absolute sm:left-0 sm:top-full sm:w-[28rem]">
+      <div className={`${FILTER_MENU} w-[28rem] !gap-2`} data-filter-menu="">
         {value.length > 0 && (
           <ul className="flex flex-col gap-1" aria-label={t('specs.views.filters.linkedToChosen')}>
             {value.map((id) => (
@@ -238,8 +277,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
   const [filtersOpen, setFiltersOpen] = useState(false)
   const f = state.filters
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
-  const columnsRef = useRef<HTMLDetailsElement>(null)
-  useClickOutside(columnsRef)
+  const columnsRef = useFilterMenu('end')
   const filterCount = Object.keys(f).filter((key) => key !== 'q').length
   const any = filterCount > 0 || Boolean(f.q)
   return (
@@ -292,7 +330,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
                 <summary className={`${SELECT} flex cursor-pointer list-none items-center gap-1.5`}>
                   {t('specs.views.columnsMenu')} <ChevronDown aria-hidden="true" className="size-3.5" />
                 </summary>
-                <fieldset className="z-20 mt-1 flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 shadow-modal-small sm:absolute sm:end-0 sm:top-full sm:w-56">
+                <fieldset className={`${FILTER_MENU} w-56`} data-filter-menu="">
                   <legend className="sr-only">{t('specs.views.columnsMenu')}</legend>
                   {choices.map((id) => (
                     <label key={id} className="flex items-center gap-2 text-label-sm">

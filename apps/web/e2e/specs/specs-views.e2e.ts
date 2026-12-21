@@ -1041,6 +1041,35 @@ async function shownKeys(page: Page): Promise<string[]> {
   return rows(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-work-item-row') ?? ''))
 }
 
+test('Roadmap filters stay above the timeline and inside the page beside the Agent drawer', async ({ browser, page, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Roadmap filters', key: 'RF' })
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await open(page, roadmapPath(team, project.key), page.locator('[data-roadmap-region]'))
+  await openFilters(page)
+
+  const phase = page.locator('[data-filter="phase"]')
+  await phase.locator('summary').click()
+  const noPhase = phase.locator('[data-filter-value="none"]')
+  await noPhase.check()
+  await expect(page).toHaveURL(/[?&]phase=none/)
+  await page.keyboard.press('Escape')
+  await expect(phase.locator('summary')).toBeFocused()
+
+  await page.locator('[data-agent-drawer-toggle]').click()
+  await expect(page.locator('[data-agent-drawer]')).toBeVisible()
+  const linkedTo = page.locator('[data-filter="linkedTo"]')
+  await linkedTo.locator('summary').click()
+  await expect.poll(() => linkedTo.locator('[data-filter-menu]').evaluate((menu) => {
+    const bar = menu.closest('[data-views-filters]')!.getBoundingClientRect()
+    const box = menu.getBoundingClientRect()
+    return box.left >= bar.left && box.right <= bar.right
+  })).toBe(true)
+  const search = linkedTo.locator('[data-context-search]')
+  await search.fill('example')
+  await expect(search).toHaveValue('example')
+})
+
 test('WI-5: a saved view "Current phase" shows the next phase\'s items once the date passes, unedited; previous, next, past and upcoming', async ({ browser, page, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])

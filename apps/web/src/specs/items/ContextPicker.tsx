@@ -38,7 +38,7 @@ export function ContextPickerView(props: ContextPickerViewProps) {
   const id = useId()
   const results = props.results ?? []
   return (
-    <fieldset className="flex flex-col gap-2" data-context-picker="">
+    <fieldset className="flex min-w-0 flex-col gap-2" data-context-picker="">
       <legend className="sr-only">{props.label}</legend>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${id}-kind`} className="flex items-center gap-2 text-label-sm">
@@ -51,9 +51,9 @@ export function ContextPickerView(props: ContextPickerViewProps) {
             ))}
           </select>
         </label>
-        <label htmlFor={`${id}-q`} className="flex items-center gap-2 text-label-sm">
+        <label htmlFor={`${id}-q`} className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
           <span className="font-medium">{t('specs.workItems.context.picker.search')}</span>
-          <input id={`${id}-q`} type="search" className={`${SELECT} w-56`} value={props.q} maxLength={200} onChange={(e) => props.onQ(e.target.value)} data-context-search="" autoComplete="off" />
+          <input id={`${id}-q`} type="search" className={`${SELECT} w-56 max-w-full`} value={props.q} maxLength={200} onChange={(e) => props.onQ(e.target.value)} data-context-search="" autoComplete="off" />
         </label>
       </div>
       {props.failed ? (
