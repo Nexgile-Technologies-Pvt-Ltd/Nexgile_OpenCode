@@ -105,6 +105,17 @@ describe('the request', () => {
     expect(draftWith(REQUEST, 'Only the unlock criteria')).toBe(`${REQUEST}\n\nOnly the unlock criteria`)
     expect(draftWith(REQUEST, draftWith(REQUEST, 'Only the unlock criteria'))).toBe(`${REQUEST}\n\nOnly the unlock criteria`)
     expect(draftWith(REQUEST, REQUEST)).toBe(REQUEST)
+    // the person wrote on the request's own line (UXQ / GRN-017): pressed again, still once
+    expect(draftWith(REQUEST, `${REQUEST} Focus on sign-in.`)).toBe(`${REQUEST} Focus on sign-in.`)
+  })
+
+  test("another button's request, left as it was, gives way, whether the person wrote on its line or below it", () => {
+    const other = 'Ask me the questions that would change how we build this.'
+    expect(draftWith(REQUEST, `${other}\n\nOnly sign-in`, other)).toBe(`${REQUEST}\n\nOnly sign-in`)
+    expect(draftWith(REQUEST, `${other} Only sign-in`, other)).toBe(`${REQUEST}\n\nOnly sign-in`)
+    expect(draftWith(REQUEST, other, other)).toBe(REQUEST)
+    // edited, it is the person's own words
+    expect(draftWith(REQUEST, 'Ask me fewer questions', other)).toBe(`${REQUEST}\n\nAsk me fewer questions`)
   })
 })
 
