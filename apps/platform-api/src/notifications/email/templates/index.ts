@@ -415,10 +415,7 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
   }
 }
 
-/**
- * SPC-05's comment emails: who did it, never the comment's text; the link opens the document with the thread
- * (`?thread=`, SPC-16 step 9).
- */
+
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
  * phase), with the link to the document. Never a note or a reason.
@@ -435,13 +432,23 @@ function phaseEmail(kind: 'review.requested' | 'phase.approved' | 'phase.reopene
   }
 }
 
+/**
+ * SPC-05's comment emails: who did it and which document, never the comment's text; the link opens the document with
+ * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its file, its spec and its project, as the
+ * phase emails name it (`requirements.md of checkout in NC`: the link holds the same); a project's own document (no
+ * spec) by the link only.
+ */
 function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
   const actorName = data.actorName ?? String(ctx.t(`${P}.specs.comment.someone`))
   const subject: Msg = { key: `${P}.specs.comment.${kind}.subject`, params: { actorName } }
+  const body: Msg =
+    data.specSlug === null
+      ? { key: `${P}.specs.comment.${kind}.body` }
+      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.comment.${kind}.body` }],
+    paragraphs: [body],
     action: { label: { key: `${P}.specs.comment.action` }, href: threadLinkable(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }

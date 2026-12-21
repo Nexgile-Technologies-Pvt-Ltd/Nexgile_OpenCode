@@ -287,6 +287,17 @@ describe('organisation detail', () => {
     expect(run.text).toContain('/o/acme/specs/NEX/tests/runs/0195d8a4-6c1e-7a00-8000-0000000000e5')
     expect(renderEmail('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctxRecording().ctx).subject).toBe('Someone gave you tests to run in NEX')
   })
+
+  test("SPC-05: a comment email names the spec's document (file, spec, project) and links to the thread; a project document's names none", () => {
+    for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
+      const spec = renderEmail(type, SAMPLE_PAYLOADS[type], ctxRecording().ctx)
+      for (const part of [spec.text, spec.html]) expect(part).toContain('requirements.md of the spec sign-in-links in NEX')
+      expect(spec.text).toContain('/o/acme/specs/NEX/s/sign-in-links/requirements?thread=')
+      const project = renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null, documentKind: 'steering' }, ctxRecording().ctx)
+      expect(project.text).toContain('Open the document')
+      expect(project.text).not.toContain('steering.md')
+    }
+  })
 })
 
 describe('payloads', () => {
