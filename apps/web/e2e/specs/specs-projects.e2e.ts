@@ -930,6 +930,21 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   const dialog = newSpecDialog(page)
   await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
   await expectNoSeriousViolations(page)
+  const viewport = page.viewportSize()!
+  await page.setViewportSize({ ...viewport, height: 320 })
+  const header = dialog.locator('[data-dialog-header]')
+  const body = dialog.locator('[data-dialog-body]')
+  const footer = dialog.locator('[data-dialog-footer]')
+  const headerTop = (await header.boundingBox())!.y
+  const footerTop = (await footer.boundingBox())!.y
+  expect(await body.evaluate(region => {
+    region.scrollTop = region.scrollHeight
+    return region.scrollTop
+  })).toBeGreaterThan(0)
+  expect((await header.boundingBox())!.y).toBeCloseTo(headerTop)
+  expect((await footer.boundingBox())!.y).toBeCloseTo(footerTop)
+  await expect(dialog.locator('[data-create-spec]')).toBeInViewport()
+  await page.setViewportSize(viewport)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-new-spec]')).toBeFocused()

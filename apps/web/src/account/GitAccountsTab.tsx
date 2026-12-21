@@ -11,8 +11,10 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitIdentitiesAnswer } from '@nexgile/platform-client'
+import { GitBranch, GitFork } from 'lucide-react'
 import { dateTimeFormat } from '../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
@@ -92,73 +94,75 @@ export default function GitAccountsTab() {
   const github = state.status === 'ready' ? state.answer.identities.find(i => i.provider === 'github') ?? null : null
   const available = state.status === 'ready' && state.answer.github.available
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-git-accounts="">
-      <h2 id={`${id}-heading`} className="text-label font-semibold">{t('web.account.gitAccounts.heading')}</h2>
-      <p className="max-w-3xl text-label-sm text-foreground/70">{t('web.account.gitAccounts.intro')}</p>
+    <div data-git-accounts="">
+      <SettingsCard id={`${id}-heading`} title={t('web.account.gitAccounts.heading')} subtitle={t('web.account.gitAccounts.intro')} icon={GitBranch}>
 
-      {returned.kind === 'linked' && (
-        <Notice tone="info">
-          <span data-git-link-return="linked">{t('web.account.gitAccounts.linkedNow')}</span>
-        </Notice>
-      )}
-      {returned.kind === 'error' && (
-        <Notice>
-          <span data-git-link-return={returned.code}>{t(LINK_ERROR_KEYS[returned.code])}</span>
-        </Notice>
-      )}
-      {unlinked && (
-        <Notice tone="info">
-          <span data-git-unlinked={unlinked}>{unlinked === 'now' ? t('web.account.gitAccounts.unlinkedNow') : t('web.account.gitAccounts.alreadyGone')}</span>
-        </Notice>
-      )}
+        {returned.kind === 'linked' && (
+          <Notice tone="info">
+            <span data-git-link-return="linked">{t('web.account.gitAccounts.linkedNow')}</span>
+          </Notice>
+        )}
+        {returned.kind === 'error' && (
+          <Notice>
+            <span data-git-link-return={returned.code}>{t(LINK_ERROR_KEYS[returned.code])}</span>
+          </Notice>
+        )}
+        {unlinked && (
+          <Notice tone="info">
+            <span data-git-unlinked={unlinked}>{unlinked === 'now' ? t('web.account.gitAccounts.unlinkedNow') : t('web.account.gitAccounts.alreadyGone')}</span>
+          </Notice>
+        )}
 
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
-      {state.status === 'failed' && (
-        <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
-          <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>
-          <SecondaryButton onClick={() => void load()}>{t('web.notifications.retry')}</SecondaryButton>
-        </div>
-      )}
+        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
+        {state.status === 'failed' && (
+          <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
+            <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>
+            <SecondaryButton onClick={() => void load()}>{t('web.notifications.retry')}</SecondaryButton>
+          </div>
+        )}
 
-      {state.status === 'ready' && (
-        <div className="flex flex-col gap-3 rounded-md border border-border px-4 py-3 text-label-sm md:flex-row md:items-center md:gap-4" data-git-account="github" data-linked={github ? 'yes' : 'no'}>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h3 className="font-medium text-foreground">{t('web.account.gitAccounts.github')}</h3>
+        {state.status === 'ready' && (
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-border bg-sunken p-3 text-label-sm sm:p-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center" data-git-account="github" data-linked={github ? 'yes' : 'no'}>
+            <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg border border-border bg-raised text-foreground"><GitFork className="size-4" /></span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <h3 className="text-label font-semibold text-foreground">{t('web.account.gitAccounts.github')}</h3>
+              {github ? (
+                <p className="break-words text-foreground/80" data-git-account-login={github.login}>
+                  {t('web.account.gitAccounts.linkedAs', { login: github.login, date: date.format(new Date(github.linkedAt)) })}
+                </p>
+              ) : (
+                <p className="text-foreground/70">{available ? t('web.account.gitAccounts.notLinked') : t('web.account.gitAccounts.notAvailable')}</p>
+              )}
+            </div>
             {github ? (
-              <p className="break-words text-foreground/80" data-git-account-login={github.login}>
-                {t('web.account.gitAccounts.linkedAs', { login: github.login, date: date.format(new Date(github.linkedAt)) })}
-              </p>
+              <SecondaryButton
+                className="col-start-2 justify-self-start md:col-start-3"
+                onClick={() => {
+                  setProblem(null)
+                  setConfirming(true)
+                }}
+                aria-label={t('web.account.gitAccounts.unlinkOf', { login: github.login })}
+                data-git-unlink=""
+              >
+                {t('web.account.gitAccounts.unlink')}
+              </SecondaryButton>
             ) : (
-              <p className="text-foreground/70">{available ? t('web.account.gitAccounts.notLinked') : t('web.account.gitAccounts.notAvailable')}</p>
+              available && (
+                <PrimaryButton className="col-start-2 justify-self-start md:col-start-3" onClick={() => void link()} disabled={linking} aria-busy={linking} data-git-link="">
+                  {linking ? t('web.account.gitAccounts.linking') : t('web.account.gitAccounts.link')}
+                </PrimaryButton>
+              )
             )}
           </div>
-          {github ? (
-            <SecondaryButton
-              className="self-start md:self-center"
-              onClick={() => {
-                setProblem(null)
-                setConfirming(true)
-              }}
-              aria-label={t('web.account.gitAccounts.unlinkOf', { login: github.login })}
-              data-git-unlink=""
-            >
-              {t('web.account.gitAccounts.unlink')}
-            </SecondaryButton>
-          ) : (
-            available && (
-              <PrimaryButton className="self-start md:self-center" onClick={() => void link()} disabled={linking} aria-busy={linking} data-git-link="">
-                {linking ? t('web.account.gitAccounts.linking') : t('web.account.gitAccounts.link')}
-              </PrimaryButton>
-            )
-          )}
-        </div>
-      )}
+        )}
 
-      {problem && !confirming && (
-        <Notice>
-          <span data-git-accounts-problem="">{t(problem.key, problem.values)}</span>
-        </Notice>
-      )}
+        {problem && !confirming && (
+          <Notice>
+            <span data-git-accounts-problem="">{t(problem.key, problem.values)}</span>
+          </Notice>
+        )}
+
+      </SettingsCard>
 
       {confirming && github && (
         <SettingsDialog
@@ -178,6 +182,6 @@ export default function GitAccountsTab() {
           }
         />
       )}
-    </section>
+    </div>
   )
 }

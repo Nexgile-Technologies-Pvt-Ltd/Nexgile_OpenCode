@@ -33,7 +33,7 @@ export interface AgentSetupCardViewProps {
   busy: boolean
   /** An i18n key: what went wrong while setting up. */
   problem: string | null
-  onSetUp(): void
+  onSetUp(from: HTMLButtonElement): void
 }
 
 /** What the card says for a readiness that is not ready (i18n keys and values). */
@@ -82,7 +82,7 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
       {problem && <Notice>{t(problem)}</Notice>}
       {card.kind === 'setUp' && (
         <div className="flex flex-wrap items-center gap-2">
-          <PrimaryButton className="h-8 px-3 text-label-sm" disabled={busy} onClick={onSetUp} data-agent-setup-start="">
+          <PrimaryButton className="h-8 px-3 text-label-sm" disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
             {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
           </PrimaryButton>
           <ShellLink href={settingsHref} className="text-label-sm underline" data-agent-setup-settings="">
@@ -142,6 +142,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const alive = useRef(true)
+  const setupButton = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     alive.current = true
     return () => {
@@ -149,8 +150,15 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
     }
   }, [])
 
-  const onSetUp = useCallback(() => {
+  useEffect(() => {
+    if (dialog || busy) return
+    setupButton.current?.focus()
+    setupButton.current = null
+  }, [dialog, busy])
+
+  const onSetUp = useCallback((from: HTMLButtonElement) => {
     if (busy) return
+    setupButton.current = from
     setBusy(true)
     setProblem(null)
     void client

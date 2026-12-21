@@ -16,7 +16,7 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@nexgile/platform-client'
-import { PageColumn } from '../pages/page-parts'
+import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
 import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -26,6 +26,7 @@ export interface AccountTab {
   /** The path's last part (`/account/<id>`); `profile` is `/account`. */
   id: string
   labelKey: string
+  icon?: LucideIcon
   load: () => Promise<{ default: ComponentType }>
   /** Shown only while this answers true (a tab whose routes the platform does not have yet). */
   available?: () => boolean
@@ -37,15 +38,15 @@ export function hasRoute(id: string, routes: object = ROUTES): boolean {
 }
 
 export const ACCOUNT_TABS: AccountTab[] = [
-  { id: 'profile', labelKey: 'web.account.tabs.profile', load: () => import('./ProfileTab') },
-  { id: 'notifications', labelKey: 'web.account.tabs.notifications', load: () => import('./NotificationPreferencesTab') },
-  { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
+  { id: 'profile', labelKey: 'web.account.tabs.profile', icon: UserRound, load: () => import('./ProfileTab') },
+  { id: 'notifications', labelKey: 'web.account.tabs.notifications', icon: Bell, load: () => import('./NotificationPreferencesTab') },
+  { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', icon: KeyRound, load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
   // HND-06: the OAuth apps the person allowed (MCP clients, the desktop app)
-  { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },
+  { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', icon: Plug, load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },
   // BRN-4: the person's own GitHub account, which agents read with where the organisation asks for it
-  { id: 'git-accounts', labelKey: 'web.account.tabs.gitAccounts', load: () => import('./GitAccountsTab'), available: () => hasRoute('me.gitIdentities.list') },
+  { id: 'git-accounts', labelKey: 'web.account.tabs.gitAccounts', icon: GitBranch, load: () => import('./GitAccountsTab'), available: () => hasRoute('me.gitIdentities.list') },
   // OPS-07: Download my data, the error-report switch and Delete account
-  { id: 'privacy', labelKey: 'web.account.tabs.privacy', load: () => import('./PrivacyTab') },
+  { id: 'privacy', labelKey: 'web.account.tabs.privacy', icon: ShieldCheck, load: () => import('./PrivacyTab') },
 ]
 
 export const DEFAULT_ACCOUNT_TAB = 'profile'
@@ -114,12 +115,13 @@ export default function AccountLayout({ params }: ShellPageProps) {
   }
 
   return (
-    <PageColumn wide>
-      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.account.title')}</h1>
+    <div className="flex w-full min-w-0 flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
+      <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('web.account.title')}</h1>
 
-      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden gap-1 border-b border-border md:flex" data-account-tabs="">
+      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="">
         {tabs.map((tab, index) => {
           const selected = tab.id === active.id
+          const Icon = tab.icon
           return (
             <button
               key={tab.id}
@@ -136,33 +138,37 @@ export default function AccountLayout({ params }: ShellPageProps) {
               onClick={() => open(tab.id)}
               onKeyDown={event => onKeyDown(event, index)}
               data-account-tab={tab.id}
-              className={`-mb-px border-b-2 px-3 py-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+              className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-label-sm leading-tight font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset lg:px-3 ${selected ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
             >
-              {t(tab.labelKey)}
+              {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+              <span className="min-w-0 wrap-anywhere">{t(tab.labelKey)}</span>
             </button>
           )
         })}
       </div>
 
-      <label className="flex flex-col gap-1.5 md:hidden">
+      <label className="flex flex-col gap-1.5 rounded-xl border border-border bg-sunken p-3 md:hidden">
         <span className="text-label-sm font-medium">{t('web.account.tabs.label')}</span>
-        <select
-          value={active.id}
-          onChange={event => open(event.target.value)}
-          data-account-tab-select=""
-          className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          {tabs.map(tab => (
-            <option key={tab.id} value={tab.id}>{t(tab.labelKey)}</option>
-          ))}
-        </select>
+        <span className="relative">
+          <select
+            value={active.id}
+            onChange={event => open(event.target.value)}
+            data-account-tab-select=""
+            className="min-h-11 w-full appearance-none rounded-lg border border-border bg-raised ps-3 pe-9 text-label-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {tabs.map(tab => (
+              <option key={tab.id} value={tab.id}>{t(tab.labelKey)}</option>
+            ))}
+          </select>
+          <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        </span>
       </label>
 
-      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex flex-col gap-4" data-account-panel={active.id}>
+      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-6" data-account-panel={active.id}>
         <Suspense fallback={<p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}>
           <Tab />
         </Suspense>
       </div>
-    </PageColumn>
+    </div>
   )
 }

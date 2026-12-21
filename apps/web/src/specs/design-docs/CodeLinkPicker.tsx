@@ -13,6 +13,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
 import type { DesignDocumentSummary, RepositoryPath } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeOf } from '../../shell/errors'
@@ -141,7 +142,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
+    showDialog(dialog)
     return () => dialog?.close()
   }, [])
 
@@ -208,55 +209,53 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
         event.preventDefault()
         onClose()
       }}
-      className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
+      className={`${DIALOG_SURFACE} max-w-xl overflow-hidden`}
       data-link-picker={mode}
     >
-      <div className="flex flex-col gap-3 p-5">
-        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>
-        {mode === 'code' && !repositoryId ? (
-          <p className="text-label-sm" data-link-picker-no-repository="">{t('specs.designDocs.picker.noRepository')}</p>
-        ) : (
-          <>
-            <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
-            <input
-              id={`${id}-q`}
-              role="combobox"
-              aria-expanded={choices.length > 0}
-              aria-controls={listId}
-              aria-activedescendant={choices[active] ? `${id}-opt-${active}` : undefined}
-              autoComplete="off"
-              maxLength={200}
-              value={q}
-              onChange={event => setQ(event.target.value)}
-              onKeyDown={onKeyDown}
-              className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              data-link-picker-query=""
-            />
-            <ul id={listId} role="listbox" aria-label={title} className="max-h-72 overflow-y-auto" data-link-picker-results={state}>
-              {choices.map((choice, i) => (
-                <li
-                  key={choice.key}
-                  id={`${id}-opt-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  onMouseDown={event => event.preventDefault()}
-                  onClick={() => choose(choice)}
-                  className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
-                  data-link-picker-choice={choice.path}
-                >
-                  <span className="text-label-sm font-medium">{choice.type === 'folder' ? `${choice.label}/` : choice.label}</span>
-                  <span className="break-all font-mono text-label-sm text-foreground/70">{choice.detail}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-label-sm text-foreground/70" aria-live="polite" data-link-picker-status="">
-              {state === 'error' && errorKey ? t(errorKey) : state === 'ready' && choices.length === 0 ? t('specs.designDocs.picker.none') : mode === 'code' && state === 'idle' ? t('specs.designDocs.picker.typeToSearch') : ''}
-            </p>
-          </>
-        )}
-        <div className="flex justify-end">
-          <SecondaryButton onClick={onClose}>{t('specs.designDocs.picker.cancel')}</SecondaryButton>
-        </div>
+      <div className={DIALOG_SCROLL_LAYOUT}>
+        <DialogSections titleId={`${id}-title`} title={title} actions={<SecondaryButton onClick={onClose}>{t('specs.designDocs.picker.cancel')}</SecondaryButton>}>
+          {mode === 'code' && !repositoryId ? (
+            <p className="text-label-sm" data-link-picker-no-repository="">{t('specs.designDocs.picker.noRepository')}</p>
+          ) : (
+            <>
+              <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
+              <input
+                id={`${id}-q`}
+                role="combobox"
+                aria-expanded={choices.length > 0}
+                aria-controls={listId}
+                aria-activedescendant={choices[active] ? `${id}-opt-${active}` : undefined}
+                autoComplete="off"
+                maxLength={200}
+                value={q}
+                onChange={event => setQ(event.target.value)}
+                onKeyDown={onKeyDown}
+                className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-link-picker-query=""
+              />
+              <ul id={listId} role="listbox" aria-label={title} className="max-h-72 overflow-y-auto" data-link-picker-results={state}>
+                {choices.map((choice, i) => (
+                  <li
+                    key={choice.key}
+                    id={`${id}-opt-${i}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => choose(choice)}
+                    className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
+                    data-link-picker-choice={choice.path}
+                  >
+                    <span className="text-label-sm font-medium">{choice.type === 'folder' ? `${choice.label}/` : choice.label}</span>
+                    <span className="break-all font-mono text-label-sm text-foreground/70">{choice.detail}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-label-sm text-foreground/70" aria-live="polite" data-link-picker-status="">
+                {state === 'error' && errorKey ? t(errorKey) : state === 'ready' && choices.length === 0 ? t('specs.designDocs.picker.none') : mode === 'code' && state === 'idle' ? t('specs.designDocs.picker.typeToSearch') : ''}
+              </p>
+            </>
+          )}
+        </DialogSections>
       </div>
     </dialog>
   )

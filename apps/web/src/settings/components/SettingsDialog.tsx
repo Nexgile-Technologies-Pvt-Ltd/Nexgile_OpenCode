@@ -6,8 +6,12 @@
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
  */
-import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
+
+/** Pages with several dialogs can use the same scroll layout for all of them, including confirmations. */
+export const ScrollDialogBodyContext = createContext(false)
 
 export interface SettingsDialogProps {
   title: ReactNode
@@ -31,6 +35,8 @@ export interface SettingsDialogProps {
 export function SettingsDialog({ title, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const scrollByDefault = useContext(ScrollDialogBodyContext)
+  const scroll = scrollBody ?? scrollByDefault
   const content = (
     <>
       {description && <div id={`${id}-description`} className="flex flex-col gap-2 text-label-sm">{description}</div>}
@@ -43,7 +49,7 @@ export function SettingsDialog({ title, description, children, actions, onClose,
   useLayoutEffect(() => {
     const dialog = ref.current
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (dialog && !dialog.open) dialog.showModal()
+    showDialog(dialog)
     return () => {
       dialog?.close()
       if (opener?.isConnected && document.activeElement !== opener) opener.focus()
@@ -60,7 +66,7 @@ export function SettingsDialog({ title, description, children, actions, onClose,
         event.stopPropagation()
         if (!busy) onClose()
       }}
-      className={`m-auto w-[calc(100vw-2rem)] ${wide === 'xl' ? 'max-w-5xl' : wide === 'lg' ? 'max-w-2xl' : wide ? 'max-w-lg' : 'max-w-md'} rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim`}
+      className={`${DIALOG_SURFACE} ${wide === 'xl' ? 'max-w-5xl' : wide === 'lg' ? 'max-w-2xl' : wide ? 'max-w-lg' : 'max-w-md'} ${scroll ? 'overflow-hidden' : ''}`}
     >
       <form
         noValidate
@@ -69,20 +75,17 @@ export function SettingsDialog({ title, description, children, actions, onClose,
           event.stopPropagation()
           onSubmit?.(event)
         }}
-        className={scrollBody ? 'flex max-h-[calc(100dvh-3rem)] flex-col' : 'flex flex-col gap-4 p-5'}
+        className={scroll ? DIALOG_SCROLL_LAYOUT : 'flex flex-col gap-4 p-5'}
       >
-        <h2 id={`${id}-title`} className={`text-label-lg font-semibold ${scrollBody ? 'shrink-0 border-b border-border p-4 [overflow-wrap:anywhere] sm:px-6 sm:py-5' : ''}`}>{title}</h2>
-        {scrollBody ? (
-          <div
-            role="region"
-            aria-labelledby={`${id}-title`}
-            tabIndex={0}
-            className="overflow-y-auto overscroll-contain p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-6 sm:py-5"
-          >
-            <div className="flex min-w-0 flex-col gap-4">{content}</div>
-          </div>
-        ) : content}
-        <div className={`flex flex-wrap justify-end gap-2 ${scrollBody ? 'shrink-0 border-t border-border bg-sunken px-4 py-3 sm:px-6' : ''}`}>{actions}</div>
+        {scroll ? (
+          <DialogSections titleId={`${id}-title`} title={title} actions={actions}>{content}</DialogSections>
+        ) : (
+          <>
+            <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>
+            {content}
+            <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+          </>
+        )}
       </form>
     </dialog>,
     document.body,

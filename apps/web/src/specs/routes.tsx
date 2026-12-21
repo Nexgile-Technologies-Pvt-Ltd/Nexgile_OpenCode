@@ -8,6 +8,7 @@
  */
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
+import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
@@ -61,13 +62,15 @@ export function SpecsArea({ params }: ShellPageProps) {
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || 'key' in route
   return (
-    <div className="flex min-h-full min-w-0" data-specs-area="">
-      <div className="min-w-0 flex-1">
-        {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-        <SpecsPage route={route} />
+    <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
+      <div className="flex min-h-full min-w-0" data-specs-area="">
+        <div className="min-w-0 flex-1">
+          {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
+          <SpecsPage route={route} />
+        </div>
+        <AgentDrawerHost />
       </div>
-      <AgentDrawerHost />
-    </div>
+    </ScrollDialogBodyContext.Provider>
   )
 }
 

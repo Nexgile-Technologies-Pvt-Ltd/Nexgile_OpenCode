@@ -15,6 +15,7 @@ import { formatList } from '../format'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS, PERSONAL_EXPORTS_PER_DAY, EXPORT_RETENTION_DAYS } from '@nexgile/platform-client'
+import { Download, ShieldCheck, Trash2 } from 'lucide-react'
 import { readCrashConsent, writeCrashConsent } from '../host/crash'
 import { webCrashReporter } from '../host/shell-host'
 import { DangerButton } from '../pages/page-parts'
@@ -23,7 +24,7 @@ import { ExportsSection } from '../privacy/ExportsSection'
 import { ExportsStore } from '../privacy/exports'
 import { deleteAccountProblem } from '../privacy/privacy-errors'
 import { ConfirmByTyping } from '../settings/components/ConfirmByTyping'
-import { SettingsSection } from '../settings/components/SettingsPageHeading'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
@@ -50,17 +51,16 @@ export default function PrivacyTab() {
   )
 
   return (
-    <div className="flex flex-col gap-8" data-privacy-tab="">
-      <SettingsSection id="account-privacy-export" title={t('web.privacy.export.title')}>
-        <p className="text-label-sm text-foreground/70">{t('web.privacy.export.description', { ...every, max: PERSONAL_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })}</p>
+    <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-privacy-tab="">
+      <SettingsCard id="account-privacy-export" title={t('web.privacy.export.title')} subtitle={t('web.privacy.export.description', { ...every, max: PERSONAL_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })} icon={Download}>
         <ExportsSection store={store} startLabel={t('web.privacy.export.action')} name="personal" />
-      </SettingsSection>
-      <SettingsSection id="account-privacy-crash-reports" title={t('web.privacy.crashReports.title')}>
+      </SettingsCard>
+      <SettingsCard id="account-privacy-crash-reports" title={t('web.privacy.crashReports.title')} icon={ShieldCheck}>
         <CrashReportsSwitch />
-      </SettingsSection>
-      <SettingsSection id="account-privacy-delete" title={t('web.privacy.delete.title')} danger>
+      </SettingsCard>
+      <SettingsCard id="account-privacy-delete" title={t('web.privacy.delete.title')} subtitle={t('web.privacy.delete.description', { ...every, days: DELETION_GRACE_DAYS })} icon={Trash2} danger>
         <DeleteAccount />
-      </SettingsSection>
+      </SettingsCard>
     </div>
   )
 }
@@ -107,7 +107,6 @@ function CrashReportsSwitch() {
 /** "Delete account" and its dialog. */
 function DeleteAccount() {
   const { t, i18n } = useTranslation()
-  const every = useEverySpaceWording()
   const { session } = useSession()
   const [open, setOpen] = useState(false)
   const email = session?.user.email ?? null
@@ -115,7 +114,6 @@ function DeleteAccount() {
 
   return (
     <>
-      <p className="text-label-sm text-foreground/70">{t('web.privacy.delete.description', { ...every, days: DELETION_GRACE_DAYS })}</p>
       <div>
         <DangerButton onClick={() => setOpen(true)} disabled={!session}>{t('web.privacy.delete.action')}</DangerButton>
       </div>

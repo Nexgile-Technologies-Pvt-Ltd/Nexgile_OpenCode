@@ -15,6 +15,7 @@ import type { Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { EARS_PATTERNS, type EarsPatternId } from '@nexgile/spec-model/ears'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import type { SpecDocumentContext } from '../editor/registries'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { criteriaPlaceAt, criterionItemText, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
@@ -136,7 +137,7 @@ export function InsertEarsDialog({ place, onInsert, onClose }: InsertEarsDialogP
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
+    showDialog(dialog)
     return () => dialog?.close()
   }, [])
 
@@ -156,59 +157,65 @@ export function InsertEarsDialog({ place, onInsert, onClose }: InsertEarsDialogP
         event.preventDefault()
         onClose()
       }}
-      className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
+      className={`${DIALOG_SURFACE} max-w-xl overflow-hidden`}
       data-insert-ears=""
     >
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4 p-5">
-        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.productDocs.insertEars.title')}</h2>
-        {!place ? (
-          <p className="text-label-sm" data-insert-ears-nowhere="">{t('specs.productDocs.insertEars.nowhere')}</p>
-        ) : (
-          <>
-            <p className="text-label-sm text-foreground/70" data-insert-ears-where={place.number} data-insert-ears-id={place.criterionId}>
-              {isStableRequirementId(place.requirementId)
-                ? t('specs.productDocs.insertEars.whereId', { id: place.criterionId, requirement: place.requirement })
-                : t('specs.productDocs.insertEars.where', { number: place.number, requirement: place.requirement })}
-            </p>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-label-sm font-medium">{t('specs.productDocs.insertEars.pattern')}</legend>
-              {EARS_PATTERNS.map((p) => (
-                <label key={p.id} className="flex cursor-pointer items-start gap-2 rounded-md border border-border p-2 has-[:checked]:border-accent" data-ears-pattern={p.id}>
-                  <input type="radio" name={`${id}-pattern`} value={p.id} checked={pattern === p.id} onChange={() => setPattern(p.id)} className="mt-1" />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-label-sm font-medium">{t(`specs.ears.pattern.${p.id}`)}</span>
-                    <span className="text-label-sm text-foreground/70">{t(`specs.productDocs.insertEars.description.${p.id}`)}</span>
-                    <code className="break-words font-mono text-label-sm text-foreground/70">{p.example}</code>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <div className="flex flex-col gap-2">
-              {partsOf(chosen.id).map((field) => (
-                <div key={field} className="flex flex-col gap-1">
-                  <label htmlFor={`${id}-${field}`} className="text-label-sm font-medium">{t(`specs.productDocs.insertEars.field.${field}`)}</label>
-                  <input
-                    id={`${id}-${field}`}
-                    value={fields[field] ?? ''}
-                    maxLength={500}
-                    onChange={(event) => setFields({ ...fields, [field]: event.target.value })}
-                    className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    data-ears-field={field}
-                  />
-                </div>
-              ))}
-              <p className="text-label-sm text-foreground/70">{t('specs.productDocs.insertEars.emptyParts')}</p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-label-sm font-medium">{t('specs.productDocs.insertEars.preview')}</span>
-              <code className="break-words rounded-md bg-foreground/[0.04] p-2 font-mono text-label-sm" data-insert-ears-preview="">{place.writtenIds ? `- ${criterionItemText(place, text)}` : `${place.number}. ${text}`}</code>
-            </div>
-          </>
-        )}
-        <div className="flex justify-end gap-2">
-          <SecondaryButton onClick={onClose}>{t('specs.productDocs.insertEars.cancel')}</SecondaryButton>
-          {place && <PrimaryButton type="submit" data-insert-ears-submit="">{t('specs.productDocs.insertEars.insert')}</PrimaryButton>}
-        </div>
+      <form noValidate onSubmit={submit} className={DIALOG_SCROLL_LAYOUT}>
+        <DialogSections
+          titleId={`${id}-title`}
+          title={t('specs.productDocs.insertEars.title')}
+          actions={(
+            <>
+              <SecondaryButton onClick={onClose}>{t('specs.productDocs.insertEars.cancel')}</SecondaryButton>
+              {place && <PrimaryButton type="submit" data-insert-ears-submit="">{t('specs.productDocs.insertEars.insert')}</PrimaryButton>}
+            </>
+          )}
+        >
+          {!place ? (
+            <p className="text-label-sm" data-insert-ears-nowhere="">{t('specs.productDocs.insertEars.nowhere')}</p>
+          ) : (
+            <>
+              <p className="text-label-sm text-foreground/70" data-insert-ears-where={place.number} data-insert-ears-id={place.criterionId}>
+                {isStableRequirementId(place.requirementId)
+                  ? t('specs.productDocs.insertEars.whereId', { id: place.criterionId, requirement: place.requirement })
+                  : t('specs.productDocs.insertEars.where', { number: place.number, requirement: place.requirement })}
+              </p>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-label-sm font-medium">{t('specs.productDocs.insertEars.pattern')}</legend>
+                {EARS_PATTERNS.map((p) => (
+                  <label key={p.id} className="flex cursor-pointer items-start gap-2 rounded-md border border-border p-2 has-[:checked]:border-accent" data-ears-pattern={p.id}>
+                    <input type="radio" name={`${id}-pattern`} value={p.id} checked={pattern === p.id} onChange={() => setPattern(p.id)} className="mt-1" />
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-label-sm font-medium">{t(`specs.ears.pattern.${p.id}`)}</span>
+                      <span className="text-label-sm text-foreground/70">{t(`specs.productDocs.insertEars.description.${p.id}`)}</span>
+                      <code className="break-words font-mono text-label-sm text-foreground/70">{p.example}</code>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <div className="flex flex-col gap-2">
+                {partsOf(chosen.id).map((field) => (
+                  <div key={field} className="flex flex-col gap-1">
+                    <label htmlFor={`${id}-${field}`} className="text-label-sm font-medium">{t(`specs.productDocs.insertEars.field.${field}`)}</label>
+                    <input
+                      id={`${id}-${field}`}
+                      value={fields[field] ?? ''}
+                      maxLength={500}
+                      onChange={(event) => setFields({ ...fields, [field]: event.target.value })}
+                      className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      data-ears-field={field}
+                    />
+                  </div>
+                ))}
+                <p className="text-label-sm text-foreground/70">{t('specs.productDocs.insertEars.emptyParts')}</p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-label-sm font-medium">{t('specs.productDocs.insertEars.preview')}</span>
+                <code className="break-words rounded-md bg-foreground/[0.04] p-2 font-mono text-label-sm" data-insert-ears-preview="">{place.writtenIds ? `- ${criterionItemText(place, text)}` : `${place.number}. ${text}`}</code>
+              </div>
+            </>
+          )}
+        </DialogSections>
       </form>
     </dialog>
   )

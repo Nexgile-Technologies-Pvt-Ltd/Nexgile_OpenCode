@@ -28,6 +28,7 @@ import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { lowerCase } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -266,7 +267,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
+    showDialog(dialog)
     return () => dialog?.close()
   }, [])
   /**
@@ -370,81 +371,87 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         event.preventDefault()
         cancel()
       }}
-      className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
+      className={`${DIALOG_SURFACE} max-w-xl overflow-hidden`}
       data-mention-picker={mode}
     >
-      <div className="flex flex-col gap-3 p-5">
-        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{chosen ? t('specs.mentions.picker.headingsLabel') : components ? t('specs.mentions.picker.componentLabel') : t('specs.mentions.picker.label')}</label>
-        <input
-          id={`${id}-q`}
-          role="combobox"
-          aria-expanded={rows.length > 0}
-          aria-controls={listId}
-          aria-activedescendant={rows[active] ? `${id}-opt-${active}` : undefined}
-          autoComplete="off"
-          maxLength={MENTION_LIMITS.queryChars}
-          value={chosen ? '' : q}
-          readOnly={chosen !== null}
-          onChange={event => setQ(event.target.value)}
-          onKeyDown={onKeyDown}
-          className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          data-mention-query=""
-        />
-        <ul id={listId} role="listbox" aria-label={title} className="max-h-80 overflow-y-auto" data-mention-results={chosen ? 'headings' : state}>
-          {rows.map((row, i) => {
-            const previous = rows[i - 1]
-            if (row.type === 'person') {
-              const startsPeople = previous?.type !== 'person'
+      <div className={DIALOG_SCROLL_LAYOUT}>
+        <DialogSections
+          titleId={`${id}-title`}
+          title={title}
+          actions={(
+            <>
+              {chosen && <SecondaryButton onClick={() => setChosen(null)}>{t('specs.mentions.picker.back')}</SecondaryButton>}
+              <SecondaryButton onClick={cancel}>{t('specs.mentions.picker.cancel')}</SecondaryButton>
+            </>
+          )}
+        >
+          <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{chosen ? t('specs.mentions.picker.headingsLabel') : components ? t('specs.mentions.picker.componentLabel') : t('specs.mentions.picker.label')}</label>
+          <input
+            id={`${id}-q`}
+            role="combobox"
+            aria-expanded={rows.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={rows[active] ? `${id}-opt-${active}` : undefined}
+            autoComplete="off"
+            maxLength={MENTION_LIMITS.queryChars}
+            value={chosen ? '' : q}
+            readOnly={chosen !== null}
+            onChange={event => setQ(event.target.value)}
+            onKeyDown={onKeyDown}
+            className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-mention-query=""
+          />
+          <ul id={listId} role="listbox" aria-label={title} className="max-h-80 overflow-y-auto" data-mention-results={chosen ? 'headings' : state}>
+            {rows.map((row, i) => {
+              const previous = rows[i - 1]
+              if (row.type === 'person') {
+                const startsPeople = previous?.type !== 'person'
+                return (
+                  <li
+                    key={`p:${row.person.userId}`}
+                    id={`${id}-opt-${i}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => choose(row)}
+                    className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
+                    data-mention-choice="member"
+                  >
+                    {startsPeople && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group="member">{t('specs.mentions.kind.member')}</span>}
+                    <span className="text-label-sm font-medium">{row.person.name}</span>
+                  </li>
+                )
+              }
+              const kind = row.type === 'target' ? row.target.kind : null
+              const startsGroup = kind !== null && (previous?.type !== 'target' || previous.target.kind !== kind)
+              const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : row.target.kind === 'document' ? row.target.specTitle ? `${row.target.specTitle}: ${row.target.title}` : row.target.title : row.target.title
+              const sk = row.type === 'target' ? statusKey(row.target.kind, row.target.status) : null
+              const detail =
+                row.type !== 'target'
+                  ? ''
+                  : row.target.kind === 'component'
+                    ? [sk ? t(sk) : null, row.target.specTitle ? t('specs.mentions.picker.definedIn', { title: row.target.specTitle }) : null].filter(Boolean).join(' · ')
+                    : [row.target.kind === 'document' || row.target.kind === 'knowledge' ? null : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ')
               return (
                 <li
-                  key={`p:${row.person.userId}`}
+                  key={row.type === 'target' ? `${row.target.kind}:${row.target.ref ?? row.target.documentId}` : `h:${row.heading?.slug ?? ''}`}
                   id={`${id}-opt-${i}`}
                   role="option"
                   aria-selected={i === active}
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => choose(row)}
                   className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
-                  data-mention-choice="member"
+                  data-mention-choice={row.type === 'target' ? row.target.kind : 'heading'}
                 >
-                  {startsPeople && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group="member">{t('specs.mentions.kind.member')}</span>}
-                  <span className="text-label-sm font-medium">{row.person.name}</span>
+                  {startsGroup && kind && !components && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group={kind}>{t(TARGET_KIND_KEYS[kind])}</span>}
+                  <span className="text-label-sm font-medium">{label}</span>
+                  {detail && <span className="text-label-sm text-foreground/70">{detail}</span>}
                 </li>
               )
-            }
-            const kind = row.type === 'target' ? row.target.kind : null
-            const startsGroup = kind !== null && (previous?.type !== 'target' || previous.target.kind !== kind)
-            const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : row.target.kind === 'document' ? row.target.specTitle ? `${row.target.specTitle}: ${row.target.title}` : row.target.title : row.target.title
-            const sk = row.type === 'target' ? statusKey(row.target.kind, row.target.status) : null
-            const detail =
-              row.type !== 'target'
-                ? ''
-                : row.target.kind === 'component'
-                  ? [sk ? t(sk) : null, row.target.specTitle ? t('specs.mentions.picker.definedIn', { title: row.target.specTitle }) : null].filter(Boolean).join(' · ')
-                  : [row.target.kind === 'document' || row.target.kind === 'knowledge' ? null : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ')
-            return (
-              <li
-                key={row.type === 'target' ? `${row.target.kind}:${row.target.ref ?? row.target.documentId}` : `h:${row.heading?.slug ?? ''}`}
-                id={`${id}-opt-${i}`}
-                role="option"
-                aria-selected={i === active}
-                onMouseDown={event => event.preventDefault()}
-                onClick={() => choose(row)}
-                className={`flex cursor-pointer flex-col rounded-md px-2 py-1.5 ${i === active ? 'bg-accent/10' : ''}`}
-                data-mention-choice={row.type === 'target' ? row.target.kind : 'heading'}
-              >
-                {startsGroup && kind && !components && <span className="text-label-sm font-semibold uppercase text-foreground/70" data-mention-group={kind}>{t(TARGET_KIND_KEYS[kind])}</span>}
-                <span className="text-label-sm font-medium">{label}</span>
-                {detail && <span className="text-label-sm text-foreground/70">{detail}</span>}
-              </li>
-            )
-          })}
-        </ul>
-        <p className="text-label-sm text-foreground/70" aria-live="polite" data-mention-status="">{status}</p>
-        <div className="flex justify-end gap-2">
-          {chosen && <SecondaryButton onClick={() => setChosen(null)}>{t('specs.mentions.picker.back')}</SecondaryButton>}
-          <SecondaryButton onClick={cancel}>{t('specs.mentions.picker.cancel')}</SecondaryButton>
-        </div>
+            })}
+          </ul>
+          <p className="text-label-sm text-foreground/70" aria-live="polite" data-mention-status="">{status}</p>
+        </DialogSections>
       </div>
     </dialog>
   )

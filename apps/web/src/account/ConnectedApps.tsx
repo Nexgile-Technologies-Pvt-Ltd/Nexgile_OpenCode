@@ -14,9 +14,12 @@ import { dateTimeFormat } from '../format'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
+import { Plug } from 'lucide-react'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
 import { DangerButton, Notice, SecondaryButton } from '../pages/page-parts'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
+import { ListEmpty } from '../settings/components/SettingsList'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { useEverySpaceWording } from '../shell/space-wording'
@@ -74,67 +77,68 @@ export default function ConnectedApps() {
 
   const grants = state.status === 'ready' ? state.list.grants : []
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-connected-apps="">
-      <h2 id={`${id}-heading`} className="text-label font-semibold">{t('web.oauth.connectedApps.heading')}</h2>
-      <p className="text-label-sm text-foreground/70">{t('web.oauth.connectedApps.intro')}</p>
+    <div data-connected-apps="">
+      <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
 
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
-      {state.status === 'failed' && (
-        <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
-          <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>
-          <SecondaryButton onClick={() => void load()}>{t('web.notifications.retry')}</SecondaryButton>
-        </div>
-      )}
+        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
+        {state.status === 'failed' && (
+          <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
+            <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>
+            <SecondaryButton onClick={() => void load()}>{t('web.notifications.retry')}</SecondaryButton>
+          </div>
+        )}
 
-      {state.status === 'ready' && state.list.endedByLimit.length > 0 && (
-        <Notice tone="info">
-          <span data-connected-apps-ended="">
-            {t('web.oauth.connectedApps.endedByLimit', { apps: endedNames(state.list, i18n.language), max: state.list.limit })}
-          </span>
-        </Notice>
-      )}
+        {state.status === 'ready' && state.list.endedByLimit.length > 0 && (
+          <Notice tone="info">
+            <span data-connected-apps-ended="">
+              {t('web.oauth.connectedApps.endedByLimit', { apps: endedNames(state.list, i18n.language), max: state.list.limit })}
+            </span>
+          </Notice>
+        )}
 
-      {state.status === 'ready' && grants.length === 0 && (
-        <p className="rounded-md border border-border px-4 py-6 text-center text-label-sm text-foreground/70" data-connected-apps-empty="">{t('web.oauth.connectedApps.empty')}</p>
-      )}
+        {state.status === 'ready' && grants.length === 0 && (
+          <div data-connected-apps-empty=""><ListEmpty icon={Plug} title={t('web.oauth.connectedApps.empty')} /></div>
+        )}
 
-      {grants.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby={`${id}-heading`} data-connected-apps-list="">
-          {grants.map(grant => {
-            const origin = clientOriginKey(grant.client)
-            return (
-              <li key={grant.id} className="flex flex-col gap-2 px-4 py-3 text-label-sm md:flex-row md:items-start md:gap-4" data-connected-app={grant.client.id} data-grant={grant.id}>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h3 className="break-words font-medium text-foreground" data-connected-app-name="">{grant.client.name}</h3>
-                  <p className="text-foreground/70" data-connected-app-origin={grant.client.verified ? 'verified' : 'registered'}>{t(origin.key, origin.values)}</p>
-                  <ul className="list-disc pl-5 text-foreground/80" aria-label={t('web.oauth.connectedApps.scopesLabel', { app: grant.client.name })}>
-                    {grant.scopes.map(scope => (
-                      <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
-                    ))}
-                  </ul>
-                  <p className="text-foreground/60">
-                    {t('web.oauth.connectedApps.dates', { connected: day(grant.createdAt), lastUsed: day(grant.lastUsedAt) })}
-                  </p>
-                  {grant.lastClientInfo?.userAgent && (
-                    <p className="break-all text-foreground/60" data-connected-app-agent="">{t('web.oauth.connectedApps.lastSeenAs', { agent: grant.lastClientInfo.userAgent })}</p>
-                  )}
-                </div>
-                <SecondaryButton
-                  onClick={() => {
-                    setProblem(null)
-                    setRevoking(grant)
-                  }}
-                  aria-label={t('web.oauth.connectedApps.revokeOf', { app: grant.client.name })}
-                  className="self-start"
-                  data-connected-app-revoke=""
-                >
-                  {t('web.oauth.connectedApps.revoke')}
-                </SecondaryButton>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+        {grants.length > 0 && (
+          <ul className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-heading`} data-connected-apps-list="">
+            {grants.map(grant => {
+              const origin = clientOriginKey(grant.client)
+              return (
+                <li key={grant.id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken p-4 text-label-sm md:flex-row md:items-start md:gap-4" data-connected-app={grant.client.id} data-grant={grant.id}>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <h3 className="text-label font-semibold wrap-anywhere text-foreground" data-connected-app-name="">{grant.client.name}</h3>
+                    <p className="text-foreground/70" data-connected-app-origin={grant.client.verified ? 'verified' : 'registered'}>{t(origin.key, origin.values)}</p>
+                    <ul className="list-disc pl-5 text-foreground/80" aria-label={t('web.oauth.connectedApps.scopesLabel', { app: grant.client.name })}>
+                      {grant.scopes.map(scope => (
+                        <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
+                      ))}
+                    </ul>
+                    <p className="text-foreground/60">
+                      {t('web.oauth.connectedApps.dates', { connected: day(grant.createdAt), lastUsed: day(grant.lastUsedAt) })}
+                    </p>
+                    {grant.lastClientInfo?.userAgent && (
+                      <p className="break-all text-foreground/60" data-connected-app-agent="">{t('web.oauth.connectedApps.lastSeenAs', { agent: grant.lastClientInfo.userAgent })}</p>
+                    )}
+                  </div>
+                  <SecondaryButton
+                    onClick={() => {
+                      setProblem(null)
+                      setRevoking(grant)
+                    }}
+                    aria-label={t('web.oauth.connectedApps.revokeOf', { app: grant.client.name })}
+                    className="self-start"
+                    data-connected-app-revoke=""
+                  >
+                    {t('web.oauth.connectedApps.revoke')}
+                  </SecondaryButton>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+      </SettingsCard>
 
       {revoking && (
         <SettingsDialog
@@ -156,6 +160,6 @@ export default function ConnectedApps() {
           {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
         </SettingsDialog>
       )}
-    </section>
+    </div>
   )
 }

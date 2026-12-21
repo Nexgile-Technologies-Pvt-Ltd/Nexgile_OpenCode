@@ -10,6 +10,8 @@ import { dateTimeFormat } from '../format'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
+import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-react'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { nameProps } from '../shell/display'
 import { isHandledBySession, requestIdOf } from '../shell/errors'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -115,24 +117,26 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
     <Column wide>
       {!embedded && <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.account.title')}</h1>}
 
-      <section aria-labelledby="account-profile" className="flex flex-col gap-3">
-        <h2 id="account-profile" className="text-label font-semibold">{t('web.account.profile.heading')}</h2>
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-label-sm">
-          <dt className="text-foreground/60">{t('web.account.profile.name')}</dt>
-          <dd className="min-w-0 truncate" data-account-name="">{user?.displayName ? <span {...nameProps(user.displayName)} /> : <span className="text-foreground/60">{t('web.account.profile.noName')}</span>}</dd>
-          <dt className="text-foreground/60">{t('web.account.profile.email')}</dt>
-          <dd className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 truncate" data-account-email="">{user?.email ?? t('web.account.profile.noEmail')}</span>
-            {user?.email && (
-              <span className={`rounded px-1.5 py-0.5 text-label-sm ${user.emailVerified ? 'border border-border text-foreground' : 'border border-destructive/40 text-destructive'}`} data-email-verified={user.emailVerified ? 'true' : 'false'}>
-                {user.emailVerified ? t('web.account.profile.verified') : t('web.account.profile.notVerified')}
-              </span>
-            )}
-          </dd>
-        </dl>
-        {/* keyed by the name: a name that changed elsewhere (another tab, the account server) starts the form again */}
-        <div className="max-w-sm">
-          <NameForm key={user?.displayName ?? ''} initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
+      <SettingsCard id="account-profile" title={t('web.account.profile.heading')} icon={UserRound}>
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
+          <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 rounded-lg border border-border bg-sunken p-3 text-label-sm sm:p-4">
+            <dt className="text-muted-foreground">{t('web.account.profile.name')}</dt>
+            <dd className="min-w-0 font-medium wrap-anywhere" data-account-name="">{user?.displayName ? <span {...nameProps(user.displayName)} /> : <span className="text-muted-foreground">{t('web.account.profile.noName')}</span>}</dd>
+            <dt className="text-muted-foreground">{t('web.account.profile.email')}</dt>
+            <dd className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="min-w-0 wrap-anywhere" data-account-email="">{user?.email ?? t('web.account.profile.noEmail')}</span>
+              {user?.email && (
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-medium ${user.emailVerified ? 'bg-accent-tint text-accent' : 'bg-destructive-tint text-destructive'}`} data-email-verified={user.emailVerified ? 'true' : 'false'}>
+                  {user.emailVerified && <Check aria-hidden="true" className="size-3" />}
+                  {user.emailVerified ? t('web.account.profile.verified') : t('web.account.profile.notVerified')}
+                </span>
+              )}
+            </dd>
+          </dl>
+          {/* keyed by the name: a name that changed elsewhere (another tab, the account server) starts the form again */}
+          <div className="min-w-0">
+            <NameForm key={user?.displayName ?? ''} initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
+          </div>
         </div>
         {accountUrl && (
           <p className="text-label-sm text-foreground/70">
@@ -140,10 +144,9 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             <a href={accountUrl} rel="noopener noreferrer" className="text-accent underline-offset-4 hover:underline">{t('web.account.profile.accountLink')}</a>
           </p>
         )}
-      </section>
+      </SettingsCard>
 
-      <section aria-labelledby="account-sessions" className="flex flex-col gap-3">
-        <h2 id="account-sessions" className="text-label font-semibold">{t('web.account.sessions.heading')}</h2>
+      <SettingsCard id="account-sessions" title={t('web.account.sessions.heading')} icon={MonitorSmartphone}>
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
         {sessions.status === 'failed' && (
@@ -153,20 +156,21 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
           </div>
         )}
         {sessions.status === 'done' && (
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('web.account.sessions.heading')} data-sessions="">
+          <ul className="flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label={t('web.account.sessions.heading')} data-sessions="">
             {items.map(item => {
               const agent = summariseUserAgent(item.userAgent)
               const device = agent.browser && agent.os
                 ? t('web.account.sessions.browserOn', { browser: agent.browser, os: agent.os })
                 : agent.browser ?? agent.os ?? t('web.account.sessions.unknownDevice')
               return (
-                <li key={item.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between" data-session-id={item.id} data-current={item.current ? 'true' : undefined}>
+                <li key={item.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3 data-[current=true]:bg-accent-tint/60 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-4" data-session-id={item.id} data-current={item.current ? 'true' : undefined}>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-muted-foreground"><Monitor aria-hidden="true" className="size-4" /></span>
                   <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
                     <span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                       {device}
-                      {item.current && <span className="rounded bg-accent/10 px-1.5 py-0.5 text-label-sm text-accent">{t('web.account.sessions.thisSession')}</span>}
+                      {item.current && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{t('web.account.sessions.thisSession')}</span>}
                     </span>
-                    <span className="text-foreground/60">
+                    <span className="wrap-anywhere text-muted-foreground">
                       {t('web.account.sessions.signedIn', { when: when(item.createdAt) })}
                       {' · '}
                       {t('web.account.sessions.lastSeen', { when: when(item.lastSeenAt) })}
@@ -174,7 +178,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
                     </span>
                   </div>
                   {!item.current && (
-                    <SecondaryButton onClick={() => void revoke(item)} disabled={busy !== null} className="self-start sm:self-auto">
+                    <SecondaryButton onClick={() => void revoke(item)} disabled={busy !== null} className="col-start-2 justify-self-start sm:col-start-3 sm:justify-self-end">
                       {t('web.account.sessions.revoke')}
                     </SecondaryButton>
                   )}
@@ -196,19 +200,16 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             <SecondaryButton ref={othersRef} onClick={() => setConfirming(true)} disabled={busy !== null}>{t('web.account.sessions.revokeOthers')}</SecondaryButton>
           </div>
         )}
-      </section>
+      </SettingsCard>
 
-      <section aria-labelledby="account-sign-out" className="flex flex-col gap-2">
-        <h2 id="account-sign-out" className="text-label font-semibold">{t('web.signOut.heading')}</h2>
-        <div>
-          <DangerButton onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>
-        </div>
-      </section>
+      <SettingsCard id="account-sign-out" title={t('web.signOut.heading')} icon={LogOut} action={<DangerButton onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>}>
+        {null}
+      </SettingsCard>
     </Column>
   )
 }
 
 /** The page's sections inside the account layout's column. */
 function EmbeddedColumn({ children }: { children: ReactNode; wide?: boolean }) {
-  return <div className="flex flex-col gap-4">{children}</div>
+  return <div className="flex min-w-0 flex-col gap-4 sm:gap-6">{children}</div>
 }

@@ -14,9 +14,11 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
+import { Bell, Monitor } from 'lucide-react'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
@@ -86,42 +88,41 @@ export default function NotificationPreferencesTab() {
   const change = (info: NotificationTypeInfo, channel: PreferenceChannel, enabled: boolean) => store.set({ orgId, type: info.type, channel, enabled }, info)
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-preferences="">
-      <h2 id={`${id}-heading`} className="text-label font-semibold">{t('web.notifications.preferences.heading')}</h2>
-      <p className="text-label-sm text-foreground/70">{t('web.notifications.preferences.intro', every)}</p>
+    <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
+      <SettingsCard id={`${id}-heading`} title={t('web.notifications.preferences.heading')} subtitle={t('web.notifications.preferences.intro', every)} icon={Bell}>
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <label className="flex min-w-0 max-w-full flex-col gap-1.5">
+            <span className="text-label-sm font-medium">{t('web.notifications.preferences.scope')}</span>
+            <select
+              value={orgId ?? EVERY_ORG}
+              onChange={event => setScope(event.target.value)}
+              data-preferences-scope=""
+              className="min-h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <option value={EVERY_ORG}>{t('web.notifications.inbox.allOrganisations', every)}</option>
+              {memberships.map(m => (
+                <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
+              ))}
+            </select>
+          </label>
+          <span role="status" className="text-label-sm font-medium text-accent" data-preferences-saved={saved ? '' : undefined}>
+            {saved ? t('web.notifications.preferences.saved') : ''}
+          </span>
+        </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-label-sm font-medium">{t('web.notifications.preferences.scope')}</span>
-          <select
-            value={orgId ?? EVERY_ORG}
-            onChange={event => setScope(event.target.value)}
-            data-preferences-scope=""
-            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <option value={EVERY_ORG}>{t('web.notifications.inbox.allOrganisations', every)}</option>
-            {memberships.map(m => (
-              <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
-            ))}
-          </select>
-        </label>
-        <span role="status" className="min-h-5 text-label-sm text-foreground/70" data-preferences-saved={saved ? '' : undefined}>
-          {saved ? t('web.notifications.preferences.saved') : ''}
-        </span>
-      </div>
-
-      {orgId && snap.status === 'ready' && (
-        hasOwnRows(snap.rows, orgId) ? (
-          <div className="flex flex-wrap items-center gap-3 text-label-sm" data-preferences-own="">
-            <span className="text-foreground/70">{t('web.notifications.preferences.ownSettings', { ...spaceWording(scoped), org: orgName })}</span>
-            <SecondaryButton onClick={() => void store.reset(orgId)} disabled={snap.resetting || snap.saving > 0} data-preferences-reset="">
-              {t('web.notifications.preferences.reset')}
-            </SecondaryButton>
-          </div>
-        ) : (
-          <p className="text-label-sm text-foreground/70" data-preferences-inherits="">{t('web.notifications.preferences.inherits', every)}</p>
-        )
-      )}
+        {orgId && snap.status === 'ready' && (
+          hasOwnRows(snap.rows, orgId) ? (
+            <div className="flex flex-wrap items-center gap-3 text-label-sm" data-preferences-own="">
+              <span className="text-muted-foreground">{t('web.notifications.preferences.ownSettings', { ...spaceWording(scoped), org: orgName })}</span>
+              <SecondaryButton onClick={() => void store.reset(orgId)} disabled={snap.resetting || snap.saving > 0} data-preferences-reset="">
+                {t('web.notifications.preferences.reset')}
+              </SecondaryButton>
+            </div>
+          ) : (
+            <p className="text-label-sm text-muted-foreground" data-preferences-inherits="">{t('web.notifications.preferences.inherits', every)}</p>
+          )
+        )}
+      </SettingsCard>
 
       {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
       {snap.status === 'error' && (
@@ -136,12 +137,12 @@ export default function NotificationPreferencesTab() {
       {snap.status === 'ready' &&
         groups.map(group => (
           // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
-          <div key={group.category} className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-${group.category}`} tabIndex={0}>
-            <table className="w-full border-collapse text-left text-label-sm" data-preferences-category={group.category}>
-              <caption id={`${id}-${group.category}`} className="pb-2 text-left text-label-sm font-semibold">{t(`web.notifications.categories.${group.category}`, wording)}</caption>
+          <div key={group.category} className="relative overflow-x-auto rounded-lg border border-border bg-raised shadow-lift-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" role="region" aria-labelledby={`${id}-${group.category}`} tabIndex={0}>
+            <table className="w-full border-collapse text-start text-label-sm" data-preferences-category={group.category}>
+              <caption id={`${id}-${group.category}`} className="border-b border-border px-3 py-3 text-start text-label-lg font-semibold sm:px-5">{t(`web.notifications.categories.${group.category}`, wording)}</caption>
               <thead>
-                <tr className="border-b border-border text-foreground/70">
-                  <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.notifications.preferences.type')}</th>
+                <tr className="border-b border-border bg-sunken text-muted-foreground">
+                  <th scope="col" className="px-3 py-2 text-start font-medium sm:px-5">{t('web.notifications.preferences.type')}</th>
                   <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.inApp')}</th>
                   <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.email')}</th>
                 </tr>
@@ -152,10 +153,10 @@ export default function NotificationPreferencesTab() {
                   const inApp = switchValue(snap.rows, orgId, info, 'in_app')
                   const email = switchValue(snap.rows, orgId, info, 'email')
                   return (
-                    <tr key={info.type} className="border-b border-border/60 align-top" data-preferences-type={info.type}>
-                      <th scope="row" className="py-2 pr-3 font-normal">
+                    <tr key={info.type} className="border-b border-border/60 align-top last:border-0" data-preferences-type={info.type}>
+                      <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
-                        <span className="block text-foreground/70">{t(descriptionKeyOf(info.type), wording)}</span>
+                        <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
                         {email.locked && <span className="block text-foreground/60" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
@@ -187,7 +188,7 @@ export default function NotificationPreferencesTab() {
         ))}
 
       <BrowserNotificationsSection />
-    </section>
+    </div>
   )
 }
 
@@ -220,22 +221,22 @@ function BrowserNotificationsSection() {
   }
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2 border-t border-border pt-4" data-browser-notifications={permission}>
-      <h3 id={`${id}-heading`} className="text-label-sm font-semibold">{t('web.notifications.preferences.browser.heading')}</h3>
-      <p className="text-label-sm text-foreground/70">{t('web.notifications.preferences.browser.intro')}</p>
-      {permission === 'unsupported' && <p className="text-label-sm text-foreground/70">{t('web.notifications.unsupported')}</p>}
-      {permission === 'denied' && <p className="text-label-sm text-foreground/70" data-browser-notifications-blocked="">{t('web.notifications.blocked')}</p>}
-      {permission === 'default' && (
-        <div>
-          <SecondaryButton onClick={() => void turnOn()} data-browser-notifications-on="">{t('web.notifications.preferences.browser.turnOn')}</SecondaryButton>
-        </div>
-      )}
-      {permission === 'granted' && enabled !== null && (
-        <div className="flex items-center gap-3">
-          <Switch name="browser" checked={enabled} label={t('web.notifications.preferences.browser.switch')} onChange={next => void setSwitch(next)} />
-          <span className="text-label-sm" aria-hidden="true">{t('web.notifications.preferences.browser.switch')}</span>
-        </div>
-      )}
-    </section>
+    <div data-browser-notifications={permission}>
+      <SettingsCard id={`${id}-heading`} title={t('web.notifications.preferences.browser.heading')} subtitle={t('web.notifications.preferences.browser.intro')} icon={Monitor}>
+        {permission === 'unsupported' && <p className="text-label-sm text-foreground/70">{t('web.notifications.unsupported')}</p>}
+        {permission === 'denied' && <p className="text-label-sm text-foreground/70" data-browser-notifications-blocked="">{t('web.notifications.blocked')}</p>}
+        {permission === 'default' && (
+          <div>
+            <SecondaryButton onClick={() => void turnOn()} data-browser-notifications-on="">{t('web.notifications.preferences.browser.turnOn')}</SecondaryButton>
+          </div>
+        )}
+        {permission === 'granted' && enabled !== null && (
+          <div className="flex items-center gap-3">
+            <Switch name="browser" checked={enabled} label={t('web.notifications.preferences.browser.switch')} onChange={next => void setSwitch(next)} />
+            <span className="text-label-sm" aria-hidden="true">{t('web.notifications.preferences.browser.switch')}</span>
+          </div>
+        )}
+      </SettingsCard>
+    </div>
   )
 }
