@@ -776,6 +776,20 @@ describe("the report's size and retention", () => {
     expect(fits).toHaveLength(1)
   })
 
+  test('C4: 160 requirements with 960 vague criteria (over 1,000 findings): the 202 keeps what fits as stored, with truncated, never a 500', async () => {
+    const reqs = Array.from({ length: 160 }, (_, i) => `### Requirement ${i + 1}: Thing ${i + 1}\n\n**User Story:** As a user, I want thing ${i + 1}, so that it works.\n\n#### Acceptance Criteria\n\n${Array.from({ length: 6 }, (_, k) => `${k + 1}. The system should maybe handle item ${i}-${k} quickly and appropriately etc.`).join('\n')}\n`).join('\n')
+    const spec = await newSpec({ markdown: { requirements: `# Requirements Document\n\n## Introduction\n\nMany things.\n\n## Requirements\n\n${reqs}` } })
+    const res = await create(P.editor, { kind: 'analyze_requirements', specId: spec.specId })
+    expect(res.status, res.text).toBe(202)
+    const report = res.body.job.result
+    expect(report.truncated).toBeGreaterThan(0)
+    expect(report.deterministic.findings.length + report.truncated).toBe(1000)
+    expect(report.counts.deterministic).toBeGreaterThan(1000)
+    const [row] = await w.t.admin<{ bytes: number }[]>`select octet_length(result::text) as bytes from agent_jobs where id = ${res.body.job.id}`
+    expect(row!.bytes).toBeLessThanOrEqual(262_144)
+    await cancelActive()
+  })
+
   test(`reports of jobs that ended more than ${RESULT_RETENTION_DAYS} days ago are cleared to their kind and counts; newer ones are kept; proposals stay`, async () => {
     const s = await newSpec()
     const its = await newItems(s.specId, 1, { prefix: 'Retained' })

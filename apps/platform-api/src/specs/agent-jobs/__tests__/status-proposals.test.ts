@@ -10,7 +10,7 @@ import { analyzeRequirements, type AnalyzeJobFinding, type RequirementsAnalysis 
 import type { WorkItemRow } from '../../work-items/records.ts'
 import { DETERMINISTIC_FINDINGS_MAX, deterministicReport, rewritesToSuggestions } from '../kinds/analyze.ts'
 import { checkItemOf, proposalEvidence } from '../kinds/check.ts'
-import { fitReport, REPORT_MAX_BYTES, reportBytes } from '../kinds/report.ts'
+import { fitReport, jsonbTextBytes, REPORT_MAX_BYTES, reportBytes } from '../kinds/report.ts'
 import { acceptNote, decisionStep, shownState } from '../status-proposals.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
@@ -134,6 +134,27 @@ describe('fitReport (C4)', () => {
     expect(out.deterministic.findings[0]!.id).toBe('F0')
     // the input is not changed
     expect(r.deterministic.findings).toHaveLength(1000)
+  })
+
+  test("the size is jsonb's printed text, as the column's check measures it: \", \" between items and \": \" after keys", () => {
+    // what PostgreSQL 16 prints for these values (select '<json>'::jsonb::text)
+    expect(jsonbTextBytes({ a: [1, 2], b: { c: 'x' } })).toBe('{"a": [1, 2], "b": {"c": "x"}}'.length)
+    expect(jsonbTextBytes({})).toBe(2)
+    expect(jsonbTextBytes([])).toBe(2)
+    expect(jsonbTextBytes({ a: undefined, b: null, c: 'é' })).toBe(Buffer.byteLength('{"b": null, "c": "é"}', 'utf8'))
+    expect(jsonbTextBytes(['a\n"q"', true, 1.5])).toBe('["a\\n\\"q\\"", true, 1.5]'.length)
+  })
+
+  test("a report JSON.stringify puts under the cap but jsonb prints over it is cut too (1,000 findings of 160 requirements: 249 KB, stored 263 KB)", () => {
+    const reqs = Array.from({ length: 160 }, (_, i) => `### Requirement ${i + 1}: Thing ${i + 1}\n\n**User Story:** As a user, I want thing ${i + 1}, so that it works.\n\n#### Acceptance Criteria\n\n${Array.from({ length: 6 }, (_, k) => `${k + 1}. The system should maybe handle item ${i}-${k} quickly and appropriately etc.`).join('\n')}\n`).join('\n')
+    const report = deterministicReport(analyzeRequirements(`# Requirements Document\n\n## Introduction\n\nMany things.\n\n## Requirements\n\n${reqs}`))
+    expect(Buffer.byteLength(JSON.stringify(report), 'utf8')).toBeLessThan(REPORT_MAX_BYTES)
+    expect(reportBytes(report)).toBeGreaterThan(262_144)
+    const out = fitReport(report) as { deterministic: { findings: unknown[] }; counts: { deterministic: number }; truncated: number }
+    expect(reportBytes(out)).toBeLessThanOrEqual(REPORT_MAX_BYTES)
+    expect(out.truncated).toBeGreaterThan(0)
+    expect(out.deterministic.findings.length + out.truncated).toBe(DETERMINISTIC_FINDINGS_MAX)
+    expect(out.counts.deterministic).toBeGreaterThan(DETERMINISTIC_FINDINGS_MAX)
   })
 
   test('a report too large with no findings to cut is returned with truncated 0 (the column check refuses it)', () => {
