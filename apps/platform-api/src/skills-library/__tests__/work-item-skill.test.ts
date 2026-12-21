@@ -43,7 +43,7 @@ describe('nexgile-work-item asks the Specs MCP server only for what it has', () 
   it('every tool it names is a tool of the server, and it names the ones its steps need', () => {
     const named = [...new Set([...allText().matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((n) => /^(get|list|read|search|update|link|add|suggest|comment|submit|view)_/.test(n))
     for (const name of named) expect(SPECS_MCP_TOOL_NAMES as string[]).toContain(name)
-    for (const needed of ['get_work_item', 'read_spec_document', 'list_document_comments', 'search_knowledge', 'read_knowledge_file', 'update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change', 'list_work_items']) {
+    for (const needed of ['get_work_item', 'read_spec_document', 'list_document_comments', 'read_shared_chats', 'search_knowledge', 'read_knowledge_file', 'update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change', 'list_work_items']) {
       expect(named).toContain(needed)
     }
   })

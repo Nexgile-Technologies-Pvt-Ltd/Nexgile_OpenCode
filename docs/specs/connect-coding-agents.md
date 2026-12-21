@@ -468,7 +468,7 @@ item the way we want it done (CAG-2). Asked to work on an item, the agent:
 1. reads it with `get_work_item`, then the team's **Agent operating guide** (the knowledge note of that name, found
    with `search_knowledge` and read with `read_knowledge_file`; the project's before the organisation's), then what
    the item links: spec documents (`read_spec_document`), their open comment threads (`list_document_comments`) and
-   knowledge files;
+   knowledge files, and the Ask the agent chats people shared on the item (`read_shared_chats`);
 2. claims it with `update_work_item_status` (In progress);
 3. writes `plan.md`, `checklist.md`, `context.md` and `review-log.md` in `.nexgile/work/<KEY>/` at the top of the
    repository, and keeps the checklist ticked, so a later session goes on where the last one stopped;

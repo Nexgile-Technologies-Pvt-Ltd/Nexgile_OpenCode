@@ -9,6 +9,7 @@ answer with `isError` and a `code`; read it and act on it as below.
 | `get_work_item` | 1, 3 | The item: brief, criteria, dependencies, links, its `context` (linked documents, knowledge files, feedback), spec documents, repositories, `version` |
 | `read_spec_document` | 2 | A spec document's Markdown, in pages (`offset`, `truncated`): those of `spec.documents` and of `context` |
 | `list_document_comments` | 2 | The open comment threads of a document |
+| `read_shared_chats` | 2 | The Ask the agent chats people shared on the item, as one transcript in pages (`cursor`, `next`) |
 | `search_knowledge`, `read_knowledge_file` | 2 | The team's knowledge files: the Agent operating guide first, then handbooks, policies, notes |
 | `update_work_item_status` | 3, 9, stuck | In progress, In review, Blocked (with a `note`) |
 | `add_comment` | 2, 5, 8 | A question or a note on the item, in Markdown, at most 4,000 characters |
@@ -30,5 +31,6 @@ answer with `isError` and a `code`; read it and act on it as below.
 | `secret_found` | The text looks like it holds a credential, and was not saved. Take the credential out and send it again. |
 | `forbidden` | The sign-in may not do this (read only, or the person's role). Tell the person. |
 | `request_id_reused` | The `requestId` was used for another change: make a new one for this step. |
+| `feature_disabled` | From `read_shared_chats`: sharing chats is turned off in this organisation. Go on without them. |
 | `rate_limited`, `timeout`, `unavailable` | Wait a little and call again with the same `requestId`. |
 | `invalid_input` | An argument is wrong: `details.issues` says which. From `link_pull_request`, an address that is not a github.com pull request: put it in a comment instead. |

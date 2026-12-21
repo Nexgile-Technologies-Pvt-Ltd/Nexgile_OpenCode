@@ -67,6 +67,7 @@ why, after the text: `- [ ] Check: bun test (fails: the fixture server needs Doc
 - Item <KEY>, version <version>
 - <document kind> of <spec>, revision <revision>: <what matters in it>
 - Comment thread on <document>: <the decision>
+- Chat <title> shared by <name>: <what was decided>
 - Knowledge file <name>, version <version>: <what matters in it>
 - Code: <paths>, and the repository's instructions in <file>
 
@@ -100,3 +101,6 @@ Findings:
 
 ...
 ```
+
+`<commit>` is the last commit the round read, written once when the round is done. Commits made after it, such as the
+one that adds this log, do not change it: never amend the line to name them.
