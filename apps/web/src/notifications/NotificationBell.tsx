@@ -11,6 +11,8 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
+import { ArrowRight, CheckCheck, Inbox } from 'lucide-react'
+import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from '../shell/header-menu'
 import { navigateShell } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
@@ -63,12 +65,12 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
   const button =
     variant === 'topbar'
       ? 'relative flex size-7 items-center justify-center rounded-md text-foreground/70 hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent titlebar-no-drag'
-      : 'relative flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:size-9'
+      : 'relative flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-accent-tint data-[state=open]:text-accent sm:size-9'
 
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger className={button} aria-label={t('web.notifications.bell.label', { count })} data-notification-bell="" data-unread={count}>
+        <DropdownMenuTrigger autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={t('web.notifications.bell.label', { count })} data-notification-bell="" data-unread={count}>
           <BellIcon />
           {badge && (
             <span aria-hidden="true" data-notification-badge="" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[10px] font-semibold leading-4 text-on-accent">
@@ -76,43 +78,61 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
             </span>
           )}
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end" minWidth="min-w-72" className="w-[min(24rem,calc(100vw-2rem))] whitespace-normal" data-notification-menu="">
-          <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm font-semibold text-foreground">{t('web.notifications.bell.heading')}</DropdownMenuPrimitive.Label>
-          {inbox.status === 'error' && items.length === 0 && <p className="px-2 py-2 text-label-sm text-foreground/60">{t('web.notifications.error.load')}</p>}
-          {inbox.status !== 'error' && inbox.status !== 'ready' && <p className="px-2 py-2 text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
-          {inbox.status === 'ready' && items.length === 0 && <p className="px-2 py-2 text-label-sm text-foreground/60" data-notification-empty="">{t('web.notifications.empty')}</p>}
-          {items.map(item => {
-            const subject = subjectOf(item.payload)
-            const when = relativeTime(item.createdAt, now, i18n.language || 'en')
-            const unread = item.readAt === null
-            return (
-              <StyledDropdownMenuItem
-                key={item.id}
-                onSelect={() => openItem(item, store)}
-                data-notification-item={item.id}
-                data-unread={unread ? '' : undefined}
-                data-has-link={itemLink(item) ? '' : undefined}
-                className="items-start py-1.5"
-              >
-                <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`text-label-sm ${unread ? 'font-semibold' : ''}`}>
-                    {t(titleKeyOf(item.type), wordingOfSpace(memberships, item.orgId))}
-                    {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
-                  </span>
-                  {subject && <span className="truncate text-label-sm text-foreground/70" data-notification-subject="">{subject}</span>}
-                  {when && <span className="text-label-sm text-foreground/50">{when}</span>}
-                </span>
-              </StyledDropdownMenuItem>
-            )
-          })}
-          <StyledDropdownMenuSeparator />
-          <StyledDropdownMenuItem disabled={count === 0} onSelect={() => void inbox.markAllRead()} data-notification-mark-all="">
-            {t('web.notifications.markAllRead')}
-          </StyledDropdownMenuItem>
-          <StyledDropdownMenuItem onSelect={() => navigateShell('/inbox')} data-notification-open-inbox="">
-            {t('web.notifications.bell.openInbox')}
-          </StyledDropdownMenuItem>
+        <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-[22rem] whitespace-normal`} data-notification-menu="">
+          <DropdownMenuPrimitive.Label className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2.5 pt-1.5 pb-2.5 text-label font-semibold text-foreground">
+            <span>{t('web.notifications.bell.heading')}</span>
+            {count > 0 && <span className="rounded-md bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.notifications.bell.announce', { count })}</span>}
+          </DropdownMenuPrimitive.Label>
+          {inbox.status === 'error' && items.length === 0 && <p className="rounded-xl bg-sunken px-3 py-4 text-center text-label-sm text-muted-foreground">{t('web.notifications.error.load')}</p>}
+          {inbox.status !== 'error' && inbox.status !== 'ready' && <p className="rounded-xl bg-sunken px-3 py-4 text-center text-label-sm text-muted-foreground">{t('web.notifications.loading')}</p>}
+          {inbox.status === 'ready' && items.length === 0 && (
+            <div className="flex shrink-0 flex-col items-center gap-2.5 rounded-xl bg-sunken px-3 py-5 text-center" data-notification-empty="">
+              <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-accent-tint text-accent">
+                <Inbox className="size-4" />
+              </span>
+              <p className="text-label-sm font-medium text-muted-foreground">{t('web.notifications.empty')}</p>
+            </div>
+          )}
+          {items.length > 0 && (
+            <DropdownMenuPrimitive.Group className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+              {items.map(item => {
+                const subject = subjectOf(item.payload)
+                const when = relativeTime(item.createdAt, now, i18n.language || 'en')
+                const unread = item.readAt === null
+                return (
+                  <StyledDropdownMenuItem
+                    key={item.id}
+                    onSelect={() => openItem(item, store)}
+                    data-notification-item={item.id}
+                    data-unread={unread ? '' : undefined}
+                    data-has-link={itemLink(item) ? '' : undefined}
+                    className="mb-1 items-start gap-2.5 rounded-lg px-2.5 py-2 last:mb-0 data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[unread]:bg-accent-tint data-[unread]:data-[highlighted]:inset-ring-accent"
+                  >
+                    <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
+                      <span className={`text-label-sm ${unread ? 'font-semibold' : 'font-medium'}`}>
+                        {t(titleKeyOf(item.type), wordingOfSpace(memberships, item.orgId))}
+                        {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
+                      </span>
+                      {subject && <span className="truncate text-label-sm text-muted-foreground" title={subject} data-notification-subject="">{subject}</span>}
+                      {when && <span className="text-caption text-muted-foreground">{when}</span>}
+                    </span>
+                  </StyledDropdownMenuItem>
+                )
+              })}
+            </DropdownMenuPrimitive.Group>
+          )}
+          <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
+          <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-1">
+            <StyledDropdownMenuItem className={`${HEADER_MENU_ACTION} group/mark gap-1.5 wrap-anywhere`} disabled={count === 0} onSelect={() => void inbox.markAllRead()} data-notification-mark-all="">
+              <CheckCheck aria-hidden="true" className="text-muted-foreground group-data-[disabled]/mark:text-disabled" />
+              {t('web.notifications.markAllRead')}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem className={`${HEADER_MENU_ACTION} max-w-36 gap-1.5 bg-accent-tint text-accent wrap-anywhere hover:bg-accent-tint-strong focus:bg-accent-tint-strong`} onSelect={() => navigateShell('/inbox')} data-notification-open-inbox="">
+              {t('web.notifications.bell.openInbox')}
+              <ArrowRight aria-hidden="true" className="size-3.5 text-current rtl:rotate-180" />
+            </StyledDropdownMenuItem>
+          </div>
         </StyledDropdownMenuContent>
       </DropdownMenu>
       <span role="status" aria-live="polite" className="sr-only" data-notification-announce="">

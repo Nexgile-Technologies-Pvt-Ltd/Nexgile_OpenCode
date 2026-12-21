@@ -12,14 +12,23 @@
  */
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { useTranslation } from 'react-i18next'
-import { CircleHelp } from 'lucide-react'
+import { Activity, BookOpen, CircleHelp, ExternalLink, Mail, MessageCircle, ShieldCheck } from 'lucide-react'
 import { webRelease } from '../host/methods/update-info'
 import { useBetaAllowlist } from './beta'
+import { HEADER_MENU_ACTION, HEADER_MENU_PANEL } from './header-menu'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
 import { lastRequestId } from './last-request-id'
 import { reportProblemHref, routeIds, type ReportContext } from './report-problem'
 import { orgBySlug, sessionStore } from './session'
 import { wordingOfSpace } from './space-wording'
+
+const HELP_ICONS = {
+  documentation: BookOpen,
+  status: Activity,
+  report: Mail,
+  feedback: MessageCircle,
+  legal: ShieldCheck,
+} as const satisfies Record<HelpLink['id'], typeof BookOpen>
 
 /** What the draft holds when the menu opens: the current page's ids, the last request id, the browser and the build. */
 function currentReportContext(): ReportContext {
@@ -37,10 +46,15 @@ function HelpMenuItem({ link }: { link: HelpLink }) {
   const mail = link.href.startsWith('mailto:')
   const context = currentReportContext()
   const href = link.id === 'report' ? reportProblemHref(link.href, context, (key, values) => t(key, { ...values, ...wordingOfSpace(sessionStore.snapshot().session?.memberships, context.orgId) })) ?? link.href : link.href
+  const Icon = HELP_ICONS[link.id]
   return (
-    <StyledDropdownMenuItem asChild>
+    <StyledDropdownMenuItem asChild className={HEADER_MENU_ACTION}>
       <a href={href} {...(mail ? {} : { target: '_blank', rel: 'noopener noreferrer' })} data-help-link={link.id}>
-        {t(link.labelKey)}
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground">
+          <Icon className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{t(link.labelKey)}</span>
+        {!mail && <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />}
       </a>
     </StyledDropdownMenuItem>
   )
@@ -57,17 +71,18 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
     // controls inside it are an axe violation (aria-hidden-focus). The keyboard behaviour is the same.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
+        autoMirrorHoverToOpen={false}
         aria-label={label}
         title={label}
         data-help-menu=""
         // The ids of its items, so a test can tell which build it runs against without opening the menu
         data-help-links={links.map((link) => link.id).join(' ')}
-        className="inline-flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:h-9 sm:w-auto sm:px-2.5"
+        className="inline-flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-accent-tint data-[state=open]:text-accent sm:h-9 sm:w-auto sm:px-2.5"
       >
         <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
         <span className="hidden sm:inline">{label}</span>
       </DropdownMenuTrigger>
-      <StyledDropdownMenuContent align="end" minWidth="min-w-48">
+      <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-60 gap-1`}>
         {links.map((link) => <HelpMenuItem key={link.id} link={link} />)}
       </StyledDropdownMenuContent>
     </DropdownMenu>

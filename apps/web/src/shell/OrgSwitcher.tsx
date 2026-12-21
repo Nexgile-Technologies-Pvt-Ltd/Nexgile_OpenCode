@@ -16,8 +16,9 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
-import { Building2, ChevronDown, UserRound } from 'lucide-react'
-import { nameProps, shortName } from './display'
+import { Building2, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, UserRound, UserRoundPlus } from 'lucide-react'
+import { shortName } from './display'
+import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './header-menu'
 import { orgSwitchPath, switcherOrg } from './org-switch'
 import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
@@ -30,6 +31,27 @@ const ROLE_KEYS = {
   editor: 'web.orgs.role.editor',
   viewer: 'web.orgs.role.viewer',
 } as const
+
+function SpaceMenuItem({ space, label, detail }: { space: Membership; label: string; detail: string }) {
+  const Icon = space.personal ? UserRound : Building2
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      value={space.orgId}
+      data-org-slug={space.slug}
+      data-personal-space={space.personal ? '' : undefined}
+      className="group/space relative flex min-h-10 cursor-default items-center gap-2 rounded-lg py-1.5 ps-2 pe-8 text-label outline-hidden select-none data-[highlighted]:bg-fill-hover data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[state=checked]:bg-accent-tint data-[state=checked]:data-[highlighted]:inset-ring-accent"
+    >
+      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground group-data-[state=checked]/space:bg-background group-data-[state=checked]/space:text-accent">
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium" title={label}>{shortName(label, 40)}</span>
+      <span className="max-w-[45%] truncate rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground" title={detail}>{detail}</span>
+      <DropdownMenuPrimitive.ItemIndicator aria-hidden="true" className="absolute end-2.5 text-accent">
+        <Check className="size-4" />
+      </DropdownMenuPrimitive.ItemIndicator>
+    </DropdownMenuPrimitive.RadioItem>
+  )
+}
 
 export function useRoleLabel(): (role: Membership['role']) => string {
   const { t } = useTranslation()
@@ -52,19 +74,14 @@ export function OrgSwitcher() {
   const label = current ? shortName(currentName, 40) : t('web.orgs.switcher.choose')
   const role = current && !current.personal ? roleLabel(current.role) : null
   const SpaceIcon = current?.personal ? UserRound : Building2
-  const itemClass = 'relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md pl-7 pr-3 text-label outline-hidden select-none hover:bg-fill-hover focus:bg-fill-hover'
-  const check = (
-    <span className="absolute left-2 flex w-4 justify-center" aria-hidden="true">
-      <DropdownMenuPrimitive.ItemIndicator>✓</DropdownMenuPrimitive.ItemIndicator>
-    </span>
-  )
   return (
     // WEB-12: the organisations, a navigation landmark of the shell's header
     // On narrow screens the text truncates before the arrow or its button disappears.
     <nav aria-label={t('web.a11y.organisations')} className="min-w-8 sm:min-w-14">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
-          className="flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-fill-hover sm:h-9 sm:gap-2 sm:px-2.5"
+          autoMirrorHoverToOpen={false}
+          className="group/switcher flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent/30 data-[state=open]:bg-accent-tint sm:h-9 sm:gap-2 sm:px-2.5"
           aria-label={!current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
           title={current ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
           data-org-switcher=""
@@ -74,54 +91,69 @@ export function OrgSwitcher() {
             <span className="font-semibold">{label}</span>
             {role && <span className="hidden text-muted-foreground sm:inline">{` · ${role}`}</span>}
           </span>
-          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-data-[state=open]/switcher:rotate-180 group-data-[state=open]/switcher:text-accent motion-safe:transition-transform" />
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end" minWidth="min-w-56" className="max-w-[min(22rem,calc(100vw-2rem))]">
+        <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-72`}>
           {/* The person, before the places: their own name is not an organisation's (ADR 0014) */}
-          <DropdownMenuPrimitive.Label className="flex flex-col px-2 pt-1.5 pb-1" data-signed-in-as="">
-            <span className="sr-only">{t('web.orgs.switcher.signedInAs')}</span>
-            {user.displayName && <span className="truncate text-label font-semibold text-foreground" {...nameProps(user.displayName, 40)} />}
-            <span className="truncate text-label-sm text-foreground/60">{user.email}</span>
+          <DropdownMenuPrimitive.Label className="flex shrink-0 items-center gap-2.5 rounded-xl bg-sunken p-2.5" data-signed-in-as="">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-tint text-accent">
+              <UserRound className="size-4" />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="sr-only">{t('web.orgs.switcher.signedInAs')}</span>
+              {user.displayName && <span className="truncate text-label font-semibold text-foreground" title={user.displayName}>{shortName(user.displayName, 40)}</span>}
+              <span className="truncate text-label-sm text-muted-foreground" title={user.email ?? undefined}>{user.email}</span>
+            </span>
           </DropdownMenuPrimitive.Label>
-          <StyledDropdownMenuSeparator />
+          <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
           {memberships.length > 0 && (
             <>
-              <DropdownMenuPrimitive.RadioGroup value={current?.orgId ?? ''} onValueChange={orgId => {
-                const org = memberships.find(m => m.orgId === orgId)
-                if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
-              }}
+              <DropdownMenuPrimitive.RadioGroup
+                className="grid gap-1"
+                value={current?.orgId ?? ''}
+                onValueChange={orgId => {
+                  const org = memberships.find(m => m.orgId === orgId)
+                  if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
+                }}
               >
                 {personal && (
-                  <DropdownMenuPrimitive.RadioItem key={personal.orgId} value={personal.orgId} data-org-slug={personal.slug} data-personal-space="" className={itemClass}>
-                    {check}
-                    <span className="min-w-0 flex-1 truncate">{spaceName(personal, t)}</span>
-                    <span className="text-label-sm text-foreground/60">{t(PERSONAL_SPACE_ONLY_YOU_KEY)}</span>
-                  </DropdownMenuPrimitive.RadioItem>
+                  <SpaceMenuItem space={personal} label={spaceName(personal, t)} detail={t(PERSONAL_SPACE_ONLY_YOU_KEY)} />
                 )}
                 {organisations.length > 0 && (
-                  <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm text-foreground/60">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
+                  <DropdownMenuPrimitive.Label className="px-2.5 pt-1 pb-1.5 text-caption font-semibold text-muted-foreground">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
                 )}
                 {organisations.map(org => (
-                  <DropdownMenuPrimitive.RadioItem key={org.orgId} value={org.orgId} data-org-slug={org.slug} className={itemClass}>
-                    {check}
-                    <span className="min-w-0 flex-1 truncate" {...nameProps(org.name, 40)} />
-                    <span className="text-label-sm text-foreground/60">{roleLabel(org.role)}</span>
-                  </DropdownMenuPrimitive.RadioItem>
+                  <SpaceMenuItem key={org.orgId} space={org} label={org.name} detail={roleLabel(org.role)} />
                 ))}
               </DropdownMenuPrimitive.RadioGroup>
-              <StyledDropdownMenuSeparator />
+              <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
             </>
           )}
           {current && (
-            <StyledDropdownMenuItem onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
+              <Settings2 aria-hidden="true" />
               {t('web.orgs.switcher.settings')}
             </StyledDropdownMenuItem>
           )}
-          {!personal && <StyledDropdownMenuItem onSelect={() => navigateShell('/welcome')} data-start-personal="">{t('web.orgs.switcher.startPersonal')}</StyledDropdownMenuItem>}
-          <StyledDropdownMenuItem onSelect={() => navigateShell('/orgs/new')}>{t('web.orgs.switcher.create')}</StyledDropdownMenuItem>
-          <StyledDropdownMenuItem onSelect={() => navigateShell('/account')}>{t('web.orgs.switcher.account')}</StyledDropdownMenuItem>
-          <StyledDropdownMenuSeparator />
-          <StyledDropdownMenuItem onSelect={() => void sessionStore.signOut()}>{t('web.signOut.action')}</StyledDropdownMenuItem>
+          {!personal && (
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/welcome')} data-start-personal="">
+              <UserRoundPlus aria-hidden="true" />
+              {t('web.orgs.switcher.startPersonal')}
+            </StyledDropdownMenuItem>
+          )}
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new')}>
+            <Plus aria-hidden="true" />
+            {t('web.orgs.switcher.create')}
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/account')}>
+            <CircleUserRound aria-hidden="true" />
+            {t('web.orgs.switcher.account')}
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} variant="destructive" onSelect={() => void sessionStore.signOut()}>
+            <LogOut aria-hidden="true" />
+            {t('web.signOut.action')}
+          </StyledDropdownMenuItem>
         </StyledDropdownMenuContent>
       </DropdownMenu>
     </nav>
