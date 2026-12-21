@@ -18,7 +18,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderGit2, Github, Settings2, type LucideIcon } from 'lucide-react'
+import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -89,17 +89,17 @@ function InstallationPicker({ installations, current, onPick }: { installations:
   const { t } = useTranslation()
   const id = useId()
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="min-w-0">
       <legend id={id} className="mb-1 text-label-sm font-medium">{t('cloud.newWorkspace.installation.label')}</legend>
       <div className="flex flex-wrap gap-2">
         {installations.map(inst => (
           <label
             key={inst.id}
-              className={`flex max-w-full cursor-pointer flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${current === inst.id ? 'border-accent bg-accent-tint' : 'border-border hover:bg-sunken'}`}
+            className={`flex min-h-11 max-w-full cursor-pointer flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${current === inst.id ? 'border-accent/40 bg-accent-tint' : 'border-border bg-background hover:bg-sunken'}`}
           >
             <input type="radio" name={`${id}-installation`} value={inst.id} checked={current === inst.id} onChange={() => onPick(inst.id)} className="sr-only" />
-            <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-foreground/10 text-caption font-semibold">{accountInitials(inst.accountLogin)}</span>
-              <span className="font-mono [overflow-wrap:anywhere]" {...nameProps(inst.accountLogin)} />
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/10 text-caption font-semibold">{accountInitials(inst.accountLogin)}</span>
+            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" {...nameProps(inst.accountLogin)} />
             {inst.suspended && <span className="text-destructive">{t('cloud.github.suspended')}</span>}
           </label>
         ))}
@@ -125,16 +125,19 @@ function RepositoryList({
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('cloud.newWorkspace.search.label')}</label>
-        <input
-          id={`${id}-search`}
-          type="search"
-          value={snap.query}
-          maxLength={100}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={event => browser.search(event.target.value)}
-          className={`${FIELD_SIZE} border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-        />
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            id={`${id}-search`}
+            type="search"
+            value={snap.query}
+            maxLength={100}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={event => browser.search(event.target.value)}
+            className={`${FIELD_SIZE} border bg-background ps-10 pe-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+          />
+        </div>
       </div>
       {selection.full && <p id={`${id}-max`} className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.maxRepositories', { max: WORKSPACE_REPOSITORIES_MAX })}</p>}
       {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.loading')}</p>}
@@ -149,24 +152,29 @@ function RepositoryList({
         <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t('cloud.newWorkspace.repositories.none')}</p>
       )}
       {snap.items.length > 0 && (
-        <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-lg border border-border" data-repository-list>
+        <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-xl border border-border bg-background" data-repository-list>
           <span id={`${id}-list`} className="sr-only">{t('cloud.newWorkspace.repositories.listLabel')}</span>
           {snap.items.map((repo) => {
             const locked = selection.locked(repo.id)
             const checked = selection.has(repo.id)
             return (
-              <label key={repo.id} className={`flex min-h-11 shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-label-sm last:border-b-0 ${checked ? 'bg-accent-tint' : ''} ${locked ? 'opacity-60' : 'cursor-pointer hover:bg-sunken'}`}>
+              <label key={repo.id} className={`flex min-h-12 shrink-0 items-center gap-3 border-b border-border px-3 py-2.5 text-label-sm last:border-b-0 sm:px-4 ${checked ? 'cursor-pointer bg-accent-tint' : locked ? 'opacity-60' : 'cursor-pointer hover:bg-sunken'}`}>
                 <input
                   type="checkbox"
-                  className="size-4 shrink-0 accent-accent-solid"
+                  className="size-4 shrink-0 accent-accent-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   checked={checked}
                   disabled={locked}
                   aria-describedby={locked ? `${id}-max` : undefined}
                   data-typeahead={repo.fullName.slice(repo.fullName.indexOf('/') + 1).toLowerCase()}
                   onChange={() => onToggle(repo)}
                 />
-                <span className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
-                {repo.private && <span className="max-w-24 text-muted-foreground [overflow-wrap:anywhere]">{t('cloud.newWorkspace.repositories.private')}</span>}
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
+                {repo.private && (
+                  <span className="inline-flex max-w-24 items-center gap-1 rounded-md bg-sunken px-2 py-0.5 text-caption text-secondary [overflow-wrap:anywhere]">
+                    <LockKeyhole aria-hidden="true" className="size-3 shrink-0" />
+                    {t('cloud.newWorkspace.repositories.private')}
+                  </span>
+                )}
               </label>
             )
           })}
@@ -184,22 +192,42 @@ function RepositoryList({
 
 function ChosenList({ selection, onRemove }: { selection: RepositorySelection; onRemove(repo: Repository): void }) {
   const { t } = useTranslation()
-  if (selection.size === 0) return <p className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.chosen.none')}</p>
+  const heading = useId()
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-sunken p-3">
-      <p className="text-label-sm font-medium">{t('cloud.newWorkspace.chosen.title', { chosen: selection.size, max: WORKSPACE_REPOSITORIES_MAX })}</p>
-      <ol className="flex flex-col gap-1" data-chosen>
-        {selection.items.map((repo, index) => (
-          <li key={repo.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
-            <span className="min-w-0 font-mono [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
-            {index === 0 && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-accent">{t('cloud.newWorkspace.chosen.main')}</span>}
-            <button type="button" className="min-h-8 rounded text-accent underline underline-offset-2" onClick={() => onRemove(repo)} aria-label={t('cloud.newWorkspace.chosen.remove', { name: repo.fullName })}>
-              {t('cloud.newWorkspace.chosen.removeShort')}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <section aria-labelledby={heading} className="grid min-w-0 gap-3 rounded-xl border border-border bg-sunken p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={heading} className="text-label font-semibold">{t('cloud.newWorkspace.chosen.heading')}</h3>
+        <p role="status" className="rounded-md border border-border bg-raised px-2 py-0.5 text-caption font-medium text-secondary tabular-nums">
+          {t('cloud.newWorkspace.chosen.count', { chosen: selection.size, max: WORKSPACE_REPOSITORIES_MAX })}
+        </p>
+      </div>
+      {selection.size === 0 ? (
+        <p className="text-label-sm text-secondary">{t('cloud.newWorkspace.chosen.none')}</p>
+      ) : (
+        <>
+          <ol className="divide-y divide-border rounded-lg border border-border bg-raised" data-chosen>
+            {selection.items.map((repo, index) => (
+              <li key={repo.id} className="flex min-h-12 items-center gap-2 p-1.5 ps-3 text-label-sm">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                  <span className="min-w-0 font-medium [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
+                  {index === 0 && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('cloud.newWorkspace.chosen.main')}</span>}
+                </div>
+                <button
+                  type="button"
+                  className="grid size-11 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+                  onClick={() => onRemove(repo)}
+                  aria-label={t('cloud.newWorkspace.chosen.remove', { name: repo.fullName })}
+                  title={t('cloud.newWorkspace.chosen.removeShort')}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="text-label-sm text-secondary">{t('cloud.newWorkspace.chosen.hint')}</p>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -387,27 +415,36 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
               )}
               {installations && installations.length > 0 && (
                 <>
-                  <InstallationPicker
-                    installations={installations}
-                    current={current}
-                    onPick={(next) => {
-                      setCurrent(next)
-                      void browser.selectInstallation(next, installations.find(i => i.id === next)?.createdAt)
-                    }}
-                  />
+                  <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-b border-border pb-4">
+                    <InstallationPicker
+                      installations={installations}
+                      current={current}
+                      onPick={(next) => {
+                        setCurrent(next)
+                        void browser.selectInstallation(next, installations.find(i => i.id === next)?.createdAt)
+                      }}
+                    />
+                    {mayInstall && (
+                      <div className="flex flex-wrap items-start gap-2">
+                        <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />
+                        <SecondaryButton className={`${ACTION_SIZE} gap-2`} onClick={() => void refreshList()}>
+                          <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                          {t('cloud.newWorkspace.refresh.label')}
+                        </SecondaryButton>
+                      </div>
+                    )}
+                  </div>
                   {currentInstallation?.suspended && (
                     <Notice>
                       {t('cloud.newWorkspace.installations.suspended', { account: currentInstallation.accountLogin })}{' '}
                       {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
                     </Notice>
                   )}
-                  <div className="flex flex-wrap items-start gap-2">
-                    {mayInstall && <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />}
-                    {mayInstall && <SecondaryButton className={ACTION_SIZE} onClick={() => void refreshList()}>{t('cloud.newWorkspace.refresh.label')}</SecondaryButton>}
-                  </div>
                   {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <Notice>{t(syncNote.key, syncNote.values)}</Notice>)}
-                  <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
-                  <ChosenList selection={selection} onRemove={toggle} />
+                  <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
+                    <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
+                    <ChosenList selection={selection} onRemove={toggle} />
+                  </div>
                   {problem?.field === 'repositories' && <Notice>{t(problem.key)}</Notice>}
                 </>
               )}

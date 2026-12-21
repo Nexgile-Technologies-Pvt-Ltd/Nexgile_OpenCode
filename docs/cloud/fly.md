@@ -437,14 +437,14 @@ platform-api does not start while either bucket does not answer.
 
 platform-api sends mail through `PLATFORM_SMTP_URL`, and a code by email is staging's only way to sign in.
 
-Mail goes out through the Microsoft 365 mailbox `notifications@nexgile.com`, the owner's choice: `smtp.office365.com`,
-port 587, STARTTLS, signed in as the mailbox. Three things have to hold together:
+Staging is configured to send mail as `notifications@nxgyle.ai` through Microsoft 365 at `smtp.office365.com`,
+port 587, with STARTTLS. Three things have to hold together:
 
 - `PLATFORM_SMTP_URL` is `smtp://<mailbox>:<password>@smtp.office365.com:587?requireTLS=true`, with the mailbox and the
   password percent-encoded. Build it with a script from a file the mailbox's owner fills, and set it with
   `fly secrets import`: the password is never typed into a terminal, a chat or a log.
-- `PLATFORM_EMAIL_FROM` in `fly.toml` names that mailbox, because Microsoft 365 refuses a sender the mailbox may not
-  send as. Mail from staging therefore comes from `Nexgile Staging <notifications@nexgile.com>`.
+- `PLATFORM_EMAIL_FROM` in `fly.toml` is `Nexgile Staging <notifications@nxgyle.ai>`. The mailbox configured in
+  `PLATFORM_SMTP_URL` must have permission to send as that address.
 - Authenticated SMTP is allowed for the mailbox in Microsoft 365. A changed password, or a tenant policy that
   switches authenticated SMTP off, stops every sign-in code: the secret has to follow a password change at once.
 

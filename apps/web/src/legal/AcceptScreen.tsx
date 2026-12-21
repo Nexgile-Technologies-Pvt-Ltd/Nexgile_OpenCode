@@ -11,8 +11,9 @@
  *   and asks for the checkbox again.
  * - Sign out works without accepting.
  */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ExternalLink, FileCheck2, FileText, LoaderCircle } from 'lucide-react'
 import type { LegalRequirement } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -27,7 +28,6 @@ type Load = { status: 'loading' } | { status: 'ready'; required: LegalRequiremen
 export default function AcceptScreen() {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
-  const checkboxId = useId()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
@@ -71,12 +71,20 @@ export default function AcceptScreen() {
   }
 
   return (
-    <LegalAction>
-      <div className="flex flex-col gap-2" data-legal-accept="">
+    <LegalAction className="my-2 sm:my-6">
+      <header className="flex flex-col gap-2.5" data-legal-accept="">
+        <span aria-hidden="true" className="mb-1 grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent">
+          <FileCheck2 className="size-5" strokeWidth={1.75} />
+        </span>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.legal.accept.title')}</h1>
-        <p className="text-label leading-relaxed text-secondary">{t('web.legal.accept.body')}</p>
-      </div>
-      {load.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.legal.accept.loading')}</p>}
+        <p className="max-w-xl text-label leading-relaxed text-secondary">{t('web.legal.accept.body')}</p>
+      </header>
+      {load.status === 'loading' && (
+        <p role="status" className="flex min-h-20 items-center justify-center gap-2 rounded-xl border border-border bg-sunken px-4 text-center text-label-sm text-secondary">
+          <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />
+          {t('web.legal.accept.loading')}
+        </p>
+      )}
       {load.status === 'failed' && (
         <>
           <Notice>{t('web.legal.accept.loadFailed')}</Notice>
@@ -93,30 +101,40 @@ export default function AcceptScreen() {
             void accept()
           }}
         >
-          <ul className="divide-y divide-border rounded-md border border-border bg-background text-label">
+          <ul className="overflow-hidden rounded-xl border border-border bg-background text-label divide-y divide-border">
             {load.required.map((item) => (
-              <li key={item.document} className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-3">
-                <a href={item.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline underline-offset-4">
+              <li key={item.document} className="relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 hover:bg-fill-hover focus-within:bg-fill-hover sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-4">
+                <span aria-hidden="true" className="col-start-1 row-span-2 row-start-1 grid size-9 place-items-center rounded-lg bg-sunken text-accent sm:row-span-1">
+                  <FileText className="size-4" strokeWidth={1.75} />
+                </span>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="col-start-2 row-start-1 w-fit font-semibold text-accent underline decoration-accent/35 underline-offset-4 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                >
                   {t(LEGAL_LINK_LABELS[item.document])}
                 </a>
-                <span className="text-label-sm text-tertiary">{t('web.legal.accept.version', { date: formatLegalDate(item.version, i18n.language) })}</span>
+                <span className="col-start-2 row-start-2 text-label-sm text-secondary sm:col-start-3 sm:row-start-1">
+                  {t('web.legal.accept.version', { date: formatLegalDate(item.version, i18n.language) })}
+                </span>
+                <ExternalLink aria-hidden="true" className="col-start-3 row-span-2 row-start-1 size-4 text-tertiary sm:col-start-4 sm:row-span-1" />
               </li>
             ))}
           </ul>
           {problem && <Notice>{t(problem === 'outdated' ? 'web.legal.accept.outdated' : 'web.legal.accept.failed')}</Notice>}
-          <div className="flex items-start gap-2">
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-sunken px-3 py-3 text-label-sm font-medium has-[:checked]:border-accent/40">
             <input
-              id={checkboxId}
               type="checkbox"
               checked={checked}
               onChange={(event) => setChecked(event.target.checked)}
-              className="mt-0.5 size-4 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="mt-0.5 size-4 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             />
-            <label htmlFor={checkboxId} className="text-label-sm">{t('web.legal.accept.checkbox')}</label>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <PrimaryButton type="submit" disabled={!checked || sending}>{t('web.legal.accept.submit')}</PrimaryButton>
-            <SecondaryButton onClick={() => void sessionStore.signOut()}>{t('web.legal.accept.signOut')}</SecondaryButton>
+            <span>{t('web.legal.accept.checkbox')}</span>
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+            <PrimaryButton type="submit" className="rounded-lg font-semibold" disabled={!checked || sending}>{t('web.legal.accept.submit')}</PrimaryButton>
+            <SecondaryButton className="rounded-lg" onClick={() => void sessionStore.signOut()}>{t('web.legal.accept.signOut')}</SecondaryButton>
           </div>
         </form>
       )}

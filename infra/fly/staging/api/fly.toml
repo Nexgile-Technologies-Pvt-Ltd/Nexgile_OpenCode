@@ -30,8 +30,8 @@ kill_timeout = "35s"
   # The Worker sets X-Forwarded-For to the caller's address alone; Fly.io's proxy then appends two entries, the
   # address it saw (Cloudflare's) and its own. So the caller is the third from the right (measured, docs/cloud/fly.md).
   PLATFORM_TRUST_PROXY_HOPS = "3"
-  # the Microsoft 365 mailbox that PLATFORM_SMTP_URL signs in as: Microsoft 365 refuses any other sender
-  PLATFORM_EMAIL_FROM = "Nexgile Staging <notifications@nexgile.com>"
+  # The Microsoft 365 account in PLATFORM_SMTP_URL must be allowed to send as this address.
+  PLATFORM_EMAIL_FROM = "Nexgile Staging <notifications@nxgyle.ai>"
   # at most this many workspaces run at once: each is two Machines, billed while they run
   PLATFORM_MAX_RUNNING_RUNNERS = "4"
   # The internal listener on the Machine's private-network address (fly-local-6pn is that address in every
