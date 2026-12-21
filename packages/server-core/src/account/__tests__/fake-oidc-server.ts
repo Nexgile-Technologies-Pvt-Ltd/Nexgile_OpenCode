@@ -15,6 +15,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
+import { pickerPage } from './dev-sign-in.ts'
 
 export interface FakeOidcUser {
   sub: string
@@ -93,10 +94,6 @@ function token(): string {
 
 const EMAIL = /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-}
-
 function sameSecret(a: string, b: string): boolean {
   const ha = createHash('sha256').update(a).digest()
   const hb = createHash('sha256').update(b).digest()
@@ -115,22 +112,6 @@ function basicCredentials(header: string | undefined): [string, string] | null {
   } catch {
     return null
   }
-}
-
-function pickerPage(params: URLSearchParams, people: readonly FakeOidcPerson[]): string {
-  const hidden = [...params.entries()]
-    .filter(([name]) => name !== 'login_hint')
-    .map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`)
-    .join('')
-  const buttons = people
-    .map((p) => `<li><button type="submit" name="login_hint" value="${escapeHtml(p.email)}">${escapeHtml(p.name ?? p.email)} <small>${escapeHtml(p.email)}</small></button></li>`)
-    .join('')
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Development sign-in</title>
-<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}ul{list-style:none;padding:0}li{margin:.4rem 0}button{width:100%;text-align:left;padding:.6rem;font-size:1rem}small{color:#555;margin-left:.5rem}</style></head>
-<body><h1>Development sign-in</h1><p>Pick a person. There is no password: this provider exists only on development machines.</p>
-<form method="get" action="/authorize">${hidden}<ul>${buttons}</ul></form>
-<form method="get" action="/authorize">${hidden}<label>Someone else: <input type="email" name="login_hint" required maxlength="320" placeholder="name@example.test"></label> <button type="submit">Sign in</button></form>
-</body></html>`
 }
 
 export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promise<FakeOidcServer> {
