@@ -124,7 +124,7 @@ export default function ApiTokensPage() {
   const create = (body: CreateTokenBody) => platform.call('orgs.apiTokens.create', { params: { orgId: org.orgId }, body: { ...body, role: tokenRole } })
 
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.apiTokens.title')}>{t('web.settings.apiTokens.description')}</SettingsPageHeading>
 
       <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex gap-1 border-b border-border">

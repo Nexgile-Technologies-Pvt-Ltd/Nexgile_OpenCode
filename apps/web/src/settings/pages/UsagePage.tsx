@@ -53,7 +53,7 @@ export default function UsagePage() {
   const org = useCurrentOrg()
   const meters = roleAllows(org.role, 'usage.read')
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}</SettingsPageHeading>
       <PlanBlock />
       {meters && <MetersSection />}

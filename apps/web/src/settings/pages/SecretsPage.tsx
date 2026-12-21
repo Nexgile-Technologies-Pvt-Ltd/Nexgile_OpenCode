@@ -45,7 +45,7 @@ export default function SecretsPage({ scope = ORG_SCOPE, onWorkspaceGone }: Secr
   const { t } = useTranslation()
   if (scope.kind === 'workspace') return <SecretsPanel scope={scope} onWorkspaceGone={onWorkspaceGone} />
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.secrets.title')}>{t('web.settings.secrets.description')}</SettingsPageHeading>
       <SecretsPanel scope={scope} />
     </SettingsColumn>

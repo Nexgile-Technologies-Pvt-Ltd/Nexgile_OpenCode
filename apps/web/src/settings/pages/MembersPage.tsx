@@ -10,8 +10,10 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { InvitableRole, InvitationSummary, Member, OrgRole } from '@nexgile/platform-client'
+import { ChevronDown, LogOut, Mail, MailOpen, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
+import { accountInitials } from '../../cloud/agents/new-workspace'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -22,7 +24,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsCard } from '../components/SettingsCard'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
@@ -36,6 +39,25 @@ const ROLE_HELP_KEYS: Record<InvitableRole, string> = {
 }
 
 const INVITE_HASH = '#invite'
+
+const ROLE_TONES: Record<OrgRole, string> = {
+  owner: 'bg-accent-tint text-accent',
+  admin: 'bg-info-tint text-info',
+  editor: 'bg-success-tint text-success',
+  viewer: 'bg-fill-selected text-secondary',
+}
+
+function ListCount({ count, more }: { count: number; more: boolean }) {
+  return <span className="ml-2 inline-flex rounded-full bg-fill-selected px-2 py-0.5 text-caption font-medium tabular-nums text-secondary">{count}{more && '+'}</span>
+}
+
+// Keep native table navigation and stack each row's controls below the identity on small screens.
+const TABLE_LAYOUT = [
+  '[&_thead]:bg-sunken [&_th]:py-2.5 [&_tbody_tr:hover]:bg-fill-hover lg:[&_td]:py-3',
+  'max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto]',
+  'max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:px-0 max-lg:[&_td]:py-1',
+  'max-lg:[&_td:first-child]:col-span-full max-lg:[&_td:first-child]:pb-2',
+].join(' ')
 
 type Dialog =
   | { kind: 'invite' }
@@ -55,6 +77,8 @@ export default function MembersPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
   const [askedInvite, setAskedInvite] = useState(() => !inviter && window.location.hash === INVITE_HASH)
 
   const [members, memberList] = usePagedList<Member>(`members:${org.orgId}`, cursor =>
@@ -122,57 +146,77 @@ export default function MembersPage() {
     return member.displayName || member.email || t('web.settings.members.unnamed')
   }
 
-  const showEmail = members.items.some(m => typeof m.email === 'string')
   const locale = i18n.language || 'en'
+  const searchLabel = t(inviter ? 'web.settings.members.search' : 'web.settings.members.searchName')
+  const needle = query.trim().toLowerCase()
+  const filtered = members.items.filter(m =>
+    (!roleFilter || m.role === roleFilter) &&
+    (!needle || displayName(m).toLowerCase().includes(needle) || m.email?.toLowerCase().includes(needle)),
+  )
+
+  function roleBadge(role: OrgRole) {
+    return <span className={`inline-flex rounded-full px-3 py-1 text-label-sm font-medium ${ROLE_TONES[role]}`}>{roleLabel(role)}</span>
+  }
 
   const memberColumns: Column<Member>[] = [
     {
       key: 'name',
       header: t('web.settings.members.columnName'),
       cell: m => (
-        <div className="flex min-w-0 flex-col">
-          <span className="break-words font-medium" data-member-name="">
-            {displayName(m)}
-            {m.userId === userId && <span className="font-normal text-foreground/60"> {t('web.settings.members.you')}</span>}
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-tint text-label-sm font-semibold text-accent">
+            {accountInitials(displayName(m))}
           </span>
-          {m.email && <span className="break-all text-foreground/60 md:hidden">{m.email}</span>}
+          <div className="min-w-0">
+            <span className="font-medium [overflow-wrap:anywhere]" data-member-name="">
+              {displayName(m)}
+              {m.userId === userId && <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>}
+            </span>
+            {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
+          </div>
         </div>
       ),
     },
-    ...(showEmail ? [{ key: 'email', header: t('web.settings.members.columnEmail'), wideOnly: true, className: 'break-all', cell: (m: Member) => m.email ?? '' }] : []),
     {
       key: 'role',
       header: t('web.settings.members.columnRole'),
       cell: (m) => {
         const controls = memberRowControls(org.role, userId, m)
-        if (controls.roleOptions.length === 0) return <span data-member-role={m.role}>{roleLabel(m.role)}</span>
+        if (controls.roleOptions.length === 0) return <span data-member-role={m.role}>{roleBadge(m.role)}</span>
         return (
-          <select
-            value={m.role}
-            data-member-role={m.role}
-            aria-label={t('web.settings.members.roleOf', { name: displayName(m) })}
-            disabled={changing !== null}
-            onChange={event => void changeRole(m, event.target.value as OrgRole)}
-            className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
-          >
-            {controls.roleOptions.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
-          </select>
+          <div className={`relative inline-flex items-center rounded-full ${ROLE_TONES[m.role]}`}>
+            <select
+              value={m.role}
+              data-member-role={m.role}
+              aria-label={t('web.settings.members.roleOf', { name: displayName(m) })}
+              disabled={changing !== null}
+              onChange={event => void changeRole(m, event.target.value as OrgRole)}
+              className="h-8 cursor-pointer appearance-none rounded-full bg-transparent pl-3 pr-8 text-label-sm font-medium hover:bg-fill-hover disabled:cursor-wait"
+            >
+              {controls.roleOptions.map(role => <option className="bg-floating text-foreground" key={role} value={role}>{roleLabel(role)}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 size-3.5" />
+          </div>
         )
       },
     },
-    { key: 'joined', header: t('web.settings.members.columnJoined'), wideOnly: true, cell: m => formatDate(m.joinedAt, locale) ?? '' },
+    { key: 'joined', header: t('web.settings.members.columnJoined'), className: 'hidden whitespace-nowrap text-tertiary lg:table-cell', cell: m => formatDate(m.joinedAt, locale) ?? '' },
     {
       key: 'actions',
-      header: <span className="sr-only">{t('web.settings.members.columnActions')}</span>,
+      header: <span className="block text-right">{t('web.settings.members.columnActions')}</span>,
       className: 'text-right',
       cell: (m) => {
         const controls = memberRowControls(org.role, userId, m)
-        if (controls.canLeave) return <SecondaryButton onClick={() => setDialog({ kind: 'leave' })}>{t('web.settings.members.leave')}</SecondaryButton>
+        if (controls.canLeave) return (
+          <SecondaryButton className="gap-1.5" onClick={() => setDialog({ kind: 'leave' })}>
+            <LogOut className="size-3.5" aria-hidden="true" /> {t('web.settings.members.leave')}
+          </SecondaryButton>
+        )
         if (controls.canRemove) {
           return (
-            <SecondaryButton onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={t('web.settings.members.removeOf', { name: displayName(m) })}>
-              {t('web.settings.members.remove')}
-            </SecondaryButton>
+            <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-destructive-tint hover:text-destructive" onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={t('web.settings.members.removeOf', { name: displayName(m) })}>
+              <UserMinus className="size-4" aria-hidden="true" /> {t('web.settings.members.remove')}
+            </button>
           )
         }
         return null
@@ -181,20 +225,23 @@ export default function MembersPage() {
   ]
 
   const invitationColumns: Column<InvitationSummary>[] = [
-    { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all', cell: i => <span data-invitation-email="">{i.email}</span> },
-    { key: 'role', header: t('web.settings.members.columnRole'), cell: i => roleLabel(i.role) },
-    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), wideOnly: true, cell: i => inviterName(i.invitedBy, members.items) ?? (members.hasMore ? '' : t('web.settings.invitations.formerMember')) },
+    { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all font-medium', cell: i => <span data-invitation-email="">{i.email}</span> },
+    { key: 'role', header: t('web.settings.members.columnRole'), cell: i => roleBadge(i.role) },
+    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), className: 'hidden lg:table-cell [overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, members.items) ?? (members.hasMore ? '' : t('web.settings.invitations.formerMember')) },
     {
       key: 'expires',
       header: t('web.settings.invitations.columnExpires'),
-      cell: i => (i.expired ? <span className="text-destructive" data-invitation-expired="">{t('web.settings.invitations.expired')}</span> : formatDate(i.expiresAt, locale) ?? ''),
+      className: 'text-tertiary max-lg:text-right',
+      cell: i => (i.expired ? <span className="text-destructive" data-invitation-expired="">{t('web.settings.invitations.expired')}</span> : (
+        <><span className="lg:hidden">{t('web.settings.invitations.columnExpires')} </span>{formatDate(i.expiresAt, locale)}</>
+      )),
     },
     {
       key: 'actions',
-      header: <span className="sr-only">{t('web.settings.members.columnActions')}</span>,
-      className: 'text-right',
+      header: <span className="block text-right">{t('web.settings.members.columnActions')}</span>,
+      className: 'col-span-full text-right',
       cell: i => (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 max-lg:mt-2 max-lg:[&_button]:flex-1">
           <ResendButton invitation={i} onResent={(acceptUrl) => {
             setDialog({ kind: 'link', email: i.email, acceptUrl })
             void invitationList.refresh()
@@ -209,38 +256,89 @@ export default function MembersPage() {
 
   return (
     <SettingsColumn>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.members.title')}>{t('web.settings.members.description')}</SettingsPageHeading>
-        {inviter && <PrimaryButton onClick={() => setDialog({ kind: 'invite' })} data-invite-button="">{t('web.settings.members.invite')}</PrimaryButton>}
+        {inviter && (
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'invite' })} data-invite-button="">
+            <UserPlus aria-hidden="true" className="size-4" />
+            {t('web.settings.members.invite')}
+          </PrimaryButton>
+        )}
       </div>
       {askedInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
-      <SettingsTable
-        name="members"
-        caption={t('web.settings.members.caption', { org: org.name })}
-        columns={memberColumns}
-        snapshot={members}
-        rowKey={m => m.userId}
-        rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
-        emptyText={t('web.settings.members.empty')}
-        onLoadMore={() => void memberList.loadMore()}
-        onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
-      />
-      {inviter && (
-        <SettingsSection id="settings-invitations" title={t('web.settings.invitations.title')}>
+      <SettingsCard
+        id="settings-members"
+        icon={Users}
+        title={<>{t('web.settings.members.directory')}{members.status === 'ready' && <ListCount count={filtered.length} more={members.hasMore && !needle && !roleFilter} />}</>}
+        toolbar={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex min-w-0 flex-1 items-center max-sm:basis-full lg:w-64 lg:flex-none">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-tertiary" />
+              <input
+                type="search"
+                aria-label={searchLabel}
+                placeholder={searchLabel}
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="h-9 w-full min-w-0 rounded-md border border-border bg-background pl-9 pr-3 text-label-sm placeholder:text-tertiary"
+              />
+            </div>
+            <select
+              aria-label={t('web.settings.members.filterRole')}
+              value={roleFilter}
+              onChange={event => setRoleFilter(event.target.value)}
+              className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full"
+            >
+              <option value="">{t('web.settings.members.allRoles')}</option>
+              {ORG_ROLES.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
+            </select>
+          </div>
+        }
+      >
+        <div className={TABLE_LAYOUT}>
+          {members.hasMore && <p className="mb-3 text-label-sm text-tertiary">{t('web.settings.members.loadedOnly')}</p>}
           <SettingsTable
-            name="invitations"
-            caption={t('web.settings.invitations.caption', { org: org.name })}
-            columns={invitationColumns}
-            snapshot={{ ...invitations, items: sortInvitations(invitations.items) }}
-            rowKey={i => i.id}
-            rowLabel={i => `${i.email}, ${roleLabel(i.role)}`}
-            emptyText={t('web.settings.invitations.empty')}
-            onLoadMore={() => void invitationList.loadMore()}
-            onRetry={() => void (invitations.status === 'error' ? invitationList.load() : invitationList.loadMore())}
+            name="members"
+            caption={t('web.settings.members.caption', { org: org.name })}
+            columns={memberColumns}
+            snapshot={{ ...members, items: filtered }}
+            rowKey={m => m.userId}
+            rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
+            emptyText={t(needle || roleFilter ? 'web.settings.table.noMatch' : 'web.settings.members.empty')}
+            onLoadMore={() => void memberList.loadMore()}
+            onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
           />
-        </SettingsSection>
+        </div>
+      </SettingsCard>
+      {inviter && (
+        <SettingsCard
+          id="settings-invitations"
+          icon={Mail}
+          title={<>{t('web.settings.invitations.title')}{invitations.status === 'ready' && <ListCount count={invitations.items.length} more={invitations.hasMore} />}</>}
+        >
+          <div className={TABLE_LAYOUT}>
+            <SettingsTable
+              name="invitations"
+              caption={t('web.settings.invitations.caption', { org: org.name })}
+              columns={invitationColumns}
+              snapshot={{ ...invitations, items: sortInvitations(invitations.items) }}
+              rowKey={i => i.id}
+              rowLabel={i => `${i.email}, ${roleLabel(i.role)}`}
+              emptyText={
+                <span className="flex flex-col items-center gap-2 rounded-md border border-dashed border-strong bg-sunken px-4 py-6 text-center">
+                  <MailOpen className="size-6 text-tertiary" aria-hidden="true" strokeWidth={1.5} />
+                  <span className="font-medium text-foreground">{t('web.settings.invitations.empty')}</span>
+                </span>
+              }
+              onLoadMore={() => void invitationList.loadMore()}
+              onRetry={() => void (invitations.status === 'error' ? invitationList.load() : invitationList.loadMore())}
+            />
+          </div>
+        </SettingsCard>
       )}
 
       {dialog?.kind === 'invite' && <InviteDialog onClose={closeDialog} onInvited={() => void invitationList.refresh()} />}
@@ -442,7 +540,12 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
   return (
     <SettingsDialog
       name="invite"
-      title={t('web.settings.members.inviteTitle', { org: org.name })}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><UserPlus className="size-5" aria-hidden="true" /></span>
+          <span className="min-w-0 break-words">{t('web.settings.members.inviteTitle', { org: org.name })}</span>
+        </span>
+      }
       description={<p>{t('web.settings.members.inviteDescription')}</p>}
       busy={busy}
       onClose={onClose}
@@ -490,7 +593,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
         >
           {inviteRoles().map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
         </select>
-        <p id={`${id}-role-help`} className="text-label-sm text-foreground/60">{t(ROLE_HELP_KEYS[role])}</p>
+        <p id={`${id}-role-help`} className="rounded-md bg-sunken px-3 py-2 text-label-sm text-secondary">{t(ROLE_HELP_KEYS[role])}</p>
       </div>
       <ProblemNotice problem={formProblem} />
     </SettingsDialog>

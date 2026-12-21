@@ -3,10 +3,12 @@
  * Data page (`exports.ts` has the rules). The table lists when each export was asked for, its state, its size and, on
  * the organisation's page, who asked; a ready export the person asked for has Download, which opens a fresh link.
  */
-import { useEffect, useId, useSyncExternalStore } from 'react'
+import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EXPORT_RETENTION_DAYS, type DataExport } from '@nexgile/platform-client'
+import { Archive, CalendarClock, Clock3, Database, Download, History, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { EXPORT_RETENTION_DAYS, ORG_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { SettingsCard } from '../settings/components/SettingsCard'
 import { formatShortDateTime } from '../settings/format'
 import { downloadable, formatExportSize, type ExportsStore } from './exports'
 
@@ -18,16 +20,52 @@ const STATUS_KEYS: Readonly<Record<DataExport['status'], string>> = {
   expired: 'web.privacy.export.status.expired',
 }
 
+const STATUS_STYLES: Record<DataExport['status'], string> = {
+  queued: 'bg-info-tint text-info',
+  running: 'bg-accent-tint text-accent',
+  ready: 'bg-success-tint text-success',
+  failed: 'bg-destructive-tint text-destructive',
+  expired: 'bg-fill-selected text-secondary',
+}
+
+function OrgExportHeader({ action }: { action: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <SettingsCard
+      id="settings-data-export"
+      title={t('web.privacy.org.exportTitle')}
+      icon={Database}
+      accent
+      action={action}
+      footer={
+        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-label-sm text-secondary">
+          <li className="flex items-center gap-2">
+            <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-tertiary" />
+            {t('web.privacy.org.limit', { max: ORG_EXPORTS_PER_DAY })}
+          </li>
+          <li className="flex items-center gap-2">
+            <Clock3 aria-hidden="true" className="size-4 shrink-0 text-tertiary" />
+            {t('web.privacy.org.retention', { days: EXPORT_RETENTION_DAYS })}
+          </li>
+          <li className="flex items-center gap-2">
+            <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-tertiary" />
+            {t('web.privacy.org.exclusions')}
+          </li>
+        </ul>
+      }
+    >
+      <p className="text-label-sm text-tertiary">{t('web.privacy.org.exportDescription')}</p>
+    </SettingsCard>
+  )
+}
+
 export interface ExportsSectionProps {
   store: ExportsStore
   startLabel: string
-  /** Shows who asked for each export (an organisation's, which every owner and admin sees). */
-  showRequester?: boolean
-  /** `data-exports` value, for the tests. */
-  name: string
+  name: 'personal' | 'org'
 }
 
-export function ExportsSection({ store, startLabel, showRequester = false, name }: ExportsSectionProps) {
+export function ExportsSection({ store, startLabel, name }: ExportsSectionProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
@@ -39,14 +77,16 @@ export function ExportsSection({ store, startLabel, showRequester = false, name 
   }, [store])
 
   const problem = snap.problem && !snap.problem.silent ? snap.problem : null
-  return (
-    <div className="flex flex-col gap-3" data-exports={name}>
-      <div>
-        <PrimaryButton onClick={() => void store.start()} disabled={snap.starting} aria-disabled={snap.starting} data-export-start="">
-          {snap.starting ? t('web.privacy.export.starting') : startLabel}
-        </PrimaryButton>
-      </div>
-      <div role="status" className="text-label-sm text-foreground/70" data-export-watching={snap.watching ? '' : undefined}>
+  const org = name === 'org'
+  const start = (
+    <PrimaryButton className={org ? 'min-h-9 gap-2 max-sm:w-full' : ''} onClick={() => void store.start()} disabled={snap.starting} aria-disabled={snap.starting} data-export-start="">
+      {org && (snap.starting ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <Download aria-hidden="true" className="size-4" />)}
+      {snap.starting ? t('web.privacy.export.starting') : startLabel}
+    </PrimaryButton>
+  )
+  const history = (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-export-watching={snap.watching ? '' : undefined}>
         {snap.watching ? t('web.privacy.export.preparing') : ''}
       </div>
       {snap.failed && <Notice>{t('web.privacy.export.failed')}</Notice>}
@@ -58,18 +98,24 @@ export function ExportsSection({ store, startLabel, showRequester = false, name 
       )}
       {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.privacy.export.loading')}</p>}
       {snap.status === 'ready' && (snap.exports.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-exports-empty="">{t('web.privacy.export.none')}</p>
+        org ? (
+          <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-strong bg-sunken px-4 py-8 text-center">
+            <Archive aria-hidden="true" className="mb-1 size-7 text-tertiary" strokeWidth={1.5} />
+            <p className="text-label font-medium" data-exports-empty="">{t('web.privacy.export.none')}</p>
+            <p className="text-label-sm text-tertiary">{t('web.privacy.org.emptyHint')}</p>
+          </div>
+        ) : <p className="text-label-sm text-foreground/70" data-exports-empty="">{t('web.privacy.export.none')}</p>
       ) : (
-        // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
-        <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
+        // The organisation's card already provides the named region. Keep the table keyboard-scrollable.
+        <div className="relative overflow-x-auto" role={org ? 'group' : 'region'} aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" aria-describedby={`${id}-note`}>
-            <caption id={`${id}-caption`} className="pb-2 text-left text-label-sm font-semibold">{t('web.privacy.export.recent')}</caption>
-            <thead>
+            <caption id={`${id}-caption`} className={org ? 'sr-only' : 'pb-2 text-left text-label-sm font-semibold'}>{t('web.privacy.export.recent')}</caption>
+            <thead className={org ? 'bg-sunken max-lg:sr-only [&_th]:px-3 [&_th]:py-2.5' : ''}>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnRequested')}</th>
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnStatus')}</th>
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnSize')}</th>
-                {showRequester && <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnRequestedBy')}</th>}
+                {org && <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnRequestedBy')}</th>}
                 <th scope="col" className="py-1.5 font-medium"><span className="sr-only">{t('web.privacy.export.columnActions')}</span></th>
               </tr>
             </thead>
@@ -77,12 +123,24 @@ export function ExportsSection({ store, startLabel, showRequester = false, name 
               {snap.exports.map(item => {
                 const requested = formatShortDateTime(item.createdAt, locale) ?? item.createdAt
                 return (
-                  <tr key={item.exportId} className="border-b border-border/60 align-top" data-export-row={item.exportId} data-export-status={item.status}>
-                    <td className="py-2 pr-3 whitespace-nowrap">{requested}</td>
-                    <td className="py-2 pr-3">{t(STATUS_KEYS[item.status])}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{item.sizeBytes !== undefined ? formatExportSize(item.sizeBytes, locale) : ''}</td>
-                    {showRequester && <td className="py-2 pr-3">{item.requestedByMe ? t('web.privacy.export.byYou') : t('web.privacy.export.bySomeoneElse')}</td>}
-                    <td className="py-2 text-right">
+                  <tr
+                    key={item.exportId}
+                    className={`border-b border-border/60 ${org ? 'align-middle max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:py-3 max-lg:[&_td]:py-1 lg:[&_td]:px-3 lg:[&_td]:py-3' : 'align-top'}`}
+                    data-export-row={item.exportId}
+                    data-export-status={item.status}
+                  >
+                    <td className={org ? 'pr-2 lg:whitespace-nowrap' : 'py-2 pr-3 whitespace-nowrap'}>{requested}</td>
+                    <td className={org ? 'max-lg:text-right' : 'py-2 pr-3'}>
+                      {org ? (
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-medium ${STATUS_STYLES[item.status]}`}>
+                          <span className="size-1.5 rounded-full bg-current" />
+                          {t(STATUS_KEYS[item.status])}
+                        </span>
+                      ) : t(STATUS_KEYS[item.status])}
+                    </td>
+                    <td className={org ? 'whitespace-nowrap text-tertiary max-lg:order-1 max-lg:text-right' : 'py-2 pr-3 whitespace-nowrap'}>{item.sizeBytes !== undefined ? formatExportSize(item.sizeBytes, locale) : ''}</td>
+                    {org && <td className="text-secondary">{item.requestedByMe ? t('web.privacy.export.byYou') : t('web.privacy.export.bySomeoneElse')}</td>}
+                    <td className={org ? 'text-right max-lg:order-2 max-lg:col-span-full max-lg:empty:hidden' : 'py-2 text-right'}>
                       {downloadable(item) && (
                         <SecondaryButton
                           onClick={() => void store.download(item.exportId)}
@@ -102,6 +160,18 @@ export function ExportsSection({ store, startLabel, showRequester = false, name 
           <p id={`${id}-note`} className="pt-2 text-label-sm text-foreground/60">{t('web.privacy.export.kept', { days: EXPORT_RETENTION_DAYS })}</p>
         </div>
       ))}
+    </div>
+  )
+  return (
+    <div className={org ? 'flex min-w-0 flex-col gap-6' : 'flex flex-col gap-3'} data-exports={name}>
+      {org ? (
+        <>
+          <OrgExportHeader action={start} />
+          <SettingsCard id="settings-data-history" title={t('web.privacy.export.recent')} icon={History}>
+            {history}
+          </SettingsCard>
+        </>
+      ) : <><div>{start}</div>{history}</>}
     </div>
   )
 }

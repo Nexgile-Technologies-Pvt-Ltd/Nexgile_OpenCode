@@ -15,7 +15,7 @@ export default function OrgKnowledgePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('specs.knowledge.org.title')}>{t('specs.knowledge.org.intro')}</SettingsPageHeading>
       <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} />
     </SettingsColumn>

@@ -9,11 +9,13 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Building2, CheckCircle2, LogOut, Shield, Trash2, UserRound, UserRoundCog } from 'lucide-react'
 import type { Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
@@ -23,10 +25,13 @@ import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsCard } from '../components/SettingsCard'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { settingsPath } from '../registry'
 import { deletedWelcomePath } from '../deleted-notice'
 import { checkGeneral, generalControls, generalProblem, type GeneralProblem } from './general-model'
+
+const ORG_URL_PREFIX = '/o/'
 
 const NAME_FAULT_KEYS = {
   required: 'web.orgs.create.nameRequired',
@@ -41,6 +46,7 @@ const SLUG_FAULT_KEYS = {
 export default function GeneralPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const roleLabel = useRoleLabel()
   const { session } = useSession()
   const controls = generalControls(org.role, org.personal)
   const [dialog, setDialog] = useState<'leave' | 'delete' | null>(null)
@@ -52,42 +58,58 @@ export default function GeneralPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.general.title')}>{t('web.settings.general.description')}</SettingsPageHeading>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.general.title')}>{t('web.settings.general.description')}</SettingsPageHeading>
+        {!org.personal && (
+          <div className="flex items-center gap-2.5 text-label-sm text-tertiary">
+            {t('web.settings.general.role')}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 font-medium text-accent">
+              <Shield className="size-3.5" aria-hidden="true" />
+              {roleLabel(org.role)}
+            </span>
+          </div>
+        )}
+      </div>
       {org.personal ? (
         // ADR 0014: nothing to rename, hand over, leave or delete; the page says whose it is and where the rest lives
-        <SettingsSection id="settings-general-personal" title={t('web.settings.general.personal.title')}>
-          <p className="text-label-sm text-foreground/70" data-personal-space="">{t('web.settings.general.personal.onlyYou')}</p>
-          <p className="text-label-sm text-foreground/70">{t('web.settings.general.personal.account')}</p>
-          <div>
+        <SettingsCard id="settings-general-personal" icon={UserRound} title={t('web.settings.general.personal.title')}>
+          <div className="flex flex-col items-start gap-3 text-label-sm text-secondary">
+            <p data-personal-space="">{t('web.settings.general.personal.onlyYou')}</p>
+            <p>{t('web.settings.general.personal.account')}</p>
             <SecondaryButton onClick={() => navigateShell('/account')}>{t('web.settings.general.personal.accountAction')}</SecondaryButton>
           </div>
-        </SettingsSection>
+        </SettingsCard>
       ) : (
-        <SettingsSection id="settings-general-details" title={t('web.settings.general.details')}>
+        <SettingsCard id="settings-general-details" icon={Building2} title={t('web.settings.general.details')}>
           {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
-        </SettingsSection>
+        </SettingsCard>
       )}
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
-        <SettingsSection id="settings-general-transfer" title={t('web.settings.general.transferTitle')}>
+        <SettingsCard id="settings-general-transfer" icon={UserRoundCog} title={t('web.settings.general.transferTitle')}>
           <TransferOwnership userId={userId} onTransferred={setTransferredTo} />
-        </SettingsSection>
+        </SettingsCard>
       )}
       {controls.canLeave && (
-        <SettingsSection id="settings-general-leave" title={t('web.settings.general.leaveTitle')}>
-          <p className="text-label-sm text-foreground/70">{t('web.settings.general.leaveDescription')}</p>
-          <div>
-            <SecondaryButton onClick={() => setDialog('leave')} disabled={!userId}>{t('web.settings.general.leaveAction')}</SecondaryButton>
-          </div>
-        </SettingsSection>
+        <SettingsCard
+          id="settings-general-leave"
+          icon={LogOut}
+          title={t('web.settings.general.leaveTitle')}
+          action={<SecondaryButton className="min-h-9 max-sm:w-full" onClick={() => setDialog('leave')} disabled={!userId}>{t('web.settings.general.leaveAction')}</SecondaryButton>}
+        >
+          <p className="text-label-sm text-tertiary">{t('web.settings.general.leaveDescription')}</p>
+        </SettingsCard>
       )}
       {controls.canDelete && (
-        <SettingsSection id="settings-general-delete" title={t('web.settings.general.deleteTitle')} danger>
-          <p className="text-label-sm text-foreground/70">{t('web.settings.general.deleteDescription')}</p>
-          <div>
-            <DangerButton onClick={() => setDialog('delete')}>{t('web.settings.general.deleteAction')}</DangerButton>
-          </div>
-        </SettingsSection>
+        <SettingsCard
+          id="settings-general-delete"
+          icon={Trash2}
+          title={t('web.settings.general.deleteTitle')}
+          danger
+          action={<DangerButton className="min-h-9 max-sm:w-full" onClick={() => setDialog('delete')}>{t('web.settings.general.deleteAction')}</DangerButton>}
+        >
+          <p className="text-label-sm text-tertiary">{t('web.settings.general.deleteDescription')}</p>
+        </SettingsCard>
       )}
       {dialog === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && (
@@ -118,11 +140,15 @@ function DetailsReadOnly() {
   const org = useCurrentOrg()
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-label-sm">
-        <dt className="font-medium">{t('web.orgs.create.name')}</dt>
-        <dd className="min-w-0 break-words" data-org-name="">{org.name}</dd>
-        <dt className="font-medium">{t('web.orgs.create.slug')}</dt>
-        <dd className="min-w-0 break-all font-mono" data-org-slug="">{org.slug}</dd>
+      <dl className="grid gap-4 text-label-sm lg:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="mb-1.5 font-medium">{t('web.orgs.create.name')}</dt>
+          <dd className="break-words rounded-md bg-sunken px-3 py-2" data-org-name="">{org.name}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="mb-1.5 font-medium">{t('web.orgs.create.slug')}</dt>
+          <dd className="break-all rounded-md bg-sunken px-3 py-2" data-org-slug="">{org.slug}</dd>
+        </div>
       </dl>
       <p className="text-label-sm text-foreground/70">{t('web.settings.general.readOnly')}</p>
     </div>
@@ -175,45 +201,72 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
     }
   }
 
+  const dirty = name !== org.name || slug !== org.slug
   const disabled = busy || !body || !!faults.name || !!faults.slug
+
+  function discard() {
+    setName(org.name)
+    setSlug(org.slug)
+    setProblem(null)
+    onSaved(false)
+    nameRef.current?.focus()
+  }
+
   return (
-    <form noValidate onSubmit={event => void submit(event)} className="flex max-w-md flex-col gap-4" aria-labelledby="settings-general-details" data-general-form="">
+    <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col gap-5" aria-labelledby="settings-general-details" data-general-form="">
       {errors.summary}
-      <TextField
-        ref={nameRef}
-        id="settings-org-name"
-        name="name"
-        autoComplete="organization"
-        label={t('web.orgs.create.name')}
-        value={name}
-        error={nameError}
-        onChange={(event) => {
-          setName(event.target.value)
-          onSaved(false)
-          if (problem?.field === 'name') setProblem(null)
-        }}
-      />
-      <TextField
-        ref={slugRef}
-        id="settings-org-slug"
-        name="slug"
-        autoComplete="off"
-        spellCheck={false}
-        autoCapitalize="none"
-        label={t('web.orgs.create.slug')}
-        hint={t('web.settings.general.slugHint', { slug: slug || org.slug })}
-        value={slug}
-        error={slugError}
-        onChange={(event) => {
-          setSlug(event.target.value)
-          onSaved(false)
-          if (problem?.field === 'slug') setProblem(null)
-        }}
-      />
+      <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6 [&>div]:min-w-0">
+        <TextField
+          ref={nameRef}
+          id="settings-org-name"
+          name="name"
+          autoComplete="organization"
+          label={t('web.orgs.create.name')}
+          hint={nameError ? undefined : t('web.settings.general.nameHint')}
+          readOnly={busy}
+          value={name}
+          error={nameError}
+          onChange={(event) => {
+            setName(event.target.value)
+            onSaved(false)
+            if (problem?.field === 'name') setProblem(null)
+          }}
+        />
+        <TextField
+          ref={slugRef}
+          id="settings-org-slug"
+          name="slug"
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          label={t('web.orgs.create.slug')}
+          inputPrefix={
+            <>
+              <span className="hidden truncate sm:block" title={window.location.host}>{window.location.host}</span>
+              {ORG_URL_PREFIX}
+            </>
+          }
+          hint={t('web.settings.general.slugHint')}
+          readOnly={busy}
+          value={slug}
+          error={slugError}
+          onChange={(event) => {
+            setSlug(event.target.value)
+            onSaved(false)
+            if (problem?.field === 'slug') setProblem(null)
+          }}
+        />
+      </div>
       {problem && !problem.field && <ProblemNotice problem={problem} />}
-      {saved && <Notice tone="info">{t('web.settings.general.saved')}</Notice>}
-      <div>
-        <PrimaryButton type="submit" disabled={disabled} aria-disabled={disabled}>{busy ? t('web.settings.general.saving') : t('web.settings.general.save')}</PrimaryButton>
+      <div className="-mx-4 -mb-4 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+        <span role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+          {saved && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.saved')}</>}
+          {dirty && !busy && !saved && t('web.settings.general.unsaved')}
+        </span>
+        <div className="ml-auto flex flex-wrap gap-2 max-sm:w-full">
+          {dirty && <SecondaryButton className="min-h-9 max-sm:flex-1" disabled={busy} onClick={discard}>{t('web.settings.general.discard')}</SecondaryButton>}
+          <PrimaryButton type="submit" className="min-h-9 max-sm:flex-1" disabled={disabled} aria-disabled={disabled}>{busy ? t('web.settings.general.saving') : t('web.settings.general.save')}</PrimaryButton>
+        </div>
       </div>
     </form>
   )
@@ -269,20 +322,20 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
       {members.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('web.settings.general.transferNoMembers')}</p>
       ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex min-w-0 flex-col gap-1.5 sm:flex-1">
             <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.general.transferTo')}</label>
             <select
               id={`${id}-to`}
               value={to}
               onChange={event => setTo(event.target.value)}
-              className="h-9 max-w-xs rounded-md border border-border bg-background px-2 text-label-sm"
+              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm"
             >
               <option value="">{t('web.settings.general.transferChoose')}</option>
               {members.map(m => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
             </select>
           </div>
-          <SecondaryButton onClick={() => setConfirming(true)} disabled={!target} aria-disabled={!target}>{t('web.settings.general.transferAction')}</SecondaryButton>
+          <SecondaryButton className="min-h-9" onClick={() => setConfirming(true)} disabled={!target} aria-disabled={!target}>{t('web.settings.general.transferAction')}</SecondaryButton>
         </div>
       )}
       {confirming && target && (

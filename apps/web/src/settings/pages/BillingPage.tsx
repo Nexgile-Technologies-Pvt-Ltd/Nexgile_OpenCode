@@ -138,7 +138,7 @@ export default function BillingPage() {
   }
 
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.billing.title')}>{t('web.settings.billing.description')}</SettingsPageHeading>
 
       {returned === 'cancelled' && <Notice tone="info">{t('web.settings.billing.checkoutCancelled')}</Notice>}

@@ -6,8 +6,10 @@
  */
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DELETION_GRACE_DAYS, EXPORT_RETENTION_DAYS, ORG_EXPORTS_PER_DAY } from '@nexgile/platform-client'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../settings/components/SettingsPageHeading'
+import { ArrowRight, Trash2 } from 'lucide-react'
+import { DELETION_GRACE_DAYS } from '@nexgile/platform-client'
+import { SettingsCard } from '../settings/components/SettingsCard'
+import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
 import { settingsPath } from '../settings/registry'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -36,17 +38,16 @@ export default function OrgDataPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.privacy.org.title')}>{t('web.privacy.org.description')}</SettingsPageHeading>
-      <SettingsSection id="settings-data-export" title={t('web.privacy.org.exportTitle')}>
-        <p className="text-label-sm text-foreground/70">{t('web.privacy.org.exportDescription', { max: ORG_EXPORTS_PER_DAY, days: EXPORT_RETENTION_DAYS })}</p>
-        <ExportsSection key={orgId} store={store} startLabel={t('web.privacy.org.exportAction')} showRequester name="org" />
-      </SettingsSection>
+      <ExportsSection key={orgId} store={store} startLabel={t('web.privacy.org.exportAction')} name="org" />
       {org.role === 'owner' && (
-        <SettingsSection id="settings-data-delete" title={t('web.privacy.org.deleteTitle')}>
-          <p className="text-label-sm text-foreground/70">
-            {t('web.privacy.org.deleteDescription', { days: DELETION_GRACE_DAYS })}{' '}
+        <SettingsCard
+          id="settings-data-delete"
+          title={t('web.privacy.org.deleteTitle')}
+          icon={Trash2}
+          action={
             <a
               href={general}
-              className="font-medium underline"
+              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-label font-medium text-foreground no-underline hover:bg-fill-hover max-sm:w-full"
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
                 event.preventDefault()
@@ -54,9 +55,14 @@ export default function OrgDataPage() {
               }}
             >
               {t('web.privacy.org.deleteLink')}
+              <ArrowRight aria-hidden="true" className="size-4" />
             </a>
+          }
+        >
+          <p className="text-label-sm text-tertiary">
+            {t('web.privacy.org.deleteDescription', { days: DELETION_GRACE_DAYS })}
           </p>
-        </SettingsSection>
+        </SettingsCard>
       )}
     </SettingsColumn>
   )

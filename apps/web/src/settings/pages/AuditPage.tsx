@@ -193,7 +193,7 @@ export default function AuditPage() {
   const exportLines = exporting.status === 'running' ? exporting.lines : 0
 
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.audit.title')}>{t('web.settings.audit.description')}</SettingsPageHeading>
 
       <SettingsSection id={`${id}-filters`} title={t('web.settings.audit.filters.title')}>

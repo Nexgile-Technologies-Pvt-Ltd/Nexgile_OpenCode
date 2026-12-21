@@ -98,6 +98,27 @@ test('an unknown page shows the not-found page (no page of another issue is pend
   await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toHaveCount(0)
 })
 
+test('desktop settings scroll independently and keep the sidebar position across pages', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1180, height: 480 })
+  await page.goto(settings(org.slug, 'general'))
+  await expect(page.getByRole('heading', { name: t('general'), level: 1 })).toBeVisible()
+  const sidebar = page.locator('[data-org-settings] aside')
+  const content = page.locator('[data-settings-content]')
+  await sidebar.evaluate(el => el.scrollTop = el.scrollHeight)
+  const sidebarTop = await sidebar.evaluate(el => el.scrollTop)
+  expect(sidebarTop).toBeGreaterThan(0)
+  await expect(content).toHaveJSProperty('scrollTop', 0)
+  await content.evaluate(el => el.scrollTop = 100)
+  await expect(content).toHaveJSProperty('scrollTop', 100)
+  await expect(sidebar).toHaveJSProperty('scrollTop', sidebarTop)
+  await expect(page.locator('#main')).toHaveJSProperty('scrollTop', 0)
+
+  await sidebar.locator('[data-settings-nav="automations"]').click()
+  await expect(page.getByRole('heading', { name: en('specs.automations.org.title'), level: 1 })).toBeVisible()
+  await expect(sidebar).toHaveJSProperty('scrollTop', sidebarTop)
+  await expect(content).toHaveJSProperty('scrollTop', 0)
+})
+
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
@@ -144,6 +165,16 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     await name.fill(org.name)
     await slug.fill('Not A Slug')
     await expect(slug).toHaveAccessibleDescription(new RegExp(en('web.orgs.create.slugInvalid', { max: 40 }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    // Discard restores both fields locally, even when one of the edits is invalid.
+    await name.fill('Discard this name')
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.unsaved') })).toBeVisible()
+    await page.getByRole('button', { name: en('web.settings.general.discard') }).click()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveValue(org.name)
+    await expect(slug).toHaveValue(org.slug)
+    await expect(slug).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(save).toBeDisabled()
+    expect(patches).toBe(0)
     await slug.fill('api')
     await save.click()
     await expect(slug).toHaveAccessibleDescription(new RegExp(en('web.orgs.create.slugReserved').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))

@@ -31,24 +31,35 @@ export const DangerButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<H
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   id: string
   label: string
+  inputPrefix?: ReactNode
   hint?: string
   error?: string | null
 }
 
 /** A labelled input; its hint and error are linked by `aria-describedby`, the error marks it invalid. */
-export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, hint, error, className = '', ...props }, ref) {
-  const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
+export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, inputPrefix, hint, error, className = '', ...props }, ref) {
+  const described = [inputPrefix ? `${id}-prefix` : null, hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
+  const input = (
+    <input
+      ref={ref}
+      id={id}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={described}
+      className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${inputPrefix ? 'min-w-0 flex-1 rounded-l-none' : ''} ${className}`}
+      {...props}
+    />
+  )
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium text-foreground">{label}</label>
-      <input
-        ref={ref}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={described}
-        className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${className}`}
-        {...props}
-      />
+      {inputPrefix ? (
+        <div className="flex">
+          <span id={`${id}-prefix`} className="flex max-w-[45%] items-center rounded-l-md border border-r-0 border-border bg-sunken px-3 text-label-sm text-tertiary">
+            {inputPrefix}
+          </span>
+          {input}
+        </div>
+      ) : input}
       {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>

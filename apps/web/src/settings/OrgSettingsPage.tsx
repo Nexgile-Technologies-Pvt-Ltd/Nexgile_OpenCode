@@ -8,8 +8,12 @@
  *   placeholder naming that issue.
  * - Anything else: the not-found page.
  */
-import { lazy, Suspense, useMemo, type ComponentType, type LazyExoticComponent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  Activity, BookOpen, Boxes, ChartColumn, ClipboardList, CreditCard, Database, GitBranch,
+  Globe, KeyRound, LockKeyhole, Settings2, ShieldCheck, Sparkles, Users, Zap, type LucideIcon,
+} from 'lucide-react'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
@@ -24,6 +28,18 @@ import { orgSettingsRegistry } from './pages'
 import { pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
+
+const pageIcons: Record<string, LucideIcon> = {
+  general: Settings2, data: Database, members: Users, workspaces: Boxes,
+  git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
+  sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
+  audit: ClipboardList, activity: Activity, knowledge: BookOpen, automations: Zap,
+}
+
+function PageIcon({ id }: { id: string }) {
+  const Icon = pageIcons[id] ?? Settings2
+  return <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+}
 
 function pageComponent(def: OrgSettingsPageDef): LazyExoticComponent<ComponentType> {
   let component = loaded.get(def.id)
@@ -50,6 +66,10 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const pageId = params.page ?? ''
   const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role, org.personal), [org.role, org.personal])
   const def = orgSettingsRegistry.page(pageId)
+  const activeLink = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    activeLink.current?.scrollIntoView({ block: 'nearest' })
+  }, [pageId, pages])
   // WEB-12: the page's name in the tab's title (a page the role may not see is named too; an unknown one is the
   // not-found page, which sets its own)
   useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
@@ -70,16 +90,26 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const go = (id: string) => navigateShell(settingsPath(org.slug, id))
   // ADR 0014: a personal space is not an organisation, and its settings do not say it is (`SpaceWording`)
   const navLabel = t('web.settings.navLabel')
+  const name = spaceName(org, t)
 
   return (
-    <div className="flex min-h-full flex-col md:flex-row" data-org-settings="">
-      <aside className="hidden w-56 shrink-0 border-r border-border/50 px-3 py-6 md:block">
-        <nav aria-label={navLabel} className="flex flex-col gap-1">
-          <p className="truncate px-2 pb-2 text-label-sm text-foreground/60" {...nameProps(spaceName(org, t), 40)} />
+    <div className="flex min-h-full flex-col md:h-full md:flex-row md:overflow-hidden" data-org-settings="">
+      <aside className="hidden w-60 shrink-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
+        <nav aria-label={navLabel} className="flex flex-col gap-5">
+          <div className="flex items-center gap-3 px-2">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
+              {Array.from(name)[0]}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-label font-semibold" {...nameProps(name, 40)} />
+              <span className="block text-caption text-tertiary">{navLabel}</span>
+            </div>
+          </div>
           <ul className="flex flex-col gap-0.5">
             {pages.map(page => (
-              <li key={page.id}>
+              <li key={page.id} className={['git', 'usage', 'knowledge'].includes(page.id) ? 'mt-2 border-t border-border pt-2' : undefined}>
                 <a
+                  ref={page.id === pageId ? activeLink : undefined}
                   href={settingsPath(org.slug, page.id)}
                   aria-current={page.id === pageId ? 'page' : undefined}
                   data-settings-nav={page.id}
@@ -88,8 +118,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
                     event.preventDefault()
                     go(page.id)
                   }}
-                  className={`block rounded-md px-2 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${page.id === pageId ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/80 hover:bg-foreground/5'}`}
+                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === pageId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
                 >
+                  <PageIcon id={page.id} />
                   {t(page.titleKey)}
                 </a>
               </li>
@@ -98,19 +129,20 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
         </nav>
       </aside>
       {/* Below 768 px the navigation is this list of the pages at the top (WEB-12: still a navigation landmark) */}
-      <nav aria-label={navLabel} className="border-b border-border/50 px-4 py-3 md:hidden">
-        <label htmlFor="settings-page-picker" className="mr-2 text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
+      <nav aria-label={navLabel} className="flex items-center gap-3 border-b border-border bg-navigator px-4 py-3 md:hidden">
+        <label htmlFor="settings-page-picker" className="text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"
           value={pages.some(page => page.id === pageId) ? pageId : ''}
           onChange={event => go(event.target.value)}
-          className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === pageId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}
         </select>
       </nav>
-      <div className="min-w-0 flex-1">
+      {/* Start each page at the top while preserving the sidebar's scroll position. */}
+      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
         <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
       </div>
     </div>

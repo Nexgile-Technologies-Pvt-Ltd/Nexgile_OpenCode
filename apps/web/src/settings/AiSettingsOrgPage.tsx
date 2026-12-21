@@ -180,7 +180,7 @@ export default function AiSettingsOrgPage() {
   const rowLabel = useCallback((c: AiConnection) => `${c.name}, ${presetLabel(c.presetId, presets)}`, [presets])
 
   return (
-    <SettingsColumn wide>
+    <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
 
       <SettingsSection id="settings-ai-connections" title={t('web.settings.ai.connectionsTitle')}>
