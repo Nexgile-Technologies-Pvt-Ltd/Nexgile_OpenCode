@@ -287,10 +287,22 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   await saved(page, () => download.click())
   await expect(notice).toHaveCount(0)
 
-  // archived meanwhile: gone
+  // archived meanwhile: gone. The open page reads its list again on the project's events, and a 404 there puts the
+  // page's own "not found" in the list's place, button and all; in Firefox that came before the click's answer (Cloud
+  // CI, 21 Dec). The list's reads wait here until the download has answered.
+  const listRead = /\/spec-projects\/[^/]+\/design-documents(\?|$)/
+  let answerList!: () => void
+  const listHeld = new Promise<void>(resolve => (answerList = resolve))
+  await page.route(listRead, async route => {
+    await listHeld
+    // the page may have moved on and dropped the read meanwhile: nothing to answer then
+    await route.continue().catch(() => undefined)
+  })
   await clientOf(team).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: project.id } })
   await download.click()
   await expect(notice).toHaveText(en('specs.project.errors.notFound'))
+  answerList()
+  await page.unroute(listRead)
 
   // 320 px: the button fits, nothing scrolls sideways
   await page.setViewportSize({ width: 320, height: 800 })
