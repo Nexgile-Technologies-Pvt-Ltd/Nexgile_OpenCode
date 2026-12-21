@@ -196,7 +196,7 @@ blocks) is kept exactly as written, in a monospace box.
 | Read only | The server lets this person read only (the reason is shown) |
 | You were signed out. Sign in again to send your changes. | The session ended; **Sign in again** comes back to this document |
 | You no longer have access | The person was removed from the project |
-| This document reached its size limit (512 KB) | Adding text is refused until something is deleted |
+| This document reached its size limit (512 KB) | Adding text is refused until something is deleted. What was typed meanwhile stays in the browser; the next deletion sends it all again without a reload, and it is saved if the document does not grow |
 | This document was changed by a newer version of the app. Reload to keep editing. | See below |
 
 If the editor cannot open a document at all, the page says "This document could not be opened." with a link that

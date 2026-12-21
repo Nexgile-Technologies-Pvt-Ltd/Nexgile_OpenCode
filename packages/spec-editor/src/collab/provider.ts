@@ -13,6 +13,10 @@
  *   the offline copy.
  * - Edits that waited offline longer than the ticket's `offlineMaxDays` are not sent on their own: the status is
  *   `offline-stale` until `sendStale()` or `discardStale()`.
+ * - 4413 (the document is past its size limit, and the server refuses updates that make it larger) is `too-large`:
+ *   the provider does not connect again on its own, and edits stay in the document and the offline copy. The first
+ *   local edit that deletes something connects again and sends them all; the server takes them if they do not make
+ *   the document larger, and closes with 4413 again if they do.
  *
  * The message types and close codes are those of `@nexgile/platform-client`'s `SPECS_COLLAB_MESSAGE` and
  * `SPECS_COLLAB_CLOSE_CODES` (a platform-api test compares them).
@@ -163,6 +167,15 @@ const awarenessFrame = (update: Uint8Array) =>
     encoding.writeVarUint8Array(e, update)
   })
 
+/** Whether a Yjs update deletes something (its delete set names a client). */
+function deletesContent(update: Uint8Array): boolean {
+  try {
+    return Y.decodeUpdate(update).ds.clients.size > 0
+  } catch {
+    return false
+  }
+}
+
 export function createCollabProvider(opts: CollabProviderOptions): CollabProvider {
   const now = opts.now ?? Date.now
   const minMs = opts.backoff?.minMs ?? 1000
@@ -187,6 +200,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let destroyed = false
   let stopped = false
   let staleHold = false
+  /** 4413: no connection until the person deletes something (`onDocUpdate`). */
+  let sizeHold = false
   let offlineMaxDays = 14
   let oldestUnsentAt: number | null = null
 
@@ -233,6 +248,10 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     else {
       pending++
       markUnsent()
+      if (sizeHold && deletesContent(update)) {
+        sizeHold = false
+        void connect()
+      }
     }
   }
 
@@ -281,7 +300,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   }
 
   const schedule = () => {
-    if (destroyed || stopped || timer) return
+    if (destroyed || stopped || sizeHold || timer) return
     const delay = backoffDelay(attempt, minMs, maxMs, opts.random)
     attempt++
     timer = setTimeout(() => {
@@ -377,7 +396,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   }
 
   const connect = async (): Promise<void> => {
-    if (destroyed || stopped) return
+    if (destroyed || stopped || sizeHold) return
     await loaded
     if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS && !staleHold) {
       staleHold = true
@@ -460,7 +479,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
         })
         return
       case COLLAB_CLOSE.tooLarge:
-        stopped = true
+        sizeHold = true
         setStatus('too-large')
         return
       case COLLAB_CLOSE.schema:

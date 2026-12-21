@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { SPECS_COLLAB_CLOSE_CODES as CLOSE } from '@nexgile/platform-client'
-import { SPEC_COLLAB_FIELD } from '@nexgile/spec-editor'
+import { SPEC_COLLAB_FIELD, yjsAdapter } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from '../materialize.ts'
@@ -93,6 +93,34 @@ describe('the Markdown copy', () => {
     expect(b.closedWith).toBeNull()
     expect(md(room.doc)).not.toBe(before)
     await until(() => !room.tooLarge, 'under the limit again')
+  })
+
+  test('over SPECS_MAX_DOCUMENT_BYTES: typing sent with a larger deletion is taken, typing that grows it is not', async () => {
+    const { room, storage, join, rejected } = world(FAST)
+    const a = join(conn('a'))
+    room.receive(a, syncMsg(2, appendLine(a.doc, `A long paragraph to delete later: ${'x'.repeat(200)}`)))
+    storage.materializeMode = 'too_large'
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'The straw.')))
+    await until(() => room.tooLarge, 'too large')
+    // what a browser sends after a 4413: what was typed meanwhile and the deletion, as one update
+    const b = join(conn('b'))
+    Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(room.doc))
+    const before = md(room.doc)
+    const both = updateOf(b.doc, () => yjsAdapter.applyMarkdown(b.doc, `${md(b.doc).replace(/A long paragraph[^\n]*\n/, '')}\nTyped while refused.\n`, KIND, 'editor'))
+    room.receive(b, syncMsg(2, both))
+    expect(b.closedWith).toBeNull()
+    expect(rejected).toEqual([])
+    expect(md(room.doc)).toContain('Typed while refused.')
+    expect(md(room.doc)).not.toContain('A long paragraph')
+    expect(md(room.doc).length).toBeLessThan(before.length)
+    // typing that makes it larger, even with a deletion among it, is still refused
+    const c = join(conn('c'))
+    Y.applyUpdate(c.doc, Y.encodeStateAsUpdate(room.doc))
+    const grows = updateOf(c.doc, () => yjsAdapter.applyMarkdown(c.doc, `${md(c.doc).replace('The straw.', '')}\n${'y'.repeat(300)}\n`, KIND, 'editor'))
+    room.receive(c, syncMsg(2, grows))
+    expect(c.closedWith?.code).toBe(CLOSE.tooLarge)
+    expect(rejected).toEqual(['too_large'])
+    expect(md(room.doc)).not.toContain('yyyy')
   })
 
   test('a document that is gone when the copy is written unloads the room (4404)', async () => {

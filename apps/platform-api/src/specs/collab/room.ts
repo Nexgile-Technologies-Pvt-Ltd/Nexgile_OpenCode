@@ -16,7 +16,8 @@
  * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from the stored
  *   updates only (`stored`, kept encoded: stored-state.ts), so it never holds text that is not stored; an `auto` version after 2 minutes
  *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
- *   refuses updates that add content (4413) until deletions bring it under again.
+ *   refuses updates that make the Markdown larger (4413) until deletions bring it under again; an update that does
+ *   not (a deletion, or deletions with some typing among them, as a browser sends after a 4413) is taken.
  * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once. The
  *   change is made on a copy and stored before the room's document takes it, so a change that cannot be stored is
  *   seen by no connection and leaves the document as it was (SPC-04: a decision is applied whole or not at all).
@@ -261,7 +262,7 @@ export class Room {
   closing = false
   /** `spec_documents.revision` as this room last read or wrote it. */
   revision: number
-  /** The Markdown is over SPECS_MAX_DOCUMENT_BYTES: updates that add content are refused. */
+  /** The Markdown is over SPECS_MAX_DOCUMENT_BYTES: updates that make it larger are refused (`makesLarger`). */
   tooLarge = false
 
   private readonly log: Logger
@@ -448,7 +449,7 @@ export class Room {
       this.reject(conn, 'too_large', CLOSE.tooLarge, 'document state too large')
       return
     }
-    if (this.tooLarge && !isDeletionOnly(update)) {
+    if (this.tooLarge && !isDeletionOnly(update) && this.makesLarger(update)) {
       this.reject(conn, 'too_large', CLOSE.tooLarge, 'document Markdown too large')
       return
     }
@@ -801,6 +802,25 @@ export class Room {
     const revision = await this.materialize()
     if (revision === null) throw new ServerChangeStoredError()
     return { revision, changed: true }
+  }
+
+  /**
+   * While the Markdown is past its size limit (`tooLarge`): whether a person's update makes it larger. A browser that
+   * was closed with 4413 keeps what was typed and sends it again with the person's next deletion, as one update with
+   * both; that update is taken when the document does not grow. An update that cannot be applied counts as larger
+   * (the schema check would refuse it anyway).
+   */
+  private makesLarger(update: Uint8Array): boolean {
+    const copy = new Y.Doc()
+    try {
+      Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc), 'load')
+      Y.applyUpdate(copy, update)
+      return Buffer.byteLength(yjsAdapter.toMarkdown(copy, this.kind)) > Buffer.byteLength(yjsAdapter.toMarkdown(this.doc, this.kind))
+    } catch {
+      return true
+    } finally {
+      copy.destroy()
+    }
   }
 
   /**

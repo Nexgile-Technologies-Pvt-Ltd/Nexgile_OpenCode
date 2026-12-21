@@ -192,6 +192,21 @@ function start(server: FakeServer, extra: Partial<CollabProviderOptions> = {}) {
   return { provider, statuses, replaced }
 }
 
+/** The first text of a document's fragment (a paragraph's or a heading's), where typing goes. */
+function firstText(doc: Y.Doc): Y.XmlText {
+  const walk = (node: Y.XmlFragment | Y.XmlElement): Y.XmlText | null => {
+    for (const child of node.toArray()) {
+      if (child instanceof Y.XmlText) return child
+      const found = child instanceof Y.XmlElement ? walk(child) : null
+      if (found) return found
+    }
+    return null
+  }
+  const found = walk(doc.getXmlFragment(SPEC_COLLAB_FIELD))
+  if (!found) throw new Error('no text in the document')
+  return found
+}
+
 /** Records in an offline copy's update store (y-indexeddb keeps one per update until it merges them). */
 function storedRecords(name: string): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -535,7 +550,7 @@ describe('rights and closes', () => {
     })
   }
 
-  it('4413: too-large, no reconnect', async () => {
+  it('4413: too-large, no reconnect until the person deletes something, then it sends what was kept', async () => {
     const server = new FakeServer()
     const { provider } = start(server)
     await until(() => provider.status() === 'synced', 'synced')
@@ -543,6 +558,19 @@ describe('rights and closes', () => {
     await until(() => provider.status() === 'too-large', 'too-large')
     await tick(40)
     expect(server.tickets).toBe(1)
+    // typing alone does not connect again (characters typed into a paragraph: an insert, no delete set)
+    const text = firstText(provider.doc())
+    text.insert(text.length, ' Typed after the limit.')
+    await tick(40)
+    expect(server.tickets).toBe(1)
+    expect(provider.status()).toBe('too-large')
+    expect(provider.pendingUpdates()).toBeGreaterThan(0)
+    // a deletion does, and both reach the server
+    const fragment = provider.doc().getXmlFragment(SPEC_COLLAB_FIELD)
+    fragment.delete(fragment.length - 1, 1)
+    await until(() => server.tickets === 2 && provider.status() === 'synced', 'synced on a second ticket')
+    await until(() => md(server.doc).includes('Typed after the limit.'), 'the typing on the server')
+    expect(md(server.doc)).toBe(md(provider.doc()))
   })
 
   for (const code of [COLLAB_CLOSE.ticket, COLLAB_CLOSE.unavailable, COLLAB_CLOSE.idle, COLLAB_CLOSE.rateLimited]) {
