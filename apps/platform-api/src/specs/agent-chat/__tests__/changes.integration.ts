@@ -10,8 +10,9 @@
  * deleted comments and documents left out, the first changed first); accept all across the three, with a suggestion
  * someone typed in left pending and reported; reject of named documents and a name the chat did not change; a
  * Commenter's and a Viewer's refusal for each document with nothing changed; an approved document refused while the
- * others are decided; a document whose change cannot be stored failing alone, its suggestions still pending; the counts
- * following a decision made in a document's own panel; another person's chat, another organisation and signed out.
+ * others are decided, also through SPC-07's check for a person who may not reopen it; a document whose change cannot be
+ * stored failing alone, its suggestions still pending; the counts following a decision made in a document's own panel;
+ * another person's chat, another organisation and signed out.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -21,11 +22,12 @@ import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
+import { approvalsEnv, lockedDecisionCheck } from '../../approvals.ts'
 import { specsCheckOf } from '../../authz.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { commentsEnv, createThread, deleteComment } from '../../comments.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { createSuggestion, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
+import { createSuggestion, registerLockedDecisionCheck, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../suggestions.ts'
 import { decideChatChanges } from '../changes.ts'
 
 setDefaultTimeout(30_000)
@@ -390,6 +392,28 @@ describe('deciding a chat\'s changes across documents', () => {
       { documentId: spec.docs.design!.id, outcome: 'decided', code: null, decided: [open.id], skipped: [] },
     ])
     expect([await statusOf(locked.id), await statusOf(open.id)]).toEqual(['pending', 'accepted'])
+  })
+
+  test('with SPC-07\'s check registered (as main.ts does), an approved document an Editor may not reopen is refused (document_locked), not failed', async () => {
+    const spec = await newSpec({ requirements: 'Approved by the owner.', design: 'Still open.' })
+    const chatId = await newChat(P.editor)
+    const agent = chatAgent(chatId, P.editor)
+    const locked = await suggest(agent, spec.docs.requirements!, 'Approved by the owner.', 'Changed by the agent.')
+    const open = await suggest(agent, spec.docs.design!, 'Still open.', 'Decided.')
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${spec.docs.requirements!.id}`
+    const off = registerLockedDecisionCheck(lockedDecisionCheck({ ...approvalsEnv(w.deps), now: () => w.clock.now }))
+    try {
+      const res = await decide(P.editor, chatId, { decision: 'accept' })
+      expect(res.status).toBe(200)
+      expect(DecideAgentChatChangesResult.parse(res.body).documents).toEqual([
+        { documentId: spec.docs.requirements!.id, outcome: 'refused', code: 'document_locked', decided: [], skipped: [] },
+        { documentId: spec.docs.design!.id, outcome: 'decided', code: null, decided: [open.id], skipped: [] },
+      ])
+    } finally {
+      off()
+    }
+    expect([await statusOf(locked.id), await statusOf(open.id)]).toEqual(['pending', 'accepted'])
+    expect(((await w.t.admin`select lock from spec_documents where id = ${spec.docs.requirements!.id}`) as Array<{ lock: string }>)[0]?.lock).toBe('approved')
   })
 
   test('a document whose change cannot be stored fails alone: its suggestions all stay pending, the next document is decided', async () => {
