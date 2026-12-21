@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Slug, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { Org } from './orgs.ts'
 import { OrgRoleSchema } from './roles.ts'
 
@@ -43,7 +43,7 @@ export const MeResponse = z.strictObject({
 /** The longest name a person may give themselves. */
 export const DISPLAY_NAME_MAX_LENGTH = 80
 
-/** A person's own name, as the people of their organisations see it: 1 to 80 characters after trimming, no control characters. */
+/** A person's own name, as the people of their organisations see it: 1 to 80 characters after trimming, no control characters (bidirectional ones included). */
 export const DisplayName = z
   .string()
   .max(200)
@@ -51,6 +51,7 @@ export const DisplayName = z
   .min(1)
   .max(DISPLAY_NAME_MAX_LENGTH)
   .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const UpdateMeBody = z.strictObject({ displayName: DisplayName })
 export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200) })
