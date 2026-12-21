@@ -18,9 +18,10 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FolderGit2, Github, Settings2, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
-import { Notice, PageColumn, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -50,6 +51,22 @@ import {
 } from './new-workspace'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
+const SETUP_PANEL = 'rounded-2xl border border-border bg-raised shadow-lift-1'
+const SETUP_SECTION = 'flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-6'
+const ACTION_SIZE = 'min-h-11 rounded-[0.625rem]'
+const FIELD_SIZE = 'min-h-11 w-full rounded-[0.625rem] [&:not([aria-invalid=true])]:border-[color:var(--border-control)]'
+
+function StepHeading({ id, title, icon: Icon }: { id: string; title: string; icon: LucideIcon }) {
+  return (
+    <h2 id={id} className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent" aria-hidden="true">
+        <Icon className="size-[18px]" />
+      </span>
+      {title}
+    </h2>
+  )
+}
+
 /** Type-ahead in a list of checkboxes: a printable key moves the focus to the next one whose label starts with it. */
 function useTypeAhead() {
   const typed = useRef({ text: '', at: 0 })
@@ -78,11 +95,11 @@ function InstallationPicker({ installations, current, onPick }: { installations:
         {installations.map(inst => (
           <label
             key={inst.id}
-            className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-label-sm ${current === inst.id ? 'border-accent bg-accent/5' : 'border-border'}`}
+              className={`flex max-w-full cursor-pointer flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${current === inst.id ? 'border-accent bg-accent-tint' : 'border-border hover:bg-sunken'}`}
           >
             <input type="radio" name={`${id}-installation`} value={inst.id} checked={current === inst.id} onChange={() => onPick(inst.id)} className="sr-only" />
             <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-foreground/10 text-caption font-semibold">{accountInitials(inst.accountLogin)}</span>
-            <span className="font-mono" {...nameProps(inst.accountLogin)} />
+              <span className="font-mono [overflow-wrap:anywhere]" {...nameProps(inst.accountLogin)} />
             {inst.suspended && <span className="text-destructive">{t('cloud.github.suspended')}</span>}
           </label>
         ))}
@@ -105,7 +122,7 @@ function RepositoryList({
   const typeAhead = useTypeAhead()
   const id = useId()
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('cloud.newWorkspace.search.label')}</label>
         <input
@@ -116,7 +133,7 @@ function RepositoryList({
           autoComplete="off"
           spellCheck={false}
           onChange={event => browser.search(event.target.value)}
-          className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={`${FIELD_SIZE} border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent`}
         />
       </div>
       {selection.full && <p id={`${id}-max`} className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.maxRepositories', { max: WORKSPACE_REPOSITORIES_MAX })}</p>}
@@ -132,22 +149,24 @@ function RepositoryList({
         <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t('cloud.newWorkspace.repositories.none')}</p>
       )}
       {snap.items.length > 0 && (
-        <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-96 flex-col overflow-y-auto rounded-md border border-border" data-repository-list>
+        <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-lg border border-border" data-repository-list>
           <span id={`${id}-list`} className="sr-only">{t('cloud.newWorkspace.repositories.listLabel')}</span>
           {snap.items.map((repo) => {
             const locked = selection.locked(repo.id)
+            const checked = selection.has(repo.id)
             return (
-              <label key={repo.id} className={`flex items-center gap-3 border-b border-border px-3 py-2 text-label-sm last:border-b-0 ${locked ? 'opacity-60' : 'cursor-pointer hover:bg-foreground/[0.03]'}`}>
+              <label key={repo.id} className={`flex min-h-11 shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-label-sm last:border-b-0 ${checked ? 'bg-accent-tint' : ''} ${locked ? 'opacity-60' : 'cursor-pointer hover:bg-sunken'}`}>
                 <input
                   type="checkbox"
-                  checked={selection.has(repo.id)}
+                  className="size-4 shrink-0 accent-accent-solid"
+                  checked={checked}
                   disabled={locked}
                   aria-describedby={locked ? `${id}-max` : undefined}
                   data-typeahead={repo.fullName.slice(repo.fullName.indexOf('/') + 1).toLowerCase()}
                   onChange={() => onToggle(repo)}
                 />
-                <span className="min-w-0 flex-1 break-all font-mono" {...nameProps(repo.fullName)} />
-                {repo.private && <span className="text-foreground/60">{t('cloud.newWorkspace.repositories.private')}</span>}
+                <span className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
+                {repo.private && <span className="max-w-24 text-muted-foreground [overflow-wrap:anywhere]">{t('cloud.newWorkspace.repositories.private')}</span>}
               </label>
             )
           })}
@@ -167,14 +186,14 @@ function ChosenList({ selection, onRemove }: { selection: RepositorySelection; o
   const { t } = useTranslation()
   if (selection.size === 0) return <p className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.chosen.none')}</p>
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-sunken p-3">
       <p className="text-label-sm font-medium">{t('cloud.newWorkspace.chosen.title', { chosen: selection.size, max: WORKSPACE_REPOSITORIES_MAX })}</p>
       <ol className="flex flex-col gap-1" data-chosen>
         {selection.items.map((repo, index) => (
-          <li key={repo.id} className="flex items-center gap-2 text-label-sm">
-            <span className="break-all font-mono" {...nameProps(repo.fullName)} />
-            {index === 0 && <span className="rounded-full bg-foreground/5 px-2 py-0.5">{t('cloud.newWorkspace.chosen.main')}</span>}
-            <button type="button" className="text-foreground/70 underline" onClick={() => onRemove(repo)} aria-label={t('cloud.newWorkspace.chosen.remove', { name: repo.fullName })}>
+          <li key={repo.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
+            <span className="min-w-0 font-mono [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
+            {index === 0 && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-accent">{t('cloud.newWorkspace.chosen.main')}</span>}
+            <button type="button" className="min-h-8 rounded text-accent underline underline-offset-2" onClick={() => onRemove(repo)} aria-label={t('cloud.newWorkspace.chosen.remove', { name: repo.fullName })}>
               {t('cloud.newWorkspace.chosen.removeShort')}
             </button>
           </li>
@@ -333,124 +352,130 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     { id: `${id}-tz`, label: t('cloud.newWorkspace.timeZone.label'), message: timeZoneError },
   ])
 
-  if (!mayCreate) {
-    return (
-      <PageColumn wide>
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('cloud.newWorkspace.title')}</h1>
-        <Notice>{t('cloud.common.notAllowed')}</Notice>
-        <SecondaryButton className="self-start" onClick={() => navigateShell(backPath)}>{t('cloud.newWorkspace.back')}</SecondaryButton>
-      </PageColumn>
-    )
-  }
-
   return (
-    <PageColumn wide>
-      <div className="flex flex-col gap-1">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('cloud.newWorkspace.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.description')}</p>
-      </div>
+    <div className="min-h-full bg-background font-sans text-foreground">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-8 sm:py-6 [@media(min-width:40rem)_and_(min-height:44rem)]:gap-8 [@media(min-width:40rem)_and_(min-height:44rem)]:py-12">
+        <div className="flex max-w-[42rem] flex-col gap-2">
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none sm:text-4xl">{t('cloud.newWorkspace.title')}</h1>
+          {mayCreate && <p className="text-label text-muted-foreground sm:text-copy">{t('cloud.newWorkspace.description')}</p>}
+        </div>
 
-      <section className="flex flex-col gap-3" aria-labelledby={`${id}-step1`} data-step="repositories">
-        <h2 id={`${id}-step1`} className="text-label-lg font-semibold">{t('cloud.newWorkspace.step1')}</h2>
-        {loadProblem && (
-          <div className="flex flex-col items-start gap-2">
-            <Notice>{t(loadProblem.key, loadProblem.values)}</Notice>
-            <SecondaryButton onClick={() => setAttempt(n => n + 1)}>{t('cloud.common.retry')}</SecondaryButton>
-          </div>
-        )}
-        {!loadProblem && installations === null && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.installations.loading')}</p>}
-        {installations && installations.length === 0 && (
-          <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-5">
-            <p className="text-label-sm">{t('cloud.newWorkspace.installations.none')}</p>
-            {mayInstall ? (
-              <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.install')} />
-            ) : (
-              <>
-                <p className="text-label-sm" data-ask-admin>{t('cloud.newWorkspace.askAdmin', { org: org.name })}</p>
-                <CopyLinkButton />
-              </>
-            )}
-          </div>
-        )}
-        {installations && installations.length > 0 && (
-          <>
-            <InstallationPicker
-              installations={installations}
-              current={current}
-              onPick={(next) => {
-                setCurrent(next)
-                void browser.selectInstallation(next, installations.find(i => i.id === next)?.createdAt)
+        {mayCreate ? (
+          <div className={SETUP_PANEL}>
+            <section className={SETUP_SECTION} aria-labelledby={`${id}-step1`} data-step="repositories">
+              <StepHeading id={`${id}-step1`} title={t('cloud.newWorkspace.step1')} icon={FolderGit2} />
+              {loadProblem && (
+                <div className="flex flex-col items-start gap-2">
+                  <Notice>{t(loadProblem.key, loadProblem.values)}</Notice>
+                  <SecondaryButton onClick={() => setAttempt(n => n + 1)}>{t('cloud.common.retry')}</SecondaryButton>
+                </div>
+              )}
+              {!loadProblem && installations === null && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.installations.loading')}</p>}
+              {installations && installations.length === 0 && (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-sunken p-3">
+                  <div className="flex min-w-0 grow basis-64 items-start gap-3">
+                    <Github aria-hidden="true" className="mt-0.5 hidden size-5 shrink-0 sm:block" />
+                    <div className="flex min-w-0 flex-col gap-2">
+                      <p className="text-label text-muted-foreground">{t('cloud.newWorkspace.installations.none')}</p>
+                      {!mayInstall && <p className="text-label-sm" data-ask-admin>{t('cloud.newWorkspace.askAdmin', { org: org.name })}</p>}
+                    </div>
+                  </div>
+                  {mayInstall ? (
+                    <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.install')} className={`${ACTION_SIZE} font-semibold enabled:hover:brightness-95`} />
+                  ) : <CopyLinkButton />}
+                </div>
+              )}
+              {installations && installations.length > 0 && (
+                <>
+                  <InstallationPicker
+                    installations={installations}
+                    current={current}
+                    onPick={(next) => {
+                      setCurrent(next)
+                      void browser.selectInstallation(next, installations.find(i => i.id === next)?.createdAt)
+                    }}
+                  />
+                  {currentInstallation?.suspended && (
+                    <Notice>
+                      {t('cloud.newWorkspace.installations.suspended', { account: currentInstallation.accountLogin })}{' '}
+                      {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
+                    </Notice>
+                  )}
+                  <div className="flex flex-wrap items-start gap-2">
+                    {mayInstall && <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />}
+                    {mayInstall && <SecondaryButton className={ACTION_SIZE} onClick={() => void refreshList()}>{t('cloud.newWorkspace.refresh.label')}</SecondaryButton>}
+                  </div>
+                  {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <Notice>{t(syncNote.key, syncNote.values)}</Notice>)}
+                  <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
+                  <ChosenList selection={selection} onRemove={toggle} />
+                  {problem?.field === 'repositories' && <Notice>{t(problem.key)}</Notice>}
+                </>
+              )}
+            </section>
+
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault()
+                void create()
               }}
-            />
-            {currentInstallation?.suspended && (
-              <Notice>
-                {t('cloud.newWorkspace.installations.suspended', { account: currentInstallation.accountLogin })}{' '}
-                {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
-              </Notice>
-            )}
-            <div className="flex flex-wrap items-start gap-2">
-              {mayInstall && <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} secondary />}
-              {mayInstall && <SecondaryButton onClick={() => void refreshList()}>{t('cloud.newWorkspace.refresh.label')}</SecondaryButton>}
-            </div>
-            {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <Notice>{t(syncNote.key, syncNote.values)}</Notice>)}
-            <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
-            <ChosenList selection={selection} onRemove={toggle} />
-            {problem?.field === 'repositories' && <Notice>{t(problem.key)}</Notice>}
-          </>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3" aria-labelledby={`${id}-step2`} data-step="name">
-        <h2 id={`${id}-step2`} className="text-label-lg font-semibold">{t('cloud.newWorkspace.step2')}</h2>
-        <form
-          noValidate
-          className="flex flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void create()
-          }}
-        >
-          {errors.summary}
-          <TextField
-            ref={nameRef}
-            id={`${id}-name`}
-            label={t('cloud.newWorkspace.name.label')}
-            hint={t('cloud.newWorkspace.name.hint')}
-            value={name.value}
-            autoComplete="off"
-            error={nameError}
-            onChange={(event) => {
-              setName({ value: event.target.value, edited: true })
-              if (problem?.field === 'name') setProblem(null)
-            }}
-            onBlur={() => setNameTouched(true)}
-          />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${id}-tz`} className="text-label-sm font-medium">{t('cloud.newWorkspace.timeZone.label')}</label>
-            <select
-              ref={timeZoneRef}
-              id={`${id}-tz`}
-              value={timeZone}
-              aria-invalid={timeZoneError ? true : undefined}
-              aria-describedby={`${id}-tz-hint${timeZoneError ? ` ${id}-tz-error` : ''}`}
-              onChange={event => setTimeZone(event.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              {zones.map(zone => <option key={zone} value={zone}>{zone}</option>)}
-            </select>
-            <p id={`${id}-tz-hint`} className="text-label-sm text-foreground/60">{t('cloud.newWorkspace.timeZone.hint')}</p>
-            {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
+              <section className={`${SETUP_SECTION} border-t border-border`} aria-labelledby={`${id}-step2`} data-step="name">
+                <StepHeading id={`${id}-step2`} title={t('cloud.newWorkspace.step2')} icon={Settings2} />
+                {errors.summary}
+                <div className="grid gap-3 md:grid-cols-2 md:gap-5">
+                  <TextField
+                    ref={nameRef}
+                    id={`${id}-name`}
+                    label={t('cloud.newWorkspace.name.label')}
+                    hint={t('cloud.newWorkspace.name.hint')}
+                    value={name.value}
+                    autoComplete="off"
+                    className={FIELD_SIZE}
+                    error={nameError}
+                    onChange={(event) => {
+                      setName({ value: event.target.value, edited: true })
+                      if (problem?.field === 'name') setProblem(null)
+                    }}
+                    onBlur={() => setNameTouched(true)}
+                  />
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <label htmlFor={`${id}-tz`} className="text-label-sm font-medium">{t('cloud.newWorkspace.timeZone.label')}</label>
+                    <select
+                      ref={timeZoneRef}
+                      id={`${id}-tz`}
+                      value={timeZone}
+                      aria-invalid={timeZoneError ? true : undefined}
+                      aria-describedby={`${id}-tz-hint${timeZoneError ? ` ${id}-tz-error` : ''}`}
+                      onChange={event => setTimeZone(event.target.value)}
+                      className={`${FIELD_SIZE} border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${timeZoneError ? 'border-destructive' : ''}`}
+                    >
+                      {zones.map(zone => <option key={zone} value={zone}>{zone}</option>)}
+                    </select>
+                    <p id={`${id}-tz-hint`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.timeZone.hint')}</p>
+                    {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
+                  </div>
+                </div>
+                {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
+              </section>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border px-4 py-3 sm:px-6">
+                {selection.size === 0 && <p id={`${id}-needs`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.needsRepository')}</p>}
+                <div className="flex flex-wrap gap-2 sm:ms-auto">
+                  <PrimaryButton className={`${ACTION_SIZE} font-semibold enabled:hover:brightness-95`} type="submit" disabled={!ready} aria-disabled={!ready} aria-describedby={selection.size === 0 ? `${id}-needs` : undefined}>
+                    {creating ? t('cloud.newWorkspace.creating') : t('cloud.newWorkspace.create')}
+                  </PrimaryButton>
+                  <SecondaryButton className={ACTION_SIZE} onClick={() => navigateShell(backPath)}>{t('cloud.common.cancel')}</SecondaryButton>
+                </div>
+              </div>
+            </form>
           </div>
-          {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
-          {selection.size === 0 && <p id={`${id}-needs`} className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.needsRepository')}</p>}
-          <div className="flex flex-wrap gap-2">
-            <PrimaryButton type="submit" disabled={!ready} aria-disabled={!ready} aria-describedby={selection.size === 0 ? `${id}-needs` : undefined}>
-              {creating ? t('cloud.newWorkspace.creating') : t('cloud.newWorkspace.create')}
-            </PrimaryButton>
-            <SecondaryButton onClick={() => navigateShell(backPath)}>{t('cloud.common.cancel')}</SecondaryButton>
+        ) : (
+          <div className={`${SETUP_PANEL} ${SETUP_SECTION} items-start`}>
+            <Notice>{t('cloud.common.notAllowed')}</Notice>
+            <SecondaryButton className={ACTION_SIZE} onClick={() => navigateShell(backPath)}>{t('cloud.newWorkspace.back')}</SecondaryButton>
           </div>
-        </form>
-      </section>
-    </PageColumn>
+        )}
+      </div>
+    </div>
   )
 }

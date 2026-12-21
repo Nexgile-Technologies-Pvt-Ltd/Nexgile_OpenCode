@@ -14,7 +14,7 @@
  * WEB-12: each page's title (`titles.ts`: the route's, or the page's own) and the route announcer, which reads the new
  * title after a route change.
  */
-import { Suspense, type ReactNode } from 'react'
+import { Suspense, useLayoutEffect, type ReactNode } from 'react'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
 import { NotificationsRuntime } from '../notifications/shell-parts'
@@ -55,6 +55,16 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
 
 export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRouteDefinition[] }) {
   const route = useShellRoute(routes)
+  const isAuthEntry = route.name === 'signIn' || route.name === 'signUp'
+  useLayoutEffect(() => {
+    if (!isAuthEntry) return
+    const root = document.documentElement
+    // Use Nexgile's light palette for account entry and restore the active mode when leaving.
+    if (root.classList.replace('dark', 'light')) {
+      return () => { root.classList.replace('light', 'dark') }
+    }
+  }, [isAuthEntry])
+
   const definition = route.name === 'notFound' ? undefined : routes.find(item => item.name === route.name)
   const Page = definition?.page
   const page = Page && definition ? guardPage(definition, route.params, <Page params={route.params} />) : <NotFoundPage />

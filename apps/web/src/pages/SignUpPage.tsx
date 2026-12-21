@@ -9,11 +9,11 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePageHeadingFocus } from '../shell/page-heading'
 import { safeReturnTo } from '../shell/return-to'
 import { useSession } from '../shell/session'
+import { AuthCard } from './AuthCard'
 import { EmailSignIn, type EmailSignInStep } from './EmailSignIn'
-import { AuthFooter, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
+import { PrimaryButton, SecondaryButton } from './page-parts'
 import { goTo, OrDivider, signInStartUrl, useSignInMethods } from './SignInPage'
 
 /** An http(s) address from the build's settings, or null. */
@@ -29,7 +29,6 @@ export function publicUrl(value: string | undefined): string | null {
 
 export default function SignUpPage() {
   const { t } = useTranslation()
-  const heading = usePageHeadingFocus()
   const { state } = useSession()
   const returnTo = safeReturnTo(new URLSearchParams(window.location.search).get('returnTo'))
   const accountSignUp = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL)
@@ -44,26 +43,27 @@ export default function SignUpPage() {
   }, [state, returnTo])
 
   return (
-    <PageColumn className="min-h-full justify-center">
-      <div className="flex flex-col gap-2 text-center">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.signUp.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description')}</p>
-      </div>
+    <AuthCard title={t('web.signUp.title')} description={methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description')}>
       {methods?.email && <EmailSignIn returnTo={returnTo} primary hint={t('web.signUp.email.hint')} onStep={setEmailStep} />}
       {methods?.email && methods.account && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
-      {methods?.account && !atCode && <AccountButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'login'))}>{t('web.signUp.continue')}</AccountButton>}
+      {methods?.account && !atCode && (
+        <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo, 'login'))}>
+          {t('web.signUp.continue')}
+        </AccountButton>
+      )}
       {methods?.account && !atCode && accountSignUp && (
         <a href={accountSignUp} rel="noopener noreferrer" className="text-center text-label-sm text-accent underline-offset-4 hover:underline">
           {t('web.signUp.createAccount')}
         </a>
       )}
       {!atCode && (
-        <p className="text-center text-label-sm text-foreground/70">
+        <p className="auth-alternate text-label-sm">
           {t('web.signUp.haveAccount')}{' '}
-          <a href={returnTo === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline-offset-4 hover:underline">{t('web.signUp.signInLink')}</a>
+          <a href={returnTo === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(returnTo)}`} className="font-semibold text-accent underline-offset-4 hover:underline">
+            {t('web.signUp.signInLink')}
+          </a>
         </p>
       )}
-      <AuthFooter />
-    </PageColumn>
+    </AuthCard>
   )
 }

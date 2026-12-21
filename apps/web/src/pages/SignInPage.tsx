@@ -30,14 +30,14 @@ import type { SignInError, SignInMethods } from '@nexgile/platform-client/schema
 import { isPlatformPath } from '../../build/dev-proxy'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
-import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
+import { AuthCard } from './AuthCard'
 import { EmailSignIn, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
-import { AuthFooter, Notice, PageColumn, PrimaryButton, SecondaryButton, TextField } from './page-parts'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
 /** PLT-03's sign-in start for `returnTo` (checked again by the server). */
@@ -167,7 +167,6 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
 
 export default function SignInPage() {
   const { t, i18n } = useTranslation()
-  const heading = usePageHeadingFocus()
   const { state } = useSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
@@ -191,11 +190,7 @@ export default function SignInPage() {
   }, [state, errorKey, returnTo, again])
 
   return (
-    <PageColumn className="min-h-full justify-center">
-      <div className="flex flex-col gap-2 text-center">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.signIn.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('web.signIn.description')}</p>
-      </div>
+    <AuthCard title={t('web.signIn.title')} description={t('web.signIn.description')}>
       {accountDeleted && (
         <Notice tone="info">
           {accountDeleted.until
@@ -208,20 +203,25 @@ export default function SignInPage() {
       {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
       {methods?.account && !atCode && (
         <div className="flex flex-col gap-2">
-          <PrimaryButton onClick={() => window.location.assign(signInStartUrl(returnTo))}>{t('web.signIn.continue')}</PrimaryButton>
-          <SecondaryButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>{t('web.signIn.anotherAccount')}</SecondaryButton>
+          <PrimaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
+            {t('web.signIn.continue')}
+          </PrimaryButton>
+          <SecondaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
+            {t('web.signIn.anotherAccount')}
+          </SecondaryButton>
         </div>
       )}
       {methods?.account && methods.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary={!methods.account} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
       {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
       {!atCode && (
-        <p className="text-center text-label-sm text-foreground/70">
+        <p className="auth-alternate text-label-sm">
           {t('web.signIn.newHere')}{' '}
-          <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline-offset-4 hover:underline">{t('web.signIn.signUpLink')}</a>
+          <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="font-semibold text-accent underline-offset-4 hover:underline">
+            {t('web.signIn.signUpLink')}
+          </a>
         </p>
       )}
-      <AuthFooter />
-    </PageColumn>
+    </AuthCard>
   )
 }

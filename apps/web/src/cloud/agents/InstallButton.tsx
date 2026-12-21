@@ -15,7 +15,7 @@ export async function startInstall(client: AgentsClient, orgId: string, go: (url
   go(url)
 }
 
-export function InstallButton({ orgId, client, label, secondary = false }: { orgId: string; client: AgentsClient; label: string; secondary?: boolean }) {
+export function InstallButton({ orgId, client, label, secondary = false, className }: { orgId: string; client: AgentsClient; label: string; secondary?: boolean; className?: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
@@ -23,6 +23,7 @@ export function InstallButton({ orgId, client, label, secondary = false }: { org
   return (
     <div className="flex flex-col items-start gap-2">
       <Button
+        className={className}
         disabled={busy}
         aria-disabled={busy}
         onClick={async () => {

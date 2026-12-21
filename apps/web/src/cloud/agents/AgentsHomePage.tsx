@@ -8,6 +8,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FolderGit2, Plus } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -21,7 +22,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, usagePath, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { relativeTime } from './relative-time'
-import { WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { isPassingState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
 
 const GROUP_KEYS = {
@@ -42,20 +43,27 @@ const ROLE_KEYS = {
   viewer: 'cloud.agents.role.viewer',
 } as const
 
+const STATE_TONES: Partial<Record<Workspace['state'], string>> = {
+  running: 'bg-success-tint text-[color:var(--success-text)]',
+  failed: 'bg-destructive-tint text-destructive',
+}
+
 /** The New workspace button: hidden without `workspace.create`, disabled while OPS-16's flag is off. */
 export function NewWorkspaceButton({ orgSlug, enabled }: { orgSlug: string; enabled: boolean }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex flex-col items-center gap-2">
       <PrimaryButton
+        className="min-h-11 gap-2 rounded-[0.625rem] font-semibold transition-[filter] enabled:hover:brightness-95"
         disabled={!enabled}
         aria-disabled={!enabled}
         aria-describedby={enabled ? undefined : 'new-workspace-disabled'}
         onClick={() => navigateShell(newWorkspacePath(orgSlug))}
       >
+        <Plus aria-hidden="true" className="size-4 shrink-0" />
         {t('cloud.agents.newWorkspace')}
       </PrimaryButton>
-      {!enabled && <p id="new-workspace-disabled" className="text-label-sm text-foreground/60">{t('web.flags.disabled')}</p>}
+      {!enabled && <p id="new-workspace-disabled" className="text-center text-label-sm text-muted-foreground">{t('web.flags.disabled')}</p>}
     </div>
   )
 }
@@ -80,12 +88,14 @@ export function ProblemNotice({ problem, orgSlug }: { problem: AgentsProblem; or
 function StateBadge({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
   const reason = ws.state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(ws.state, ws.stateReason)
+  const tone = STATE_TONES[ws.state] ?? (isPassingState(ws.state) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground')
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="inline-flex w-fit items-center rounded-full border border-border px-2 py-0.5 text-label-sm" data-state={ws.state}>
+      <span className={`inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-label-sm font-medium ${tone}`} data-state={ws.state}>
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
         {t(WORKSPACE_STATE_KEYS[ws.state])}
       </span>
-      {reason && <span className="text-label-sm text-foreground/60">{t(reason)}</span>}
+      {reason && <span className="text-label-sm text-muted-foreground">{t(reason)}</span>}
     </div>
   )
 }
@@ -93,7 +103,6 @@ function StateBadge({ ws }: { ws: Workspace }) {
 interface RowProps {
   ws: Workspace
   orgSlug: string
-  orgId: string
   now: number
   busy: boolean
   onAction(ws: Workspace, action: WorkspaceAction): void
@@ -104,43 +113,46 @@ function WorkspaceRow({ ws, orgSlug, now, busy, onAction }: RowProps) {
   const nameId = `ws-${ws.id}-name`
   const last = ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language) : null
   const owner = ws.owner.displayName ?? t('cloud.agents.ownerUnknown')
-  const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-1'
+  const cell = 'px-3 py-3 align-top md:border-t md:border-border lg:px-4 max-md:block max-md:px-0 max-md:py-1'
   return (
-    <tr className="border-t border-border max-md:block max-md:rounded-md max-md:border max-md:p-3 max-md:mb-3" data-workspace-id={ws.id}>
-      <th scope="row" className={`${cell} text-left font-medium`}>
-        <span id={nameId} className="break-words" {...nameProps(ws.name)} />
-        {(ws.myAccess === 'editor' || ws.myAccess === 'viewer') && (
-          <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 text-label-sm font-normal">{t(ROLE_KEYS[ws.myAccess])}</span>
-        )}
+    <tr className="[overflow-wrap:anywhere] md:hover:bg-foreground/[0.025] max-md:mb-3 max-md:block max-md:rounded-xl max-md:border max-md:border-border max-md:bg-raised max-md:p-4 max-md:shadow-lift-1" data-workspace-id={ws.id}>
+      <th scope="row" className={`${cell} text-start font-semibold`}>
+        <div className="flex flex-wrap items-start gap-1.5">
+          <span id={nameId} {...nameProps(ws.name)} />
+          {(ws.myAccess === 'editor' || ws.myAccess === 'viewer') && (
+            <span className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-normal text-muted-foreground">{t(ROLE_KEYS[ws.myAccess])}</span>
+          )}
+        </div>
       </th>
       <td className={cell}>
         <span className="sr-only md:hidden">{t('cloud.agents.column.repositories')}: </span>
-        <ul className="flex flex-col gap-0.5">
+        <ul className="flex flex-col items-start gap-1">
           {ws.repositories.map(repo => (
-            <li key={repo.id} className="break-all font-mono text-label-sm">
+            <li key={repo.id} className="max-w-full rounded-md bg-sunken px-2 py-1 font-mono text-label-sm">
               <span {...nameProps(repo.fullName)} />
-              {repo.removed && <span className="ml-1 font-sans text-foreground/60">{t('cloud.agents.repositoryRemoved')}</span>}
+              {repo.removed && <span className="ml-1 font-sans text-muted-foreground">{t('cloud.agents.repositoryRemoved')}</span>}
             </li>
           ))}
         </ul>
       </td>
       <td className={cell}><StateBadge ws={ws} /></td>
       <td className={cell}>
-        <span className="md:hidden text-foreground/60">{t('cloud.agents.column.owner')}: </span>
+        <span className="text-muted-foreground md:hidden">{t('cloud.agents.column.owner')}: </span>
         <span {...nameProps(owner)} />
-        {ws.owner.left && <span className="ml-1 text-label-sm text-foreground/60">{t('cloud.agents.ownerLeft')}</span>}
+        {ws.owner.left && <span className="ml-1 text-label-sm text-muted-foreground">{t('cloud.agents.ownerLeft')}</span>}
       </td>
-      <td className={`${cell} text-label-sm text-foreground/70`}>
+      <td className={`${cell} text-label-sm text-muted-foreground`}>
         <span className="md:hidden">{t('cloud.agents.column.lastActive')}: </span>
         {last ?? t('cloud.agents.neverActive')}
       </td>
-      <td className={cell}>
-        <div className="flex flex-wrap gap-2">
+      <td className={`${cell} max-md:mt-2 max-md:border-t max-md:border-border max-md:pt-3`}>
+        <div className="flex flex-wrap gap-1.5 md:justify-end">
           {workspaceActions(ws).map(action => {
             const Button = action === 'open' ? PrimaryButton : SecondaryButton
             return (
               <Button
                 key={action}
+                className="min-h-10 px-3 max-md:min-h-11"
                 disabled={busy}
                 aria-describedby={nameId}
                 onClick={() => (action === 'open' ? navigateShell(workspacePath(orgSlug, ws.id)) : onAction(ws, action))}
@@ -158,23 +170,23 @@ function WorkspaceRow({ ws, orgSlug, now, busy, onAction }: RowProps) {
 function WorkspaceTable({ group, title, items, ...rest }: { group: string; title: string; items: Workspace[] } & Omit<RowProps, 'ws' | 'busy'> & { busyId: string | null }) {
   const { t } = useTranslation()
   if (items.length === 0) return null
-  const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
+  const head = 'px-3 py-3 text-label-sm font-medium text-muted-foreground lg:px-4'
   return (
-    <section className="flex flex-col gap-2" aria-labelledby={`group-${group}`} data-group={group}>
+    <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`group-${group}`} data-group={group}>
       <h2 id={`group-${group}`} className="text-label-lg font-semibold">{title}</h2>
-      <table className="w-full border-collapse max-md:block">
-        <thead className="max-md:sr-only">
+      <table className="w-full border-separate border-spacing-0 md:table-fixed md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1 max-md:block">
+        <thead className="bg-sunken max-md:sr-only">
           <tr>
-            <th scope="col" className={head}>{t('cloud.agents.column.name')}</th>
-            <th scope="col" className={head}>{t('cloud.agents.column.repositories')}</th>
-            <th scope="col" className={head}>{t('cloud.agents.column.state')}</th>
-            <th scope="col" className={head}>{t('cloud.agents.column.owner')}</th>
-            <th scope="col" className={head}>{t('cloud.agents.column.lastActive')}</th>
-            <th scope="col" className={head}><span className="sr-only">{t('cloud.agents.column.actions')}</span></th>
+            <th scope="col" className={`${head} w-[17%] text-start`}>{t('cloud.agents.column.name')}</th>
+            <th scope="col" className={`${head} w-1/5 text-start`}>{t('cloud.agents.column.repositories')}</th>
+            <th scope="col" className={`${head} w-[16%] text-start`}>{t('cloud.agents.column.state')}</th>
+            <th scope="col" className={`${head} w-[13%] text-start`}>{t('cloud.agents.column.owner')}</th>
+            <th scope="col" className={`${head} w-[10%] text-start`}>{t('cloud.agents.column.lastActive')}</th>
+            <th scope="col" className={`${head} w-[24%] text-end`}>{t('cloud.agents.column.actions')}</th>
           </tr>
         </thead>
         <tbody className="max-md:block">
-          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} orgId={rest.orgId} now={rest.now} onAction={rest.onAction} />)}
+          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} now={rest.now} onAction={rest.onAction} />)}
         </tbody>
       </table>
     </section>
@@ -218,52 +230,61 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     }
   }
 
-  const tableProps = { orgSlug: org.slug, orgId: org.orgId, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
+  const tableProps = { orgSlug: org.slug, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-10 font-sans text-foreground">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('cloud.agents.title')}</h1>
-          <p className="text-label-sm text-foreground/70">{t('cloud.agents.description')}</p>
+    <div className="min-h-full bg-background font-sans text-foreground">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-8 sm:px-8 sm:py-12">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+          <div className="flex min-w-0 max-w-[42rem] flex-col gap-2">
+            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none sm:text-4xl">
+              {t('cloud.agents.title')}
+            </h1>
+            <p className="text-label text-muted-foreground sm:text-copy">{t('cloud.agents.description')}</p>
+          </div>
+          {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
         </div>
-        {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
+        {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
+        {retrying && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.retrying')}</p>}
+        {problem && <ProblemNotice problem={problem} orgSlug={org.slug} />}
+        {status === 'loading' && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.loading')}</p>}
+        {listProblem && !listProblem.silent && (
+          <div className="flex flex-col items-start gap-2">
+            <ProblemNotice problem={listProblem} orgSlug={org.slug} />
+            <SecondaryButton onClick={() => void store.refresh()}>{t('cloud.common.retry')}</SecondaryButton>
+          </div>
+        )}
+        {status === 'ready' && items.length === 0 && (
+          <section aria-labelledby="agents-empty-heading" className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:gap-5 sm:px-8 sm:py-14">
+            <div className="grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-14 sm:rounded-2xl">
+              <FolderGit2 aria-hidden="true" className="size-6" strokeWidth={1.75} />
+            </div>
+            <div className="flex max-w-md flex-col gap-2">
+              <h2 id="agents-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{t('cloud.agents.empty.title')}</h2>
+              <p className="text-label text-muted-foreground sm:text-copy">{mayCreate ? t('cloud.agents.empty.description') : t('cloud.agents.empty.descriptionNoCreate')}</p>
+            </div>
+            {mayCreate && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
+          </section>
+        )}
+        <WorkspaceTable group="yours" title={t(GROUP_KEYS.yours)} items={groups.yours} {...tableProps} />
+        <WorkspaceTable group="shared" title={t(GROUP_KEYS.shared)} items={groups.shared} {...tableProps} />
+        <WorkspaceTable group="other" title={t(GROUP_KEYS.other)} items={groups.other} {...tableProps} />
+        {deleting && (
+          <DeleteWorkspaceDialog
+            workspace={deleting}
+            orgId={org.orgId}
+            client={client}
+            onClose={() => setDeleting(null)}
+            onDeleted={(answer, gone) => {
+              setDeleting(null)
+              // The answer is the workspace on its way out (desiredState deleted): its row goes now
+              if (answer) store.upsert(answer)
+              store.remove(deleting.id)
+              if (gone) setProblem({ key: 'cloud.workspace.gone' })
+            }}
+          />
+        )}
       </div>
-      {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
-      {retrying && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.agents.retrying')}</p>}
-      {problem && <ProblemNotice problem={problem} orgSlug={org.slug} />}
-      {status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.agents.loading')}</p>}
-      {listProblem && !listProblem.silent && (
-        <div className="flex flex-col items-start gap-2">
-          <ProblemNotice problem={listProblem} orgSlug={org.slug} />
-          <SecondaryButton onClick={() => void store.refresh()}>{t('cloud.common.retry')}</SecondaryButton>
-        </div>
-      )}
-      {status === 'ready' && items.length === 0 && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6">
-          <h2 className="text-label-lg font-semibold">{t('cloud.agents.empty.title')}</h2>
-          <p className="text-label-sm text-foreground/70">{mayCreate ? t('cloud.agents.empty.description') : t('cloud.agents.empty.descriptionNoCreate')}</p>
-          {mayCreate && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
-        </div>
-      )}
-      <WorkspaceTable group="yours" title={t(GROUP_KEYS.yours)} items={groups.yours} {...tableProps} />
-      <WorkspaceTable group="shared" title={t(GROUP_KEYS.shared)} items={groups.shared} {...tableProps} />
-      <WorkspaceTable group="other" title={t(GROUP_KEYS.other)} items={groups.other} {...tableProps} />
-      {deleting && (
-        <DeleteWorkspaceDialog
-          workspace={deleting}
-          orgId={org.orgId}
-          client={client}
-          onClose={() => setDeleting(null)}
-          onDeleted={(answer, gone) => {
-            setDeleting(null)
-            // The answer is the workspace on its way out (desiredState deleted): its row goes now
-            if (answer) store.upsert(answer)
-            store.remove(deleting.id)
-            if (gone) setProblem({ key: 'cloud.workspace.gone' })
-          }}
-        />
-      )}
     </div>
   )
 }
