@@ -9,58 +9,75 @@
  */
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowRight, Terminal } from 'lucide-react'
 import CreationPage from '../cloud/agents/CreationPage'
-import WorkspaceAppPage from '../pages/WorkspaceAppPage'
 import { devRunnerConnection, readDevRunnerToken, saveDevRunnerToken } from '../host/connectors/dev-runner'
+import { PrimaryButton, TextField } from '../pages/page-parts'
+import WorkspaceAppPage from '../pages/WorkspaceAppPage'
 import { usePageHeadingFocus } from '../shell/page-heading'
 
-function TokenField({ value, onChange, autoFocus }: { value: string; onChange: (value: string) => void; autoFocus?: boolean }) {
+function TokenField({ value, onChange, hint, autoFocus }: {
+  value: string
+  onChange: (value: string) => void
+  hint?: string
+  autoFocus?: boolean
+}) {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex w-full max-w-sm flex-col gap-1.5 text-left">
-      <label htmlFor={id} className="text-label-sm font-medium text-foreground">
-        {t('web.devRunner.tokenLabel')}
-      </label>
-      <input
-        id={id}
-        name="token"
-        type="password"
-        autoComplete="off"
-        spellCheck={false}
-        autoFocus={autoFocus}
-        value={value}
-        onChange={event => onChange(event.target.value)}
-        className="h-9 rounded-md border border-border bg-background px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      />
-    </div>
+    <TextField
+      id={id}
+      name="token"
+      label={t('web.devRunner.tokenLabel')}
+      hint={hint}
+      type="password"
+      autoComplete="off"
+      spellCheck={false}
+      autoFocus={autoFocus}
+      value={value}
+      onChange={event => onChange(event.target.value)}
+      className="min-h-11 font-mono"
+    />
   )
 }
 
 function TokenForm({ onConnect }: { onConnect: (token: string) => void }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  const headingId = useId()
   const [token, setToken] = useState('')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (token.trim()) onConnect(token)
   }
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-4 px-4 font-sans text-foreground">
-      <form onSubmit={submit} className="flex w-full max-w-sm flex-col items-center gap-4">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.devRunner.title')}</h1>
-          <p className="text-label-sm text-foreground/70">{t('web.devRunner.description')}</p>
-        </div>
-        <TokenField value={token} onChange={setToken} />
-        <button
-          type="submit"
-          disabled={!token.trim()}
-          className="rounded-md bg-accent-solid px-4 py-1.5 text-label font-medium text-on-accent disabled:opacity-50"
-        >
-          {t('web.devRunner.connect')}
-        </button>
-      </form>
+    <main id="main" className="h-full overflow-y-auto bg-background font-sans text-foreground">
+      <div className="grid min-h-full place-items-center px-4 py-6 sm:py-10">
+        <section aria-labelledby={headingId} className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-raised shadow-elev-2">
+          <header className="grid justify-items-center gap-3 px-5 pt-6 text-center sm:gap-4 sm:px-8 sm:pt-10">
+            <span aria-hidden="true" className="grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint">
+              <img src="/favicon.svg" alt="" width="26" height="26" />
+            </span>
+            <h1 id={headingId} ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none">
+              {t('web.devRunner.title')}
+            </h1>
+          </header>
+          <form onSubmit={submit} className="grid gap-4 px-5 py-5 sm:gap-5 sm:px-8 sm:py-8">
+            <TokenField value={token} onChange={setToken} hint={t('web.devRunner.tokenHint')} />
+            <PrimaryButton type="submit" className="min-h-11 w-full gap-2 rounded-lg font-semibold" disabled={!token.trim()}>
+              {t('web.devRunner.connect')}
+              <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+            </PrimaryButton>
+          </form>
+          <div className="grid gap-2 border-t border-border bg-sunken px-5 py-4 sm:px-8 sm:py-6">
+            <p className="text-label-sm text-secondary">{t('web.devRunner.description')}</p>
+            <div className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-background px-3">
+              <Terminal aria-hidden="true" className="size-4 shrink-0 text-accent" />
+              <code className="font-mono text-label-sm">bun run server:dev</code>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   )
 }
@@ -85,7 +102,11 @@ function DevRunner({ view }: { view: 'app' | 'creation' }) {
   }, [])
 
   if (!token) return <TokenForm onConnect={connect} />
-  const retryControls = <TokenField value={retryToken} onChange={setRetryToken} autoFocus />
+  const retryControls = (
+    <div className="w-full max-w-sm text-start">
+      <TokenField value={retryToken} onChange={setRetryToken} autoFocus />
+    </div>
+  )
   if (view === 'creation') return <CreationPage connection={connection} retryControls={retryControls} />
   return <WorkspaceAppPage connection={connection} retryControls={retryControls} />
 }
