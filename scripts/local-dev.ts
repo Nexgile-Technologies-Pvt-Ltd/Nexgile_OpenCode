@@ -304,16 +304,20 @@ export const LOCAL_API_ENTRY = 'apps/platform-api/scripts/local-watch.ts'
  * the root's bunfig.toml, whose preload must not run in this service, and the root's .env files, which are the
  * desktop app's: so it gets settings of its own and only the .env files of apps/platform-api, as before (a missing
  * one is skipped; what this command sets wins over them).
+ *
+ * Every path is absolute (`repoRoot` joined): the entry moves the process into apps/platform-api, and Bun's restart
+ * after a saved file starts the command again from there, where a relative `--config` names no file and the service
+ * did not come back (2026-12-21, Linux: `ENOENT: …/apps/platform-api/infra/dev/local-api.bunfig.toml`).
  */
-export function apiWatchCommand(bun: string): string[] {
+export function apiWatchCommand(bun: string, repoRoot: string): string[] {
   return [
     bun,
-    `--config=${LOCAL_API_BUNFIG}`,
+    `--config=${join(repoRoot, LOCAL_API_BUNFIG)}`,
     '--no-env-file',
-    '--env-file=apps/platform-api/.env',
-    '--env-file=apps/platform-api/.env.local',
+    `--env-file=${join(repoRoot, 'apps/platform-api/.env')}`,
+    `--env-file=${join(repoRoot, 'apps/platform-api/.env.local')}`,
     '--watch',
-    LOCAL_API_ENTRY,
+    join(repoRoot, LOCAL_API_ENTRY),
   ]
 }
 
@@ -866,7 +870,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
 
   start('oidc', [BUN, 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ep.oidc), '--users', 'infra/dev/seed/users.json'], paths.repoRoot, {})
   if (!(await waitFor(local(ep.oidc, '/.well-known/openid-configuration'), 30_000))) return fail(`the development sign-in did not answer (see ${join(paths.logsDir, 'local-oidc.log')})`)
-  start('api', apiWatchCommand(BUN), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
+  start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)
   start('web', [BUN, 'run', 'dev'], join(paths.repoRoot, 'apps', 'web'), {
     NEXGILE_WEB_PORT: String(ep.web),

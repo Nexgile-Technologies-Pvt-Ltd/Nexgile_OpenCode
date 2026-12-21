@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
 import { fixedDevToken } from '../../apps/platform-api/src/modules/api-tokens/dev-token.ts'
 import { readUsers } from '../../infra/dev/seed/orgs-and-members.ts'
 import {
@@ -297,15 +298,18 @@ describe('platform-api in watch mode', () => {
     // Flags first, then the entry: what follows the entry would go to the service, not to Bun. --no-env-file,
     // because in the root Bun would load the root's .env files, which are the desktop app's.
     // apps/platform-api/test/interceptor-guard.test.ts starts the service with these arguments, without --watch.
-    expect(apiWatchCommand('bun')).toEqual([
+    // absolute: the entry moves into apps/platform-api, and Bun's restart starts the command again from there
+    const root = join(tmpdir(), 'nexgile-checkout')
+    expect(apiWatchCommand('bun', root)).toEqual([
       'bun',
-      '--config=infra/dev/local-api.bunfig.toml',
+      `--config=${join(root, 'infra/dev/local-api.bunfig.toml')}`,
       '--no-env-file',
-      '--env-file=apps/platform-api/.env',
-      '--env-file=apps/platform-api/.env.local',
+      `--env-file=${join(root, 'apps/platform-api/.env')}`,
+      `--env-file=${join(root, 'apps/platform-api/.env.local')}`,
       '--watch',
-      'apps/platform-api/scripts/local-watch.ts',
+      join(root, 'apps/platform-api/scripts/local-watch.ts'),
     ])
+    for (const arg of apiWatchCommand('bun', root).slice(1)) if (!arg.startsWith('--no-') && arg !== '--watch') expect(isAbsolute(arg.replace(/^--[a-z-]+=/, ''))).toBe(true)
     expect(LOCAL_API_BUNFIG).toBe('infra/dev/local-api.bunfig.toml')
     expect(LOCAL_API_ENTRY).toBe('apps/platform-api/scripts/local-watch.ts')
   })
