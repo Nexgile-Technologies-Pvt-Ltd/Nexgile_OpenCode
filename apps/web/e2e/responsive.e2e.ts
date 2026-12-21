@@ -137,6 +137,38 @@ test.describe('shell pages at each width', () => {
     }
   })
 
+  test('settings dialogs keep their title and actions in place while the body scrolls', async ({ page, org }) => {
+    for (const [path, trigger] of [
+      ['members', en('web.settings.members.invite')],
+      ['secrets', en('web.settings.secrets.add')],
+    ] as const) {
+      await page.goto(`/o/${org.slug}/settings/${path}`)
+      const opener = page.getByRole('button', { name: trigger, exact: true })
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 320 })
+        await opener.focus()
+        await page.keyboard.press('Enter')
+        const dialog = page.getByRole('dialog')
+        const header = dialog.locator('[data-dialog-header]')
+        const footer = dialog.locator('[data-dialog-footer]')
+        await expect(header).toBeVisible()
+        const top = (await header.boundingBox())!.y
+        const bottom = (await footer.boundingBox())!.y
+        expect(await dialog.locator('[data-dialog-body]').evaluate(body => {
+          body.scrollTop = body.scrollHeight
+          return body.scrollTop
+        })).toBeGreaterThan(0)
+        await expect(header).toBeInViewport({ ratio: 1 })
+        await expect(footer).toBeInViewport({ ratio: 1 })
+        expect((await header.boundingBox())!.y).toBeCloseTo(top)
+        expect((await footer.boundingBox())!.y).toBeCloseTo(bottom)
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await expect(opener).toBeFocused()
+      }
+    }
+  })
+
   test('signed in: every page of the shell fits, with its primary button in the window', async ({ page, org, consoleGuard }) => {
     test.setTimeout(600_000)
     const pages: ShellPage[] = [

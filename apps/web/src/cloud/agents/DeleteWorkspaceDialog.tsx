@@ -8,10 +8,11 @@
  * A native `<dialog>` opened with `showModal()`: the browser keeps the focus inside, Escape closes it and the page
  * behind is inert.
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Workspace } from '@nexgile/platform-client'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { deleteConfirmed } from './agents-model'
@@ -28,22 +29,14 @@ export interface DeleteWorkspaceDialogProps {
 
 export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, client = platform }: DeleteWorkspaceDialogProps) {
   const { t } = useTranslation()
-  const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
 
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-    return () => dialog?.close()
-  }, [])
-
   const ready = deleteConfirmed(typed, workspace.name) && !busy
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
+  async function submit() {
     if (!ready) return
     setBusy(true)
     setProblem(null)
@@ -62,49 +55,47 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
   }
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-what`}
-      onCancel={(event) => {
-        event.preventDefault()
-        if (!busy) onClose()
-      }}
-      className="w-full max-w-md rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
-    >
-      <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-4 p-5">
-        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('cloud.workspace.delete.title')}</h2>
-        <div id={`${id}-what`} className="flex flex-col gap-2 text-label-sm">
+    <SettingsDialog
+      name="delete-workspace"
+      title={t('cloud.workspace.delete.title')}
+      description={
+        <>
           <p>{t('cloud.workspace.delete.deletes')}</p>
           <p className="text-foreground/70">{t('cloud.workspace.delete.keeps')}</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-name`} className="text-label-sm font-medium">
-            {t('cloud.workspace.delete.typeName')} <span className="break-all font-mono">{workspace.name}</span>
-          </label>
-          <input
-            id={`${id}-name`}
-            value={typed}
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            aria-invalid={problem?.key === 'cloud.workspace.delete.mismatch' ? true : undefined}
-            onChange={(event) => {
-              setTyped(event.target.value)
-              if (problem) setProblem(null)
-            }}
-            className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </div>
-        {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
-        <div className="flex justify-end gap-2">
+        </>
+      }
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      actions={
+        <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
           <DangerButton type="submit" disabled={!ready} aria-disabled={!ready}>
             {busy ? t('cloud.workspace.delete.deleting') : t('cloud.workspace.delete.confirm')}
           </DangerButton>
-        </div>
-      </form>
-    </dialog>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-name`} className="text-label-sm font-medium">
+          {t('cloud.workspace.delete.typeName')} <span className="break-all font-mono">{workspace.name}</span>
+        </label>
+        <input
+          id={`${id}-name`}
+          value={typed}
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          aria-invalid={problem?.key === 'cloud.workspace.delete.mismatch' ? true : undefined}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            if (problem) setProblem(null)
+          }}
+          className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+      </div>
+      {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+    </SettingsDialog>
   )
 }
 

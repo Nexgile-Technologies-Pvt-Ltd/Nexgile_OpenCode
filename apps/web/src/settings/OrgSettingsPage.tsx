@@ -23,6 +23,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
+import { ScrollDialogBodyContext } from './components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
 import { pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
@@ -143,7 +144,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       </nav>
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
       <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
-        <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
+        <ScrollDialogBodyContext.Provider value={true}>
+          <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
+        </ScrollDialogBodyContext.Provider>
       </div>
     </div>
   )

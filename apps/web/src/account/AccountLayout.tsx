@@ -17,6 +17,7 @@ import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEve
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@nexgile/platform-client'
 import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
+import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -166,7 +167,9 @@ export default function AccountLayout({ params }: ShellPageProps) {
 
       <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-6" data-account-panel={active.id}>
         <Suspense fallback={<p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}>
-          <Tab />
+          <ScrollDialogBodyContext.Provider value={true}>
+            <Tab />
+          </ScrollDialogBodyContext.Provider>
         </Suspense>
       </div>
     </div>
