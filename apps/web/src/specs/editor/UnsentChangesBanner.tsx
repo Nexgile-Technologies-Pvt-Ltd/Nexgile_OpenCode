@@ -2,7 +2,8 @@
  * When the server would not take the person's unsent edits (their role changed or the document was locked while edits
  * waited, or a `4409` reload), SPC-02's provider keeps the text they last saw and starts again from the server's copy.
  * This banner says so and offers **Copy my unsent text** (the clipboard gets the provider's `unsentText()`) and
- * **Dismiss** (SPC-03 step 6).
+ * **Dismiss** (SPC-03 step 6). `noAccess`: the person lost the document (the project archived, they were removed, the
+ * spec deleted) with edits unsent; the page leaves the document once they dismiss it.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +20,7 @@ function pageClipboard(): ClipboardLike | null {
   }
 }
 
-export function UnsentChangesBanner({ text, onDismiss, clipboard = pageClipboard() }: { text: string; onDismiss: () => void; clipboard?: ClipboardLike | null }) {
+export function UnsentChangesBanner({ text, reason = 'changed', onDismiss, clipboard = pageClipboard() }: { text: string; reason?: 'changed' | 'noAccess'; onDismiss: () => void; clipboard?: ClipboardLike | null }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no')
   const copy = async () => {
@@ -32,8 +33,8 @@ export function UnsentChangesBanner({ text, onDismiss, clipboard = pageClipboard
     }
   }
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-unsent-banner="">
-      <span className="min-w-0 flex-1">{t('specs.editor.status.unsentNotSaved')}</span>
+    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-unsent-banner={reason}>
+      <span className="min-w-0 flex-1">{t(reason === 'noAccess' ? 'specs.editor.status.unsentNoAccess' : 'specs.editor.status.unsentNotSaved')}</span>
       <button type="button" className="rounded border border-border px-2 py-0.5" onClick={() => void copy()} data-copy-unsent="">
         {t('specs.editor.status.copyUnsent')}
       </button>

@@ -221,6 +221,13 @@ lowered, or co-editing was turned off), the editor keeps what they had typed as 
 The banner says "Some of your changes could not be saved because this document changed or your role changed." with
 **Copy my unsent text**.
 
+If someone loses the document while they have edits that were never saved (the project was archived, they were
+removed from it, or the spec was deleted, for example while they typed offline), the page stays on the document,
+read-only, and says "You no longer have access to this document, so your last changes were not saved. Copy them
+before you leave this page." with **Copy my unsent text** and **Dismiss**. The text is kept in the page only: the
+offline copy is deleted as usual. After **Dismiss** the page reads the project again and says what the person can
+see now (often "Page not found"). Without unsaved edits it does that at once.
+
 If the session ends while someone types (it expired, or was revoked), what they typed meanwhile stays in the offline
 copy. When the editor is the first part of the page to find out, it says "You were signed out." with **Sign in again**
 and keeps what they type. As soon as any other request of the page finds out too (the page reads its links, comments

@@ -9,8 +9,9 @@
  *   after the next sync. `pendingUpdates()` counts local edits the server has not been sent yet.
  * - Rights lost with edits unsent (`read-only` while edits are pending, or close 4409): `unsentText()` keeps the
  *   Markdown of the local document as the person last saw it; the provider then starts again from the server's
- *   copy on a new document (`doc()`, `onDocReplaced`) and stops resending. 4403 and 4404 are `denied` and delete
- *   the offline copy.
+ *   copy on a new document (`doc()`, `onDocReplaced`) and stops resending. 4403 and 4404 (and a 403 or 404 from the
+ *   ticket request) are `denied` and delete the offline copy; edits the server never got are kept as `unsentText()`
+ *   for this page only (never stored), so the person can copy what they typed before the page lets the document go.
  * - Edits that waited offline longer than the ticket's `offlineMaxDays` are not sent on their own: the status is
  *   `offline-stale` until `sendStale()` or `discardStale()`.
  * - 4500 (the server cannot read the document's stored state) is `unreadable`: the document cannot be opened, so the
@@ -314,6 +315,16 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }, delay)
   }
 
+  /** Access lost: the Markdown of the local document when it holds edits the server never got, in memory only. */
+  const keepUnsentOnDenial = () => {
+    if (pending === 0 || !opts.kind) return
+    try {
+      unsent = yjsAdapter.toMarkdown(doc, opts.kind)
+    } catch {
+      unsent = null
+    }
+  }
+
   /** Starts again from the server's copy: keeps what the person saw, drops the local state and the offline copy. */
   const restartFromServer = async () => {
     if (opts.kind) {
@@ -419,6 +430,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       if (code.status === 401 || code.code === 'unauthenticated') setStatus('signed-out')
       else if (code.status === 403 || code.status === 404 || code.code === 'not_found' || code.code === 'forbidden') {
         stopped = true
+        keepUnsentOnDenial()
         setStatus('denied')
         await persistence?.clearData().catch(() => undefined)
         return
@@ -474,6 +486,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       case COLLAB_CLOSE.accessLost:
       case COLLAB_CLOSE.documentGone:
         stopped = true
+        keepUnsentOnDenial()
         setStatus('denied')
         void persistence?.clearData().catch(() => undefined)
         return

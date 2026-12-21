@@ -15,6 +15,9 @@
  * - A project's product and steering documents (SPC-08, `specId` null) use the same editor: their limit is 256 KB,
  *   their front matter changes only through the Front matter panel, and a long `always` or `fileMatch` document says
  *   how much of it reaches a chat (`SteeringPromptNotice`).
+ * - Access lost (`denied`: the project archived, the person removed, the spec deleted) gives no rights here. When the
+ *   person had edits the server never got, the page stays on the document, read-only, with "Copy my unsent text",
+ *   and reads the project again only once they dismiss it (so the page does not turn to "Page not found" first).
  * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
  *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
  * - A knowledge note (KB-3, kind `knowledge`, opened as `shared`): at most 200 KB, and text only: images are not
@@ -107,10 +110,15 @@ export interface SpecDocumentEditorProps {
 /** The largest selection handed to actions as text. */
 const SELECTION_TEXT_MAX = 20_000
 
+/** What a person may do in a document they no longer have access to. */
+const NO_RIGHTS: readonly string[] = []
+
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
+  const denied = collab.status === 'denied'
+  const allowed = denied ? NO_RIGHTS : projectAllowed
   const flagOn = useFlag('specs.coediting', orgId)
   const suggest = useSuggestModeController()
   const [contentError, setContentError] = useState(false)
@@ -150,12 +158,25 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const lastRights = useRef<string | null>(null)
   const rightsChanged = useRef(onRightsChanged)
   rightsChanged.current = onRightsChanged
+  // access lost with edits unsent: the page reads the project again (which may now answer "Page not found") only
+  // after the person has had the chance to copy them
+  const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
+  const holdReload = denied && unsent !== null
+  const heldReload = useRef(false)
   useEffect(() => {
     if (rights === null) return
     const before = lastRights.current
     lastRights.current = rights
-    if (before !== null && before !== rights) rightsChanged.current?.()
+    if (before === null || before === rights) return
+    if (holdReload) heldReload.current = true
+    else rightsChanged.current?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of rights decides; holdReload is read as it is then
   }, [rights])
+  useEffect(() => {
+    if (holdReload || !heldReload.current) return
+    heldReload.current = false
+    rightsChanged.current?.()
+  }, [holdReload])
 
   const announce = useCallback((text: string) => {
     // the same words twice in a row are still read: clear first
@@ -181,7 +202,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [chooseMode, mac, usable])
 
-  const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
   const withheld = editingWithheldBecause(facts)
   const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason) : null
   const shownReason = mode === 'editing' ? null : reasonKey
@@ -277,7 +297,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {view.kind !== 'live' && (
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
-        {unsent !== null && <UnsentChangesBanner text={unsent} onDismiss={() => setUnsentDismissed(unsent)} />}
+        {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
         {refusal && (
           <div data-paste-refused="" data-edit-refused={refusal}>
             <Notice>{t(refusal)}</Notice>

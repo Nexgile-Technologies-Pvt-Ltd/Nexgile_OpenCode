@@ -9559,6 +9559,7 @@
   "specs.editor.status.signedOut": "You were signed out. Sign in again to send your changes.",
   "specs.editor.status.tooLarge": "This document reached its size limit (512 KB)",
   "specs.editor.status.unreadable": "This document cannot be opened.",
+  "specs.editor.status.unsentNoAccess": "You no longer have access to this document, so your last changes were not saved. Copy them before you leave this page.",
   "specs.editor.status.unsentNotSaved": "Some of your changes could not be saved because this document changed or your role changed.",
   "specs.editor.table.addColumnAfter": "Insert column right",
   "specs.editor.table.addColumnBefore": "Insert column left",

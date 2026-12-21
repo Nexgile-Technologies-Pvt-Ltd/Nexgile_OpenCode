@@ -73,6 +73,8 @@ class FakeServer {
   /** Why a read connection is read-only: room.ts sends it after `read-only`. `null` sends none (an older server). */
   readReason: string | null = 'role'
   sockets: FakeSocket[] = []
+  /** The room refuses the next connections with this close code before they sync (rights lost meanwhile). */
+  closeOnOpen: number | null = null
   constructor() {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
       for (const s of this.sockets) if (s !== origin && s.readyState === 1) s.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.sync), encoding.writeVarUint(e, 2), encoding.writeVarUint8Array(e, update))))
@@ -86,7 +88,8 @@ class FakeServer {
   createSocket = (url: string): CollabSocket => {
     const s = new FakeSocket(this, url)
     this.sockets.push(s)
-    setTimeout(() => s.accept(), 1)
+    const refuse = this.closeOnOpen
+    setTimeout(() => (refuse === null ? s.accept() : s.serverClose(refuse)), 1)
     return s
   }
   open(): FakeSocket[] {
@@ -551,6 +554,54 @@ describe('rights and closes', () => {
       expect(await databases()).not.toContain(offlineDatabaseName(USER, DOC_ID))
     })
   }
+
+  for (const [name, code] of [
+    ['4403 access lost', COLLAB_CLOSE.accessLost],
+    ['4404 document gone', COLLAB_CLOSE.documentGone],
+  ] as const) {
+    it(`${name} with edits the server never got: they stay as unsentText(), in memory only`, async () => {
+      const server = new FakeServer()
+      const { provider } = start(server, { offline: { storage: 'indexeddb', userId: USER } })
+      await until(() => provider.status() === 'synced', 'synced')
+      // typed while the connection is down: the server never gets it
+      server.closeAll(1006)
+      server.ticketError = new TypeError('fetch failed')
+      await until(() => provider.status() === 'offline', 'offline')
+      append(provider.doc(), 'Typed while the project was archived.')
+      expect(provider.pendingUpdates()).toBeGreaterThan(0)
+      server.closeOnOpen = code
+      server.ticketError = null
+      await until(() => provider.status() === 'denied', 'denied')
+      expect(provider.unsentText()).toContain('Typed while the project was archived.')
+      expect(md(server.doc)).not.toContain('Typed while the project was archived.')
+      for (let i = 0; i < 100 && (await databases()).includes(offlineDatabaseName(USER, DOC_ID)); i++) await tick(5)
+      expect(await databases()).not.toContain(offlineDatabaseName(USER, DOC_ID))
+    })
+  }
+
+  it('denied with every edit sent: no unsentText()', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    append(provider.doc(), 'Sent before access was lost.')
+    await until(() => md(server.doc).includes('Sent before access was lost.'), 'the server has the edit')
+    server.closeAll(COLLAB_CLOSE.accessLost)
+    await until(() => provider.status() === 'denied', 'denied')
+    expect(provider.unsentText()).toBeNull()
+  })
+
+  it('a 404 from the ticket request after offline edits: denied, the edits stay as unsentText()', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = new TypeError('fetch failed')
+    await until(() => provider.status() === 'offline', 'offline')
+    append(provider.doc(), 'Typed offline, then the spec was deleted.')
+    server.ticketError = Object.assign(new Error('not found'), { status: 404 })
+    await until(() => provider.status() === 'denied', 'denied')
+    expect(provider.unsentText()).toContain('Typed offline, then the spec was deleted.')
+  })
 
   it('4413: too-large, no reconnect until the person deletes something, then it sends what was kept', async () => {
     const server = new FakeServer()

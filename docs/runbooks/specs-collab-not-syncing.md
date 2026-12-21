@@ -40,7 +40,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 | Close code | Means | Do |
 |---|---|---|
 | 4401 | The ticket was refused (used, expired, another document or Origin) or the session was revoked | Many at once: check `SPECS_COLLAB_ALLOWED_ORIGINS` and the web app's origin after a deploy, and the clocks; one person: they sign in again |
-| 4403, 4404 | Access lost, or the document was deleted | Expected after a role change or a deletion (`specs.collab.rights_downgraded`) |
+| 4403, 4404 | Access lost, or the document was deleted | Expected after a role change or a deletion (`specs.collab.rights_downgraded`); edits the person never got sent are offered to copy, in the page only |
 | 4408 | No message for `SPECS_COLLAB_IDLE_CLOSE_SECONDS` | Normal for tabs left open; many at once: a proxy dropping idle sockets |
 | 4409 | The document was approved (SPC-07) or the person turned read-only while typing; their unsent text is kept and shown | Expected; `specs.collab.locked_drop` names the document |
 | 4413 | A message or the document over its size limit (`specs.collab.too_large`) | The document must shrink; `SPECS_MAX_DOCUMENT_BYTES` |
