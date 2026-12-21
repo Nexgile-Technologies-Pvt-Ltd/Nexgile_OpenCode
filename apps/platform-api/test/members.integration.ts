@@ -133,6 +133,8 @@ describe('roles and the last owner', () => {
       const res = await w.call(admin, method, path, body)
       expect(res.status).toBe(403)
       expect(res.body.error.code).toBe('forbidden')
+      // the answer names the rule too (docs/cloud/organisations-and-roles.md), so a client can say why
+      expect(res.body.error.details).toEqual({ reason: 'owner_protected' })
     }
     expect(await roleOf(o.id, owner.userId)).toBe('owner')
     expect(await roleOf(o.id, editor.userId)).toBe('editor')

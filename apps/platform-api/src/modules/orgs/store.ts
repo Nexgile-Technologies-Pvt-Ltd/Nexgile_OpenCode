@@ -485,7 +485,8 @@ export class OrgStore {
 
   /**
    * Change a member's role (`member.role_changed`). `callerRole` is the role `authorize()` allowed the request with.
-   * Admins cannot change an owner or make one (403); the last owner keeps the role (409 `last_owner`). The owner
+   * Admins cannot change an owner or make one (403 `forbidden`, `details.reason: 'owner_protected'`, as the answer and
+   * the `authz.denied` row say); the last owner keeps the role (409 `last_owner`). The owner
    * rows are locked first, so two owners demoting each other at once end with one owner (the second waits, then
    * answers 409).
    */
@@ -494,7 +495,7 @@ export class OrgStore {
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
     if (callerRole !== 'owner' && (target.role === 'owner' || role === 'owner')) {
-      throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', target: { user_id: targetId } })
+      throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
     }
     if (target.role === role) return
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
@@ -515,7 +516,7 @@ export class OrgStore {
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
     if (!self && callerRole !== 'owner' && target.role === 'owner') {
-      throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', target: { user_id: targetId } })
+      throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
     }
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
