@@ -82,6 +82,39 @@ html {
   }
 }
 
+/* The shell's own pages (Specs, settings): a field that draws no focus state of its own shows the focus ring. Their
+ * filters, a work item's fields and the settings pages' selects are plain inputs, selects and textareas, not packages/ui's
+ * `.field-surface`, and base.css takes the outline off text entry, so a keyboard user could not see which one had the
+ * focus (UXQ-001 of the corner-case scenarios, 2026-12-21). A field that styles its own focus (a `focus:` or
+ * `focus-visible:` ring, outline or border) keeps it. Not the shared app's screens, which render outside the frame. */
+@layer base {
+  [data-shell-frame]
+    :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select):not(
+      .field-surface,
+      [class*="focus-visible:ring"],
+      [class*="focus:ring"],
+      [class*="focus-visible:outline"],
+      [class*="focus:outline"],
+      [class*="focus-visible:border"],
+      [class*="focus:border"]
+    ):focus-visible,
+  /* A date or time field's calendar button is inside the browser's own part of the field: while it has the focus,
+   * the field matches :focus-within only. */
+  [data-shell-frame]
+    :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]):not(
+      .field-surface,
+      [class*="focus-visible:ring"],
+      [class*="focus:ring"],
+      [class*="focus-visible:outline"],
+      [class*="focus:outline"],
+      [class*="focus-visible:border"],
+      [class*="focus:border"]
+    ):focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+}
+
 /* WEB-12: a control of the shared app that shows only while the pointer is over its row (`group-hover:opacity-100`,
  * `group-hover/row:opacity-100`, `hidden group-hover/row:flex`) also shows while the row holds the focus, in compact
  * mode and on a screen without hover, so the keyboard and a tap reach it. Web only: the desktop keeps its look. */
