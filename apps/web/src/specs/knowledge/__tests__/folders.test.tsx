@@ -234,6 +234,27 @@ describe('what the page shows', () => {
     expect(textOf(deepest)).toContain('Folders go at most 5 levels deep.')
   })
 
+  test('the selected folder actions and New folder trigger share the same popover', () => {
+    const none = async () => ({ ok: true as const })
+    const selected = id(1)
+    const html = render(
+      <FolderActions folders={TREE} selected={selected} onCreate={none} onRename={none} onMove={none} onDelete={none} renderTree={(renderActions, newFolderButton) => (
+        <>{newFolderButton}<FolderTree folders={TREE} selected={selected} onSelect={() => undefined} canManage onDropFile={() => undefined} onDropFolder={() => undefined} onRefused={() => undefined} renderActions={renderActions} /></>
+      )} />,
+    )
+    const tree = html.slice(html.indexOf('<ul'), html.indexOf('</ul>'))
+    const row = tree.match(/<li\b[^>]*aria-selected="true"[^>]*>[\s\S]*?<\/li>/)?.[0] ?? ''
+    expect(row).toContain('aria-label="Rename the folder Interviews"')
+    expect(row).toContain('aria-label="Move the folder Interviews"')
+    expect(row).toContain('aria-label="Delete the folder Interviews"')
+    expect(row).toContain('lucide-trash-2')
+    expect(tree).not.toContain('data-knowledge-folder-new')
+    expect(textOf(html.slice(0, html.indexOf('<ul')))).toBe('New folder')
+    const popoverId = html.match(/id="([^"]+)" popover="auto"/)?.[1]
+    expect(popoverId).toBeDefined()
+    expect(html.split(`aria-controls="${popoverId}"`).length - 1).toBe(4)
+  })
+
   test("a file's Move… form lists No folder and every folder but its own, by path", () => {
     const html = render(<MoveToFolder folders={TREE} fileName="interview-ann.md" current={id(1)} busy={false} error={null} onMove={() => undefined} onCancel={() => undefined} />)
     const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1])

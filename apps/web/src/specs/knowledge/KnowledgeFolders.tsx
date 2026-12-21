@@ -6,16 +6,16 @@
  *   arrows, Home and End move through it (`folderTreeKey`), Enter or Space shows a folder's files. People who may change
  *   files drop a file's row on a folder to file it there (on **All files**: out of its folder), and a folder on another
  *   folder to move it there.
- * - `FolderActions`: New folder (in the folder shown, or at the top), and for the folder shown Rename, Move… and Delete,
- *   each inline (no browser dialog); the Move form lists only the places the folder may go.
+ * - `FolderActions`: New folder (in the folder shown, or at the top), and for the folder shown Rename, Move… and Delete.
+ *   The Move form lists only the places the folder may go.
  * - `MoveToFolder`: a file's Move… form (the keyboard's way to file it): a list of the folders and **No folder**.
  *
  * The panel owns the folders and every request; a refusal comes back as words to show.
  */
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type KnowledgeFolder } from '@nexgile/platform-client'
-import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderPlus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderOutput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
@@ -35,12 +35,15 @@ export interface FolderTreeProps {
   onRefused(message: string): void
   /** A folder just made or moved: its parents open once, so it shows (a new object each time). */
   reveal?: { folderId: string } | null
+  renderActions?: (folder: KnowledgeFolder) => ReactNode
 }
 
 const ROW = 'flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function FolderTree({ folders, selected, onSelect, canManage, onDropFile, onDropFolder, onRefused, reveal = null }: FolderTreeProps) {
+export function FolderTree({ folders, selected, onSelect, canManage, onDropFile, onDropFolder, onRefused, reveal = null, renderActions }: FolderTreeProps) {
   const { t } = useTranslation()
+  const treeId = useId()
+  const [hovered, setHovered] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(selected ? ancestorsOf(folders, selected) : []))
   const [focused, setFocused] = useState<string | null>(selected)
   const [dropOn, setDropOn] = useState<string | null | undefined>(undefined)
@@ -74,7 +77,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
   }, [focusShown, rows])
 
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.target instanceof HTMLButtonElement || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       onSelect(focusShown)
@@ -161,11 +164,16 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
       </li>
       {rows.map((row) => {
         const f = row.folder
+        const isActive = selected === f.id || hovered === f.id
+        const actions = (isActive || focusShown === f.id) && renderActions?.(f)
+        const selectedLabelId = `${treeId}-${f.id}`
+        const count = t('specs.knowledge.folders.fileCount', { count: f.fileCount })
         const FolderIcon = row.expanded || selected === f.id ? FolderOpen : Folder
         return (
           <li
             key={f.id}
             role="treeitem"
+            aria-labelledby={actions ? `${selectedLabelId}-name ${selectedLabelId}-count` : undefined}
             aria-level={row.level + 1}
             aria-posinset={row.posinset}
             aria-setsize={row.setsize}
@@ -176,7 +184,11 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
               if (el) rowRefs.current.set(f.id, el)
               else rowRefs.current.delete(f.id)
             }}
-            className={rowClass(f.id)}
+            className={`group/folder ${rowClass(f.id)}`}
+            onPointerEnter={renderActions ? (event) => {
+              if (event.pointerType !== 'touch') setHovered(f.id)
+            } : undefined}
+            onPointerLeave={renderActions ? () => setHovered(null) : undefined}
             style={{ paddingInlineStart: `min(${0.5 + row.level * 0.75}rem, 24%)` }}
             onClick={() => {
               setFocused(f.id)
@@ -203,12 +215,17 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
               {row.expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:rotate-180" />}
             </span>
             <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1 break-words" data-knowledge-folder-name="">
+            <span id={actions ? `${selectedLabelId}-name` : undefined} className={`min-w-0 flex-1 ${actions ? 'truncate' : 'break-words'}`} title={actions ? f.name : undefined} data-knowledge-folder-name="">
               {f.name}
             </span>
-            <span className="max-w-[35%] shrink-0 break-words text-end text-label-xs text-muted-foreground tabular-nums" data-knowledge-folder-count="">
-              {t('specs.knowledge.folders.fileCount', { count: f.fileCount })}
+            <span id={actions ? `${selectedLabelId}-count` : undefined} className={`max-w-[35%] text-end text-label-xs text-muted-foreground tabular-nums ${actions ? 'min-w-0 truncate' : 'shrink-0 break-words'}`} title={actions ? count : undefined} data-knowledge-folder-count="">
+              {count}
             </span>
+            {actions && (
+              <span className={`shrink-0 items-center gap-0.5 ${isActive ? 'flex' : 'hidden group-focus-visible/folder:flex has-focus-visible:flex has-[[aria-expanded=true]]:flex'}`}>
+                {actions}
+              </span>
+            )}
           </li>
         )
       })}
@@ -223,18 +240,37 @@ function placeWords(folders: readonly KnowledgeFolder[], id: string | null, top:
 
 export interface FolderActionsProps {
   folders: readonly KnowledgeFolder[]
-  /** The folder shown, which Rename, Move and Delete act on; null for All files. */
+  /** The folder shown and parent for new folders, or null for All files. */
   selected: string | null
   onCreate(name: string, parentId: string | null): Promise<FolderOutcome>
   onRename(folderId: string, name: string): Promise<FolderOutcome>
   onMove(folderId: string, parentId: string | null): Promise<FolderOutcome>
   onDelete(folderId: string): Promise<FolderOutcome>
+  renderTree?(renderActions: NonNullable<FolderTreeProps['renderActions']>, newFolderButton: ReactNode): ReactNode
 }
 
 type Open = null | 'new' | 'rename' | 'move' | 'delete'
 
-/** New folder, and Rename, Move… and Delete for the folder shown (people who may change files). */
-export function FolderActions({ folders, selected, onCreate, onRename, onMove, onDelete }: FolderActionsProps) {
+// Align the form with the entire row, even when the trigger is the first of three icons.
+function positionFolderForm(panel: HTMLElement, trigger: HTMLButtonElement) {
+  const row = trigger.closest('[data-knowledge-folder]') ?? trigger
+  const bounds = row.getBoundingClientRect()
+  const container = trigger.closest('[data-knowledge-folders]')?.getBoundingClientRect() ?? bounds
+  const gap = 6
+  const width = Math.min(row === trigger ? container.width - 32 : bounds.width, 304, window.innerWidth - 16)
+  const alignedLeft = row === trigger ? bounds.right - width : bounds.left
+  const left = Math.max(8, container.left + 8, Math.min(alignedLeft, window.innerWidth - width - 8))
+  panel.style.width = `${width}px`
+  panel.style.left = `${left}px`
+  const below = window.innerHeight - bounds.bottom - gap - 8
+  const above = bounds.top - gap - 8
+  const placeAbove = panel.scrollHeight + 2 > below && above > below
+  panel.style.maxHeight = `${Math.max(0, placeAbove ? above : below)}px`
+  panel.style.top = `${placeAbove ? bounds.top - gap - panel.offsetHeight : bounds.bottom + gap}px`
+}
+
+/** New folder and the row actions for people who may change files. */
+export function FolderActions({ folders, selected, onCreate, onRename, onMove, onDelete, renderTree }: FolderActionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState<Open>(null)
@@ -242,23 +278,65 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   const [to, setTo] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const folder = selected === null ? null : (folders.find((f) => f.id === selected) ?? null)
+  const popover = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const [actionId, setActionId] = useState<string | null>(null)
+  const selectedFolder = folders.find((f) => f.id === selected) ?? null
+  const folder = open && open !== 'new' ? folders.find((f) => f.id === actionId) : selectedFolder
   const top = t('specs.knowledge.folders.top')
-  const canAdd = mayAddFolderUnder(folders, folder?.id ?? null)
+  const canAdd = mayAddFolderUnder(folders, selectedFolder?.id ?? null)
   const targets = useMemo(() => (folder ? folderMoveTargets(folders, folder.id) : []), [folders, folder])
 
   // another folder shown: its forms start again
   useEffect(() => {
+    popover.current?.hidePopover()
     setOpen(null)
     setError(null)
   }, [selected])
 
-  function show(which: Open) {
+  useLayoutEffect(() => {
+    const panel = popover.current
+    const trigger = triggerRef.current
+    if (!open || !panel || !trigger) return
+    const position = () => positionFolderForm(panel, trigger)
+    const dismiss = () => {
+      if (!panel.matches(':popover-open')) setOpen(null)
+    }
+    panel.addEventListener('toggle', dismiss)
+    panel.showPopover()
+    position()
+    panel.querySelector<HTMLElement>('input, select, [data-folder-cancel]')?.focus({ preventScroll: true })
+    const observer = new ResizeObserver(position)
+    observer.observe(panel)
+    observer.observe(trigger.closest('[data-knowledge-folder]') ?? trigger)
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      panel.removeEventListener('toggle', dismiss)
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
+  }, [open, actionId])
+
+  function show(which: Exclude<Open, null>, trigger: HTMLButtonElement, target = selectedFolder) {
+    if (open === which && triggerRef.current === trigger && (!renderTree || popover.current?.matches(':popover-open'))) {
+      close()
+      return
+    }
+    triggerRef.current = trigger
+    setActionId(target?.id ?? null)
     setError(null)
-    setOpen((o) => (o === which ? null : which))
+    setOpen(which)
     if (which === 'new') setName('')
-    if (which === 'rename') setName(folder?.name ?? '')
+    if (which === 'rename') setName(target?.name ?? '')
     if (which === 'move') setTo('')
+  }
+
+  function close() {
+    popover.current?.hidePopover()
+    if (renderTree) triggerRef.current?.focus({ preventScroll: true })
+    setOpen(null)
   }
 
   async function run(request: () => Promise<FolderOutcome>) {
@@ -267,7 +345,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     try {
       const outcome = await request()
       if (outcome.ok) {
-        setOpen(null)
+        close()
         setError(null)
       } else {
         setError(outcome.message)
@@ -297,31 +375,54 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
       {error}
     </p>
   )
+  const formClass = renderTree ? 'flex flex-col gap-2' : 'flex flex-col gap-2 rounded-md border border-border p-3'
+  const formId = `${id}-${renderTree ? 'popover' : 'form'}`
 
-  return (
-    <div className="flex flex-col gap-2" data-knowledge-folder-actions="">
-      <div className="flex flex-wrap gap-2">
-        <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => show('new')} aria-expanded={open === 'new'} aria-controls={`${id}-form`} disabled={!canAdd} data-knowledge-folder-new="">
-          <FolderPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {folder ? t('specs.knowledge.folders.newIn') : t('specs.knowledge.folders.new')}
-        </SecondaryButton>
-        {folder && (
-          <>
-            <SecondaryButton onClick={() => show('rename')} aria-expanded={open === 'rename'} aria-controls={`${id}-form`} aria-label={t('specs.knowledge.folders.renameOf', { name: folder.name })} data-knowledge-folder-rename="">
-              {t('specs.knowledge.folders.rename')}
-            </SecondaryButton>
-            <SecondaryButton onClick={() => show('move')} aria-expanded={open === 'move'} aria-controls={`${id}-form`} aria-label={t('specs.knowledge.folders.moveOf', { name: folder.name })} disabled={targets.length === 0} data-knowledge-folder-move="">
-              {t('specs.knowledge.folders.move')}
-            </SecondaryButton>
-            <DangerButton onClick={() => show('delete')} aria-expanded={open === 'delete'} aria-controls={`${id}-form`} aria-label={t('specs.knowledge.folders.deleteOf', { name: folder.name })} data-knowledge-folder-delete="">
-              {t('specs.knowledge.folders.delete')}
-            </DangerButton>
-          </>
-        )}
-      </div>
-      {!canAdd && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.errors.tooDeep', { max: KNOWLEDGE_FOLDER_MAX_DEPTH })}</p>}
+  const renderActions = (folder: KnowledgeFolder) => ([
+    { action: 'rename', label: t('specs.knowledge.folders.renameOf', { name: folder.name }), text: t('specs.knowledge.folders.rename'), Icon: Pencil, disabled: false },
+    { action: 'move', label: t('specs.knowledge.folders.moveOf', { name: folder.name }), text: t('specs.knowledge.folders.move'), Icon: FolderOutput, disabled: folder.parentId === null && !folders.some((other) => folderMoveRefusal(folders, folder.id, other.id) === null) },
+    { action: 'delete', label: t('specs.knowledge.folders.deleteOf', { name: folder.name }), text: t('specs.knowledge.folders.delete'), Icon: Trash2, disabled: false },
+  ] as const).map(({ action, label, text, Icon, disabled }) => {
+    const Button = action === 'delete' ? DangerButton : SecondaryButton
+    return (
+      <Button
+        key={action}
+        className={renderTree ? 'size-6 !p-0 focus-visible:ring-offset-0' : undefined}
+        title={renderTree ? label : undefined}
+        aria-label={label}
+        aria-haspopup={renderTree ? 'dialog' : undefined}
+        aria-expanded={open === action && actionId === folder.id}
+        aria-controls={formId}
+        disabled={disabled}
+        data-knowledge-folder-rename={action === 'rename' ? '' : undefined}
+        data-knowledge-folder-move={action === 'move' ? '' : undefined}
+        data-knowledge-folder-delete={action === 'delete' ? '' : undefined}
+        onClick={(event) => {
+          event.stopPropagation()
+          event.preventDefault()
+          show(action, event.currentTarget, folder)
+        }}
+      >
+        {renderTree ? <Icon aria-hidden="true" className="size-3.5" /> : text}
+      </Button>
+    )
+  })
+
+  const depthHint = !canAdd && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.errors.tooDeep', { max: KNOWLEDGE_FOLDER_MAX_DEPTH })}</p>
+  const newLabel = t(folder && !renderTree ? 'specs.knowledge.folders.newIn' : 'specs.knowledge.folders.new')
+  const newFolderButton = (
+    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={(event) => {
+      event.preventDefault()
+      show('new', event.currentTarget)
+    }} aria-haspopup={renderTree ? 'dialog' : undefined} aria-expanded={open === 'new'} aria-controls={formId} disabled={!canAdd} data-knowledge-folder-new="">
+      <FolderPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      {newLabel}
+    </SecondaryButton>
+  )
+  const forms = (
+    <>
       {(open === 'new' || open === 'rename') && (
-        <form id={`${id}-form`} className="flex flex-col gap-2 rounded-md border border-border p-3" onSubmit={submitName} data-knowledge-folder-form={open}>
+        <form id={renderTree ? undefined : formId} className={formClass} onSubmit={submitName} data-knowledge-folder-form={open}>
           <TextField
             id={`${id}-name`}
             label={open === 'new' ? (folder ? t('specs.knowledge.folders.nameIn', { folder: folder.name }) : t('specs.knowledge.folders.name')) : t('specs.knowledge.folders.newName')}
@@ -331,36 +432,36 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault()
-                setOpen(null)
+                close()
               }
             }}
-            autoFocus
+            autoFocus={!renderTree}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             data-knowledge-folder-name-input=""
           />
           {errorLine}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <SecondaryButton onClick={close} disabled={busy}>
+              {t('specs.knowledge.cancel')}
+            </SecondaryButton>
             <PrimaryButton type="submit" disabled={busy} data-knowledge-folder-save="">
               {busy ? t('specs.knowledge.folders.saving') : open === 'new' ? t('specs.knowledge.folders.create') : t('specs.knowledge.folders.save')}
             </PrimaryButton>
-            <SecondaryButton onClick={() => setOpen(null)} disabled={busy}>
-              {t('specs.knowledge.cancel')}
-            </SecondaryButton>
           </div>
         </form>
       )}
       {open === 'move' && folder && (
-        <form id={`${id}-form`} className="flex flex-col gap-2 rounded-md border border-border p-3" onSubmit={submitMove} data-knowledge-folder-form="move">
+        <form id={renderTree ? undefined : formId} className={formClass} onSubmit={submitMove} data-knowledge-folder-form="move">
           <label htmlFor={`${id}-to`} className="text-label-sm font-medium">
             {t('specs.knowledge.folders.moveTo', { name: folder.name })}
           </label>
           <select
             id={`${id}-to`}
-            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            autoFocus
+            autoFocus={!renderTree}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             data-knowledge-folder-move-to=""
@@ -373,31 +474,57 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
             ))}
           </select>
           {errorLine}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <SecondaryButton onClick={close} disabled={busy}>
+              {t('specs.knowledge.cancel')}
+            </SecondaryButton>
             <PrimaryButton type="submit" disabled={busy} data-knowledge-folder-move-save="">
               {busy ? t('specs.knowledge.folders.moving') : t('specs.knowledge.folders.moveButton')}
             </PrimaryButton>
-            <SecondaryButton onClick={() => setOpen(null)} disabled={busy}>
-              {t('specs.knowledge.cancel')}
-            </SecondaryButton>
           </div>
         </form>
       )}
       {open === 'delete' && folder && (
-        <div id={`${id}-form`} role="group" aria-label={t('specs.knowledge.folders.deleteConfirm', { name: folder.name })} className="flex flex-col gap-2 rounded-md border border-border p-3" data-knowledge-folder-form="delete">
+        <div id={renderTree ? undefined : formId} role="group" aria-label={t('specs.knowledge.folders.deleteConfirm', { name: folder.name })} className={formClass} data-knowledge-folder-form="delete">
           <p className="text-label-sm">{t('specs.knowledge.folders.deleteConfirm', { name: folder.name })}</p>
           {errorLine}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <SecondaryButton onClick={close} data-folder-cancel="" disabled={busy}>
+              {t('specs.knowledge.cancel')}
+            </SecondaryButton>
             <DangerButton onClick={() => void run(() => onDelete(folder.id))} disabled={busy} data-knowledge-folder-delete-confirm="">
               {busy ? t('specs.knowledge.folders.deleting') : t('specs.knowledge.deleteYes')}
             </DangerButton>
-            <SecondaryButton onClick={() => setOpen(null)} disabled={busy}>
-              {t('specs.knowledge.cancel')}
-            </SecondaryButton>
           </div>
         </div>
       )}
+    </>
+  )
+
+  if (!renderTree) return (
+    <div className="flex flex-col gap-2" data-knowledge-folder-actions="">
+      <div className="flex flex-wrap gap-2">{newFolderButton}{selectedFolder && renderActions(selectedFolder)}</div>
+      {depthHint}
+      {forms}
     </div>
+  )
+
+  const actionLabel = open && open !== 'new' ? t(`specs.knowledge.folders.${open}`) : newLabel
+  return (
+    <>
+      {renderTree(renderActions, newFolderButton)}
+      {depthHint && <div className="shrink-0 px-4 pb-2 sm:px-6">{depthHint}</div>}
+      <div
+        id={formId}
+        ref={popover}
+        popover="auto"
+        role="dialog"
+        aria-label={actionLabel}
+        className="fixed inset-auto m-0 overflow-auto rounded-lg border border-border bg-raised p-3 text-foreground shadow-elev-2 [overflow-wrap:anywhere]"
+      >
+        {forms}
+      </div>
+    </>
   )
 }
 
@@ -465,13 +592,13 @@ export function MoveToFolder({ folders, fileName, current, busy, error, onMove, 
           {shown}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <PrimaryButton type="submit" disabled={busy} data-knowledge-file-move-save="">
-          {busy ? t('specs.knowledge.folders.moving') : t('specs.knowledge.folders.moveButton')}
-        </PrimaryButton>
+      <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton onClick={onCancel} disabled={busy}>
           {t('specs.knowledge.cancel')}
         </SecondaryButton>
+        <PrimaryButton type="submit" disabled={busy} data-knowledge-file-move-save="">
+          {busy ? t('specs.knowledge.folders.moving') : t('specs.knowledge.folders.moveButton')}
+        </PrimaryButton>
       </div>
     </form>
   )

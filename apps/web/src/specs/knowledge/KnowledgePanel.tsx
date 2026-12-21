@@ -27,9 +27,9 @@
  * HTML. The page never decides access: the server answers every request, and its error is worded with
  * `knowledgeProblem`.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
+import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -42,7 +42,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
-import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome } from './KnowledgeFolders'
+import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
@@ -168,11 +168,11 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
           {over ? t('specs.knowledge.describe.tooLong', { max: KNOWLEDGE_DESCRIPTION_MAX_CHARS }) : p.error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        <SecondaryButton onClick={p.onCancel} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
         <PrimaryButton type="submit" disabled={p.busy || over} data-knowledge-describe-save="">
           {p.busy ? t('specs.knowledge.describe.saving') : t('specs.knowledge.describe.save')}
         </PrimaryButton>
-        <SecondaryButton onClick={p.onCancel} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
       </div>
     </form>
   )
@@ -245,7 +245,7 @@ export function FileRow(p: FileRowProps) {
           onCancel={() => p.onCancelDescribe?.()}
         />
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {p.file.kind === 'note' && p.orgSlug && p.file.documentId !== null && (
           <ShellLink href={knowledgeNotePath(p.orgSlug, p.file.documentId)} className={OPEN_LINK} aria-label={t('specs.knowledge.openOf', { name: p.file.name })} data-knowledge-open="">
             {t('specs.knowledge.open')}
@@ -273,8 +273,9 @@ export function FileRow(p: FileRowProps) {
           </SecondaryButton>
         )}
         {!inEditor && (
-          <SecondaryButton onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
+          <SecondaryButton className="gap-1.5" onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
             {t('specs.knowledge.versions.show', { count: p.file.currentVersion })}
+            <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground ${p.expanded ? 'rotate-180' : ''}`} />
           </SecondaryButton>
         )}
         {movable && !p.movingOpen && (
@@ -293,14 +294,14 @@ export function FileRow(p: FileRowProps) {
           </DangerButton>
         )}
         {p.canManage && p.confirmingDelete && (
-          <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.knowledge.deleteConfirm', { name: p.file.name })}>
+          <span className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.deleteConfirm', { name: p.file.name })}>
             <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })}</span>
-            <DangerButton onClick={p.onDelete} disabled={p.busy} data-knowledge-delete-confirm="">
-              {t('specs.knowledge.deleteYes')}
-            </DangerButton>
             <SecondaryButton onClick={p.onCancelDelete} disabled={p.busy}>
               {t('specs.knowledge.cancel')}
             </SecondaryButton>
+            <DangerButton onClick={p.onDelete} disabled={p.busy} data-knowledge-delete-confirm="">
+              {t('specs.knowledge.deleteYes')}
+            </DangerButton>
           </span>
         )}
       </div>
@@ -846,6 +847,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const showFolders = folders !== null && (canManage || folders.length > 0)
   const orgSettings = projectId === null
   const sectionStyle = orgSettings ? 'gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6' : 'gap-2'
+  const browserSectionStyle = 'h-[clamp(16rem,42dvh,23rem)] rounded-lg border border-border bg-raised shadow-lift-1'
+  const browserHeadingStyle = orgSettings ? 'shrink-0 rounded-t-lg border-b border-border bg-sunken px-4 py-3 sm:px-6' : ''
+  const browserBodyStyle = orgSettings ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-6 [&>*]:shrink-0' : 'contents'
   const iconStyle = 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent'
   const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(orgSettings && canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
   const showFolder = (next: string | null) => {
@@ -855,6 +859,25 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     setConfirming(null)
     setExpanded(null)
   }
+  const renderFolderTree = (renderActions?: FolderTreeProps['renderActions']) => (
+    <FolderTree folders={folders ?? []} selected={folderId} onSelect={showFolder} canManage={canManage} onDropFile={dropFile} onDropFolder={dropFolder} onRefused={setAnnouncement} reveal={reveal} renderActions={renderActions} />
+  )
+  const renderFolderBrowser = (renderActions?: FolderTreeProps['renderActions'], newFolderButton?: ReactNode) => (
+    <>
+      <div className={orgSettings ? `flex flex-wrap items-center justify-between gap-2 ${browserHeadingStyle}` : 'contents'}>
+        <h2 id={`${id}-folders`} className="flex items-center gap-3 text-label-lg font-semibold">
+          <FolderOpen aria-hidden="true" className={orgSettings ? iconStyle : 'size-5 shrink-0 text-accent'} />
+          {t('specs.knowledge.folders.title')}
+        </h2>
+        {newFolderButton && <div className="ms-auto shrink-0" data-knowledge-folder-actions="">{newFolderButton}</div>}
+      </div>
+      <div className={browserBodyStyle} {...(orgSettings ? { role: 'group', 'aria-labelledby': `${id}-folders`, tabIndex: 0 } : {})}>
+        {renderFolderTree(renderActions)}
+        {!orgSettings && canManage && <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} />}
+        {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
+      </div>
+    </>
+  )
 
   return (
     <div className={orgSettings ? 'flex min-w-0 flex-col gap-6' : 'flex flex-col gap-5'} data-knowledge-panel={orgSettings ? 'org' : 'project'}>
@@ -967,85 +990,83 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
       <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row' : 'flex min-w-0 flex-col rounded-lg border border-border bg-background md:flex-row'} data-knowledge-browser="">
         {showFolders && (
-          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${orgSettings ? `${sectionStyle} xl:w-80 xl:shrink-0 [&_input]:min-w-0` : 'gap-3 rounded-t-lg border-b border-border bg-sunken p-3 md:w-56 md:shrink-0 md:rounded-e-none md:rounded-s-lg md:border-e md:border-b-0 lg:w-64'}`} data-knowledge-folders="">
-            <h2 id={`${id}-folders`} className="flex items-center gap-3 text-label-lg font-semibold">
-              <FolderOpen aria-hidden="true" className={orgSettings ? iconStyle : 'size-5 shrink-0 text-accent'} />
-              {t('specs.knowledge.folders.title')}
-            </h2>
-            <FolderTree folders={folders ?? []} selected={folderId} onSelect={showFolder} canManage={canManage} onDropFile={dropFile} onDropFolder={dropFolder} onRefused={(message) => setAnnouncement(message)} reveal={reveal} />
-            {canManage && <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} />}
-            {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
+          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:w-88 xl:shrink-0 [&_input]:min-w-0` : 'gap-3 rounded-t-lg border-b border-border bg-sunken p-3 md:w-56 md:shrink-0 md:rounded-e-none md:rounded-s-lg md:border-e md:border-b-0 lg:w-64'}`} data-knowledge-folders="">
+            {orgSettings && canManage ? (
+              <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} renderTree={renderFolderBrowser} />
+            ) : renderFolderBrowser()}
           </section>
         )}
-      <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-1 flex-col ${orgSettings ? sectionStyle : 'gap-3 p-3 sm:p-4'}`}>
-        <h2 id={`${id}-files`} className="flex min-w-0 items-center gap-3 text-label-lg font-semibold">
-          {orgSettings && <Files aria-hidden="true" className={iconStyle} />}
-          <span className="min-w-0 break-words">
-            <span data-knowledge-files-title="">{shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}</span>
-            {list.status === 'ready' && <ListCount count={files.length} more={!!list.nextCursor} />}
-          </span>
-        </h2>
-        {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
-        {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
-        {list.status === 'ready' && files.length === 0 && (
-          orgSettings ? <div data-knowledge-empty=""><ListEmpty icon={Files} title={emptyLabel} /></div> : (
-            <div className="flex flex-col items-center gap-2.5 rounded-lg border border-border bg-sunken px-4 py-6 text-center sm:py-7" data-knowledge-empty="">
-              <Files aria-hidden="true" className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
-              <p className="text-label-sm font-medium">{emptyLabel}</p>
-              {canManage && (
-                <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
-                  <UploadCloud aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  {t('specs.knowledge.add.choose')}
-                </SecondaryButton>
-              )}
-            </div>
-          )
-        )}
-        {files.length > 0 && (
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border" data-knowledge-files="">
-            {files.map((file) => (
-              <FileRow
-                key={file.id}
-                file={file}
-                highlighted={file.id === mentionedFile}
-                orgId={orgId}
-                {...(orgSlug ? { orgSlug } : {})}
-                onOpen={() => void open(file)}
-                opening={openingFile === file.id}
-                canManage={canManage}
-                locale={locale}
-                addedBy={addedBy(file)}
-                expanded={expanded?.fileId === file.id}
-                versions={expanded?.fileId === file.id ? expanded.versions : null}
-                confirmingDelete={confirming === file.id}
-                busy={busyFile === file.id}
-                describing={describing?.fileId === file.id}
-                describeError={describing?.fileId === file.id ? describing.error : null}
-                onDescribe={() => setDescribing({ fileId: file.id, error: null })}
-                onSaveDescription={(text) => void describe(file, text)}
-                onCancelDescribe={() => setDescribing(null)}
-                onToggleVersions={() => void toggleVersions(file)}
-                onRetry={() => void retry(file)}
-                onAskDelete={() => setConfirming(file.id)}
-                onDelete={() => void remove(file)}
-                onCancelDelete={() => setConfirming(null)}
-                folderPath={folderId === null && folders ? folderPath(folders, file.folderId) : null}
-                {...(folders ? { folders } : {})}
-                movingOpen={moving?.fileId === file.id}
-                moveError={moving?.fileId === file.id ? moving.error : null}
-                onAskMove={() => setMoving({ fileId: file.id, error: null })}
-                onMove={(to) => void fileInto(file.id, to)}
-                onCancelMove={() => setMoving(null)}
-              />
-            ))}
-          </ul>
-        )}
-        {list.status === 'ready' && list.nextCursor && (
-          <SecondaryButton onClick={() => void loadMore()} disabled={list.loadingMore} data-knowledge-more="">
-            {list.loadingMore ? t('specs.knowledge.loading') : t('specs.knowledge.files.more')}
-          </SecondaryButton>
-        )}
-      </section>
+        <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:flex-1` : 'flex-1 gap-3 p-3 sm:p-4'}`}>
+          <h2 id={`${id}-files`} className={`flex min-w-0 items-center gap-3 text-label-lg font-semibold ${browserHeadingStyle}`}>
+            {orgSettings && <Files aria-hidden="true" className={iconStyle} />}
+            <span className="min-w-0 break-words">
+              <span data-knowledge-files-title="">{shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}</span>
+              {list.status === 'ready' && <ListCount count={files.length} more={!!list.nextCursor} />}
+            </span>
+          </h2>
+          <div className={browserBodyStyle} {...(orgSettings ? { role: 'group', 'aria-labelledby': `${id}-files`, tabIndex: 0 } : {})}>
+            {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
+            {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
+            {list.status === 'ready' && files.length === 0 && (
+              orgSettings ? <div className="my-auto" data-knowledge-empty=""><ListEmpty icon={Files} title={emptyLabel} /></div> : (
+                <div className="flex flex-col items-center gap-2.5 rounded-lg border border-border bg-sunken px-4 py-6 text-center sm:py-7" data-knowledge-empty="">
+                  <Files aria-hidden="true" className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
+                  <p className="text-label-sm font-medium">{emptyLabel}</p>
+                  {canManage && (
+                    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
+                      <UploadCloud aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                      {t('specs.knowledge.add.choose')}
+                    </SecondaryButton>
+                  )}
+                </div>
+              )
+            )}
+            {files.length > 0 && (
+              <ul className="flex flex-col divide-y divide-border rounded-md border border-border" data-knowledge-files="">
+                {files.map((file) => (
+                  <FileRow
+                    key={file.id}
+                    file={file}
+                    highlighted={file.id === mentionedFile}
+                    orgId={orgId}
+                    {...(orgSlug ? { orgSlug } : {})}
+                    onOpen={() => void open(file)}
+                    opening={openingFile === file.id}
+                    canManage={canManage}
+                    locale={locale}
+                    addedBy={addedBy(file)}
+                    expanded={expanded?.fileId === file.id}
+                    versions={expanded?.fileId === file.id ? expanded.versions : null}
+                    confirmingDelete={confirming === file.id}
+                    busy={busyFile === file.id}
+                    describing={describing?.fileId === file.id}
+                    describeError={describing?.fileId === file.id ? describing.error : null}
+                    onDescribe={() => setDescribing({ fileId: file.id, error: null })}
+                    onSaveDescription={(text) => void describe(file, text)}
+                    onCancelDescribe={() => setDescribing(null)}
+                    onToggleVersions={() => void toggleVersions(file)}
+                    onRetry={() => void retry(file)}
+                    onAskDelete={() => setConfirming(file.id)}
+                    onDelete={() => void remove(file)}
+                    onCancelDelete={() => setConfirming(null)}
+                    folderPath={folderId === null && folders ? folderPath(folders, file.folderId) : null}
+                    {...(folders ? { folders } : {})}
+                    movingOpen={moving?.fileId === file.id}
+                    moveError={moving?.fileId === file.id ? moving.error : null}
+                    onAskMove={() => setMoving({ fileId: file.id, error: null })}
+                    onMove={(to) => void fileInto(file.id, to)}
+                    onCancelMove={() => setMoving(null)}
+                  />
+                ))}
+              </ul>
+            )}
+            {list.status === 'ready' && list.nextCursor && (
+              <SecondaryButton onClick={() => void loadMore()} disabled={list.loadingMore} data-knowledge-more="">
+                {list.loadingMore ? t('specs.knowledge.loading') : t('specs.knowledge.files.more')}
+              </SecondaryButton>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   )
