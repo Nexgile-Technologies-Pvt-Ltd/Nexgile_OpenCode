@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, LogOut, Mail, MailOpen, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, LogOut, Mail, MailOpen, SearchX, UserMinus, UserPlus, Users } from 'lucide-react'
 import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
@@ -293,7 +293,9 @@ export default function MembersPage() {
             snapshot={{ ...members, items: filtered }}
             rowKey={m => m.userId}
             rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
-            emptyText={t(needle || roleFilter ? 'web.settings.table.noMatch' : 'web.settings.members.empty')}
+            emptyText={needle || roleFilter
+              ? <ListEmpty icon={SearchX} title={t('web.settings.table.noMatch')} />
+              : <ListEmpty icon={Users} title={t('web.settings.members.empty')} />}
             onLoadMore={() => void memberList.loadMore()}
             onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
           />
