@@ -14,15 +14,17 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Library, Settings2 } from 'lucide-react'
 import type { LibraryScanLevel, LibrarySettings, LibrarySkill, LibrarySkillTarget, OrgRole, PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { librarySkillPath, specsHomePath } from '../paths'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { librarySkillPath } from '../paths'
+import { SpecsSearchBar } from '../search/SearchBox'
 import type { SpecsProblem } from '../specs-errors'
 import { FILTER_KEYS, isLibraryFilter, isLibraryTarget, LIBRARY_FILTERS, LIBRARY_TARGETS, libraryProblem, listQuery, loosens, mayLoosen, mayReview, SCAN_LEVEL_KEYS, TARGET_KEYS, type LibraryFilter } from './model'
 
@@ -52,9 +54,9 @@ export function LibraryBadges({ skill }: { skill: LibrarySkill }) {
 function Row({ skill, orgSlug }: { skill: LibrarySkill; orgSlug: string }) {
   const { t } = useTranslation()
   return (
-    <li className="flex flex-col gap-1 px-3 py-3" data-library-skill={skill.name} data-library-state={skill.state}>
+    <li className="flex min-w-0 flex-col gap-1.5 px-4 py-3 [overflow-wrap:anywhere] sm:px-6 sm:py-4" data-library-skill={skill.name} data-library-state={skill.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <ShellLink href={librarySkillPath(orgSlug, skill.id)} className="min-w-0 break-words font-mono font-medium underline-offset-2 hover:underline" data-library-skill-link="">
+        <ShellLink href={librarySkillPath(orgSlug, skill.id)} className="min-w-0 font-mono font-semibold underline-offset-4 hover:text-accent hover:underline" data-library-skill-link="">
           {skill.name}
         </ShellLink>
         <LibraryBadges skill={skill} />
@@ -73,6 +75,7 @@ function Row({ skill, orgSlug }: { skill: LibrarySkill; orgSlug: string }) {
 export interface SkillsLibraryViewProps {
   orgSlug: string
   orgName: string
+  search?: ReactNode
   filter: LibraryFilter
   words: string
   /** SSK-4: whose skills are listed (coding agents' when not given). */
@@ -89,23 +92,14 @@ export interface SkillsLibraryViewProps {
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'coding_agent', onTarget, skills, problem, onFilter, onWords, onRetry, settings }: SkillsLibraryViewProps) {
+export function SkillsLibraryView({ orgSlug, orgName, search, filter, words, target = 'coding_agent', onTarget, skills, problem, onFilter, onWords, onRetry, settings }: SkillsLibraryViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const heading = usePageHeadingFocus()
   const searched = words.trim()
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 font-sans text-foreground" data-skills-library-page="">
-      <header className="flex flex-col gap-2">
-        <nav aria-label={t('specs.project.breadcrumb')}>
-          <ShellLink href={specsHomePath(orgSlug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
-        </nav>
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.skillsLibrary.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('specs.skillsLibrary.intro', { org: orgName })}</p>
-      </header>
-
-      <div role="search" className="flex flex-col gap-3 sm:flex-row sm:items-end" aria-label={t('specs.skillsLibrary.search.region')}>
-        <div className="flex flex-1 flex-col gap-1.5">
+    <SpecsScreen orgSlug={orgSlug} title={t('specs.skillsLibrary.title')} description={t('specs.skillsLibrary.intro', { org: orgName })} search={search} data-skills-library-page="">
+      <div role="search" className={`${SPECS_PANEL} flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:p-5`} aria-label={t('specs.skillsLibrary.search.region')}>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.skillsLibrary.search.label')}</label>
           <input
             id={`${id}-search`}
@@ -114,18 +108,18 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'c
             maxLength={100}
             placeholder={t('specs.skillsLibrary.search.placeholder')}
             onChange={(event) => onWords(event.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={SPECS_FIELD}
             data-library-search=""
           />
         </div>
         {onTarget && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={`${id}-target`} className="text-label-sm font-medium">{t('specs.skillsLibrary.target.label')}</label>
             <select
               id={`${id}-target`}
               value={target}
               onChange={(event) => isLibraryTarget(event.target.value) && onTarget(event.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className={SPECS_FIELD}
               data-library-target=""
             >
               {LIBRARY_TARGETS.map((value) => (
@@ -134,13 +128,13 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'c
             </select>
           </div>
         )}
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.skillsLibrary.filter.label')}</label>
           <select
             id={`${id}-filter`}
             value={filter}
             onChange={(event) => isLibraryFilter(event.target.value) && onFilter(event.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={SPECS_FIELD}
             data-library-filter=""
           >
             {LIBRARY_FILTERS.map((f) => (
@@ -156,7 +150,8 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'c
       ) : skills === null ? (
         <SkeletonRows rows={3} label={t('specs.skillsLibrary.loading')} />
       ) : skills.length === 0 ? (
-        <p role="status" className="text-label-sm text-foreground/70" data-library-empty={searched ? 'search' : 'none'}>
+        <p role="status" className={`${SPECS_PANEL} flex flex-col items-center gap-3 px-4 py-6 text-center text-label text-muted-foreground sm:py-8`} data-library-empty={searched ? 'search' : 'none'}>
+          <Library aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
           {searched
             ? t('specs.skillsLibrary.emptySearch', { query: searched })
             : filter === 'deprecated'
@@ -168,7 +163,7 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'c
       ) : (
         <>
           <p role="status" className="sr-only">{t('specs.skillsLibrary.count', { count: skills.length })}</p>
-          <ul aria-label={t('specs.skillsLibrary.list.label')} className="divide-y divide-border rounded-md border border-border" data-library-list="">
+          <ul aria-label={t('specs.skillsLibrary.list.label')} className={`${SPECS_PANEL} divide-y divide-border`} data-library-list="">
             {skills.map((skill) => (
               <Row key={skill.id} skill={skill} orgSlug={orgSlug} />
             ))}
@@ -176,7 +171,7 @@ export function SkillsLibraryView({ orgSlug, orgName, filter, words, target = 'c
         </>
       )}
       {settings}
-    </div>
+    </SpecsScreen>
   )
 }
 
@@ -210,10 +205,13 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
   const warnLocked = !owner && settings.scanLevel === 'block-high'
   const when = settings.updatedAt ? formatShortDateTime(settings.updatedAt, locale) : null
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4 rounded-md border border-border p-4" data-library-settings="">
+    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex flex-col gap-4 p-4 sm:p-6`} data-library-settings="">
       <div className="flex flex-col gap-1">
-        <h2 id={`${id}-heading`} className="text-label font-semibold">{t('specs.skillsLibrary.settings.title')}</h2>
-        <p className="text-label-sm text-foreground/70">{t('specs.skillsLibrary.settings.intro')}</p>
+        <h2 id={`${id}-heading`} className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <Settings2 aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-accent-tint p-2 text-accent" />
+          {t('specs.skillsLibrary.settings.title')}
+        </h2>
+        <p className="text-label-sm text-muted-foreground">{t('specs.skillsLibrary.settings.intro')}</p>
       </div>
       <form
         className="flex flex-col gap-4"
@@ -222,48 +220,50 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
           if (changed && !saving) onSave({ reviewRequired, scanLevel })
         }}
       >
-        <div className="flex flex-col gap-1">
-          <label className="flex items-start gap-2 text-label-sm">
-            <input
-              type="checkbox"
-              checked={reviewRequired}
-              disabled={saving || reviewOffLocked}
-              aria-describedby={`${id}-review-hint`}
-              onChange={(event) => setReviewRequired(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-accent"
-              data-library-review-required=""
-            />
-            <span className="font-medium">{t('specs.skillsLibrary.settings.reviewRequired')}</span>
-          </label>
-          <p id={`${id}-review-hint`} className="pl-6 text-label-sm text-foreground/70">{t('specs.skillsLibrary.settings.reviewRequiredHint')}</p>
-        </div>
-        <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-scan-hint`}>
-          <legend className="text-label-sm font-medium">{t('specs.skillsLibrary.settings.scanLevel.label')}</legend>
-          <p id={`${id}-scan-hint`} className="text-label-sm text-foreground/70">{t('specs.skillsLibrary.settings.scanLevel.hint')}</p>
-          {(['block-high', 'warn'] as const).map((level) => (
-            <label key={level} className="flex items-center gap-2 text-label-sm">
+        <div className="grid items-start gap-4 md:grid-cols-2 md:gap-6">
+          <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-sunken p-3">
+            <label className="flex items-start gap-2 text-label-sm">
               <input
-                type="radio"
-                name={`${id}-scan-level`}
-                value={level}
-                checked={scanLevel === level}
-                disabled={saving || (level === 'warn' && warnLocked)}
-                onChange={() => setScanLevel(level)}
-                className="h-4 w-4 accent-accent"
-                data-library-scan-level={level}
+                type="checkbox"
+                checked={reviewRequired}
+                disabled={saving || reviewOffLocked}
+                aria-describedby={`${id}-review-hint`}
+                onChange={(event) => setReviewRequired(event.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-accent-solid"
+                data-library-review-required=""
               />
-              {t(SCAN_LEVEL_KEYS[level])}
+              <span className="font-medium">{t('specs.skillsLibrary.settings.reviewRequired')}</span>
             </label>
-          ))}
-        </fieldset>
+            <p id={`${id}-review-hint`} className="pl-6 text-label-sm text-foreground/70">{t('specs.skillsLibrary.settings.reviewRequiredHint')}</p>
+          </div>
+          <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken px-3 pb-3" aria-describedby={`${id}-scan-hint`}>
+            <legend className="px-1 text-label-sm font-medium">{t('specs.skillsLibrary.settings.scanLevel.label')}</legend>
+            <p id={`${id}-scan-hint`} className="text-label-sm text-foreground/70">{t('specs.skillsLibrary.settings.scanLevel.hint')}</p>
+            {(['block-high', 'warn'] as const).map((level) => (
+              <label key={level} className="flex items-center gap-2 text-label-sm">
+                <input
+                  type="radio"
+                  name={`${id}-scan-level`}
+                  value={level}
+                  checked={scanLevel === level}
+                  disabled={saving || (level === 'warn' && warnLocked)}
+                  onChange={() => setScanLevel(level)}
+                  className="size-4 shrink-0 accent-accent-solid"
+                  data-library-scan-level={level}
+                />
+                {t(SCAN_LEVEL_KEYS[level])}
+              </label>
+            ))}
+          </fieldset>
+        </div>
         {!owner && (reviewOffLocked || warnLocked) && (
           <p className="text-label-sm text-foreground/70" data-library-owner-only="">{t('specs.skillsLibrary.settings.ownerOnly')}</p>
         )}
         {owner && changed && loosens(from, { reviewRequired, scanLevel }) && (
           <p className="text-label-sm text-foreground/70" data-library-reauth-note="">{t('specs.skillsLibrary.settings.reauthNote')}</p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <PrimaryButton type="submit" disabled={!changed || saving} aria-disabled={!changed || saving} data-library-settings-save="">
+        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+          <PrimaryButton className={SPECS_CONTROL} type="submit" disabled={!changed || saving} aria-disabled={!changed || saving} data-library-settings-save="">
             {saving ? t('specs.skillsLibrary.settings.saving') : t('specs.skillsLibrary.settings.save')}
           </PrimaryButton>
           <p role="status" className="text-label-sm text-foreground/70" data-library-settings-saved={saved ? 'yes' : ''}>
@@ -372,6 +372,7 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
     <SkillsLibraryView
       orgSlug={org.slug}
       orgName={org.name}
+      search={<SpecsSearchBar embedded />}
       filter={search.filter}
       words={search.words}
       target={search.target}

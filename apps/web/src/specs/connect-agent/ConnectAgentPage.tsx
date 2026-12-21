@@ -14,8 +14,9 @@
  * Linked from the Specs home and from each work item ("Work on this in your editor"). The organisation does not change
  * the snippets: a token or grant is the person's, and a token belongs to the organisation it was made in.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Copy, Download, Library, Terminal } from 'lucide-react'
 import type { OAuthGrantItem, PlatformClient } from '@nexgile/platform-client'
 import { CONNECT_TOKEN_ENV, hasTokenForm, skillInstall, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP, type CodingClient, type ConnectSnippet } from '@nexgile/platform-client/connect-snippets'
 import { formatRelative } from '../../format'
@@ -23,10 +24,10 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { isHandledBySession } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
-import { specsHomePath } from '../paths'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { DEFAULT_CLIENT, formOf, isCodingClient, lastConnectedGrant, mcpUrlOf, skillReferenceCount, skillStepValues, snippetsFor, stepValues, verifiedLine, workItemSkillZip } from './connect-agent-model'
 
 /** Where the person makes a personal API token (WEB-15's account tab). */
@@ -43,6 +44,7 @@ const FORMAT_KEYS = { json: 'specs.connectAgent.format.json', toml: 'specs.conne
 
 export interface ConnectAgentViewProps {
   orgSlug: string
+  search?: ReactNode
   mcpUrl: string
   /** `YYYY-MM-DD`: which verification rows are recent enough. */
   today: string
@@ -61,10 +63,9 @@ export interface ConnectAgentViewProps {
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsToken, grants, copied, skillDownload = null, onClient, onToken, onCopy, onDownloadSkill }: ConnectAgentViewProps) {
+export function ConnectAgentView({ orgSlug, search, mcpUrl, today, now, client, wantsToken, grants, copied, skillDownload = null, onClient, onToken, onCopy, onDownloadSkill }: ConnectAgentViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const heading = usePageHeadingFocus()
   const all = useMemo(() => snippetsFor(mcpUrl, today), [mcpUrl, today])
   const auth = formOf(client, wantsToken)
   const snippet = (auth === 'token' ? all.token : all.oauth).find((s) => s.client === client)!
@@ -82,54 +83,52 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
     </option>
   )
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 font-sans text-foreground" data-connect-agent-page="">
-      <header className="flex flex-col gap-2">
-        <nav aria-label={t('specs.project.breadcrumb')}>
-          <ShellLink href={specsHomePath(orgSlug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
-        </nav>
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.connectAgent.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('specs.connectAgent.intro')}</p>
-        <p className="text-label-sm">
-          {t('specs.connectAgent.serverAddress')} <code className="break-all rounded bg-foreground/5 px-1 font-mono" data-connect-agent-url="">{mcpUrl}</code>
+    <SpecsScreen orgSlug={orgSlug} title={t('specs.connectAgent.title')} description={t('specs.connectAgent.intro')} search={search} data-connect-agent-page="">
+      <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`}>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
+          <span className="font-medium">{t('specs.connectAgent.serverAddress')}</span>
+          <code className="rounded-md bg-sunken px-2 py-1 font-mono [overflow-wrap:anywhere]" data-connect-agent-url="">{mcpUrl}</code>
         </p>
-      </header>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-client`} className="text-label-sm font-medium">{t('specs.connectAgent.clientLabel')}</label>
-          <select
-            id={`${id}-client`}
-            value={client}
-            onChange={(event) => isCodingClient(event.target.value) && onClient(event.target.value)}
-            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-connect-agent-client=""
-          >
-            <optgroup label={t('specs.connectAgent.groupRequired')}>{required.map(option)}</optgroup>
-            <optgroup label={t('specs.connectAgent.groupOther')}>{others.map(option)}</optgroup>
-          </select>
+        <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-end sm:gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-client`} className="text-label-sm font-medium">{t('specs.connectAgent.clientLabel')}</label>
+            <select
+              id={`${id}-client`}
+              value={client}
+              onChange={(event) => isCodingClient(event.target.value) && onClient(event.target.value)}
+              className={`${SPECS_FIELD} sm:min-w-56`}
+              data-connect-agent-client=""
+            >
+              <optgroup label={t('specs.connectAgent.groupRequired')}>{required.map(option)}</optgroup>
+              <optgroup label={t('specs.connectAgent.groupOther')}>{others.map(option)}</optgroup>
+            </select>
+          </div>
+          <label className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border px-3 text-label-sm">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={auth === 'token'}
+              disabled={!tokenPossible}
+              aria-describedby={tokenPossible ? undefined : `${id}-no-token`}
+              onChange={(event) => onToken(event.target.checked)}
+              className="size-4 shrink-0 accent-accent-solid"
+              data-connect-agent-token-switch=""
+            />
+            {t('specs.connectAgent.useToken')}
+          </label>
         </div>
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={auth === 'token'}
-            disabled={!tokenPossible}
-            aria-describedby={tokenPossible ? undefined : `${id}-no-token`}
-            onChange={(event) => onToken(event.target.checked)}
-            className="h-4 w-4 accent-accent"
-            data-connect-agent-token-switch=""
-          />
-          {t('specs.connectAgent.useToken')}
-        </label>
+        {!tokenPossible && (
+          <p id={`${id}-no-token`} className="text-label-sm text-muted-foreground" data-connect-agent-no-token="">
+            {t('specs.connectAgent.noTokenForm', { client: snippet.displayName })}
+          </p>
+        )}
       </div>
-      {!tokenPossible && (
-        <p id={`${id}-no-token`} className="-mt-4 text-label-sm text-foreground/70" data-connect-agent-no-token="">
-          {t('specs.connectAgent.noTokenForm', { client: snippet.displayName })}
-        </p>
-      )}
 
-      <section aria-labelledby={`${id}-setup`} className="flex flex-col gap-3" data-connect-agent-setup={`${client}:${auth}`}>
-        <h2 id={`${id}-setup`} className="text-label font-semibold">{t('specs.connectAgent.setupHeading', { client: snippet.displayName })}</h2>
+      <section aria-labelledby={`${id}-setup`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-6`} data-connect-agent-setup={`${client}:${auth}`}>
+        <h2 id={`${id}-setup`} className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <Terminal aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-accent-tint p-2 text-accent" />
+          {t('specs.connectAgent.setupHeading', { client: snippet.displayName })}
+        </h2>
         <p className="text-label-sm text-foreground/80" data-connect-agent-signin="">
           {auth === 'token' ? t('specs.connectAgent.tokenNote', { env: snippet.tokenEnv ?? CONNECT_TOKEN_ENV }) : t('specs.connectAgent.oauthNote')}
           {auth === 'token' && (
@@ -142,20 +141,23 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
         <p className="text-label-sm" data-connect-agent-where={snippet.placement.scope}>
           {t(WHERE_KEYS[snippet.placement.scope], { path: snippet.placement.path ?? '' })}
         </p>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-sunken p-3 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <span id={`${id}-snippet-label`} className="text-label-sm font-medium">{t(FORMAT_KEYS[snippet.format])}</span>
-            <SecondaryButton onClick={() => onCopy(snippet.text)} aria-describedby={`${id}-copied`} data-connect-agent-copy="">{t('specs.connectAgent.copy')}</SecondaryButton>
+            <SecondaryButton className="min-h-9 gap-2" onClick={() => onCopy(snippet.text)} aria-describedby={`${id}-copied`} data-connect-agent-copy="">
+              <Copy aria-hidden="true" className="size-4" />
+              {t('specs.connectAgent.copy')}
+            </SecondaryButton>
           </div>
           <pre
             aria-labelledby={`${id}-snippet-label`}
             tabIndex={0}
-            className="overflow-x-auto whitespace-pre rounded-md border border-border bg-foreground/[0.03] p-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-w-0 overflow-x-auto whitespace-pre rounded-lg border border-border bg-background p-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-connect-agent-snippet=""
           >
             <code>{snippet.text}</code>
           </pre>
-          <p id={`${id}-copied`} role="status" aria-live="polite" className="min-h-5 text-label-sm text-foreground/70" data-connect-agent-copied={copied ?? ''}>
+          <p id={`${id}-copied`} role="status" aria-live="polite" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-copied={copied ?? ''}>
             {copied === 'yes' ? t('specs.connectAgent.copied') : copied === 'no' ? t('specs.connectAgent.copyFailed') : ''}
           </p>
         </div>
@@ -181,17 +183,21 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
         </p>
       </section>
 
-      <section aria-labelledby={`${id}-skill`} className="flex flex-col gap-3" data-connect-agent-skill={client}>
-        <h2 id={`${id}-skill`} className="text-label font-semibold">{t('specs.connectAgent.skill.heading')}</h2>
+      <section aria-labelledby={`${id}-skill`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-6`} data-connect-agent-skill={client}>
+        <h2 id={`${id}-skill`} className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <Library aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-accent-tint p-2 text-accent" />
+          {t('specs.connectAgent.skill.heading')}
+        </h2>
         <p className="text-label-sm text-foreground/80">{t('specs.connectAgent.skill.intro', { folder: WORK_ITEM_SKILL_FOLDER })}</p>
         <p className="text-label-sm text-foreground/80">{t('specs.connectAgent.skill.library')}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <SecondaryButton onClick={() => onDownloadSkill?.()} aria-describedby={`${id}-skill-contents ${id}-skill-status`} data-connect-agent-skill-download="">
+          <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => onDownloadSkill?.()} aria-describedby={`${id}-skill-contents ${id}-skill-status`} data-connect-agent-skill-download="">
+            <Download aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.connectAgent.skill.download')}
           </SecondaryButton>
           <span id={`${id}-skill-contents`} className="text-label-sm text-foreground/70">{t('specs.connectAgent.skill.contents', { folder: WORK_ITEM_SKILL_FOLDER, count: skillReferenceCount() })}</span>
         </div>
-        <p id={`${id}-skill-status`} role="status" aria-live="polite" className="min-h-5 text-label-sm text-foreground/70" data-connect-agent-skill-status={skillDownload ?? ''}>
+        <p id={`${id}-skill-status`} role="status" aria-live="polite" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-skill-status={skillDownload ?? ''}>
           {skillDownload === 'yes' ? t('specs.connectAgent.skill.downloaded', { file: WORK_ITEM_SKILL_ZIP }) : skillDownload === 'no' ? t('specs.connectAgent.skill.downloadFailed') : ''}
         </p>
         <h3 className="text-label-sm font-semibold">{t('specs.connectAgent.skill.installHeading', { client: install.displayName })}</h3>
@@ -205,11 +211,11 @@ export function ConnectAgentView({ orgSlug, mcpUrl, today, now, client, wantsTok
         </p>
       </section>
 
-      <section aria-labelledby={`${id}-cannot`} className="flex flex-col gap-1 text-label-sm text-foreground/80">
+      <section aria-labelledby={`${id}-cannot`} className={`${SPECS_PANEL} flex flex-col gap-1 p-4 text-label-sm text-muted-foreground sm:p-6`}>
         <h2 id={`${id}-cannot`} className="text-label font-semibold text-foreground">{t('specs.connectAgent.limitsHeading')}</h2>
         <p>{t('specs.connectAgent.limits')}</p>
       </section>
-    </div>
+    </SpecsScreen>
   )
 }
 
@@ -301,6 +307,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
   return (
     <ConnectAgentView
       orgSlug={org.slug}
+      search={<SpecsSearchBar embedded />}
       mcpUrl={mcpUrl}
       today={new Date(now).toISOString().slice(0, 10)}
       now={now}

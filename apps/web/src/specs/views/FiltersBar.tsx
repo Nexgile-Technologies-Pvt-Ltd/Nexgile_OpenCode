@@ -236,7 +236,7 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
   useClickOutside(columnsRef)
   const any = Object.keys(f).length > 0
   return (
-    <div className="flex flex-col gap-2" data-views-filters="">
+    <div className={`flex min-w-0 flex-col gap-2 ${myWork ? 'rounded-lg border border-border bg-sunken p-3' : ''}`} data-views-filters="">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.workItems.list.filters')}>
         {statuses?.custom && !myWork ? (
           // WI-4: the project's own statuses (a saved view's categories stay in `status`, shown as its own filter)

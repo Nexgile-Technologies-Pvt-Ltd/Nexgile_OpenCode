@@ -6,30 +6,21 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { ShellLink } from '../components/parts'
+import { SpecsScreen } from '../components/SpecsScreen'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
-import { specsHomePath } from '../paths'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { NO_LOOKUPS, type TableLookups } from './cells'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 export default function MyWorkPage({ client = platform }: { client?: SpecsClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const heading = usePageHeadingFocus()
   const { snapshot } = useSpecsProjects(org.orgId, client)
   const lookups = useMemo<TableLookups>(() => ({ ...NO_LOOKUPS, projects: new Map(snapshot.items.map((p) => [p.id, { key: p.key, name: p.name }])) }), [snapshot.items])
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-my-work-page="">
-      <header className="flex flex-col gap-2">
-        <nav aria-label={t('specs.project.breadcrumb')}>
-          <ShellLink href={specsHomePath(org.slug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
-        </nav>
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.views.myWork.title')}</h1>
-        <p className="text-label-sm text-foreground/70">{t('specs.views.myWork.description')}</p>
-      </header>
+    <SpecsScreen orgSlug={org.slug} title={t('specs.views.myWork.title')} description={t('specs.views.myWork.description')} search={<SpecsSearchBar embedded />} data-my-work-page="">
       <ViewsWorkspace key={org.orgId} org={org} project={null} client={client} lookups={lookups} />
-    </div>
+    </SpecsScreen>
   )
 }

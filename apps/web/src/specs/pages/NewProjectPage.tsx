@@ -13,23 +13,23 @@ import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import { useKeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
 import { projectPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 
 export default function NewProjectPage({ client = platform }: { client?: SpecsClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const heading = usePageHeadingFocus()
   const id = useId()
   const [name, setName] = useState('')
   const [keyField, setKeyField] = useState<KeyField>({ value: '', edited: false })
@@ -50,14 +50,14 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
   // The key is checked once it stopped changing; an answer for an older key is dropped
   const key = keyField.value
   const keyCheck = useKeyCheck(client, org.orgId, key, mayCreate)
+  const search = <SpecsSearchBar embedded />
 
   if (!mayCreate) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 font-sans text-foreground">
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.project.new.title')}</h1>
+      <SpecsScreen orgSlug={org.slug} title={t('specs.project.new.title')} search={search}>
         <Notice tone="info">{t('specs.project.new.notAllowed')}</Notice>
         <ShellLink href={specsHomePath(org.slug)} className="w-fit text-label-sm underline">{t('specs.project.backToProjects')}</ShellLink>
-      </div>
+      </SpecsScreen>
     )
   }
 
@@ -106,87 +106,87 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
 
   const describedKey = [`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 font-sans text-foreground" data-new-project-page="">
-      <nav aria-label={t('specs.project.breadcrumb')}>
-        <ShellLink href={specsHomePath(org.slug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
-      </nav>
-      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('specs.project.new.title')}</h1>
-      <p className="text-label-sm text-foreground/70">{t('specs.project.new.description')}</p>
-      <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-4" aria-busy={busy}>
-        <TextField
-          ref={nameRef}
-          id={`${id}-name`}
-          name="name"
-          label={t('specs.project.form.name')}
-          autoComplete="off"
-          maxLength={PROJECT_NAME_MAX + 20}
-          value={name}
-          error={nameError}
-          onChange={(event) => {
-            const next = event.target.value
-            setName(next)
-            setKeyField(field => keyAfterNameChange(field, next))
-            if (problem?.field === 'name') setProblem(null)
-          }}
-        />
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
-          <input
-            ref={keyRef}
-            id={`${id}-key`}
-            name="key"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={KEY_MAX}
-            value={key}
-            aria-invalid={keyError ? true : undefined}
-            aria-describedby={describedKey}
-            onChange={(event) => {
-              setKeyField(keyAfterKeyInput(event.target.value))
-              if (problem?.field === 'key') setProblem(null)
-            }}
-            className={`h-9 w-40 rounded-md border bg-background px-3 font-mono text-label-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-accent ${keyError ? 'border-destructive' : 'border-border'}`}
-            data-project-key-input=""
-          />
-          <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">
-            {keyField.edited ? t('specs.project.form.keyHint') : t('specs.project.form.keySuggested')}
-          </p>
-          <p aria-live="polite" className="text-label-sm" data-key-check={keyCheck?.key === key ? keyCheck.state : ''}>
-            {keyError && <span id={`${id}-key-error`} className="text-destructive">{keyError}</span>}
-          </p>
+    <SpecsScreen orgSlug={org.slug} title={t('specs.project.new.title')} description={t('specs.project.new.description')} search={search} data-new-project-page="">
+      <form noValidate onSubmit={event => void submit(event)} className={`${SPECS_PANEL} flex flex-col`} aria-busy={busy}>
+        <div className="flex min-w-0 flex-col gap-4 p-4 sm:gap-5 sm:p-6">
+          <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-5">
+            <TextField
+              ref={nameRef}
+              id={`${id}-name`}
+              name="name"
+              label={t('specs.project.form.name')}
+              autoComplete="off"
+              maxLength={PROJECT_NAME_MAX + 20}
+              value={name}
+              className={`${SPECS_CONTROL} [&:not([aria-invalid=true])]:border-[color:var(--border-control)]`}
+              error={nameError}
+              onChange={(event) => {
+                const next = event.target.value
+                setName(next)
+                setKeyField(field => keyAfterNameChange(field, next))
+                if (problem?.field === 'name') setProblem(null)
+              }}
+            />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
+              <input
+                ref={keyRef}
+                id={`${id}-key`}
+                name="key"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={KEY_MAX}
+                value={key}
+                aria-invalid={keyError ? true : undefined}
+                aria-describedby={describedKey}
+                onChange={(event) => {
+                  setKeyField(keyAfterKeyInput(event.target.value))
+                  if (problem?.field === 'key') setProblem(null)
+                }}
+                className={`${SPECS_FIELD} font-mono uppercase ${keyError ? 'border-destructive' : ''}`}
+                data-project-key-input=""
+              />
+              <p id={`${id}-key-hint`} className="text-label-sm text-muted-foreground">
+                {keyField.edited ? t('specs.project.form.keyHint') : t('specs.project.form.keySuggested')}
+              </p>
+              <p aria-live="polite" className="text-label-sm empty:sr-only" data-key-check={keyCheck?.key === key ? keyCheck.state : ''}>
+                {keyError && <span id={`${id}-key-error`} className="text-destructive">{keyError}</span>}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.form.description')}</label>
+            <textarea
+              id={`${id}-description`}
+              name="description"
+              rows={4}
+              maxLength={PROJECT_DESCRIPTION_MAX + 100}
+              value={description}
+              aria-invalid={descriptionError ? true : undefined}
+              aria-describedby={descriptionError ? `${id}-description-error` : undefined}
+              onChange={event => setDescription(event.target.value)}
+              className={`${SPECS_FIELD} py-2 ${descriptionError ? 'border-destructive' : ''}`}
+            />
+            {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
+          </div>
+          {/* A personal space has one member, so there is nobody to show a project to: it stays private */}
+          {!org.personal && <VisibilityField value={visibility} onChange={setVisibility} className="md:grid md:grid-cols-2" />}
+          <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.form.description')}</label>
-          <textarea
-            id={`${id}-description`}
-            name="description"
-            rows={4}
-            maxLength={PROJECT_DESCRIPTION_MAX + 100}
-            value={description}
-            aria-invalid={descriptionError ? true : undefined}
-            aria-describedby={descriptionError ? `${id}-description-error` : undefined}
-            onChange={event => setDescription(event.target.value)}
-            className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${descriptionError ? 'border-destructive' : 'border-border'}`}
-          />
-          {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
-        </div>
-        {/* A personal space has one member, so there is nobody to show a project to: it stays private */}
-        {!org.personal && <VisibilityField value={visibility} onChange={setVisibility} />}
-        <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
-        <div className="flex flex-wrap gap-2">
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-project="">
+        <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:justify-end sm:px-6">
+          <PrimaryButton className={SPECS_CONTROL} type="submit" disabled={busy} aria-disabled={busy} data-create-project="">
             {busy ? t('specs.project.new.creating') : t('specs.project.new.create')}
           </PrimaryButton>
-          <SecondaryButton onClick={() => navigateShell(specsHomePath(org.slug))} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <SecondaryButton className={SPECS_CONTROL} onClick={() => navigateShell(specsHomePath(org.slug))} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
         </div>
       </form>
-    </div>
+    </SpecsScreen>
   )
 }
 
 /** Private or Organisation, as native radios in a fieldset (arrow keys move between them). */
-export function VisibilityField({ value, onChange, disabled = false }: { value: Visibility; onChange(value: Visibility): void; disabled?: boolean }) {
+export function VisibilityField({ value, onChange, disabled = false, className = '' }: { value: Visibility; onChange(value: Visibility): void; disabled?: boolean; className?: string }) {
   const { t } = useTranslation()
   const id = useId()
   const options: Array<{ value: Visibility; label: string; hint: string }> = [
@@ -194,10 +194,10 @@ export function VisibilityField({ value, onChange, disabled = false }: { value: 
     { value: 'organisation', label: t('specs.project.form.visibilityOrganisation'), hint: t('specs.project.form.visibilityOrganisationHint') },
   ]
   return (
-    <fieldset className="flex flex-col gap-2" disabled={disabled}>
-      <legend className="mb-1 text-label-sm font-medium">{t('specs.project.form.visibility')}</legend>
+    <fieldset className={`flex min-w-0 flex-col gap-2 ${className}`} disabled={disabled}>
+      <legend className="mb-2 text-label-sm font-medium">{t('specs.project.form.visibility')}</legend>
       {options.map(option => (
-        <label key={option.value} htmlFor={`${id}-${option.value}`} className="flex cursor-pointer items-start gap-2 rounded-md border border-border p-2.5 has-[:checked]:border-accent">
+        <label key={option.value} htmlFor={`${id}-${option.value}`} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
           <input
             id={`${id}-${option.value}`}
             type="radio"
@@ -206,7 +206,7 @@ export function VisibilityField({ value, onChange, disabled = false }: { value: 
             checked={value === option.value}
             onChange={() => onChange(option.value)}
             aria-describedby={`${id}-${option.value}-hint`}
-            className="mt-0.5"
+            className="mt-0.5 size-4 shrink-0 accent-accent-solid"
           />
           <span className="flex flex-col">
             <span className="text-label font-medium">{option.label}</span>

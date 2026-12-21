@@ -52,16 +52,18 @@ import WorkItemsPage from './views/WorkItemsPage'
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
 /**
- * The area: SPC-14's search box above the page (Specs home and the search page place it in their own layouts),
+ * The area: SPC-14's search box above pages that do not place it in their own layout,
  * then the page. AGT-1: the agent drawer beside a project's pages (it stays while the person moves between them; at
  * 1280 px and wider the page narrows beside it).
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
+  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary'
   return (
     <div className="flex min-h-full min-w-0" data-specs-area="">
       <div className="min-w-0 flex-1">
-        {route.page !== 'home' && route.page !== 'search' && route.page !== 'notFound' && <SpecsSearchBar />}
+        {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
         <SpecsPage route={route} />
       </div>
       <AgentDrawerHost />
