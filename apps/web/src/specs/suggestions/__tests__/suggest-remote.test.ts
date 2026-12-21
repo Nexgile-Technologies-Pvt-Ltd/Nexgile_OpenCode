@@ -230,6 +230,59 @@ describe('installSuggestRemote', () => {
     expect(view.state.plugins).toHaveLength(0)
   })
 
+  test("the caret goes after the person's text when its marks arrive, so typing on continues after it (sent or still sending)", async () => {
+    for (const answerFirst of [true, false]) {
+      let answer: (v: { id: string }) => void = () => undefined
+      const { view, timers, plugin } = setup(() => new Promise((resolve) => (answer = resolve)))
+      const doc = view.state.doc
+      const p = at(doc, ' of inactivity')
+      view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, p)))
+      for (const ch of ' and') plugin.props.handleTextInput(view, view.state.selection.from, view.state.selection.from, ch)
+      timers.run()
+      if (answerFirst) {
+        answer({ id: 'sugA' })
+        await settle()
+        expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'sugA' }])
+      }
+      // the marks arrive as the shared document's change, its selection restore leaving the caret before the text
+      const marks = view.state.tr.setMeta(ySyncPluginKey, { isChangeOrigin: true })
+      proposeSuggestion(marks, { id: 'sugA', kind: 'insert', from: p, to: p, text: ' and' })
+      marks.setSelection(TextSelection.create(marks.doc, p))
+      view.dispatch(marks)
+      expect(view.state.selection.from).toBe(p + ' and'.length)
+      // the next keystroke starts a draft after the text, not before it; Backspace there takes back the new text only
+      plugin.props.handleTextInput(view, view.state.selection.from, view.state.selection.from, 'x')
+      expect(draftsOf(view.state).find((d) => d.status === 'editing')).toMatchObject({ from: p + 4, to: p + 4, text: 'x' })
+      if (!answerFirst) {
+        answer({ id: 'sugA' })
+        await settle()
+      }
+    }
+  })
+
+  test('a caret the person moved elsewhere, and marks of someone else at the caret, are left where they are', () => {
+    const { view, timers, plugin } = setup(() => new Promise(() => undefined))
+    const doc = view.state.doc
+    const p = at(doc, ' of inactivity')
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, p)))
+    for (const ch of ' and') plugin.props.handleTextInput(view, view.state.selection.from, view.state.selection.from, ch)
+    timers.run()
+    // someone else's insertion lands at the caret: not this person's text
+    const other = view.state.tr.setMeta(ySyncPluginKey, { isChangeOrigin: true })
+    proposeSuggestion(other, { id: 'other', kind: 'insert', from: p, to: p, text: ' but' })
+    other.setSelection(TextSelection.create(other.doc, p))
+    view.dispatch(other)
+    expect(view.state.selection.from).toBe(p)
+    // the person's own text arrives while their caret is elsewhere
+    const q = at(view.state.doc, 'The session')
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, q)))
+    const mine = view.state.tr.setMeta(ySyncPluginKey, { isChangeOrigin: true })
+    proposeSuggestion(mine, { id: 'mine', kind: 'insert', from: p, to: p, text: ' and' })
+    mine.setSelection(TextSelection.create(mine.doc, q))
+    view.dispatch(mine)
+    expect(view.state.selection.from).toBe(q)
+  })
+
   test('a refused draft keeps its reason; Retry sends the same body with the same key; a lost one goes after 15 s', async () => {
     let answer: () => Promise<{ id: string }> = () => Promise.reject(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' }))
     const { view, timers, calls, plugin, off } = setup(() => answer())

@@ -416,6 +416,29 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         return { drafts: mapDrafts(value.drafts, tr.mapping, state.doc) }
       },
     },
+    // The server writes a sent draft's text where the caret is, and the shared document's selection restore keeps the
+    // caret before it: the next keystroke went in front of the person's own text (a sentence typed with a pause came
+    // out in the wrong order) and Backspace struck the character before it (CMT-029 of the corner-case scenarios,
+    // 2026-12-21). A caret at the start of the text of this person's draft that just arrived goes after it.
+    appendTransaction(trs, oldState, newState) {
+      const caret = newState.selection
+      if (!caret.empty || !trs.some((tr) => tr.docChanged && tr.getMeta(ySyncPluginKey) !== undefined)) return null
+      const waiting = draftsOf(oldState).filter((d) => d.text && (d.status === 'sending' || d.status === 'sent'))
+      if (waiting.length === 0) return null
+      const before = suggestionsIn(oldState.doc)
+      for (const s of suggestionsIn(newState.doc).values()) {
+        if (before.has(s.id) || !waiting.some((d) => (d.id ? d.id === s.id : d.text === s.inserted))) continue
+        const inserts = s.parts.filter((part) => part.kind === 'insert' && !part.block)
+        if (inserts[0]?.from !== caret.from) continue
+        let end = inserts[0].to
+        for (const part of inserts.slice(1)) {
+          if (part.from !== end) break
+          end = part.to
+        }
+        return newState.tr.setSelection(TextSelection.create(newState.doc, end))
+      }
+      return null
+    },
     // the shared document changes only through the server for this person
     filterTransaction(tr: Transaction) {
       if (!tr.docChanged || tr.getMeta(ySyncPluginKey) !== undefined) return true

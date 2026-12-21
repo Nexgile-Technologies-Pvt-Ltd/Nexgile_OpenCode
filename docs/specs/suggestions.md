@@ -12,13 +12,16 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - Type, delete or select text and type over it. New text is underlined and deleted text struck through, in your
   colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
-- Keystrokes in one place within 30 seconds are one suggestion. Deleting text you suggested yourself removes it
-  instead of striking it through. Enter inside a paragraph suggests a line break.
+- If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
+  suggested yourself removes it instead of striking it through. Enter inside a paragraph suggests a line break.
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so. Switch to
   Editing to change those, or replace the text.
 - People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
   marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
-  the reason and **Retry**.
+  the reason and **Retry**. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
+  the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
+  the first; the caret stays after your text when the server adds it. Deleting text of a suggestion already sent
+  suggests deleting it too, which an editor decides with the rest.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
   the text as if every pending suggestion were rejected.
 
