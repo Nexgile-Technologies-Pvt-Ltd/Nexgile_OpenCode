@@ -242,8 +242,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>
       <section aria-label={documentInfo.title} className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
+          <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
             <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
             <DocumentToolbar ctx={ctx} />
           </div>
@@ -322,7 +322,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!shared && <ShareDialogHost orgId={orgId} documentId={documentInfo.id} title={documentInfo.title} />}
         </div>
       </section>
-      <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
+      <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64" data-editor-sidebar="">
         <EditorOutline editor={editor} />
         <SidePanel ctx={ctx} />
       </div>

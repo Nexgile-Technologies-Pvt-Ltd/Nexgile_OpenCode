@@ -880,7 +880,7 @@ export function AskAgentView(props: AskAgentViewProps) {
     />
   )
   return (
-    <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-2'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
+    <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-4'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
       <header className={split ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
         {split && (
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
@@ -888,10 +888,10 @@ export function AskAgentView(props: AskAgentViewProps) {
           </span>
         )}
         <div className={split ? 'min-w-0 flex-1' : 'contents'}>
-          <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'text-label-lg font-semibold'}>
+          <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
             {t('specs.agent.chat.title')}
           </h2>
-          <p className={split ? 'mt-1 text-label-sm text-muted-foreground' : 'text-label-sm text-foreground/70'}>{t('specs.agent.chat.intro')}</p>
+          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t('specs.agent.chat.intro')}</p>
         </div>
       </header>
       {split ? (
@@ -909,7 +909,7 @@ export function AskAgentView(props: AskAgentViewProps) {
         <>
           {props.tabs}
           <ChatList props={props} />
-          {chat}
+          <div className="flex min-w-0 flex-col gap-3" data-chat-column="">{chat}</div>
         </>
       )}
     </section>
@@ -1043,7 +1043,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {!props.setup && props.chip}
       {!props.setup && (
         <form
-          className={`flex flex-col gap-1.5 rounded-md ${dropping ? 'outline-dashed outline-2 outline-offset-4 outline-accent' : ''}`}
+          className={`flex min-w-0 flex-col gap-1.5 ${props.layout === 'split' ? 'rounded-md' : 'rounded-xl border border-border bg-raised p-3'} ${dropping ? 'outline-dashed outline-2 outline-offset-4 outline-accent' : ''}`}
           onSubmit={submit}
           data-chat-form=""
           {...(dropping ? { 'data-chat-dropping': '' } : {})}

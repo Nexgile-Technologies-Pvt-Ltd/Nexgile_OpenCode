@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Bot, X } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
 import { useKnownSession } from '../../../shell/session'
@@ -333,26 +334,27 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       data-agent-drawer=""
     >
       <ResizeEdge width={s.width} />
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label font-semibold outline-none" data-agent-drawer-title="">
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-raised px-4 py-2.5">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Bot className="size-4" /></span>
+        <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label-lg font-semibold tracking-tight outline-none" data-agent-drawer-title="">
           {t('specs.agent.drawer.title')}
         </h2>
-        <span className="hidden text-label-sm text-foreground/60 sm:inline" aria-hidden="true">
+        <kbd className="hidden rounded border border-border bg-sunken px-1.5 py-0.5 font-sans text-caption text-muted-foreground sm:inline" aria-hidden="true">
           {agentShortcutLabel(isMac)}
-        </span>
+        </kbd>
         <button
           type="button"
           onClick={() => closeAgentDrawer()}
           aria-label={t('specs.agent.drawer.close')}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground/70 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-agent-drawer-close=""
         >
-          <span aria-hidden="true" className="text-title leading-none">×</span>
+          <X aria-hidden="true" className="size-4" />
         </button>
-      </div>
+      </header>
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin]">
         <AskAgent
           store={store}
           place={place}

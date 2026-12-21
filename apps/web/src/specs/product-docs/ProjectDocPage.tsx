@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft, FileText } from 'lucide-react'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { skillFilePath } from '@nexgile/spec-model/skills'
@@ -18,13 +19,16 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { productPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import './product-document.css'
 // SPC-04: Suggesting works in these documents as in a spec's (front matter aside)
 import '../suggestions'
 // the Front matter tab
@@ -120,22 +124,34 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   if (doc.status === 'notFound') return <NotFoundPage />
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
+  const productDocument = tab === 'product'
   const body = (
     <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (
-        <div className="flex flex-col gap-4" data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
-          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.productDocs.document.kind')}</dt>
-              <dd>{t(PROJECT_DOC_KIND_KEYS[ready.kind])}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
-              <dd className="font-mono">{projectDocFile(ready)}</dd>
-            </div>
-          </dl>
+        <div className={`flex min-w-0 flex-col gap-4 ${productDocument ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
+          <div className={productDocument ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-4` : undefined}>
+            {productDocument && (
+              <ShellLink href={productPath(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground underline-offset-4 hover:text-accent hover:underline">
+                <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+                {t('specs.project.tabs.product')}
+              </ShellLink>
+            )}
+            <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-label-sm">
+              <div className={productDocument ? 'rounded-md bg-accent-tint px-2 py-1 font-medium text-accent' : 'flex gap-1.5'}>
+                <dt className={productDocument ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.kind')}</dt>
+                <dd>{t(PROJECT_DOC_KIND_KEYS[ready.kind])}</dd>
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <dt className={productDocument ? 'sr-only' : 'text-muted-foreground'}>{t('specs.productDocs.document.file')}</dt>
+                <dd className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
+                  {productDocument && <FileText aria-hidden="true" className="size-3.5 shrink-0" />}
+                  <span className="wrap-anywhere">{projectDocFile(ready)}</span>
+                </dd>
+              </div>
+            </dl>
+          </div>
           {session && (
             <SpecDocumentEditor
               key={ready.id}

@@ -15,11 +15,12 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_TEMPLATE_BYTES, TEMPLATE_TYPES, WORK_ITEM_LIMITS, type SpecProjectDetail, type TemplateDetail, type TemplateGroupName, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
 import { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from '@nexgile/spec-model/template-render'
+import { FileText, Layers3, ListTodo, Palette } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -34,6 +35,11 @@ export const TEMPLATE_GROUP_KEYS: Record<TemplateGroupName, string> = {
   design: 'specs.project.templates.group.design',
   work_item: 'specs.project.templates.group.workItem',
 }
+
+const TEMPLATE_GROUP_ICONS = { spec: FileText, product: Layers3, design: Palette, work_item: ListTodo } satisfies Record<TemplateGroupName, typeof FileText>
+// The template list uses a white surface in light mode.
+// eslint-disable-next-line craft-styles/no-raw-palette-colors
+const TEMPLATE_LIST_SURFACE = 'bg-white dark:bg-raised'
 
 export const TEMPLATE_TYPE_KEYS: Record<TemplateTypeName, string> = {
   'spec-requirements': 'specs.project.templates.type.specRequirements',
@@ -260,13 +266,13 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       )}
 
       {orgAdmin && (
-        <fieldset className="flex flex-col gap-1.5" data-template-scope-picker="">
-          <legend className="text-label-sm font-medium">{t('specs.project.templates.scope.label')}</legend>
-          <div className="flex flex-wrap gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2" data-template-scope-picker="">
+          <legend className="mb-1.5 text-label-sm font-semibold">{t('specs.project.templates.scope.label')}</legend>
+          <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-border bg-sunken p-1">
             {(['project', 'org'] as const).map(value => (
-              <label key={value} className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-1.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
+              <label key={value} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-label-sm text-muted-foreground hover:bg-fill-hover has-[:checked]:bg-accent-tint has-[:checked]:font-medium has-[:checked]:text-accent">
                 <input type="radio" name={`${id}-scope`} value={value} checked={scope === value} onChange={() => setScope(value)} disabled={busy !== null} className="size-4 shrink-0 accent-accent-solid" data-template-scope-option={value} />
-                {t(value === 'project' ? 'specs.project.templates.scope.project' : 'specs.project.templates.scope.org')}
+                <span className="min-w-0 wrap-anywhere">{t(value === 'project' ? 'specs.project.templates.scope.project' : 'specs.project.templates.scope.org')}</span>
               </label>
             ))}
           </div>
@@ -275,94 +281,107 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       )}
 
       {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => void loadList()} />}
-      <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] @5xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-        <nav aria-label={t('specs.project.templates.listLabel')} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-sunken p-2.5" data-template-list="">
-          {list.status === 'loading' && <SkeletonRows rows={6} />}
-          {groups.map(({ group, items }) => (
-            <div key={group} className="flex min-w-0 flex-col gap-1">
-              <h3 className="px-3 text-label-sm font-semibold text-foreground/70">{t(TEMPLATE_GROUP_KEYS[group])}</h3>
-              <ul className="flex flex-col gap-0.5">
-                {items.map(item => {
-                  const unsaved = Object.hasOwn(drafts, `${scope}:${item.type}`)
-                  return (
-                    <li key={item.type}>
-                      <button
-                        type="button"
-                        onClick={() => setSelected(item.type)}
-                        aria-current={item.type === selected ? 'true' : undefined}
-                        data-template-type={item.type}
-                        data-template-customised={item.customised ? '' : undefined}
-                        className={`flex min-h-9 w-full flex-wrap items-center justify-between gap-1 rounded-lg px-3 py-1.5 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${item.type === selected ? 'bg-accent-tint font-semibold text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-                      >
-                        <span>{t(TEMPLATE_TYPE_KEYS[item.type])}</span>
-                        <span className="flex shrink-0 gap-1">
-                          {unsaved && <span className="rounded bg-info/10 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.unsaved')}</span>}
-                          {item.customised && <span className="rounded bg-accent/15 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.edited')}</span>}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
+      <div className="grid min-w-0 rounded-xl border border-border bg-raised @3xl:h-[clamp(25rem,calc(100dvh-12rem),40rem)] @3xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] @3xl:grid-rows-[minmax(0,1fr)] @5xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+        <nav aria-label={t('specs.project.templates.listLabel')} className={`${TEMPLATE_LIST_SURFACE} flex max-h-52 min-h-0 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-t-xl border-b border-border scroll-pt-16 [scrollbar-width:thin] @3xl:max-h-none @3xl:rounded-e-none @3xl:rounded-ss-xl @3xl:rounded-es-xl @3xl:border-e @3xl:border-b-0`} data-template-list="">
+          {list.status === 'loading' && <div className="p-3"><SkeletonRows rows={6} /></div>}
+          {groups.map(({ group, items }) => {
+            const Icon = TEMPLATE_GROUP_ICONS[group]
+            return (
+              <div key={group} className="min-w-0 bg-inherit">
+                <h3 className="sticky top-0 z-10 flex items-center gap-2.5 bg-inherit px-3 py-2.5 text-label-sm font-semibold text-foreground">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-sunken text-secondary">
+                    <Icon aria-hidden="true" className="size-3.5" />
+                  </span>
+                  <span className="min-w-0 wrap-anywhere">{t(TEMPLATE_GROUP_KEYS[group])}</span>
+                </h3>
+                <ul className="space-y-0.5 px-2 pb-2.5">
+                  {items.map(item => {
+                    const unsaved = Object.hasOwn(drafts, `${scope}:${item.type}`)
+                    return (
+                      <li key={item.type}>
+                        <button
+                          type="button"
+                          onClick={() => setSelected(item.type)}
+                          aria-current={item.type === selected ? 'true' : undefined}
+                          data-template-type={item.type}
+                          data-template-customised={item.customised ? '' : undefined}
+                          className={`flex min-h-8 w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md py-1.5 ps-[2.375rem] pe-2 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${item.type === selected ? 'bg-accent-tint font-semibold text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                        >
+                          <span className="min-w-0 wrap-anywhere">{t(TEMPLATE_TYPE_KEYS[item.type])}</span>
+                          {(unsaved || item.customised) && (
+                            <span className="flex flex-wrap gap-1">
+                              {unsaved && <span className="rounded bg-info/10 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.unsaved')}</span>}
+                              {item.customised && <span className="rounded bg-accent/15 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.edited')}</span>}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )
+          })}
         </nav>
 
-        <div className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-template-editor={selected}>
-          {(detail.status === 'loading' || (detail.status === 'ready' && !current)) && <SkeletonRows rows={8} />}
-          {detail.status === 'error' && <SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} />}
+        <div className="flex min-h-0 min-w-0 flex-col" data-template-editor={selected}>
+          {(detail.status === 'loading' || (detail.status === 'ready' && !current)) && <div className="p-4"><SkeletonRows rows={6} /></div>}
+          {detail.status === 'error' && <div className="p-4"><SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} /></div>}
           {current && (
             <>
-              <div className="flex flex-col gap-0.5">
-                <label htmlFor={`${id}-text`} className="text-label font-semibold">{t('specs.project.templates.editorLabel', { name: label })}</label>
-                <p id={`${id}-state`} className="text-label-sm text-foreground/70" data-template-state={current.customised ? 'customised' : 'built-in'}>
+              <header className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-3 @3xl:px-5">
+                <label htmlFor={`${id}-text`} className="text-label-lg font-semibold tracking-tight">{t('specs.project.templates.editorLabel', { name: label })}</label>
+                <p id={`${id}-state`} className="text-label-sm text-muted-foreground" data-template-state={current.customised ? 'customised' : 'built-in'}>
                   {current.customised ? (updated ? t('specs.project.templates.editedWhen', { when: updated }) : t('specs.project.templates.editedState')) : t('specs.project.templates.builtInState')}
                 </p>
-              </div>
-              {!editable && <Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice>}
+              </header>
+              {!editable && <div className="px-4 pt-3 @3xl:px-5"><Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
               <textarea
+                key={draftKey}
                 id={`${id}-text`}
-                rows={22}
+                rows={14}
                 spellCheck={false}
                 readOnly={!editable}
                 value={text}
                 onChange={event => edit(event.target.value)}
                 aria-describedby={`${id}-state ${id}-size`}
                 aria-invalid={tooLong ? true : undefined}
-                className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'} ${editable ? '' : 'bg-foreground/[0.03]'}`}
+                className={`min-w-0 resize-y border-0 bg-background px-4 py-3 font-mono text-label-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [scrollbar-width:thin] @3xl:min-h-0 @3xl:flex-1 @3xl:resize-none @3xl:px-5 ${tooLong ? 'ring-1 ring-inset ring-destructive' : ''}`}
                 data-template-text=""
               />
-              <p id={`${id}-size`} className={`text-label-xs ${tooLong ? 'text-destructive' : 'text-foreground/70'}`}>
-                {t('specs.project.templates.size', { kb: (bytes / 1024).toFixed(1), max: Math.round(limit / 1024) })}
-              </p>
-              <div aria-live="polite">
+              <div aria-live="polite" className="shrink-0 space-y-2 border-t border-border px-4 py-2 empty:border-0 empty:py-0 @3xl:px-5">
                 {saved === 'saved' && <Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.savedOrg' : 'specs.project.templates.saved')}</Notice>}
                 {saved === 'reset' && <Notice tone="info">{t('specs.project.templates.resetDone')}</Notice>}
                 <SpecsProblemNotice problem={problem} />
               </div>
-              {editable && (
-                <div className="flex flex-wrap gap-2">
-                  <PrimaryButton onClick={() => void save()} disabled={busy !== null || !dirty || tooLong} data-template-save="">
-                    {busy === 'save' ? t('specs.project.templates.saving') : t('specs.project.templates.save')}
-                  </PrimaryButton>
-                  <SecondaryButton onClick={() => { forgetDraft(draftKey); setProblem(null) }} disabled={busy !== null || !dirty} data-template-discard="">
-                    {t('specs.project.templates.discard')}
-                  </SecondaryButton>
-                  {confirmReset ? (
-                    <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.project.templates.resetConfirm')}>
-                      <DangerButton onClick={() => void reset()} disabled={busy !== null} data-template-reset-confirm="">
-                        {busy === 'reset' ? t('specs.project.templates.resetting') : t('specs.project.templates.resetConfirm')}
-                      </DangerButton>
-                      <SecondaryButton onClick={() => setConfirmReset(false)} disabled={busy !== null}>{t('specs.project.templates.cancel')}</SecondaryButton>
-                    </div>
-                  ) : (
-                    <SecondaryButton onClick={() => setConfirmReset(true)} disabled={busy !== null || (!current.customised && !dirty)} data-template-reset="">
-                      {t('specs.project.templates.reset')}
+              <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-raised px-4 py-3 @3xl:rounded-s-none @3xl:rounded-ee-xl @3xl:px-5">
+                {editable && (
+                  <div className="flex flex-wrap gap-2">
+                    <PrimaryButton onClick={() => void save()} disabled={busy !== null || !dirty || tooLong} data-template-save="">
+                      {busy === 'save' ? t('specs.project.templates.saving') : t('specs.project.templates.save')}
+                    </PrimaryButton>
+                    <SecondaryButton onClick={() => { forgetDraft(draftKey); setProblem(null) }} disabled={busy !== null || !dirty} data-template-discard="">
+                      {t('specs.project.templates.discard')}
                     </SecondaryButton>
-                  )}
-                </div>
-              )}
-              {confirmReset && <p className="text-label-sm text-foreground/70">{t('specs.project.templates.resetHint')}</p>}
+                    {confirmReset ? (
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.project.templates.resetConfirm')}>
+                        <DangerButton onClick={() => void reset()} disabled={busy !== null} data-template-reset-confirm="">
+                          {busy === 'reset' ? t('specs.project.templates.resetting') : t('specs.project.templates.resetConfirm')}
+                        </DangerButton>
+                        <SecondaryButton onClick={() => setConfirmReset(false)} disabled={busy !== null}>{t('specs.project.templates.cancel')}</SecondaryButton>
+                      </div>
+                    ) : (
+                      <SecondaryButton onClick={() => setConfirmReset(true)} disabled={busy !== null || (!current.customised && !dirty)} data-template-reset="">
+                        {t('specs.project.templates.reset')}
+                      </SecondaryButton>
+                    )}
+                  </div>
+                )}
+                <p id={`${id}-size`} className={`text-label-xs tabular-nums ${tooLong ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                  {t('specs.project.templates.size', { kb: (bytes / 1024).toFixed(1), max: Math.round(limit / 1024) })}
+                </p>
+                {confirmReset && <p className="w-full text-label-sm text-muted-foreground">{t('specs.project.templates.resetHint')}</p>}
+              </footer>
             </>
           )}
         </div>

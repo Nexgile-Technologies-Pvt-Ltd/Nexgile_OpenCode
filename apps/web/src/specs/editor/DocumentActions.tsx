@@ -43,7 +43,7 @@ export function DocumentToolbar({ ctx }: { ctx: SpecDocumentContext }) {
   const { failure, run } = useRun(ctx)
   if (actions.length === 0) return null
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1" data-document-tools="">
       <div role="toolbar" aria-label={t('specs.editor.toolbar.label')} className="flex flex-wrap gap-1" data-document-toolbar="">
         {actions.map(action => (
           <button key={action.id} type="button" className="rounded border border-border px-2 py-1 text-label-sm hover:bg-foreground/[0.06]" onClick={() => void run(action)} data-document-action={action.id}>
