@@ -25,6 +25,10 @@
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Cable, Globe, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { SettingsCard } from './components/SettingsCard'
+import { ListCount, ListEmpty } from './components/SettingsList'
+import { SettingsSwitch } from './components/SettingsSwitch'
 import { useTranslation } from 'react-i18next'
 import { AI_CONNECTIONS_PER_ORG, type AiConnection, type AiPolicy } from '@nexgile/platform-client'
 import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
@@ -36,7 +40,7 @@ import { HostedModelPanel } from './AiHostedModelPanel'
 import { LastError } from './AiConnectionLastError'
 import { ConfirmByTyping } from './components/ConfirmByTyping'
 import { ProblemNotice } from './components/ProblemNotice'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from './components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from './components/SettingsTable'
 import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
@@ -68,7 +72,7 @@ type Dialog = { kind: 'add' } | { kind: 'edit'; connection: AiConnection } | { k
 
 const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** A select as wide as its longest option, never wider than the form; WebKit lets the option text widen the page past `max-w-full` unless the select contains its paint. */
-const SELECT = 'h-9 w-fit max-w-full contain-paint'
+const SELECT = 'h-9 w-full min-w-0 contain-paint'
 
 /** A refusal already worded, thrown back to `ConfirmByTyping` to show. */
 class WordedProblem {
@@ -101,123 +105,139 @@ export default function AiSettingsOrgPage() {
     setDialog(next)
   }
 
-  const columns: Column<AiConnection>[] = useMemo(() => [
-    {
-      key: 'name',
-      header: t('web.settings.ai.columnName'),
-      cell: c => (
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-medium" data-ai-connection-name="">{c.name}</span>
-          <span className="break-all font-mono text-foreground/60">{workspaceSlugOf(c.slug)}</span>
-          <span className="text-foreground/60 md:hidden">{presetLabel(c.presetId, presets)}</span>
-          {controls.manageConnections && <span className="md:hidden"><LastError lastError={c.lastError} locale={locale} /></span>}
-        </div>
-      ),
-    },
-    {
-      key: 'provider',
-      header: t('web.settings.ai.columnProvider'),
-      wideOnly: true,
-      cell: c => (
-        <span data-ai-connection-preset={c.presetId}>
-          {presetLabel(c.presetId, presets)}
-          {c.presetId === 'custom' && <span className="text-foreground/60"> ({t(PROVIDER_TYPE_KEYS[c.providerType])})</span>}
-        </span>
-      ),
-    },
-    {
-      key: 'models',
-      header: t('web.settings.ai.columnModels'),
-      wideOnly: true,
-      cell: c => (c.models.length === 0
-        ? <span className="text-foreground/60">{t('web.settings.ai.providerModels')}</span>
-        : <span className="break-all font-mono">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: c.models.length - 3 })}` : ''}</span>),
-    },
-    {
-      key: 'workspaces',
-      header: t('web.settings.ai.columnWorkspaces'),
-      wideOnly: true,
-      cell: c => <span data-ai-connection-scope={c.workspaceScope}>{c.workspaceScope === 'all' ? t('web.settings.ai.allWorkspaces') : t('web.settings.ai.chosenCount', { count: c.workspaceIds.length })}</span>,
-    },
-    ...(controls.manageConnections
-      ? [{
-          key: 'key',
-          header: t('web.settings.ai.columnKey'),
-          cell: (c: AiConnection) => (
-            <span className="font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
-              {keyHint(c.keyLast4)}
-            </span>
-          ),
-        }, {
-          key: 'lastError',
-          header: t('web.settings.ai.columnLastError'),
-          wideOnly: true,
-          cell: (c: AiConnection) => <LastError lastError={c.lastError} locale={locale} />,
-        }]
-      : []),
-    {
-      key: 'updated',
-      header: t('web.settings.ai.columnUpdated'),
-      wideOnly: true,
-      cell: c => <time dateTime={c.updatedAt}>{formatShortDateTime(c.updatedAt, locale) ?? ''}</time>,
-    },
-    ...(controls.manageConnections
-      ? [{
-          key: 'actions',
-          header: <span className="sr-only">{t('web.settings.ai.columnActions')}</span>,
-          className: 'text-right',
-          cell: (c: AiConnection) => (
-            <div className="flex flex-wrap justify-end gap-2">
-              <SecondaryButton aria-label={t('web.settings.ai.editOf', { name: c.name })} data-ai-control="edit" onClick={() => open({ kind: 'edit', connection: c })}>{t('web.settings.ai.edit')}</SecondaryButton>
-              <SecondaryButton aria-label={t('web.settings.ai.replaceKeyOf', { name: c.name })} data-ai-control="key" onClick={() => open({ kind: 'key', connection: c })}>{t('web.settings.ai.replaceKey')}</SecondaryButton>
-              <SecondaryButton aria-label={t('web.settings.ai.deleteOf', { name: c.name })} data-ai-control="delete" onClick={() => open({ kind: 'delete', connection: c })}>{t('web.settings.ai.delete')}</SecondaryButton>
-            </div>
-          ),
-        }]
-      : []),
-  ], [t, locale, presets, controls.manageConnections])
+  const columns = useMemo<Column<AiConnection>[]>(() => {
+    const fields: Column<AiConnection>[] = [
+      {
+        key: 'name',
+        header: t('web.settings.ai.columnName'),
+        cell: c => (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="[overflow-wrap:anywhere] font-semibold" data-ai-connection-name="">{c.name}</span>
+            <span className="break-all font-mono text-tertiary">{workspaceSlugOf(c.slug)}</span>
+          </div>
+        ),
+      },
+      {
+        key: 'provider',
+        header: t('web.settings.ai.columnProvider'),
+
+        cell: c => (
+          <span data-ai-connection-preset={c.presetId}>
+            {presetLabel(c.presetId, presets)}
+            {c.presetId === 'custom' && <span className="text-tertiary"> ({t(PROVIDER_TYPE_KEYS[c.providerType])})</span>}
+          </span>
+        ),
+      },
+      {
+        key: 'models',
+        header: t('web.settings.ai.columnModels'),
+
+        cell: c => (c.models.length === 0
+          ? <span className="text-tertiary">{t('web.settings.ai.providerModels')}</span>
+          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: c.models.length - 3 })}` : ''}</span>),
+      },
+      {
+        key: 'workspaces',
+        header: t('web.settings.ai.columnWorkspaces'),
+
+        cell: c => <span data-ai-connection-scope={c.workspaceScope}>{c.workspaceScope === 'all' ? t('web.settings.ai.allWorkspaces') : t('web.settings.ai.chosenCount', { count: c.workspaceIds.length })}</span>,
+      },
+      ...(controls.manageConnections
+        ? [{
+            key: 'key',
+            header: t('web.settings.ai.columnKey'),
+            cell: (c: AiConnection) => (
+              <span className="font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
+                {keyHint(c.keyLast4)}
+              </span>
+            ),
+          }, {
+            key: 'lastError',
+            header: t('web.settings.ai.columnLastError'),
+
+            cell: (c: AiConnection) => <LastError lastError={c.lastError} locale={locale} />,
+          }]
+        : []),
+      {
+        key: 'updated',
+        header: t('web.settings.ai.columnUpdated'),
+
+        cell: c => <time dateTime={c.updatedAt}>{formatShortDateTime(c.updatedAt, locale) ?? ''}</time>,
+      },
+      ...(controls.manageConnections
+        ? [{
+            key: 'actions',
+            header: <span className="sr-only">{t('web.settings.ai.columnActions')}</span>,
+            className: 'text-right',
+            cell: (c: AiConnection) => (
+              <div className="flex flex-wrap gap-2 xl:justify-end [&>button]:!px-3 [&>button]:!text-label-sm">
+                <SecondaryButton aria-label={t('web.settings.ai.editOf', { name: c.name })} data-ai-control="edit" onClick={() => open({ kind: 'edit', connection: c })}>{t('web.settings.ai.edit')}</SecondaryButton>
+                <SecondaryButton aria-label={t('web.settings.ai.replaceKeyOf', { name: c.name })} data-ai-control="key" onClick={() => open({ kind: 'key', connection: c })}>{t('web.settings.ai.replaceKey')}</SecondaryButton>
+                <SecondaryButton aria-label={t('web.settings.ai.deleteOf', { name: c.name })} className="!text-destructive" data-ai-control="delete" onClick={() => open({ kind: 'delete', connection: c })}>{t('web.settings.ai.delete')}</SecondaryButton>
+              </div>
+            ),
+          }]
+        : []),
+    ]
+    return fields.map(field => {
+      if (field.key === 'name' || field.key === 'actions') return field
+      return {
+        ...field,
+        cell: connection => (
+          <div className="max-xl:flex max-xl:items-baseline max-xl:justify-between max-xl:gap-3 max-xl:text-right">
+            <span aria-hidden="true" className="shrink-0 text-tertiary xl:hidden">{field.header}</span>
+            {field.cell(connection)}
+          </div>
+        ),
+      }
+    })
+  }, [t, locale, presets, controls.manageConnections])
 
   const rowLabel = useCallback((c: AiConnection) => `${c.name}, ${presetLabel(c.presetId, presets)}`, [presets])
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
-
-      <SettingsSection id="settings-ai-connections" title={t('web.settings.ai.connectionsTitle')}>
-        <p className="max-w-3xl text-label-sm text-foreground/70">{t('web.settings.ai.connectionsHelp')}</p>
-        {controls.manageConnections ? (
-          <div className="flex flex-col gap-2">
-            <div>
-              <PrimaryButton onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">{t('web.settings.ai.add')}</PrimaryButton>
-            </div>
-            {atLimit && <Notice tone="info">{t('web.settings.ai.limitReached', { max: limit.current })}</Notice>}
-          </div>
-        ) : (
-          <p className="text-label-sm text-foreground/70" data-ai-read-only="">{t('web.settings.ai.readOnly')}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
+        {controls.manageConnections && (
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">
+            <Plus aria-hidden="true" className="size-4" />
+            {t('web.settings.ai.add')}
+          </PrimaryButton>
         )}
+      </div>
+      <SettingsCard
+        id="settings-ai-connections"
+        icon={Cable}
+        title={<>{t('web.settings.ai.connectionsTitle')}{snapshot.status === 'ready' && <ListCount count={connections.length} />}</>}
+        footer={<p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.connectionsHelp')}</p>}
+      >
+        {controls.manageConnections && atLimit && <Notice tone="info">{t('web.settings.ai.limitReached', { max: limit.current })}</Notice>}
+        {!controls.manageConnections && <p className="text-label-sm text-secondary" data-ai-read-only="">{t('web.settings.ai.readOnly')}</p>}
         {notice && <Notice tone="info">{notice}</Notice>}
         <SettingsTable
           name="ai-connections"
+          className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-xl:[&_thead]:sr-only max-xl:[&_tbody_tr]:grid max-xl:[&_tbody_tr]:grid-cols-1 max-xl:[&_tbody_tr]:p-3 max-xl:[&_td]:px-0 max-xl:[&_td]:py-1 max-xl:[&_td:has(button)]:pt-3"
           caption={t('web.settings.ai.caption', { org: org.name })}
           columns={columns}
           snapshot={snapshot}
           rowKey={c => c.id}
           rowLabel={rowLabel}
-          emptyText={controls.manageConnections ? t('web.settings.ai.empty') : t('web.settings.ai.emptyMember')}
+          emptyText={<ListEmpty icon={Unplug} title={t(controls.manageConnections ? 'web.settings.ai.empty' : 'web.settings.ai.emptyMember')} />}
           onLoadMore={() => {}}
           onRetry={() => void list.load()}
         />
-      </SettingsSection>
+      </SettingsCard>
 
       <HostedModelPanel reads={hostedReads + policyReads} />
 
-      <SettingsSection id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
+      <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
         <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} onStored={() => setHostedReads(n => n + 1)} />
-      </SettingsSection>
+      </SettingsCard>
 
-      <SettingsSection id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
+      <SettingsCard icon={Globe} id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
         <SpecsWebSearchPanel canEdit={controls.editPolicy} />
-      </SettingsSection>
+      </SettingsCard>
 
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
         <ConnectionDialog
@@ -437,78 +457,99 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
         </div>
       )}
 
-      <GlobList
-        id={`${id}-models`}
-        title={t('web.settings.ai.allowedModels')}
-        toggleLabel={t('web.settings.ai.limitModels')}
-        hint={t('web.settings.ai.allowedModelsHint')}
-        on={form.limitModels}
-        text={form.models}
-        count={modelLines}
-        error={fieldProblem('allowedModels')}
-        busy={busy}
-        name="allowedModels"
-        onToggle={on => change({ limitModels: on })}
-        onText={text => change({ models: text })}
-      />
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-test`} className="text-label-sm font-medium">{t('web.settings.ai.testModel')}</label>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            id={`${id}-test`}
-            value={testId}
-            placeholder="gpt-4.1-mini"
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            onChange={event => setTestId(event.target.value)}
-            className={`h-9 w-64 max-w-full font-mono ${INPUT} border-border`}
-            aria-describedby={`${id}-verdict`}
-            data-ai-test-model=""
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-sunken p-4">
+          <GlobList
+            id={`${id}-models`}
+            title={t('web.settings.ai.allowedModels')}
+            toggleLabel={t('web.settings.ai.limitModels')}
+            hint={t('web.settings.ai.allowedModelsHint')}
+            on={form.limitModels}
+            text={form.models}
+            count={modelLines}
+            error={fieldProblem('allowedModels')}
+            busy={busy}
+            name="allowedModels"
+            onToggle={on => change({ limitModels: on })}
+            onText={text => change({ models: text })}
           />
-          <span id={`${id}-verdict`} role="status" className={`text-label-sm ${verdict === 'notAllowed' ? 'text-destructive' : 'text-foreground/80'}`} data-ai-verdict={verdict ?? ''}>
-            {verdict === 'allowed' ? t('web.settings.ai.verdictAllowed') : verdict === 'notAllowed' ? t('web.settings.ai.verdictNotAllowed') : verdict === 'notManaged' ? t('web.settings.ai.verdictNotManaged') : ''}
-          </span>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-test`} className="text-label-sm font-medium">{t('web.settings.ai.testModel')}</label>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                id={`${id}-test`}
+                value={testId}
+                placeholder="gpt-4.1-mini"
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={event => setTestId(event.target.value)}
+                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-border`}
+                aria-describedby={`${id}-verdict`}
+                data-ai-test-model=""
+              />
+              <span id={`${id}-verdict`} role="status" className={`text-label-sm ${verdict === 'notAllowed' ? 'text-destructive' : 'text-foreground/80'}`} data-ai-verdict={verdict ?? ''}>
+                {verdict === 'allowed' ? t('web.settings.ai.verdictAllowed') : verdict === 'notAllowed' ? t('web.settings.ai.verdictNotAllowed') : verdict === 'notManaged' ? t('web.settings.ai.verdictNotManaged') : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="min-w-0 rounded-lg border border-border bg-sunken p-4">
+          <GlobList
+            id={`${id}-mcp`}
+            title={t('web.settings.ai.allowedMcpServers')}
+            toggleLabel={t('web.settings.ai.limitMcpServers')}
+            hint={t('web.settings.ai.allowedMcpServersHint')}
+            on={form.limitMcpServers}
+            text={form.mcpServers}
+            count={mcpLines}
+            error={fieldProblem('allowedMcpServers')}
+            busy={busy}
+            name="allowedMcpServers"
+            onToggle={on => change({ limitMcpServers: on })}
+            onText={text => change({ mcpServers: text })}
+          />
         </div>
       </div>
-
-      <GlobList
-        id={`${id}-mcp`}
-        title={t('web.settings.ai.allowedMcpServers')}
-        toggleLabel={t('web.settings.ai.limitMcpServers')}
-        hint={t('web.settings.ai.allowedMcpServersHint')}
-        on={form.limitMcpServers}
-        text={form.mcpServers}
-        count={mcpLines}
-        error={fieldProblem('allowedMcpServers')}
-        busy={busy}
-        name="allowedMcpServers"
-        onToggle={on => change({ limitMcpServers: on })}
-        onText={text => change({ mcpServers: text })}
-      />
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-mode`} className="text-label-sm font-medium">{t('web.settings.ai.permissionMode')}</label>
-        <select
-          id={`${id}-mode`}
-          value={form.permissionMode}
-          disabled={busy}
-          onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-          className={`${SELECT} ${INPUT} border-border`}
-          aria-describedby={`${id}-mode-hint`}
-          data-ai-policy-field="defaultPermissionMode"
-        >
-          <option value="">{t('web.settings.ai.permissionModeNotSet')}</option>
-          {PERMISSION_MODES.map(mode => <option key={mode} value={mode}>{t(PERMISSION_LEVEL_LABEL_KEYS[mode])}</option>)}
-        </select>
-        <p id={`${id}-mode-hint`} className="text-label-sm text-foreground/60">{t('web.settings.ai.permissionModeHint')}</p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-mode`} className="text-label-sm font-medium">{t('web.settings.ai.permissionMode')}</label>
+          <select
+            id={`${id}-mode`}
+            value={form.permissionMode}
+            disabled={busy}
+            onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
+            className={`${SELECT} ${INPUT} border-border`}
+            aria-describedby={`${id}-mode-hint`}
+            data-ai-policy-field="defaultPermissionMode"
+          >
+            <option value="">{t('web.settings.ai.permissionModeNotSet')}</option>
+            {PERMISSION_MODES.map(mode => <option key={mode} value={mode}>{t(PERMISSION_LEVEL_LABEL_KEYS[mode])}</option>)}
+          </select>
+          <p id={`${id}-mode-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.permissionModeHint')}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-default`} className="text-label-sm font-medium">{t('web.settings.ai.defaultConnection')}</label>
+          <select
+            id={`${id}-default`}
+            value={form.defaultConnectionSlug}
+            disabled={busy}
+            onChange={event => change({ defaultConnectionSlug: event.target.value })}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
+            aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
+            data-ai-policy-field="defaultConnectionSlug"
+          >
+            <option value="">{t('web.settings.ai.none')}</option>
+            {form.defaultConnectionSlug && !slugs.includes(form.defaultConnectionSlug) && <option value={form.defaultConnectionSlug}>{form.defaultConnectionSlug}</option>}
+            {connections.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+          </select>
+          <p id={`${id}-default-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.defaultConnectionHint')}</p>
+          {fieldProblem('defaultConnectionSlug') && <p id={`${id}-default-error`} className="text-label-sm text-destructive">{fieldProblem('defaultConnectionSlug')}</p>}
+        </div>
       </div>
-
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
+      <div className="flex flex-col gap-2">
+        <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+          <SettingsSwitch
             checked={form.allowWorkspaceConnections}
             disabled={busy}
             aria-describedby={`${id}-own-hint`}
@@ -517,31 +558,12 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           />
           {t('web.settings.ai.allowWorkspaceConnections')}
         </label>
-        <p id={`${id}-own-hint`} className="text-label-sm text-foreground/60">{t('web.settings.ai.allowWorkspaceConnectionsHint')}</p>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-default`} className="text-label-sm font-medium">{t('web.settings.ai.defaultConnection')}</label>
-        <select
-          id={`${id}-default`}
-          value={form.defaultConnectionSlug}
-          disabled={busy}
-          onChange={event => change({ defaultConnectionSlug: event.target.value })}
-          className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
-          aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
-          data-ai-policy-field="defaultConnectionSlug"
-        >
-          <option value="">{t('web.settings.ai.none')}</option>
-          {form.defaultConnectionSlug && !slugs.includes(form.defaultConnectionSlug) && <option value={form.defaultConnectionSlug}>{form.defaultConnectionSlug}</option>}
-          {connections.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
-        </select>
-        <p id={`${id}-default-hint`} className="text-label-sm text-foreground/60">{t('web.settings.ai.defaultConnectionHint')}</p>
-        {fieldProblem('defaultConnectionSlug') && <p id={`${id}-default-error`} className="text-label-sm text-destructive">{fieldProblem('defaultConnectionSlug')}</p>}
+        <p id={`${id}-own-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowWorkspaceConnectionsHint')}</p>
       </div>
 
       {problem && !problem.conflict && !problem.fieldReasons && <ProblemNotice problem={problem} />}
       {justSaved && <Notice tone="info">{t('web.settings.ai.policySaved')}</Notice>}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <PrimaryButton type="submit" disabled={busy || !changed} aria-disabled={busy || !changed} data-ai-policy-save="">
           {busy ? t('web.settings.ai.saving') : t('web.settings.ai.save')}
         </PrimaryButton>
@@ -568,10 +590,10 @@ function GlobList({ id, title, toggleLabel, hint, on, text, count, error, busy, 
 }) {
   const { t } = useTranslation()
   return (
-    <fieldset className="flex flex-col gap-1.5" data-ai-policy-list={name}>
+    <fieldset className="flex min-w-0 flex-col gap-2" data-ai-policy-list={name}>
       <legend className="mb-1 text-label-sm font-semibold">{title}</legend>
-      <label className="flex items-center gap-2 text-label-sm">
-        <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={event => onToggle(event.target.checked)} data-ai-policy-toggle={name} />
+      <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+        <SettingsSwitch checked={on} disabled={busy} onChange={event => onToggle(event.target.checked)} data-ai-policy-toggle={name} />
         {toggleLabel}
       </label>
       {on && (
@@ -591,7 +613,7 @@ function GlobList({ id, title, toggleLabel, hint, on, text, count, error, busy, 
             className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-border'}`}
             data-ai-policy-text={name}
           />
-          <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>
+          <p id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</p>
           <p className="text-label-sm text-foreground/70" aria-live="polite">{count === 0 ? t('web.settings.ai.emptyListWarning') : t('web.settings.ai.entries', { count })}</p>
           {error && <p id={`${id}-error`} className="text-label-sm text-destructive" data-ai-error={name}>{error}</p>}
         </>

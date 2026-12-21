@@ -12,12 +12,15 @@
  * - On a workspace's tab a 404 (the workspace was deleted) closes the tab (`onWorkspaceGone`).
  */
 import { useEffect, useMemo, useState } from 'react'
+import { Clock3, KeyRound, LockKeyhole, Plus, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
@@ -42,15 +45,25 @@ class WordedProblem {
 }
 
 export default function SecretsPage({ scope = ORG_SCOPE, onWorkspaceGone }: SecretsPageProps) {
-  const { t } = useTranslation()
   if (scope.kind === 'workspace') return <SecretsPanel scope={scope} onWorkspaceGone={onWorkspaceGone} />
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.secrets.title')}>{t('web.settings.secrets.description')}</SettingsPageHeading>
       <SecretsPanel scope={scope} />
     </SettingsColumn>
   )
 }
+
+// The same table also opens inside a workspace dialog. Stack cells according to the space it has.
+const SECRET_LAYOUT = [
+  '[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3',
+  '@max-[60rem]:[&_thead]:sr-only @max-[60rem]:[&_tbody_tr]:grid @max-[60rem]:[&_tbody_tr]:p-3',
+  '@max-[60rem]:[&_td]:flex @max-[60rem]:[&_td]:items-center @max-[60rem]:[&_td]:justify-between @max-[60rem]:[&_td]:gap-3',
+  '@min-[38rem]:@max-[60rem]:[&_tbody_tr]:grid-cols-2 @min-[38rem]:@max-[60rem]:[&_tbody_tr]:gap-x-10',
+  '@max-[60rem]:[&_td:first-child]:col-span-full @max-[60rem]:[&_td:last-child]:col-span-full',
+  '@min-[60rem]:[&_td:first-child]:min-w-44 @min-[60rem]:[&_td]:text-caption @min-[60rem]:[&_td:first-child]:text-label-sm',
+  '@min-[60rem]:[&_td:last-child]:w-px @min-[60rem]:[&_td:last-child>div]:flex-nowrap',
+  '@max-[60rem]:[&_td]:px-0 @max-[60rem]:[&_td]:py-1 @max-[60rem]:[&_td:last-child]:pt-3',
+].join(' ')
 
 /** The help, the table and its dialogs, for either scope. */
 export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; onWorkspaceGone?(): void }) {
@@ -62,7 +75,16 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const taken = useMemo(() => snapshot.items.map(s => s.name), [snapshot.items])
+  const [query, setQuery] = useState('')
+  const filtered = query.trim() ? snapshot.items.filter(s => secretMatches(s, query)) : snapshot.items
   const now = Date.now()
+  const workspace = scope.kind === 'workspace'
+  const mobileLabel = (label: string) => <span className="shrink-0 text-tertiary @min-[60rem]:hidden">{label}</span>
+
+  // After deleting the final row, a later addition should start with a clean filter.
+  useEffect(() => {
+    if (snapshot.status === 'ready' && !snapshot.items.length) setQuery('')
+  }, [snapshot.status, snapshot.items.length])
 
   // The workspace was deleted while its tab was open
   useEffect(() => {
@@ -74,64 +96,85 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const columns: Column<SecretMeta>[] = [
     {
       key: 'name',
-      header: t('web.settings.secrets.columnName'),
+      header: <>{t('web.settings.secrets.columnName')}<span className="sr-only"> {t('web.settings.secrets.columnKind')}</span></>,
       cell: s => (
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="min-w-[10ch] break-all font-mono font-medium md:min-w-[16ch]" data-secret-name="">{s.name}</span>
-          <span className="text-foreground/60 md:hidden">{t(SECRET_KIND_KEYS[s.kind])}</span>
-        </div>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="[overflow-wrap:anywhere] font-mono font-semibold" data-secret-name="">{s.name}</span>
+          <span className="text-caption text-secondary" data-secret-kind={s.kind}>{t(SECRET_KIND_KEYS[s.kind])}</span>
+        </span>
       ),
     },
-    { key: 'kind', header: t('web.settings.secrets.columnKind'), wideOnly: true, cell: s => <span data-secret-kind={s.kind}>{t(SECRET_KIND_KEYS[s.kind])}</span> },
     ...(scope.kind === 'org'
       ? [{
           key: 'shared',
           header: t('web.settings.secrets.columnShared'),
-          wideOnly: true,
-          cell: (s: SecretMeta) => <span data-secret-shared={String(s.shareWithWorkspaces)}>{s.shareWithWorkspaces ? t('web.settings.secrets.yes') : t('web.settings.secrets.no')}</span>,
+          cell: (s: SecretMeta) => (
+            <>
+              {mobileLabel(t('web.settings.secrets.columnShared'))}
+              <span className={`rounded-full px-2 py-1 text-caption font-medium ${s.shareWithWorkspaces ? 'bg-accent-tint text-accent' : 'bg-fill-selected text-secondary'}`} data-secret-shared={String(s.shareWithWorkspaces)}>
+                {s.shareWithWorkspaces ? t('web.settings.secrets.yes') : t('web.settings.secrets.no')}
+              </span>
+            </>
+          ),
         }]
       : []),
     {
       key: 'value',
       header: t('web.settings.secrets.columnValue'),
       cell: s => (
-        <span className="font-mono" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
-          {hintText(s.valueHint)}
-        </span>
+        <>
+          {mobileLabel(t('web.settings.secrets.columnValue'))}
+          <span className="font-mono text-secondary" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
+            {hintText(s.valueHint)}
+          </span>
+        </>
       ),
     },
     {
       key: 'updated',
       header: t('web.settings.secrets.columnUpdated'),
-      wideOnly: true,
-      cell: s => <time dateTime={s.updatedAt} data-secret-updated={s.updatedAt}>{formatShortDateTime(s.updatedAt, locale) ?? ''}</time>,
+      className: 'text-secondary',
+      cell: s => (
+        <>
+          {mobileLabel(t('web.settings.secrets.columnUpdated'))}
+          <time dateTime={s.updatedAt} data-secret-updated={s.updatedAt}>{formatShortDateTime(s.updatedAt, locale) ?? ''}</time>
+        </>
+      ),
     },
     {
       key: 'lastUsed',
       header: t('web.settings.secrets.columnLastUsed'),
-      wideOnly: true,
-      cell: s => (s.lastUsedAt ? <time dateTime={s.lastUsedAt}>{formatShortDateTime(s.lastUsedAt, locale) ?? ''}</time> : t('web.settings.secrets.never')),
+      className: 'text-secondary',
+      cell: s => (
+        <>
+          {mobileLabel(t('web.settings.secrets.columnLastUsed'))}
+          {s.lastUsedAt ? <time dateTime={s.lastUsedAt}>{formatShortDateTime(s.lastUsedAt, locale) ?? ''}</time> : t('web.settings.secrets.never')}
+        </>
+      ),
     },
     {
       key: 'expires',
       header: t('web.settings.secrets.columnExpires'),
-      wideOnly: true,
-      cell: s => {
-        if (!s.expiresAt) return t('web.settings.secrets.noExpiry')
-        if (isExpired(s, now)) return <span className="text-destructive" data-secret-expired="">{t('web.settings.secrets.expired')}</span>
-        return <time dateTime={s.expiresAt}>{formatShortDateTime(s.expiresAt, locale) ?? ''}</time>
-      },
+      className: 'text-secondary',
+      cell: s => (
+        <>
+          {mobileLabel(t('web.settings.secrets.columnExpires'))}
+          {!s.expiresAt ? t('web.settings.secrets.noExpiry') : isExpired(s, now)
+            ? <span className="inline-block max-w-36 font-medium text-destructive" data-secret-expired="">{t('web.settings.secrets.expired')}</span>
+            : <time dateTime={s.expiresAt}>{formatShortDateTime(s.expiresAt, locale) ?? ''}</time>}
+        </>
+      ),
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('web.settings.secrets.columnActions')}</span>,
       className: 'text-right',
       cell: s => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <SecondaryButton aria-label={t('web.settings.secrets.replaceOf', { name: s.name })} data-secret-control="replace" onClick={() => open({ kind: 'replace', secret: s })}>
+        <div className="flex flex-wrap justify-end gap-2 @max-[60rem]:w-full @max-[28rem]:[&>button]:flex-1">
+          <SecondaryButton className="whitespace-nowrap !px-3 !text-label-sm" aria-label={t('web.settings.secrets.replaceOf', { name: s.name })} data-secret-control="replace" onClick={() => open({ kind: 'replace', secret: s })}>
             {t('web.settings.secrets.replaceValue')}
           </SecondaryButton>
-          <SecondaryButton aria-label={t('web.settings.secrets.deleteOf', { name: s.name })} data-secret-control="delete" onClick={() => open({ kind: 'delete', secret: s })}>
+          <SecondaryButton className="!px-3 !text-label-sm !text-destructive hover:!bg-destructive-tint" aria-label={t('web.settings.secrets.deleteOf', { name: s.name })} data-secret-control="delete" onClick={() => open({ kind: 'delete', secret: s })}>
             {t('web.settings.secrets.delete')}
           </SecondaryButton>
         </div>
@@ -145,32 +188,61 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   }
 
   return (
-    <div className="flex flex-col gap-4" data-secrets-scope={scope.kind}>
-      <div className="flex max-w-3xl flex-col gap-2 text-label-sm text-foreground/70">
-        <p>{t('web.settings.secrets.help')}</p>
-        {scope.kind === 'workspace' && (
-          <>
-            <p>{t('web.settings.secrets.workspaceHelp')}</p>
-            <p>{t('web.settings.secrets.deletedWithWorkspace')}</p>
-          </>
-        )}
-      </div>
-      <div>
-        <PrimaryButton onClick={() => open({ kind: 'add' })} data-secret-control="add">{t('web.settings.secrets.add')}</PrimaryButton>
+    <div className="flex min-w-0 flex-col gap-6" data-secrets-scope={scope.kind}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {workspace
+          ? <p className="min-w-0 flex-1 basis-72 text-label-sm text-secondary">{t('web.settings.secrets.workspaceHelp')}</p>
+          : <SettingsPageHeading title={t('web.settings.secrets.title')}>{t('web.settings.secrets.description')}</SettingsPageHeading>}
+        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} data-secret-control="add">
+          <Plus aria-hidden="true" className="size-4" />
+          {t('web.settings.secrets.add')}
+        </PrimaryButton>
       </div>
       {notice && <Notice tone="info">{notice}</Notice>}
-      <SettingsTable
-        name="secrets"
-        caption={scope.kind === 'org' ? t('web.settings.secrets.caption', { org: org.name }) : t('web.settings.secrets.workspaceCaption')}
-        columns={columns}
-        snapshot={snapshot}
-        rowKey={s => s.name}
-        rowLabel={s => `${s.name}, ${t(SECRET_KIND_KEYS[s.kind])}`}
-        emptyText={scope.kind === 'org' ? t('web.settings.secrets.empty') : t('web.settings.secrets.workspaceEmpty')}
-        onLoadMore={() => {}}
-        onRetry={() => void list.load()}
-        filter={{ label: t('web.settings.secrets.filter'), match: (s: SecretMeta, text: string) => secretMatches(s, text) }}
-      />
+      <SettingsCard
+        id="settings-secrets"
+        icon={KeyRound}
+        title={<>{t('web.settings.secrets.savedSecrets')}{snapshot.status === 'ready' && <ListCount count={filtered.length} />}</>}
+        toolbar={snapshot.items.length > 0 && <ListSearch label={t('web.settings.secrets.filter')} value={query} onChange={setQuery} />}
+        footer={
+          <p className="flex items-start gap-2 text-label-sm text-secondary">
+            <LockKeyhole aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t('web.settings.secrets.help')}
+          </p>
+        }
+      >
+        <div className="@container">
+          <SettingsTable
+            name="secrets"
+            className={SECRET_LAYOUT}
+            caption={workspace ? t('web.settings.secrets.workspaceCaption') : t('web.settings.secrets.caption', { org: org.name })}
+            columns={columns}
+            snapshot={{ ...snapshot, items: filtered }}
+            rowKey={s => s.name}
+            rowLabel={s => `${s.name}, ${t(SECRET_KIND_KEYS[s.kind])}`}
+            emptyText={snapshot.items.length ? t('web.settings.table.noMatch') : (
+              <ListEmpty icon={KeyRound} title={workspace ? t('web.settings.secrets.workspaceEmpty') : t('web.settings.secrets.empty')}>
+                {t('web.settings.secrets.emptyHint')}
+              </ListEmpty>
+            )}
+            onLoadMore={() => {}}
+            onRetry={() => void list.load()}
+          />
+        </div>
+      </SettingsCard>
+      <SettingsCard id="settings-secrets-usage" icon={ShieldCheck} title={t('web.settings.secrets.usageTitle')} accent={false}>
+        <div className="grid gap-5 text-label-sm text-secondary lg:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <h3 className="flex items-center gap-2 font-medium text-foreground"><Terminal aria-hidden="true" className="size-4 text-accent" />{t('web.settings.secrets.accessTitle')}</h3>
+            <p className="leading-relaxed">{t('web.settings.secrets.accessHelp')}</p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <h3 className="flex items-center gap-2 font-medium text-foreground"><Clock3 aria-hidden="true" className="size-4 text-accent" />{t('web.settings.secrets.changesTitle')}</h3>
+            <p className="leading-relaxed">{t('web.settings.secrets.changesHelp')}</p>
+            {workspace && <p>{t('web.settings.secrets.deletedWithWorkspace')}</p>}
+          </div>
+        </div>
+      </SettingsCard>
 
       {(dialog?.kind === 'add' || dialog?.kind === 'replace') && (
         <SecretDialog

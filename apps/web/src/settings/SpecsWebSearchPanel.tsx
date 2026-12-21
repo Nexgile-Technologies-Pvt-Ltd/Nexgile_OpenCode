@@ -8,6 +8,7 @@
  * switch back with the refusal's words when the request fails.
  */
 import { useEffect, useId, useState } from 'react'
+import { SettingsSwitch } from './components/SettingsSwitch'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
@@ -82,13 +83,11 @@ export function SpecsWebSearchView({ enabled, canEdit, busy, saved, problem, onC
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-col gap-2" data-specs-web-search={enabled ? 'on' : 'off'}>
-      <p id={`${id}-help`} className="max-w-3xl text-label-sm text-foreground/70">{t('web.settings.ai.webSearch.help')}</p>
+    <div className="flex flex-col gap-4" data-specs-web-search={enabled ? 'on' : 'off'}>
+      <p id={`${id}-help`} className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.webSearch.help')}</p>
       {canEdit ? (
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
+        <label className="flex cursor-pointer items-center gap-3 border-t border-border pt-4 text-label-sm font-medium">
+          <SettingsSwitch
             checked={enabled}
             disabled={busy}
             aria-describedby={`${id}-help`}

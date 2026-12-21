@@ -12,7 +12,7 @@
  * A key lives only in this dialog's state: it is emptied when the dialog saves or closes, and never put in a URL,
  * browser storage, `console` or a crash report (`reportSettingsProblem` reports codes only).
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiConnection, AiProviderType, Workspace } from '@nexgile/platform-client'
 import { useErrorSummary } from '../pages/error-summary'
@@ -68,6 +68,9 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   const org = useCurrentOrg()
   const id = useId()
   const mode = editing ? 'edit' : 'add'
+  const nameInput = useRef<HTMLInputElement>(null)
+  // showModal() initially focuses the scrollable region. Start typing in the first field instead.
+  useLayoutEffect(() => { nameInput.current?.focus({ preventScroll: true }) }, [])
   const presets = useMemo(() => orgPresetOptions(), [])
   const [stored, setStored] = useState<AiConnection | null>(editing)
   const [form, setForm] = useState<ConnectionForm>(() => (editing ? connectionFormOf(editing) : emptyConnectionForm()))
@@ -173,6 +176,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     <SettingsDialog
       name={mode === 'add' ? 'add-ai-connection' : 'edit-ai-connection'}
       wide
+      scrollBody
       title={mode === 'add' ? t('web.settings.ai.addTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
       description={<p>{mode === 'add' ? t('web.settings.ai.addDescription') : t('web.settings.ai.editDescription')}</p>}
       busy={busy}
@@ -201,6 +205,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         {described => (
           <input
             id={`${id}-name`}
+            ref={nameInput}
             value={form.name}
             disabled={busy}
             maxLength={120}

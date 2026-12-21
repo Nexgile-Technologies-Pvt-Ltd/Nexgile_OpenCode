@@ -6,6 +6,9 @@
  * never reach them: PLT-10 leaves them out of the answer.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
+import { Activity, History } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import type { ActivitySummary, Workspace } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -82,13 +85,13 @@ export default function ActivityPage() {
         const where = item.workspaceId ? workspaceName.get(item.workspaceId) : undefined
         return (
           <div className="flex min-w-0 flex-col gap-0.5" data-activity-verb={item.verb}>
-            <span className="break-words" data-activity-sentence="">{t(sentence.key, sentence.values)}</span>
+            <span className="[overflow-wrap:anywhere] font-medium" data-activity-sentence="">{t(sentence.key, sentence.values)}</span>
             {(href || where) && (
               <span className="text-foreground/70">
                 {href ? (
                   <a
                     href={href}
-                    className="font-medium text-foreground underline"
+                    className="[overflow-wrap:anywhere] font-medium text-accent hover:underline"
                     data-activity-link=""
                     onClick={(event) => {
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
@@ -110,7 +113,7 @@ export default function ActivityPage() {
     {
       key: 'when',
       header: t('web.settings.activity.column.when'),
-      className: 'whitespace-nowrap',
+      className: 'whitespace-nowrap text-caption text-secondary sm:text-right',
       cell: item => (
         <time dateTime={item.occurredAt} title={formatShortDateTime(item.occurredAt, locale) ?? undefined}>
           {relativeTime(item.occurredAt, now, locale)}
@@ -122,29 +125,36 @@ export default function ActivityPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.activity.title')}>{t('web.settings.activity.description')}</SettingsPageHeading>
-      {workspaces.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-workspace`} className="text-label-sm font-medium">{t('web.settings.activity.workspace')}</label>
-          <select id={`${id}-workspace`} value={workspaceId} onChange={e => setWorkspaceId(e.target.value)} className={`${FIELD} max-w-xs`} data-activity-workspace="">
-            <option value="">{t('web.settings.activity.allWorkspaces')}</option>
-            {workspaces.map(ws => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
-          </select>
-        </div>
-      )}
-      <SettingsTable
-        name="activity"
-        caption={t('web.settings.activity.caption')}
-        columns={columns}
-        snapshot={snapshot}
-        rowKey={item => item.id}
-        rowLabel={item => {
-          const sentence = activitySentence(item, t)
-          return `${t(sentence.key, sentence.values)}, ${relativeTime(item.occurredAt, now, locale)}`
-        }}
-        emptyText={t(workspaceId ? 'web.settings.activity.emptyWorkspace' : 'web.settings.activity.empty')}
-        onLoadMore={() => void list.loadMore()}
-        onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
-      />
+      <SettingsCard
+        id={`${id}-recent`}
+        icon={Activity}
+        title={<>{t('web.settings.activity.recent')}{snapshot.status === 'ready' && <ListCount count={snapshot.items.length} more={snapshot.hasMore} />}</>}
+        toolbar={workspaces.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+            <label htmlFor={`${id}-workspace`} className="text-label-sm font-medium">{t('web.settings.activity.workspace')}</label>
+            <select id={`${id}-workspace`} value={workspaceId} onChange={e => setWorkspaceId(e.target.value)} className={`${FIELD} w-full min-w-0 sm:w-64`} data-activity-workspace="">
+              <option value="">{t('web.settings.activity.allWorkspaces')}</option>
+              {workspaces.map(ws => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
+            </select>
+          </div>
+        )}
+      >
+        <SettingsTable
+          name="activity"
+          className="[&_thead]:bg-sunken [&_td]:py-3 [&_th:last-child]:text-right [&_tbody_tr:hover]:bg-fill-hover max-sm:[&_thead]:sr-only max-sm:[&_tbody_tr]:grid max-sm:[&_td:last-child]:pt-0"
+          caption={t('web.settings.activity.caption')}
+          columns={columns}
+          snapshot={snapshot}
+          rowKey={item => item.id}
+          rowLabel={item => {
+            const sentence = activitySentence(item, t)
+            return `${t(sentence.key, sentence.values)}, ${relativeTime(item.occurredAt, now, locale)}`
+          }}
+          emptyText={<ListEmpty icon={History} title={t(workspaceId ? 'web.settings.activity.emptyWorkspace' : 'web.settings.activity.empty')} />}
+          onLoadMore={() => void list.loadMore()}
+          onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
+        />
+      </SettingsCard>
     </SettingsColumn>
   )
 }

@@ -12,6 +12,9 @@
  *     export says why and offers Retry.
  */
 import { lazy, Suspense, useId, useMemo, useState } from 'react'
+import { CalendarDays, ChartColumn, Download, Gauge, Layers } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
@@ -21,7 +24,7 @@ import { platform } from '../../shell/platform'
 import { allMembers } from '../all-members'
 import { saveBlobAs } from '../audit-export'
 import { LoadFailed } from '../components/LoadFailed'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
 import { formatShortDateTime } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
@@ -46,7 +49,7 @@ import {
 
 const UsageChart = lazy(() => import('./UsageChart'))
 
-const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function UsagePage() {
   const { t } = useTranslation()
@@ -69,26 +72,26 @@ function PlanBlock() {
   const { state, reload } = useLoaded(`plan:${org.orgId}`, () => platform.call('plan.get', { params: { orgId: org.orgId } }))
   const id = useId()
   return (
-    <SettingsSection id={`${id}-plan`} title={t('web.settings.usage.plan.title')}>
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+    <SettingsCard icon={Layers} id={`${id}-plan`} title={t('web.settings.usage.plan.title')}>
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="plan" />}
       {state.status === 'ready' && (
         <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
-          <p className="text-label">
-            <span className="font-semibold" data-usage-plan-name="">{state.data.plan.name}</span>
-            <span className="text-foreground/70"> · {t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
+            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{state.data.plan.name}</span>
+            <span className="text-secondary">{t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-label-sm sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-x-8 text-label-sm sm:grid-cols-2 2xl:grid-cols-3">
             {Object.entries(state.data.limits).filter(([key]) => shownInSpace(key, org.personal)).map(([key, value]) => (
-              <div key={key} className="flex justify-between gap-3 border-b border-border/50 py-1" data-usage-limit={key}>
-                <dt className="text-foreground/70">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
+              <div key={key} className="flex justify-between gap-3 border-b border-border py-2.5" data-usage-limit={key}>
+                <dt className="text-secondary">{LIMIT_KEYS[key] ? t(LIMIT_KEYS[key]!) : key}</dt>
                 <dd className="text-right font-medium tabular-nums">{formatLimitValue(key, value, locale) ?? t('web.settings.usage.noLimit')}</dd>
               </div>
             ))}
           </dl>
         </div>
       )}
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 
@@ -103,25 +106,27 @@ function MetersSection() {
   const { state, reload } = useLoaded(`usage:${org.orgId}:${period}`, () => platform.call('usage.summary', { params: { orgId: org.orgId }, query: { period } }))
 
   return (
-    <SettingsSection id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
-      <fieldset className="flex flex-wrap items-center gap-4 text-label-sm">
+    <SettingsCard icon={Gauge} id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
+      <fieldset className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-label-sm">
         <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
         {(['current', 'previous'] as const).map(p => (
-          <label key={p} className="flex items-center gap-1.5">
-            <input type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
-            {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+          <label key={p} className="relative flex cursor-pointer">
+            <input className="peer absolute inset-0 size-full cursor-pointer opacity-0" type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
+            <span className="rounded-md border border-transparent bg-sunken px-3 py-2 font-medium text-secondary peer-checked:border-accent/30 peer-checked:bg-accent-tint peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+              {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+            </span>
           </label>
         ))}
         {state.status === 'ready' && (
-          <span className="text-foreground/70" data-usage-period-range="">
+          <span className="text-secondary sm:ml-auto" data-usage-period-range="">
             {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
           </span>
         )}
       </fieldset>
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
       {state.status === 'ready' && <MetersTable summary={state.data} />}
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 
@@ -131,13 +136,13 @@ function MetersTable({ summary }: { summary: Summary }) {
   const id = useId()
   const locale = i18n.language || 'en'
   const meters = summary.meters.filter(m => shownInSpace(m.meter, org.personal))
-  if (meters.length === 0) return <p className="text-label-sm text-foreground/70">{t('web.settings.usage.meters.empty')}</p>
+  if (meters.length === 0) return <p className="text-label-sm text-secondary">{t('web.settings.usage.meters.empty')}</p>
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
-      <table className="w-full border-collapse text-left text-label-sm" data-usage-meters="">
+      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_th]:[overflow-wrap:anywhere] max-sm:[&_td]:[overflow-wrap:anywhere]" data-usage-meters="">
         <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption')}</caption>
-        <thead className="bg-foreground/[0.03] text-foreground/70">
+        <thead className="bg-sunken text-secondary">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.meters.meter')}</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">{t('web.settings.usage.meters.used')}</th>
@@ -158,10 +163,10 @@ function MetersTable({ summary }: { summary: Summary }) {
                 <td className="px-3 py-2 text-right tabular-nums">{limit ?? t('web.settings.usage.noLimit')}</td>
                 <td className="px-3 py-2">
                   {m.percent === null ? (
-                    <span className="text-foreground/60">{t('web.settings.usage.meters.noPercent')}</span>
+                    <span className="text-tertiary">{t('web.settings.usage.meters.noPercent')}</span>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="relative h-2 w-24 shrink-0 rounded-full bg-foreground/10" aria-hidden="true">
+                      <div className="relative h-2 w-full max-w-48 rounded-full bg-fill-selected sm:w-24 xl:w-40" aria-hidden="true">
                         <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive' : level === 'warning' ? 'bg-info' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
                         <span className="absolute -top-0.5 h-3 w-px bg-foreground/60" style={{ left: `${USAGE_WARNING_PERCENT}%` }} />
                       </div>
@@ -230,29 +235,30 @@ function DailySection() {
   const groupName = (key: string) => (key === 'total' ? t('web.settings.usage.daily.total') : names.get(key) ?? key)
 
   return (
-    <SettingsSection id={`${id}-daily`} title={t('web.settings.usage.daily.title')}>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1.5 text-label-sm">
+    <SettingsCard icon={CalendarDays} id={`${id}-daily`} title={t('web.settings.usage.daily.title')}>
+      <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))_auto]">
+        <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.meter')}</span>
           <select value={meter} onChange={e => setMeter(e.target.value)} className={FIELD} data-usage-daily-meter="">
             {Object.keys(METER_KEYS).filter(m => shownInSpace(m, org.personal)).map(m => <option key={m} value={m}>{t(METER_KEYS[m]!)}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1.5 text-label-sm">
+        <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.from')}</span>
           <input type="date" value={range.from} onChange={e => setRange(r => ({ ...r, from: e.target.value }))} aria-invalid={rangeProblem ? true : undefined} aria-describedby={rangeProblem ? `${id}-range-problem` : undefined} className={FIELD} data-usage-daily-from="" />
         </label>
-        <label className="flex flex-col gap-1.5 text-label-sm">
+        <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.to')}</span>
           <input type="date" value={range.to} onChange={e => setRange(r => ({ ...r, to: e.target.value }))} aria-invalid={rangeProblem ? true : undefined} aria-describedby={rangeProblem ? `${id}-range-problem` : undefined} className={FIELD} data-usage-daily-to="" />
         </label>
-        <label className="flex flex-col gap-1.5 text-label-sm">
+        <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.groupBy')}</span>
           <select value={group} onChange={e => setGroup(e.target.value as DailyGroup)} className={FIELD} data-usage-daily-group="">
             {dailyGroupsOf(org.personal).map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
           </select>
         </label>
-        <PrimaryButton onClick={() => void exportCsv()} aria-disabled={exporting.status === 'running' || !!rangeProblem} className="ml-auto" data-usage-export="">
+        <PrimaryButton onClick={() => void exportCsv()} aria-disabled={exporting.status === 'running' || !!rangeProblem} className="min-h-9 gap-2" data-usage-export="">
+          <Download aria-hidden="true" className="size-4" />
           {exporting.status === 'running' ? t('web.settings.usage.export.running') : t('web.settings.usage.export.button')}
         </PrimaryButton>
       </div>
@@ -264,7 +270,7 @@ function DailySection() {
         </div>
       )}
 
-      {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-daily" />}
       {state.status === 'ready' && !rangeProblem && (
         <>
@@ -274,12 +280,12 @@ function DailySection() {
             </Suspense>
           )}
           {rows.length === 0 ? (
-            <p className="text-label-sm text-foreground/70" data-usage-daily-empty="">{t('web.settings.usage.daily.empty')}</p>
+            <div data-usage-daily-empty=""><ListEmpty icon={ChartColumn} title={t('web.settings.usage.daily.empty')} /></div>
           ) : (
             <div className="relative max-h-[28rem] overflow-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-daily-caption`} tabIndex={0}>
               <table className="w-full border-collapse text-left text-label-sm" data-usage-daily="">
                 <caption id={`${id}-daily-caption`} className="sr-only">{t('web.settings.usage.daily.caption', { meter: METER_KEYS[meter] ? t(METER_KEYS[meter]!) : meter })}</caption>
-                <thead className="sticky top-0 bg-background text-foreground/70">
+                <thead className="sticky top-0 bg-sunken text-secondary">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.daily.day')}</th>
                     {group && <th scope="col" className="px-3 py-2 font-medium">{t(DAILY_GROUP_KEYS[group])}</th>}
@@ -296,12 +302,12 @@ function DailySection() {
                   ))}
                 </tbody>
               </table>
-              {rows.length > DAILY_ROWS_SHOWN && <p className="px-3 py-2 text-label-sm text-foreground/70">{t('web.settings.usage.daily.more', { shown: DAILY_ROWS_SHOWN, total: rows.length })}</p>}
+              {rows.length > DAILY_ROWS_SHOWN && <p className="px-3 py-2 text-label-sm text-secondary">{t('web.settings.usage.daily.more', { shown: DAILY_ROWS_SHOWN, total: rows.length })}</p>}
             </div>
           )}
         </>
       )}
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 

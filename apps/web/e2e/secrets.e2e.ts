@@ -139,6 +139,12 @@ test('owner: Secrets after Git; DEPLOY_TOKEN added with its hint; the value is n
   await expectNoSeriousViolations(page)
 
   const dialog = await openAdd(page)
+  // A first click while the empty name has focus must still reach the switch.
+  const sharing = dialog.getByRole('switch', { name: en('web.settings.secrets.share') })
+  await expect(sharing).not.toBeChecked()
+  await sharing.check()
+  await sharing.press('Space')
+  await expect(sharing).not.toBeChecked()
   await nameField(dialog).pressSequentially('deploy_token')
   await expect(nameField(dialog)).toHaveValue('DEPLOY_TOKEN')
   await expect(valueField(dialog)).toHaveAttribute('type', 'password')

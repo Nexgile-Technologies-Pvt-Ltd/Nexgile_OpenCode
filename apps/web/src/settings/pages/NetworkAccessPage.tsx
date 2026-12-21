@@ -9,6 +9,8 @@
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Check, Globe, Plus, ShieldCheck } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
@@ -16,7 +18,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
   addPreset,
@@ -54,22 +56,22 @@ export default function NetworkAccessPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.network.title')}>{t('web.settings.network.description')}</SettingsPageHeading>
-      <SettingsSection id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
+      <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} />}
-        {!loadProblem && saved === null && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+        {!loadProblem && saved === null && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
         {saved !== null && (controls.canEdit
           ? <HostsForm key={org.orgId} saved={saved} onSaved={setSaved} />
           : <HostsReadOnly hosts={saved} />)}
-      </SettingsSection>
-      <SettingsSection id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
-        <p className="text-label-sm text-foreground/70">{t('web.settings.network.builtInDescription')}</p>
-        <details className="rounded-md border border-border px-3 py-2" data-network-built-in="">
-          <summary className="cursor-pointer text-label-sm font-medium">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
-          <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 font-mono text-label-sm text-foreground/80 sm:grid-cols-2">
+      </SettingsCard>
+      <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
+        <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
+        <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
+          <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+          <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
             {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
           </ul>
         </details>
-      </SettingsSection>
+      </SettingsCard>
     </SettingsColumn>
   )
 }
@@ -80,9 +82,9 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
   return (
     <div className="flex flex-col gap-2" data-network-read-only="">
       {hosts.length === 0
-        ? <p className="text-label-sm text-foreground/70">{t('web.settings.network.none')}</p>
+        ? <p className="text-label-sm text-secondary">{t('web.settings.network.none')}</p>
         : <ul className="flex flex-col gap-0.5 font-mono text-label-sm">{hosts.map(host => <li key={host} className="break-all">{host}</li>)}</ul>}
-      <p className="text-label-sm text-foreground/70">{t('web.settings.network.readOnly')}</p>
+      <p className="text-label-sm text-secondary">{t('web.settings.network.readOnly')}</p>
     </div>
   )
 }
@@ -147,71 +149,88 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
   return (
     <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-3" aria-labelledby="settings-network-allowed" data-network-form="">
       {errors.summary}
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
-        <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('web.settings.network.hostsHint', { max: EGRESS_MAX_HOSTS })}</p>
-        <textarea
-          ref={hostsRef}
-          id={`${id}-hosts`}
-          name="allowedHosts"
-          rows={10}
-          spellCheck={false}
-          autoCapitalize="none"
-          autoComplete="off"
-          value={text}
-          aria-invalid={blocked || serverFaults.length > 0 || listRefused ? true : undefined}
-          aria-describedby={`${id}-hint${blocked || serverFaults.length > 0 || listRefused ? ` ${faultsId}` : ''}`}
-          onChange={(event) => {
-            setText(event.target.value)
-            setJustSaved(false)
-            setProblem(null)
-          }}
-          className={`min-h-40 rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${blocked ? 'border-destructive' : 'border-border'}`}
-          data-network-hosts=""
-        />
-        <p className="text-label-sm text-foreground/70" aria-live="polite">{t('web.settings.network.count', { n: entries.length, max: EGRESS_MAX_HOSTS })}</p>
-      </div>
-      {(blocked || serverFaults.length > 0 || listRefused) && (
-        <ul id={faultsId} className="flex flex-col gap-1 text-label-sm text-destructive" data-network-faults="">
-          {faults.map((entry, index) => (
-            <li key={`${entry.line}:${entry.host}`} data-network-fault={entry.fault} data-line={entry.line}>
-              {faultTexts[index]}
-            </li>
-          ))}
-          {serverFaults.map((entry, index) => (
-            <li key={`server:${entry.line}:${entry.host}`} data-network-fault="server" data-line={entry.line}>
-              {faultTexts[faults.length + index]}
-            </li>
-          ))}
-          {listRefused && <li data-network-fault="list">{t(HOST_FAULT_KEYS.tooMany, { max: EGRESS_MAX_HOSTS })}</li>}
-        </ul>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <span className="text-label-sm font-medium" id={`${id}-presets`}>{t('web.settings.network.presetsLabel')}</span>
-        <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${id}-presets`}>
-          {NETWORK_PRESETS.map(preset => {
-            const listed = presetListed(text, preset)
-            return (
-              <SecondaryButton
-                key={preset.id}
-                disabled={listed}
-                onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
-                title={preset.hosts.join(', ')}
-                data-network-preset={preset.id}
-              >
-                {t(preset.labelKey)}
-              </SecondaryButton>
-            )
-          })}
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
+            <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.settings.network.hostsHint', { max: EGRESS_MAX_HOSTS })}</p>
+            <textarea
+              ref={hostsRef}
+              id={`${id}-hosts`}
+              name="allowedHosts"
+              rows={8}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoComplete="off"
+              value={text}
+              aria-invalid={blocked || serverFaults.length > 0 || listRefused ? true : undefined}
+              aria-describedby={`${id}-hint${blocked || serverFaults.length > 0 || listRefused ? ` ${faultsId}` : ''}`}
+              onChange={(event) => {
+                setText(event.target.value)
+                setJustSaved(false)
+                setProblem(null)
+              }}
+              className={`min-h-40 w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${blocked ? 'border-destructive' : 'border-border'}`}
+              data-network-hosts=""
+            />
+            <p className="text-label-sm text-secondary" aria-live="polite">{t('web.settings.network.count', { n: entries.length, max: EGRESS_MAX_HOSTS })}</p>
+          </div>
+          {(blocked || serverFaults.length > 0 || listRefused) && (
+            <ul id={faultsId} className="flex flex-col gap-1 text-label-sm text-destructive" data-network-faults="">
+              {faults.map((entry, index) => (
+                <li key={`${entry.line}:${entry.host}`} data-network-fault={entry.fault} data-line={entry.line}>
+                  {faultTexts[index]}
+                </li>
+              ))}
+              {serverFaults.map((entry, index) => (
+                <li key={`server:${entry.line}:${entry.host}`} data-network-fault="server" data-line={entry.line}>
+                  {faultTexts[faults.length + index]}
+                </li>
+              ))}
+              {listRefused && <li data-network-fault="list">{t(HOST_FAULT_KEYS.tooMany, { max: EGRESS_MAX_HOSTS })}</li>}
+            </ul>
+          )}
+        </div>
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4">
+          <span className="text-label-sm font-medium" id={`${id}-presets`}>{t('web.settings.network.presetsLabel')}</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${id}-presets`}>
+            {NETWORK_PRESETS.map(preset => {
+              const listed = presetListed(text, preset)
+              return (
+                <SecondaryButton
+                  key={preset.id}
+                  className="gap-1.5 !px-3 !text-label-sm disabled:!text-accent disabled:!opacity-100"
+                  disabled={listed}
+                  onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
+                  title={preset.hosts.join(', ')}
+                  data-network-preset={preset.id}
+                >
+                  {listed ? <Check aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
+                  {t(preset.labelKey)}
+                </SecondaryButton>
+              )
+            })}
+          </div>
         </div>
       </div>
-      <p className="text-label-sm text-foreground/70">{t('web.settings.network.appliesOnStart')}</p>
       <ProblemNotice problem={problem} />
       {justSaved && <Notice tone="info">{t('web.settings.network.saved')}</Notice>}
-      <div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <PrimaryButton type="submit" disabled={disabled} aria-disabled={disabled} data-network-save="">
           {busy ? t('web.settings.network.saving') : t('web.settings.network.save')}
         </PrimaryButton>
+        {text !== hostsText(saved) && (
+          <SecondaryButton disabled={busy} onClick={() => {
+            setText(hostsText(saved))
+            setRefused(null)
+            setProblem(null)
+            setJustSaved(false)
+            hostsRef.current?.focus()
+          }}>
+            {t('web.settings.general.discard')}
+          </SecondaryButton>
+        )}
+        <span className="text-label-sm text-secondary">{t('web.settings.network.appliesOnStart')}</span>
       </div>
     </form>
   )

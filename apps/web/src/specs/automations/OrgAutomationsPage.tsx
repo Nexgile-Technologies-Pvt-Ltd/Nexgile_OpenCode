@@ -5,6 +5,8 @@
  * resume them. While paused, every project's Automations pages show the banner, which links here.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { CirclePause, CirclePlay, Pause, Play, Zap } from 'lucide-react'
+import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import type { AutomationsPause } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -34,42 +36,57 @@ export function OrgAutomationsView(p: OrgAutomationsViewProps) {
   const { t, i18n } = useTranslation()
   const words = pauseWords(p.pause, i18n.language || 'en', t('specs.automations.person.deleted'))
   return (
-    <section className="flex flex-col gap-3" data-org-automations={p.pause ? 'paused' : 'running'}>
-      <p role="status" className="text-label-sm" data-org-automations-state="">
-        {words ? t(words.key, words.values) : t('specs.automations.org.running')}
-      </p>
-      {p.canceled !== null && p.pause && (
-        <p className="text-label-sm text-foreground/70" data-org-automations-canceled={p.canceled}>
-          {t('specs.automations.org.canceled', { count: p.canceled })}
-        </p>
-      )}
-      <SpecsProblemNotice problem={p.problem} />
-      {!p.canPause ? (
-        <p className="text-label-sm text-foreground/70" data-org-automations-readonly="">{t('specs.automations.org.adminsOnly')}</p>
-      ) : p.pause ? (
-        <PrimaryButton className="self-start" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
-          {t('specs.automations.org.resume')}
-        </PrimaryButton>
-      ) : p.confirming ? (
-        <Notice tone="info">
-          <span className="flex flex-col gap-2" role="group" aria-label={t('specs.automations.org.confirm')}>
-            <span>{t('specs.automations.org.confirm')}</span>
-            <span className="flex flex-wrap gap-2">
-              <DangerButton disabled={p.busy} onClick={p.onPause} data-org-automations-pause-confirm="">
-                {t('specs.automations.org.pauseYes')}
-              </DangerButton>
-              <SecondaryButton disabled={p.busy} onClick={p.onCancel}>
-                {t('common.cancel')}
-              </SecondaryButton>
-            </span>
+    <div data-org-automations={p.pause ? 'paused' : 'running'}>
+      <SettingsCard
+        id="settings-automation-status"
+        icon={Zap}
+        title={t('specs.automations.org.status')}
+        toolbar={
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-label-sm font-medium ${p.pause ? 'bg-fill-selected text-secondary' : 'bg-success-tint text-success'}`}>
+            {p.pause ? <CirclePause aria-hidden="true" className="size-4" /> : <CirclePlay aria-hidden="true" className="size-4" />}
+            {t(p.pause ? 'specs.automations.org.pausedLabel' : 'specs.automations.org.activeLabel')}
           </span>
-        </Notice>
-      ) : (
-        <DangerButton className="self-start" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
-          {t('specs.automations.org.pause')}
-        </DangerButton>
-      )}
-    </section>
+        }
+        footer={!p.pause && !p.confirming && <p className="text-label-sm leading-relaxed text-secondary">{t('specs.automations.org.pauseHint')}</p>}
+      >
+        <p role="status" className="text-label-sm font-medium" data-org-automations-state="">
+          {words ? t(words.key, words.values) : t('specs.automations.org.running')}
+        </p>
+        {p.canceled !== null && p.pause && (
+          <p className="text-label-sm text-secondary" data-org-automations-canceled={p.canceled}>
+            {t('specs.automations.org.canceled', { count: p.canceled })}
+          </p>
+        )}
+        <SpecsProblemNotice problem={p.problem} />
+        {!p.canPause ? (
+          <p className="text-label-sm text-secondary" data-org-automations-readonly="">{t('specs.automations.org.adminsOnly')}</p>
+        ) : p.pause ? (
+          <PrimaryButton className="min-h-9 gap-2 self-start max-sm:w-full" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
+            <Play className="size-4" aria-hidden="true" />
+            {t('specs.automations.org.resume')}
+          </PrimaryButton>
+        ) : p.confirming ? (
+          <Notice tone="info">
+            <span className="flex flex-col gap-2" role="group" aria-label={t('specs.automations.org.confirm')}>
+              <span>{t('specs.automations.org.confirm')}</span>
+              <span className="flex flex-wrap gap-2">
+                <DangerButton disabled={p.busy} onClick={p.onPause} data-org-automations-pause-confirm="">
+                  {t('specs.automations.org.pauseYes')}
+                </DangerButton>
+                <SecondaryButton disabled={p.busy} onClick={p.onCancel}>
+                  {t('common.cancel')}
+                </SecondaryButton>
+              </span>
+            </span>
+          </Notice>
+        ) : (
+          <DangerButton className="min-h-9 gap-2 self-start max-sm:w-full" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
+            <Pause className="size-4" aria-hidden="true" />
+            {t('specs.automations.org.pause')}
+          </DangerButton>
+        )}
+      </SettingsCard>
+    </div>
   )
 }
 

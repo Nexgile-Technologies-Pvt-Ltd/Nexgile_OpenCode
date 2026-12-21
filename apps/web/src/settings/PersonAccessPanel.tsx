@@ -9,11 +9,14 @@
  * switch back with the refusal's words when the request fails.
  */
 import { useEffect, useId, useState } from 'react'
+import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ProblemNotice } from './components/ProblemNotice'
+import { SettingsCard } from './components/SettingsCard'
+import { SettingsSwitch } from './components/SettingsSwitch'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -88,33 +91,43 @@ export function PersonAccessView({ enabled, canEdit, busy, saved, problem, onCha
   const { t } = useTranslation()
   const id = useId()
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2 rounded-md border border-border p-4" data-person-access={enabled ? 'on' : 'off'}>
-      <h2 id={`${id}-title`} className="text-label font-semibold">{t('web.settings.git.personAccess.title')}</h2>
-      <p id={`${id}-help`} className="max-w-3xl text-label-sm text-foreground/70">{t('web.settings.git.personAccess.help')}</p>
-      {canEdit ? (
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={enabled}
-            disabled={busy}
-            aria-describedby={`${id}-help`}
-            onChange={event => onChange(event.target.checked)}
-            data-person-access-switch=""
-          />
-          {t('web.settings.git.personAccess.label')}
-        </label>
-      ) : (
-        <p className="text-label-sm" data-person-access-read-only="">
-          {enabled ? t('web.settings.git.personAccess.onReadOnly') : t('web.settings.git.personAccess.offReadOnly')}
-        </p>
-      )}
-      <p className="text-label-sm text-foreground/70">
-        {t('web.settings.git.personAccess.linkHint')}{' '}
-        <a href="/account/git-accounts" className="font-medium underline" data-person-access-link-account="">{t('web.settings.git.personAccess.linkAccount')}</a>
-      </p>
-      {saved && <Notice tone="info">{enabled ? t('web.settings.git.personAccess.savedOn') : t('web.settings.git.personAccess.savedOff')}</Notice>}
-      {problem && <ProblemNotice problem={problem} />}
-    </section>
+    <div data-person-access={enabled ? 'on' : 'off'}>
+      <SettingsCard
+        id={`${id}-title`}
+        icon={ShieldCheck}
+        title={t('web.settings.git.personAccess.title')}
+        footer={
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
+            {t('web.settings.git.personAccess.linkHint')}
+            <a href="/account/git-accounts" className="inline-flex items-center gap-1 font-medium text-accent hover:underline" data-person-access-link-account="">
+              {t('web.settings.git.personAccess.linkAccount')}
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </a>
+          </p>
+        }
+      >
+        <div className="flex flex-col gap-3 text-label-sm">
+          {canEdit ? (
+            <label className="flex cursor-pointer items-center justify-between gap-4 font-medium">
+              {t('web.settings.git.personAccess.label')}
+              <SettingsSwitch
+                checked={enabled}
+                disabled={busy}
+                aria-describedby={`${id}-help`}
+                onChange={event => onChange(event.target.checked)}
+                data-person-access-switch=""
+              />
+            </label>
+          ) : (
+            <p className="font-medium" data-person-access-read-only="">
+              {enabled ? t('web.settings.git.personAccess.onReadOnly') : t('web.settings.git.personAccess.offReadOnly')}
+            </p>
+          )}
+          <p id={`${id}-help`} className="leading-relaxed text-secondary">{t('web.settings.git.personAccess.help')}</p>
+          {saved && <Notice tone="info">{enabled ? t('web.settings.git.personAccess.savedOn') : t('web.settings.git.personAccess.savedOff')}</Notice>}
+          {problem && <ProblemNotice problem={problem} />}
+        </div>
+      </SettingsCard>
+    </div>
   )
 }

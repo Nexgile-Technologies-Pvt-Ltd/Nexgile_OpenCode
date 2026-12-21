@@ -10,6 +10,7 @@
  * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
  */
 import { useEffect, useRef, useState } from 'react'
+import { BookOpen, GitBranch, Globe, LockKeyhole, RefreshCw, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { GitInstallation, Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
@@ -23,6 +24,8 @@ import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListEmpty } from '../components/SettingsList'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { useCountdown } from '../components/use-countdown'
@@ -74,15 +77,15 @@ export default function GitPage() {
 
   return (
     <SettingsColumn>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:[&>div]:w-full">
         <SettingsPageHeading title={t('web.settings.git.title')}>{t('web.settings.git.description')}</SettingsPageHeading>
         {canManage && returned.kind !== 'error' && installations !== null && (
-          <InstallButton orgId={org.orgId} client={platform} secondary={count > 0} label={count > 0 ? t('web.settings.git.installAnother') : t('cloud.github.install')} />
+          <InstallButton orgId={org.orgId} client={platform} className="min-h-9 max-sm:w-full" label={count > 0 ? t('web.settings.git.installAnother') : t('cloud.github.install')} />
         )}
       </div>
 
       {returned.kind === 'installed' && (
-        <div className="flex flex-col items-start gap-3 rounded-md border border-border bg-foreground/[0.03] p-4" role="status" data-git-installed="">
+        <div className="flex flex-col items-start gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
           <div className="flex flex-col gap-1 text-label-sm">
             <p className="font-semibold">{t('cloud.github.installed.title')}</p>
             <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
@@ -126,10 +129,13 @@ export default function GitPage() {
       )}
       {!loadProblem && installations === null && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
       {installations && installations.length === 0 && (
-        <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-6 text-label-sm" data-git-empty="">
-          <p>{t('cloud.github.installations.none')}</p>
-          {!canManage && <p className="text-foreground/70">{t('web.settings.git.askAdmin')}</p>}
-        </div>
+        <SettingsCard id="settings-git-connections" icon={GitBranch} title={t('web.settings.git.connections')}>
+          <div data-git-empty="">
+            <ListEmpty icon={BookOpen} title={t('cloud.github.installations.none')}>
+              {canManage ? t('web.settings.git.installHelp') : t('web.settings.git.askAdmin')}
+            </ListEmpty>
+          </div>
+        </SettingsCard>
       )}
       {installations?.map(inst => (
         <InstallationSection key={inst.id} inst={inst} canManage={canManage} onRemove={() => setRemoving(inst)} />
@@ -215,27 +221,70 @@ function InstallationSection({ inst, canManage, onRemove }: { inst: GitInstallat
       header: t('web.settings.git.columnRepository'),
       cell: r => (
         <div className="flex min-w-0 flex-col">
-          <span className="break-all font-mono" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
+          <span className="break-all font-mono font-medium" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
           {r.archived && <span className="text-foreground/60">{t('web.settings.git.archived')}</span>}
         </div>
       ),
     },
-    { key: 'branch', header: t('web.settings.git.columnDefaultBranch'), wideOnly: true, className: 'break-all font-mono', cell: r => r.defaultBranch ?? '' },
-    { key: 'visibility', header: t('web.settings.git.columnVisibility'), cell: r => (r.private ? t('web.settings.git.private') : t('web.settings.git.public')) },
+    {
+      key: 'branch',
+      header: t('web.settings.git.columnDefaultBranch'),
+      wideOnly: true,
+      className: 'break-all',
+      cell: r => r.defaultBranch && (
+        <span className="inline-flex items-center gap-1 rounded-md bg-sunken px-2 py-1 font-mono text-caption text-secondary">
+          <GitBranch aria-hidden="true" className="size-3.5 shrink-0" />
+          {r.defaultBranch}
+        </span>
+      ),
+    },
+    {
+      key: 'visibility',
+      header: t('web.settings.git.columnVisibility'),
+      cell: r => (
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${r.private ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'}`}>
+          {r.private ? <LockKeyhole aria-hidden="true" className="size-3.5" /> : <Globe aria-hidden="true" className="size-3.5" />}
+          {r.private ? t('web.settings.git.private') : t('web.settings.git.public')}
+        </span>
+      ),
+    },
     { key: 'pushed', header: t('web.settings.git.columnPushed'), wideOnly: true, cell: r => (r.pushedAt ? formatDate(r.pushedAt, locale) ?? '' : '') },
   ]
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-installation={inst.accountLogin}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={titleId} className="break-all font-mono text-label-lg font-semibold" {...nameProps(inst.accountLogin)} />
-          <p className="text-label-sm text-foreground/70">
+    <div data-installation={inst.accountLogin}>
+      <SettingsCard
+        id={titleId}
+        title={<span className="break-all" {...nameProps(inst.accountLogin)} />}
+        icon={GitBranch}
+        subtitle={
+          <p>
             {t(installationTypeKey(inst))}
             {inst.connection && <> · <span className="break-all">{inst.connection.host}</span></>}
             {selection && <> · {t(selection)}</>}
             {created && <> · {t('web.settings.git.connectedOn', { date: created })}</>}
           </p>
+        }
+        toolbar={canManage && (
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton
+              className="gap-2"
+              disabled={syncing || wait.left > 0}
+              aria-disabled={syncing || wait.left > 0}
+              aria-label={t('web.settings.git.syncOf', { account: inst.accountLogin })}
+              onClick={() => void sync()}
+            >
+              <RefreshCw aria-hidden="true" className={`size-4 ${syncing ? 'motion-safe:animate-spin' : ''}`} />
+              {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
+            </SecondaryButton>
+            <SecondaryButton className="gap-2 !text-destructive hover:!bg-destructive-tint" onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>
+              <Unplug aria-hidden="true" className="size-4" />
+              {t('web.settings.git.remove')}
+            </SecondaryButton>
+          </div>
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-3">
           {inst.suspended && (
             <p className="text-label-sm text-destructive" data-installation-suspended="">
               {t('cloud.github.suspended')}
@@ -248,37 +297,31 @@ function InstallationSection({ inst, canManage, onRemove }: { inst: GitInstallat
           {credential && (
             <p className="text-label-sm text-destructive">{t(credential === 'expired' ? 'web.settings.git.credentialExpired' : 'web.settings.git.credentialInvalid')}</p>
           )}
+          {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
+          {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued')}</p>}
+          <ProblemNotice problem={problem} />
+          <SettingsTable
+            className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
+            filter={{
+              label: t(repositories.hasMore ? 'web.settings.git.searchLoaded' : 'web.settings.git.search'),
+              match: (repo, text) => repo.fullName.toLowerCase().includes(text.toLowerCase()),
+            }}
+            name={`repositories-${inst.accountLogin}`}
+            caption={t('web.settings.git.repositoriesCaption', { account: inst.accountLogin })}
+            columns={columns}
+            snapshot={repositories}
+            rowKey={r => r.id}
+            rowLabel={r => r.fullName}
+            emptyText={
+              <ListEmpty icon={BookOpen} title={t('web.settings.git.noRepositories')}>
+                {canManage && inst.provider === 'github' && !inst.suspended && t('web.settings.git.noRepositoriesHint')}
+              </ListEmpty>
+            }
+            onLoadMore={() => void list.loadMore()}
+            onRetry={() => void (repositories.status === 'error' ? list.load() : list.loadMore())}
+          />
         </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <SecondaryButton
-              disabled={syncing || wait.left > 0}
-              aria-disabled={syncing || wait.left > 0}
-              aria-label={t('web.settings.git.syncOf', { account: inst.accountLogin })}
-              onClick={() => void sync()}
-            >
-              {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
-            </SecondaryButton>
-            <SecondaryButton onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>
-              {t('web.settings.git.remove')}
-            </SecondaryButton>
-          </div>
-        )}
-      </div>
-      {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
-      {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued')}</p>}
-      <ProblemNotice problem={problem} />
-      <SettingsTable
-        name={`repositories-${inst.accountLogin}`}
-        caption={t('web.settings.git.repositoriesCaption', { account: inst.accountLogin })}
-        columns={columns}
-        snapshot={repositories}
-        rowKey={r => r.id}
-        rowLabel={r => r.fullName}
-        emptyText={t('web.settings.git.noRepositories')}
-        onLoadMore={() => void list.loadMore()}
-        onRetry={() => void (repositories.status === 'error' ? list.load() : list.loadMore())}
-      />
-    </section>
+      </SettingsCard>
+    </div>
   )
 }

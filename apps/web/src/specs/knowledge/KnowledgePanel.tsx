@@ -29,6 +29,8 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
+import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
@@ -842,6 +844,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   // KB-2: the folder shown, and whether the folders show at all (a reader sees them once there are some)
   const shownFolder = folderId === null ? null : (folders?.find((f) => f.id === folderId) ?? null)
   const showFolders = folders !== null && (canManage || folders.length > 0)
+  const orgSettings = projectId === null
+  const sectionStyle = orgSettings ? 'gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6' : 'gap-2'
+  const iconStyle = 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent'
+  const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
   const showFolder = (next: string | null) => {
     if (next === folderId) return
     setFolderId(next)
@@ -851,7 +857,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   }
 
   return (
-    <div className="flex flex-col gap-5" data-knowledge-panel={projectId === null ? 'org' : 'project'}>
+    <div className={orgSettings ? 'flex min-w-0 flex-col gap-6' : 'flex flex-col gap-5'} data-knowledge-panel={orgSettings ? 'org' : 'project'}>
       <p className="sr-only" aria-live="polite" data-knowledge-announcement="">{announcement}</p>
       {projectId !== null && (
         <section aria-labelledby={`${id}-search`} className="flex flex-col gap-2">
@@ -879,10 +885,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       )}
 
       {canManage && (
-        <section aria-labelledby={`${id}-add`} className="flex flex-col gap-2">
-          <h2 id={`${id}-add`} className="text-label-lg font-semibold">{t('specs.knowledge.add.title')}</h2>
+        <section aria-labelledby={`${id}-add`} className={`flex min-w-0 flex-col ${sectionStyle}`}>
+          <h2 id={`${id}-add`} className="flex items-center gap-3 text-label-lg font-semibold">
+            {orgSettings && <FilePlus2 aria-hidden="true" className={iconStyle} />}
+            {t('specs.knowledge.add.title')}
+          </h2>
           <div
-            className={`flex flex-col items-start gap-2 rounded-md border-2 border-dashed px-4 py-5 ${dragging ? 'border-accent bg-accent/5' : 'border-border'}`}
+            className={`flex flex-col gap-2 rounded-md border-dashed px-4 ${orgSettings ? 'items-center border py-6 text-center' : 'items-start border-2 py-5'} ${dragging ? 'border-accent bg-accent-tint' : orgSettings ? 'border-strong bg-sunken' : 'border-border'}`}
             onDragOver={(e) => {
               e.preventDefault()
               setDragging(true)
@@ -891,8 +900,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
             onDrop={onDrop}
             data-knowledge-dropzone=""
           >
-            <p className="text-label-sm" id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_PER_REQUEST })}</p>
-            <p className="text-label-sm text-foreground/70">{t('specs.knowledge.add.types')}</p>
+            {orgSettings && <UploadCloud aria-hidden="true" className="size-7 text-accent" strokeWidth={1.5} />}
+            <p className={orgSettings ? 'text-label font-medium' : 'text-label-sm'} id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_PER_REQUEST })}</p>
+            <p className={orgSettings ? 'text-balance text-label-sm leading-relaxed text-secondary' : 'text-label-sm text-foreground/70'}>{t('specs.knowledge.add.types')}</p>
             {shownFolder && (
               <p className="break-words text-label-sm font-medium" data-knowledge-adding-to="">
                 {t('specs.knowledge.folders.addingTo', { folder: folderPath(folders ?? [], shownFolder.id).join(' / ') })}
@@ -909,11 +919,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
               onChange={(e) => void upload([...(e.target.files ?? [])])}
               data-knowledge-file-input=""
             />
-            <div className="flex flex-wrap gap-2">
+            <div className={orgSettings ? 'mt-2 flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:[&>button]:w-full' : 'flex flex-wrap gap-2'}>
               <PrimaryButton onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-choose="">
                 {t('specs.knowledge.add.choose')}
               </PrimaryButton>
               <SecondaryButton onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} aria-controls={`${id}-note`} data-knowledge-note-toggle="">
+                {orgSettings && <NotebookPen className="mr-2 size-4" aria-hidden="true" />}
                 {t('specs.knowledge.notes.new')}
               </SecondaryButton>
             </div>
@@ -954,24 +965,31 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
       <SpecsProblemNotice problem={actionProblem} />
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+      <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row' : 'flex flex-col gap-4 md:flex-row md:items-start'}>
         {showFolders && (
-          <section aria-labelledby={`${id}-folders`} className="flex min-w-0 flex-col gap-2 md:w-64 md:shrink-0" data-knowledge-folders="">
-            <h2 id={`${id}-folders`} className="text-label-lg font-semibold">{t('specs.knowledge.folders.title')}</h2>
+          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${sectionStyle} ${orgSettings ? 'xl:w-80 xl:shrink-0 [&_input]:min-w-0' : 'md:w-64 md:shrink-0'}`} data-knowledge-folders="">
+            <h2 id={`${id}-folders`} className="flex items-center gap-3 text-label-lg font-semibold">
+              {orgSettings && <FolderOpen aria-hidden="true" className={iconStyle} />}
+              {t('specs.knowledge.folders.title')}
+            </h2>
             <FolderTree folders={folders ?? []} selected={folderId} onSelect={showFolder} canManage={canManage} onDropFile={dropFile} onDropFolder={dropFolder} onRefused={(message) => setAnnouncement(message)} reveal={reveal} />
             {canManage && <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} />}
             {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
           </section>
         )}
-      <section aria-labelledby={`${id}-files`} className="flex min-w-0 flex-1 flex-col gap-2">
-        <h2 id={`${id}-files`} className="break-words text-label-lg font-semibold" data-knowledge-files-title="">
-          {shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}
+      <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-1 flex-col ${sectionStyle}`}>
+        <h2 id={`${id}-files`} className="flex min-w-0 items-center gap-3 text-label-lg font-semibold">
+          {orgSettings && <Files aria-hidden="true" className={iconStyle} />}
+          <span className="min-w-0 break-words">
+            <span data-knowledge-files-title="">{shownFolder ? t('specs.knowledge.folders.filesOf', { folder: shownFolder.name }) : t('specs.knowledge.files.title')}</span>
+            {orgSettings && list.status === 'ready' && <ListCount count={files.length} more={!!list.nextCursor} />}
+          </span>
         </h2>
         {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
         {list.status === 'ready' && files.length === 0 && (
           <p className="text-label-sm text-foreground/70" data-knowledge-empty="">
-            {shownFolder ? t('specs.knowledge.folders.empty') : t(canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')}
+            {orgSettings ? <ListEmpty icon={Files} title={emptyLabel} /> : emptyLabel}
           </p>
         )}
         {files.length > 0 && (

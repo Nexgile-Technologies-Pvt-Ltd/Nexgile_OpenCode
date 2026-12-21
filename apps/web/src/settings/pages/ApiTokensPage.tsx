@@ -11,6 +11,9 @@
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
  */
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { KeyRound, Plus, UserRound } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { CreateTokenDialog, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
@@ -29,6 +32,12 @@ import { settingsPath } from '../registry'
 import { defaultTokenRole, listOrgTokens, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
+
+const TOKEN_LAYOUT = [
+  '[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover xl:[&_td]:py-3',
+  'max-xl:[&_thead]:sr-only max-xl:[&_tbody_tr]:grid max-xl:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-xl:[&_tbody_tr]:items-center max-xl:[&_tbody_tr]:p-3',
+  'max-xl:[&_td]:px-0 max-xl:[&_td]:py-1 max-xl:[&_td:first-child]:col-span-full max-xl:[&_td:last-child]:col-span-full max-xl:[&_td:last-child]:pt-2',
+].join(' ')
 
 export default function ApiTokensPage() {
   const { t, i18n } = useTranslation()
@@ -61,36 +70,37 @@ export default function ApiTokensPage() {
 
   const nameCell = (token: ApiToken) => (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="break-words font-medium" data-org-token-name="">{token.name}</span>
+      <span className="[overflow-wrap:anywhere] font-semibold" data-org-token-name="">{token.name}</span>
       <code className="font-mono text-foreground/70" data-org-token-prefix="">{token.displayPrefix}</code>
       {token.state === 'expired' && <span className="text-destructive">{t('web.apiTokens.list.expired')}</span>}
-      <span className="break-words text-foreground/60 md:hidden">{token.scopes.join(', ')}</span>
+      <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary xl:hidden">{token.scopes.join(', ')}</span>
     </div>
   )
   const expiresCell = (token: ApiToken) => (
     <div className="flex flex-col">
-      <span>{day(token.expiresAt)}</span>
+      <span><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.expires')}</span>{day(token.expiresAt)}</span>
       {expiresSoon(token, now) && <span className="mt-0.5 self-start rounded bg-destructive/10 px-1.5 text-destructive">{t('web.apiTokens.list.expiresSoon')}</span>}
     </div>
   )
   const revokeCell = (token: ApiToken) => (
-    <SecondaryButton onClick={() => setRevoking(token)} aria-label={t('web.apiTokens.revoke.actionOf', { name: token.name })} data-org-token-revoke="">
+    <SecondaryButton onClick={() => setRevoking(token)} aria-label={t('web.apiTokens.revoke.actionOf', { name: token.name })} className="!text-destructive !text-label-sm max-sm:w-full" data-org-token-revoke="">
       {t('web.apiTokens.revoke.action')}
     </SecondaryButton>
   )
 
   const serviceColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
-    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, cell: token => <span className="break-words font-mono text-foreground/80">{token.scopes.join(', ')}</span> },
-    { key: 'role', header: t('web.settings.apiTokens.role'), cell: token => <span data-org-token-role={token.role ?? ''}>{token.role ? t(TOKEN_ROLE_KEYS[token.role]) : '—'}</span> },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, className: 'max-xl:!hidden', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
+    { key: 'role', header: t('web.settings.apiTokens.role'), cell: token => <span className="rounded-full bg-accent-tint px-2 py-1 text-caption font-medium text-accent" data-org-token-role={token.role ?? ''}>{token.role ? t(TOKEN_ROLE_KEYS[token.role]) : '—'}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
-    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => day(token.lastUsedAt) },
+    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
     {
       key: 'createdBy',
       header: t('web.settings.apiTokens.createdBy'),
       wideOnly: true,
       cell: token => (
         <span className="break-words">
+          <span className="mr-1 text-tertiary xl:hidden">{t('web.settings.apiTokens.createdBy')}</span>
           {personName(token.createdBy) ?? t('web.settings.apiTokens.formerMember')}
           {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/60">{t('web.settings.apiTokens.creatorLeft')}</span>}
         </span>
@@ -102,11 +112,13 @@ export default function ApiTokensPage() {
   const personalColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
     { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}</span> },
-    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, cell: token => <span className="break-words font-mono text-foreground/80">{token.scopes.join(', ')}</span> },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, className: 'max-xl:!hidden', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
-    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => day(token.lastUsedAt) },
+    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
     { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: revokeCell },
   ]
+
+  const activeList = tab === 'service' ? service : personal
 
   const created = (answer: CreatedToken) => {
     setCreating(false)
@@ -127,61 +139,70 @@ export default function ApiTokensPage() {
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.apiTokens.title')}>{t('web.settings.apiTokens.description')}</SettingsPageHeading>
 
-      <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex gap-1 border-b border-border">
-        {TABS.map((kind, index) => (
-          <button
-            key={kind}
-            ref={el => {
-              tabRefs.current[index] = el
-            }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${kind}`}
-            aria-selected={tab === kind}
-            aria-controls={`${id}-panel-${kind}`}
-            tabIndex={tab === kind ? 0 : -1}
-            onClick={() => setTab(kind)}
-            onKeyDown={event => onTabKey(event, index)}
-            data-org-tokens-tab={kind}
-            className={`-mb-px border-b-2 px-3 py-2 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === kind ? 'border-accent text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
-          >
-            {t(kind === 'service' ? 'web.settings.apiTokens.serviceTab' : 'web.settings.apiTokens.personalTab')}
-          </button>
-        ))}
-      </div>
-
-      <div role="tabpanel" id={`${id}-panel-service`} aria-labelledby={`${id}-tab-service`} hidden={tab !== 'service'} className="flex flex-col gap-3" data-org-tokens-panel="service">
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="flex-1 text-label-sm text-foreground/70">{t('web.settings.apiTokens.serviceIntro')}</p>
-          <PrimaryButton ref={createButton} onClick={() => setCreating(true)} data-org-tokens-create="">{t('web.settings.apiTokens.create')}</PrimaryButton>
+      <SettingsCard
+        id={`${id}-tokens`}
+        icon={tab === 'service' ? KeyRound : UserRound}
+        title={<>{t('web.settings.apiTokens.directory')}{activeList.status === 'ready' && <ListCount count={activeList.items.length} more={activeList.hasMore} />}</>}
+        toolbar={
+          <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex w-fit max-w-full gap-1 rounded-lg bg-sunken p-1 max-sm:w-full">
+            {TABS.map((kind, index) => (
+              <button
+                key={kind}
+                ref={el => {
+                  tabRefs.current[index] = el
+                }}
+                type="button"
+                role="tab"
+                id={`${id}-tab-${kind}`}
+                aria-selected={tab === kind}
+                aria-controls={`${id}-panel-${kind}`}
+                tabIndex={tab === kind ? 0 : -1}
+                onClick={() => setTab(kind)}
+                onKeyDown={event => onTabKey(event, index)}
+                data-org-tokens-tab={kind}
+                className={`flex-1 rounded-md px-3 py-1.5 sm:flex-none text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === kind ? 'bg-raised text-accent shadow-lift-1' : 'text-secondary hover:text-foreground'}`}
+              >
+                {t(kind === 'service' ? 'web.settings.apiTokens.serviceTab' : 'web.settings.apiTokens.personalTab')}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        <div role="tabpanel" id={`${id}-panel-service`} aria-labelledby={`${id}-tab-service`} hidden={tab !== 'service'} className="flex flex-col gap-3" data-org-tokens-panel="service">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 basis-72 text-label-sm text-secondary">{t('web.settings.apiTokens.serviceIntro')}</p>
+            <PrimaryButton ref={createButton} onClick={() => setCreating(true)} className="min-h-9 gap-2 max-sm:w-full" data-org-tokens-create=""><Plus className="size-4" aria-hidden="true" />{t('web.settings.apiTokens.create')}</PrimaryButton>
+          </div>
+          <SettingsTable
+            name="service-tokens"
+            caption={t('web.settings.apiTokens.serviceCaption')}
+            className={TOKEN_LAYOUT}
+            columns={serviceColumns}
+            snapshot={service}
+            rowKey={token => token.id}
+            rowLabel={token => token.name}
+            emptyText={<span data-org-tokens-empty="service"><ListEmpty icon={KeyRound} title={t('web.settings.apiTokens.serviceEmpty')} /></span>}
+            onLoadMore={() => void serviceList.loadMore()}
+            onRetry={() => void (service.items.length > 0 ? serviceList.loadMore() : serviceList.load())}
+          />
         </div>
-        <SettingsTable
-          name="service-tokens"
-          caption={t('web.settings.apiTokens.serviceCaption')}
-          columns={serviceColumns}
-          snapshot={service}
-          rowKey={token => token.id}
-          rowLabel={token => token.name}
-          emptyText={<span data-org-tokens-empty="service">{t('web.settings.apiTokens.serviceEmpty')}</span>}
-          onLoadMore={() => void serviceList.loadMore()}
-          onRetry={() => void (service.items.length > 0 ? serviceList.loadMore() : serviceList.load())}
-        />
-      </div>
 
-      <div role="tabpanel" id={`${id}-panel-personal`} aria-labelledby={`${id}-tab-personal`} hidden={tab !== 'personal'} className="flex flex-col gap-3" data-org-tokens-panel="personal">
-        <p className="text-label-sm text-foreground/70">{t('web.settings.apiTokens.personalIntro')}</p>
-        <SettingsTable
-          name="personal-tokens"
-          caption={t('web.settings.apiTokens.personalCaption')}
-          columns={personalColumns}
-          snapshot={personal}
-          rowKey={token => token.id}
-          rowLabel={token => `${token.name}, ${personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}`}
-          emptyText={<span data-org-tokens-empty="personal">{t('web.settings.apiTokens.personalEmpty')}</span>}
-          onLoadMore={() => void personalList.loadMore()}
-          onRetry={() => void (personal.items.length > 0 ? personalList.loadMore() : personalList.load())}
-        />
-      </div>
+        <div role="tabpanel" id={`${id}-panel-personal`} aria-labelledby={`${id}-tab-personal`} hidden={tab !== 'personal'} className="flex flex-col gap-3" data-org-tokens-panel="personal">
+          <p className="text-label-sm text-foreground/70">{t('web.settings.apiTokens.personalIntro')}</p>
+          <SettingsTable
+            name="personal-tokens"
+            caption={t('web.settings.apiTokens.personalCaption')}
+            className={TOKEN_LAYOUT}
+            columns={personalColumns}
+            snapshot={personal}
+            rowKey={token => token.id}
+            rowLabel={token => `${token.name}, ${personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}`}
+            emptyText={<span data-org-tokens-empty="personal"><ListEmpty icon={UserRound} title={t('web.settings.apiTokens.personalEmpty')} /></span>}
+            onLoadMore={() => void personalList.loadMore()}
+            onRetry={() => void (personal.items.length > 0 ? personalList.loadMore() : personalList.load())}
+          />
+        </div>
+      </SettingsCard>
 
       {creating && (
         <CreateTokenDialog

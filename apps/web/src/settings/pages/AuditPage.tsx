@@ -10,6 +10,12 @@
  *   browser can, else collected and downloaded; a failure keeps the filters and names the request id.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Braces, Check, CircleCheck, CircleX, Clock3, Copy, Crosshair, Download, FileDown, Globe,
+  Hash, Link2, ListFilter, Monitor, ScrollText, SearchX, UserRound, Zap, type LucideIcon,
+} from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -29,7 +35,7 @@ import {
   type AuditFilterValues,
   type AuditOutcomeFilter,
 } from '../audit-filters'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
@@ -39,7 +45,7 @@ import { formatCount } from '../usage-format'
 import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 
-const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The kinds of actor the filter offers besides members. */
 const ACTOR_KINDS = ['api_token', 'runner', 'system', 'webhook', 'operator'] as const
@@ -148,38 +154,39 @@ export default function AuditPage() {
     {
       key: 'when',
       header: t('web.settings.audit.column.when'),
-      cell: e => <time dateTime={e.occurredAt} className="whitespace-nowrap">{formatShortDateTime(e.occurredAt, locale) ?? ''}</time>,
+      cell: e => <time dateTime={e.occurredAt} className="text-caption text-secondary">{formatShortDateTime(e.occurredAt, locale) ?? ''}</time>,
     },
     {
       key: 'actor',
       header: t('web.settings.audit.column.actor'),
       cell: e => (
         <div className="flex min-w-0 flex-col">
-          <span className="break-words" data-audit-actor="">{actorOf(e)}</span>
-          <code className="font-mono text-foreground/70 md:hidden" data-audit-action-narrow="">{e.action}</code>
+          <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
+          <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
         </div>
       ),
     },
-    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: true, cell: e => <code className="font-mono" data-audit-action="">{e.action}</code> },
+    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: true, className: 'max-lg:!hidden', cell: e => <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code> },
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
+      className: 'text-caption max-lg:!hidden lg:w-[18%]',
       wideOnly: true,
       cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/60">—</span>),
     },
-    { key: 'outcome', header: t('web.settings.audit.column.outcome'), wideOnly: true, cell: e => <span data-audit-outcome={e.outcome}>{t(OUTCOME_KEYS[e.outcome])}</span> },
+    { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge outcome={e.outcome} /> },
     {
       key: 'summary',
       header: t('web.settings.audit.column.details'),
       wideOnly: true,
-      className: 'max-w-[18rem]',
+      className: 'max-w-[18rem] text-caption max-lg:!hidden lg:w-[18%]',
       cell: e => <span className="line-clamp-2 break-all font-mono text-foreground/70" data-audit-summary="">{detailsPreview(e.details)}</span>,
     },
     {
       key: 'open',
       header: <span className="sr-only">{t('web.settings.audit.column.open')}</span>,
       cell: e => (
-        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} data-audit-details="">
+        <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="!px-3 !text-label-sm" data-audit-details="">
           {t('web.settings.audit.details')}
         </SecondaryButton>
       ),
@@ -196,100 +203,110 @@ export default function AuditPage() {
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.audit.title')}>{t('web.settings.audit.description')}</SettingsPageHeading>
 
-      <SettingsSection id={`${id}-filters`} title={t('web.settings.audit.filters.title')}>
-        <form noValidate onSubmit={apply} className="flex flex-col gap-3" data-audit-filters="">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label={t('web.settings.audit.filters.from')}>
-              {props => <input {...props} type="date" value={draft.from} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} aria-invalid={filterProblem ? true : undefined} aria-describedby={filterProblem ? `${id}-filter-problem` : undefined} className={FIELD} data-audit-from="" />}
-            </Field>
-            <Field label={t('web.settings.audit.filters.to')}>
-              {props => <input {...props} type="date" value={draft.to} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} aria-invalid={filterProblem ? true : undefined} aria-describedby={filterProblem ? `${id}-filter-problem` : undefined} className={FIELD} data-audit-to="" />}
-            </Field>
-            <Field label={t('web.settings.audit.filters.actor')}>
-              {props => (
-                <select {...props} value={draft.actor} onChange={e => setDraft(d => ({ ...d, actor: e.target.value }))} className={FIELD} data-audit-actor-filter="">
-                  <option value="">{t('web.settings.audit.filters.anyone')}</option>
-                  {members.length > 0 && (
-                    <optgroup label={t('web.settings.audit.filters.members')}>
-                      {members.map(m => <option key={m.userId} value={`user:${m.userId}`}>{names.get(m.userId)}</option>)}
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+        <SettingsCard icon={ListFilter} id={`${id}-filters`} title={t('web.settings.audit.filters.title')}>
+          <form noValidate onSubmit={apply} className="flex flex-col gap-3" data-audit-filters="">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              <Field label={t('web.settings.audit.filters.from')}>
+                {props => <input {...props} type="date" value={draft.from} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} aria-invalid={filterProblem ? true : undefined} aria-describedby={filterProblem ? `${id}-filter-problem` : undefined} className={FIELD} data-audit-from="" />}
+              </Field>
+              <Field label={t('web.settings.audit.filters.to')}>
+                {props => <input {...props} type="date" value={draft.to} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} aria-invalid={filterProblem ? true : undefined} aria-describedby={filterProblem ? `${id}-filter-problem` : undefined} className={FIELD} data-audit-to="" />}
+              </Field>
+              <Field label={t('web.settings.audit.filters.actor')}>
+                {props => (
+                  <select {...props} value={draft.actor} onChange={e => setDraft(d => ({ ...d, actor: e.target.value }))} className={FIELD} data-audit-actor-filter="">
+                    <option value="">{t('web.settings.audit.filters.anyone')}</option>
+                    {members.length > 0 && (
+                      <optgroup label={t('web.settings.audit.filters.members')}>
+                        {members.map(m => <option key={m.userId} value={`user:${m.userId}`}>{names.get(m.userId)}</option>)}
+                      </optgroup>
+                    )}
+                    <optgroup label={t('web.settings.audit.filters.kinds')}>
+                      {ACTOR_KINDS.map(kind => <option key={kind} value={kind}>{t(ACTOR_TYPE_KEYS[kind]!)}</option>)}
                     </optgroup>
-                  )}
-                  <optgroup label={t('web.settings.audit.filters.kinds')}>
-                    {ACTOR_KINDS.map(kind => <option key={kind} value={kind}>{t(ACTOR_TYPE_KEYS[kind]!)}</option>)}
-                  </optgroup>
-                </select>
-              )}
-            </Field>
-            <Field label={t('web.settings.audit.filters.action')}>
-              {props => (
-                <select {...props} value={draft.family} onChange={e => setDraft(d => ({ ...d, family: e.target.value }))} className={FIELD} data-audit-family="">
-                  <option value="">{t('web.settings.audit.filters.anyAction')}</option>
-                  {AUDIT_ACTION_FAMILIES.map(family => <option key={family} value={family}>{`${family}.*`}</option>)}
-                </select>
-              )}
-            </Field>
-            <Field label={t('web.settings.audit.filters.targetType')}>
-              {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
-              {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}
-            </Field>
-            <Field label={t('web.settings.audit.filters.targetId')}>
-              {props => <input {...props} value={draft.targetId} maxLength={200} autoComplete="off" spellCheck={false} onChange={e => setDraft(d => ({ ...d, targetId: e.target.value }))} className={FIELD} data-audit-target-id="" />}
-            </Field>
-            <Field label={t('web.settings.audit.filters.outcome')}>
-              {props => (
-                <select {...props} value={draft.outcome} onChange={e => setDraft(d => ({ ...d, outcome: e.target.value as AuditOutcomeFilter }))} className={FIELD} data-audit-outcome-filter="">
-                  <option value="">{t('web.settings.audit.filters.anyOutcome')}</option>
-                  {AUDIT_OUTCOMES.map(o => <option key={o} value={o}>{t(OUTCOME_KEYS[o])}</option>)}
-                </select>
-              )}
-            </Field>
-          </div>
-          {filterProblem && <p id={`${id}-filter-problem`} className="text-label-sm text-destructive" data-audit-filter-problem="">{t(filterProblem, { max: 400 })}</p>}
-          <div className="flex flex-wrap gap-2">
-            <PrimaryButton type="submit" data-audit-apply="">{t('web.settings.audit.filters.apply')}</PrimaryButton>
-            <SecondaryButton onClick={reset} data-audit-reset="">{t('web.settings.audit.filters.reset')}</SecondaryButton>
-          </div>
-        </form>
-      </SettingsSection>
+                  </select>
+                )}
+              </Field>
+              <Field label={t('web.settings.audit.filters.action')}>
+                {props => (
+                  <select {...props} value={draft.family} onChange={e => setDraft(d => ({ ...d, family: e.target.value }))} className={FIELD} data-audit-family="">
+                    <option value="">{t('web.settings.audit.filters.anyAction')}</option>
+                    {AUDIT_ACTION_FAMILIES.map(family => <option key={family} value={family}>{`${family}.*`}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field label={t('web.settings.audit.filters.targetType')}>
+                {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
+                {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}
+              </Field>
+              <Field label={t('web.settings.audit.filters.targetId')}>
+                {props => <input {...props} value={draft.targetId} maxLength={200} autoComplete="off" spellCheck={false} onChange={e => setDraft(d => ({ ...d, targetId: e.target.value }))} className={FIELD} data-audit-target-id="" />}
+              </Field>
+              <Field label={t('web.settings.audit.filters.outcome')}>
+                {props => (
+                  <select {...props} value={draft.outcome} onChange={e => setDraft(d => ({ ...d, outcome: e.target.value as AuditOutcomeFilter }))} className={FIELD} data-audit-outcome-filter="">
+                    <option value="">{t('web.settings.audit.filters.anyOutcome')}</option>
+                    {AUDIT_OUTCOMES.map(o => <option key={o} value={o}>{t(OUTCOME_KEYS[o])}</option>)}
+                  </select>
+                )}
+              </Field>
+            </div>
+            {filterProblem && <p id={`${id}-filter-problem`} className="text-label-sm text-destructive" data-audit-filter-problem="">{t(filterProblem, { max: 400 })}</p>}
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4 max-sm:[&>button]:flex-1">
+              <PrimaryButton type="submit" data-audit-apply="">{t('web.settings.audit.filters.apply')}</PrimaryButton>
+              <SecondaryButton onClick={reset} data-audit-reset="">{t('web.settings.audit.filters.reset')}</SecondaryButton>
+            </div>
+          </form>
+        </SettingsCard>
 
-      <SettingsSection id={`${id}-export`} title={t('web.settings.audit.export.title')}>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label={t('web.settings.audit.export.format')}>
-            {props => (
-              <select {...props} value={format} onChange={e => setFormat(e.target.value as 'csv' | 'jsonl')} className={FIELD} data-audit-format="">
-                <option value="csv">{t('web.settings.audit.export.csv')}</option>
-                <option value="jsonl">{t('web.settings.audit.export.jsonl')}</option>
-              </select>
-            )}
-          </Field>
-          <PrimaryButton onClick={startExport} aria-disabled={exporting.status === 'running'} data-audit-export="">
-            {exporting.status === 'running' ? t('web.settings.audit.export.running') : t('web.settings.audit.export.button')}
-          </PrimaryButton>
-        </div>
-        <p className="text-label-sm text-foreground/70">{t('web.settings.audit.export.hint')}</p>
-        <div role="status" className="text-label-sm text-foreground/80" data-audit-export-status={exporting.status}>
-          {exporting.status === 'running' && exportLines > 0 && t('web.settings.audit.export.progress', { count: exportLines })}
-          {exporting.status === 'done' && t('web.settings.audit.export.done', { count: exporting.rows })}
-        </div>
-        {exportLines > EXPORT_LARGE_ROWS && <Notice tone="info">{t('web.settings.audit.export.large', { max: formatCount(EXPORT_LARGE_ROWS, locale) })}</Notice>}
-        {exporting.status === 'failed' && !exporting.problem.silent && (
-          <div data-audit-export-failed="">
-            <Notice>{t(exporting.problem.key, exporting.problem.values)}</Notice>
+        <SettingsCard icon={FileDown} id={`${id}-export`} title={t('web.settings.audit.export.title')}>
+          <div className="flex flex-wrap items-end gap-3 [&>div]:flex-1 [&>div]:basis-28">
+            <Field label={t('web.settings.audit.export.format')}>
+              {props => (
+                <select {...props} value={format} onChange={e => setFormat(e.target.value as 'csv' | 'jsonl')} className={FIELD} data-audit-format="">
+                  <option value="csv">{t('web.settings.audit.export.csv')}</option>
+                  <option value="jsonl">{t('web.settings.audit.export.jsonl')}</option>
+                </select>
+              )}
+            </Field>
+            <PrimaryButton onClick={startExport} aria-disabled={exporting.status === 'running'} className="min-h-9 gap-2 max-sm:w-full" data-audit-export="">
+              <Download aria-hidden="true" className="size-4" />
+              {exporting.status === 'running' ? t('web.settings.audit.export.running') : t('web.settings.audit.export.button')}
+            </PrimaryButton>
           </div>
-        )}
-      </SettingsSection>
+          <p className="text-label-sm text-foreground/70">{t('web.settings.audit.export.hint')}</p>
+          <div role="status" className="text-label-sm text-secondary empty:hidden" data-audit-export-status={exporting.status}>
+            {exporting.status === 'running' && exportLines > 0 && t('web.settings.audit.export.progress', { count: exportLines })}
+            {exporting.status === 'done' && t('web.settings.audit.export.done', { count: exporting.rows })}
+          </div>
+          {exportLines > EXPORT_LARGE_ROWS && <Notice tone="info">{t('web.settings.audit.export.large', { max: formatCount(EXPORT_LARGE_ROWS, locale) })}</Notice>}
+          {exporting.status === 'failed' && !exporting.problem.silent && (
+            <div data-audit-export-failed="">
+              <Notice>{t(exporting.problem.key, exporting.problem.values)}</Notice>
+            </div>
+          )}
+        </SettingsCard>
+      </div>
 
-      <SettingsTable
-        name="audit"
-        caption={t('web.settings.audit.caption')}
-        columns={columns}
-        snapshot={snapshot}
-        rowKey={e => e.id}
-        rowLabel={rowLabel}
-        emptyText={t('web.settings.audit.empty')}
-        onLoadMore={() => void list.loadMore()}
-        onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
-      />
+      <SettingsCard
+        icon={ScrollText}
+        id={`${id}-events`}
+        title={<>{t('web.settings.audit.events')}{snapshot.status === 'ready' && <ListCount count={snapshot.items.length} more={snapshot.hasMore} />}</>}
+      >
+        <SettingsTable
+          name="audit"
+          className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2"
+          caption={t('web.settings.audit.caption')}
+          columns={columns}
+          snapshot={snapshot}
+          rowKey={e => e.id}
+          rowLabel={rowLabel}
+          emptyText={<ListEmpty icon={SearchX} title={t('web.settings.audit.empty')} />}
+          onLoadMore={() => void list.loadMore()}
+          onRetry={() => void (snapshot.items.length > 0 ? list.loadMore() : list.load())}
+        />
+      </SettingsCard>
 
       {details && <AuditDetails event={details} actor={actorOf(details)} onClose={() => setDetails(null)} />}
     </SettingsColumn>
@@ -307,42 +324,121 @@ function Field({ label, children }: { label: string; children(props: { id: strin
   )
 }
 
+function OutcomeBadge({ outcome, showIcon = false }: { outcome: AuditEventSummary['outcome']; showIcon?: boolean }) {
+  const { t } = useTranslation()
+  const Icon = outcome === 'success' ? CircleCheck : CircleX
+  const tone = outcome === 'success' ? 'bg-success-tint text-success' : 'bg-destructive-tint text-destructive'
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-audit-outcome={outcome}>
+      {showIcon && <Icon aria-hidden="true" className="size-3.5" />}
+      {t(OUTCOME_KEYS[outcome])}
+    </span>
+  )
+}
+
+function DetailRow({ icon: Icon, label, children, divider }: { icon: LucideIcon; label: string; children: ReactNode; divider?: boolean }) {
+  return (
+    <div className={`grid min-w-0 gap-1 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4 ${divider ? 'mt-1 border-t border-border pt-4' : ''}`}>
+      <dt className="flex items-start gap-2 font-medium text-secondary">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+        {label}
+      </dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere] max-sm:pl-6">{children}</dd>
+    </div>
+  )
+}
+
 /** The details of one event, read only; `details` is shown as the server sent it, as text. */
 function AuditDetails({ event, actor, onClose }: { event: AuditEventSummary; actor: string; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const json = useMemo(() => JSON.stringify(event.details, null, 2), [event.details])
-  const rows: Array<[string, string]> = [
-    [t('web.settings.audit.column.when'), formatShortDateTime(event.occurredAt, locale) ?? event.occurredAt],
-    [t('web.settings.audit.column.actor'), event.actor.id ? `${actor} (${event.actor.type}:${event.actor.id})` : `${actor} (${event.actor.type})`],
-    [t('web.settings.audit.column.action'), event.action],
-    [t('web.settings.audit.column.target'), event.target ? `${event.target.type}:${event.target.id}` : '—'],
-    [t('web.settings.audit.column.outcome'), t(OUTCOME_KEYS[event.outcome])],
-    [t('web.settings.audit.ip'), event.ip ?? '—'],
-    [t('web.settings.audit.userAgent'), event.userAgent ?? '—'],
-    [t('web.settings.audit.requestId'), event.requestId ?? '—'],
-    [t('web.settings.audit.chain'), event.sealed && event.chainSeq !== null ? t('web.settings.audit.sealed', { seq: event.chainSeq }) : t('web.settings.audit.notSealed')],
-  ]
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const jsonLabel = useId()
+
+  useEffect(() => {
+    if (copyState !== 'copied') return
+    const timer = setTimeout(() => setCopyState('idle'), 2500)
+    return () => clearTimeout(timer)
+  }, [copyState])
+
+  async function copyJson() {
+    try {
+      await navigator.clipboard.writeText(json)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+
   return (
     <SettingsDialog
       name="audit-details"
-      wide
-      title={t('web.settings.audit.detailsTitle', { action: event.action })}
+      wide="lg"
+      scrollBody
+      title={
+        <span className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className="grid size-10 place-items-center rounded-lg bg-accent-tint text-accent max-sm:hidden">
+            <ScrollText aria-hidden="true" className="size-5" strokeWidth={1.75} />
+          </span>
+          <span className="mr-auto">{t('web.settings.audit.detailsTitle')}</span>
+          <OutcomeBadge outcome={event.outcome} showIcon />
+        </span>
+      }
       onClose={onClose}
       onSubmit={onClose}
-      actions={<PrimaryButton type="submit" autoFocus>{t('web.settings.audit.close')}</PrimaryButton>}
+      actions={
+        <>
+          <span className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-caption text-secondary">
+            <Link2 aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              <span className="sr-only">{t('web.settings.audit.chain')} </span>
+              {event.sealed && event.chainSeq !== null ? t('web.settings.audit.sealed', { seq: event.chainSeq }) : t('web.settings.audit.notSealed')}
+            </span>
+          </span>
+          <PrimaryButton type="submit" autoFocus className="self-center !px-5">{t('web.settings.audit.close')}</PrimaryButton>
+        </>
+      }
     >
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-label-sm sm:grid-cols-[max-content_1fr]" data-audit-detail-list="">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="font-medium text-foreground/70">{label}</dt>
-            <dd className="min-w-0 break-words">{value}</dd>
-          </div>
-        ))}
+      <dl className="mb-4 flex flex-col gap-3 text-label-sm" data-audit-detail-list="">
+        <DetailRow icon={Zap} label={t('web.settings.audit.column.action')}>
+          <code className="font-mono font-medium text-accent">{event.action}</code>
+        </DetailRow>
+        <DetailRow icon={Clock3} label={t('web.settings.audit.column.when')}>
+          <time dateTime={event.occurredAt}>{formatShortDateTime(event.occurredAt, locale) ?? event.occurredAt}</time>
+        </DetailRow>
+        <DetailRow icon={UserRound} label={t('web.settings.audit.column.actor')}>
+          <span className="font-medium">{actor}</span>
+          <code className="mt-0.5 block font-mono text-caption text-secondary">{event.actor.id ? `${event.actor.type}:${event.actor.id}` : event.actor.type}</code>
+        </DetailRow>
+        <DetailRow icon={Crosshair} label={t('web.settings.audit.column.target')}>
+          <code className="font-mono text-caption">{event.target ? `${event.target.type}:${event.target.id}` : '—'}</code>
+        </DetailRow>
+        <DetailRow divider icon={Hash} label={t('web.settings.audit.requestId')}>
+          <code className="font-mono text-caption">{event.requestId ?? '—'}</code>
+        </DetailRow>
+        <DetailRow icon={Globe} label={t('web.settings.audit.ip')}>
+          <code className="font-mono text-caption">{event.ip ?? '—'}</code>
+        </DetailRow>
+        <DetailRow icon={Monitor} label={t('web.settings.audit.userAgent')}>{event.userAgent ?? '—'}</DetailRow>
       </dl>
-      <div className="flex flex-col gap-1">
-        <p className="text-label-sm font-medium text-foreground/70">{t('web.settings.audit.detailsLabel')}</p>
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-foreground/[0.03] p-2 font-mono text-label-sm" tabIndex={0} data-audit-detail-json="">{json}</pre>
+      <div className="overflow-hidden rounded-lg border border-border bg-sunken">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border bg-raised px-3 py-2">
+          <h3 id={jsonLabel} className="flex items-center gap-2 text-label-sm font-medium">
+            <Braces aria-hidden="true" className="size-4 text-secondary max-[360px]:hidden" />
+            {t('web.settings.audit.detailsLabel')}
+          </h3>
+          <button
+            type="button"
+            onClick={() => void copyJson()}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-caption font-medium text-accent hover:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-[360px]:px-0"
+          >
+            {copyState === 'copied' ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+            <span aria-live="polite">{copyState === 'copied' ? t('web.settings.audit.copied') : t('web.settings.audit.copyJson')}</span>
+          </button>
+        </div>
+        {copyState === 'failed' && <p role="alert" className="px-3 pt-3 text-label-sm text-destructive">{t('web.settings.audit.copyFailed')}</p>}
+        <pre aria-labelledby={jsonLabel} className="whitespace-pre-wrap p-3 font-mono text-caption leading-relaxed [overflow-wrap:anywhere] sm:px-4" data-audit-detail-json="">{json}</pre>
       </div>
     </SettingsDialog>
   )

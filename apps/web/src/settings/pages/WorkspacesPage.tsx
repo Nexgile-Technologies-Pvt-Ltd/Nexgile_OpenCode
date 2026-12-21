@@ -18,9 +18,10 @@
  * Names other people chose are React text, never HTML.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceMemberRole } from '@nexgile/platform-client'
-import { activityTime } from '../../cloud/agents/agents-model'
+import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -31,9 +32,12 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { allMembers } from '../all-members'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListEmpty } from '../components/SettingsList'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
@@ -86,35 +90,52 @@ export default function WorkspacesPage() {
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const [dialog, setDialog] = useState<{ open: Dialog; changes: RowChanges } | null>(null)
   const id = useId()
+  const List = view === 'interactive' ? InteractiveWorkspaces : SpecsAgentWorkspaces
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.workspaces.title')}>{t('web.settings.workspaces.description')}</SettingsPageHeading>
-      {specsAllowed && (
-        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm" data-workspaces-view={view}>
-          <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
-          {(['interactive', 'specs_agent'] as const).map(option => (
-            <label key={option} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`${id}-view`}
-                value={option}
-                checked={view === option}
-                onChange={() => {
-                  setView(option)
-                  setProblem(null)
-                  setNotice(null)
-                }}
-              />
-              {option === 'interactive' ? t('web.settings.workspaces.viewInteractive') : t('web.settings.workspaces.viewSpecsAgent')}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.workspaces.title')}>{t('web.settings.workspaces.description')}</SettingsPageHeading>
+        {canCreateWorkspace(org.role) && (
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>
+            <Plus aria-hidden="true" className="size-4" />
+            {t('cloud.agents.newWorkspace')}
+          </PrimaryButton>
+        )}
+      </div>
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
-      {view === 'interactive' ? (
-        <InteractiveWorkspaces
+      <SettingsCard
+        id="settings-workspaces"
+        title={t('web.settings.workspaces.directory')}
+        icon={Layers}
+        toolbar={specsAllowed && (
+          <fieldset className="flex w-fit max-w-full min-w-0 gap-1 rounded-lg bg-sunken p-1 text-label-sm max-sm:w-full" data-workspaces-view={view}>
+            <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
+            {(['interactive', 'specs_agent'] as const).map(option => (
+              <label key={option} className="relative flex flex-1 cursor-pointer sm:flex-none">
+                <input
+                  type="radio"
+                  className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+                  name={`${id}-view`}
+                  value={option}
+                  checked={view === option}
+                  onChange={() => {
+                    setView(option)
+                    setProblem(null)
+                    setNotice(null)
+                  }}
+                />
+                <span className="flex w-full items-center justify-center gap-2 rounded-md px-3 py-1.5 text-center font-medium text-secondary peer-checked:bg-raised peer-checked:text-accent peer-checked:shadow-lift-1 peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+                  {option === 'interactive' ? <Monitor aria-hidden="true" className="size-4 shrink-0" /> : <Bot aria-hidden="true" className="size-4 shrink-0" />}
+                  {option === 'interactive' ? t('web.settings.workspaces.viewInteractive') : t('web.settings.workspaces.viewSpecsAgent')}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+      >
+        <List
           onProblem={setProblem}
           onOpen={(open, changes) => {
             setProblem(null)
@@ -122,16 +143,7 @@ export default function WorkspacesPage() {
             setDialog({ open, changes })
           }}
         />
-      ) : (
-        <SpecsAgentWorkspaces
-          onProblem={setProblem}
-          onOpen={(open, changes) => {
-            setProblem(null)
-            setNotice(null)
-            setDialog({ open, changes })
-          }}
-        />
-      )}
+      </SettingsCard>
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog
@@ -229,7 +241,7 @@ function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
   }
   return (
     <>
-      <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.specsAgentHelp')}</p>
+      <p className="mb-4 text-label-sm text-secondary">{t('web.settings.workspaces.specsAgentHelp')}</p>
       <WorkspacesTable
         name="specs-agent-workspaces"
         caption={t('web.settings.workspaces.specsAgentCaption', { org: org.name })}
@@ -247,11 +259,15 @@ function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
 
 function StateCell({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
+  const tone = ws.state === 'running' ? 'bg-success-tint text-success' : ws.state === 'failed' ? 'bg-destructive-tint text-destructive' : ws.state === 'stopped' || ws.state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
   const reason = ws.state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(ws.state, ws.stateReason)
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="inline-flex w-fit items-center rounded-full border border-border px-2 py-0.5" data-state={ws.state}>{t(WORKSPACE_STATE_KEYS[ws.state])}</span>
-      {reason && <span className="text-foreground/60">{t(reason)}</span>}
+      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={ws.state}>
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+        {t(WORKSPACE_STATE_KEYS[ws.state])}
+      </span>
+      {reason && <span className="max-w-40 text-caption text-secondary">{t(reason)}</span>}
     </div>
   )
 }
@@ -264,6 +280,15 @@ const CONTROL_KEYS: Record<WorkspaceControl, { label: string; of: string }> = {
   stop: { label: 'cloud.agents.action.stop', of: 'web.settings.workspaces.stopOf' },
   delete: { label: 'cloud.agents.action.delete', of: 'web.settings.workspaces.deleteOf' },
 }
+
+// Stack the metadata and keep every available action visible when six columns would crowd the row.
+const WORKSPACE_LAYOUT = [
+  '[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover xl:[&_td]:py-3 xl:[&_th]:whitespace-nowrap xl:[&_td:last-child]:max-w-80 min-[90rem]:[&_td:last-child]:w-px min-[90rem]:[&_td:last-child]:max-w-none',
+  'max-xl:[&_thead]:sr-only max-xl:[&_tbody_tr]:grid max-xl:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-xl:[&_tbody_tr]:p-3',
+  'max-xl:[&_td]:col-span-full max-xl:[&_td]:px-0 max-xl:[&_td]:py-0.5',
+  'max-xl:[&_td:first-child]:col-span-1 max-xl:[&_td:first-child]:pr-2 max-xl:[&_td:nth-child(4)]:col-start-2 max-xl:[&_td:nth-child(4)]:row-start-1 max-xl:[&_td:nth-child(4)]:max-w-32 max-xl:[&_td:nth-child(4)>div]:items-end max-xl:[&_td:nth-child(4)]:text-right',
+  'max-xl:[&_td:last-child:has(button)]:pt-3',
+].join(' ')
 
 function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
   name: string
@@ -305,24 +330,22 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       header: t('cloud.agents.column.name'),
       cell: ws => (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="break-words font-medium" data-workspace-name="">
+          <span className="[overflow-wrap:anywhere] font-semibold" data-workspace-name="">
             <span {...nameProps(ws.name)} />
             {(ws.myAccess === 'editor' || ws.myAccess === 'viewer') && (
               <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 font-normal">{t(MEMBER_ROLE_KEYS[ws.myAccess])}</span>
             )}
           </span>
-          <span className="text-foreground/60 md:hidden">{t(WORKSPACE_STATE_KEYS[ws.state])}</span>
         </div>
       ),
     },
     {
       key: 'repositories',
       header: t('cloud.agents.column.repositories'),
-      wideOnly: true,
       cell: ws => (
         <ul className="flex flex-col gap-0.5">
           {ws.repositories.map(repo => (
-            <li key={repo.id} className="break-all font-mono">
+            <li key={repo.id} className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">
               <span {...nameProps(repo.fullName)} />
               {repo.removed && <span className="ml-1 font-sans text-foreground/60">{t('cloud.agents.repositoryRemoved')}</span>}
             </li>
@@ -335,27 +358,34 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       header: t('cloud.agents.column.owner'),
       cell: ws => (
         <span data-workspace-owner="">
-          <span {...nameProps(owner(ws))} />
+          <span className="mr-1 text-tertiary xl:hidden">{t('cloud.agents.column.owner')}</span>
+          <span className="[overflow-wrap:anywhere]" {...nameProps(owner(ws))} />
           {ws.owner.left && <span className="ml-1 text-foreground/60">{t('cloud.agents.ownerLeft')}</span>}
         </span>
       ),
     },
-    { key: 'state', header: t('cloud.agents.column.state'), wideOnly: true, cell: ws => <StateCell ws={ws} /> },
+    { key: 'state', header: t('cloud.agents.column.state'), cell: ws => <StateCell ws={ws} /> },
     {
       key: 'lastActive',
       header: t('cloud.agents.column.lastActive'),
-      wideOnly: true,
-      cell: ws => (ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language || 'en') : t('cloud.agents.neverActive')),
+      className: 'text-secondary',
+      cell: ws => (
+        <>
+          <span className="mr-1 text-tertiary xl:hidden">{t('cloud.agents.column.lastActive')}</span>
+          {ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language || 'en') : t('cloud.agents.neverActive')}
+        </>
+      ),
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('cloud.agents.column.actions')}</span>,
       className: 'text-right',
       cell: ws => (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap gap-1.5 empty:hidden xl:justify-end min-[90rem]:flex-nowrap min-[90rem]:whitespace-nowrap">
           {workspaceControls(ws).map(control => (
             <SecondaryButton
               key={control}
+              className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
               disabled={stopping === ws.id}
               aria-label={t(CONTROL_KEYS[control].of, { name: ws.name })}
               data-workspace-control={control}
@@ -375,13 +405,21 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
 
   return (
     <SettingsTable
+      className={WORKSPACE_LAYOUT}
       name={name}
+      filter={{
+        label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
+        match: (ws, text) => {
+          const needle = text.toLowerCase()
+          return [ws.name, owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
+        },
+      }}
       caption={caption}
       columns={columns}
       snapshot={snapshot}
       rowKey={ws => ws.id}
       rowLabel={ws => `${ws.name}, ${t(WORKSPACE_STATE_KEYS[ws.state])}, ${owner(ws)}`}
-      emptyText={emptyText}
+      emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
       onLoadMore={onLoadMore}
       onRetry={onRetry}
     />
@@ -537,7 +575,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                     <div className="flex min-w-0 flex-col">
                       <span className="break-words font-medium">
                         {name}
-                        {self && <span className="font-normal text-foreground/60"> {t('web.settings.members.you')}</span>}
+                        {self && <span className="ml-2 rounded-full bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.settings.members.you')}</span>}
                       </span>
                       {by && <span className="text-foreground/60">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
                     </div>
@@ -580,7 +618,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
               {addable.length === 0 ? (
                 <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.noOneToAdd')}</p>
               ) : (
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-end gap-2 max-sm:flex-col max-sm:items-stretch">
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <label htmlFor={`${id}-person`} className="text-label-sm">{t('web.settings.workspaces.person')}</label>
                     <select

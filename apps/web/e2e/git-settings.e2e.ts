@@ -33,6 +33,13 @@ test('an installation through the fake install flow is listed with its two repos
   const section = installation(page, installed.account)
   await expect(section.getByRole('heading', { level: 2, name: installed.account })).toBeVisible()
   expect(await repositoriesOf(page, installed.account)).toEqual([`${installed.account}/hello-world`, `${installed.account}/specs-demo`].sort())
+  const search = section.getByRole('searchbox', { name: en('web.settings.git.search') })
+  await search.fill(' SPECS-DEMO ')
+  expect(await repositoriesOf(page, installed.account)).toEqual([`${installed.account}/specs-demo`])
+  await search.fill('no-matching-repository')
+  await expect(section).toContainText(en('web.settings.table.noMatch'))
+  await search.clear()
+  await expect(section.locator('[data-repository]')).toHaveCount(2)
   await expect(page.getByRole('button', { name: en('web.settings.git.installAnother') })).toBeVisible()
   await expectNoSeriousViolations(page)
 

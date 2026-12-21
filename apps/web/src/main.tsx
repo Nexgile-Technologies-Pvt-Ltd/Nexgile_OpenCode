@@ -20,6 +20,7 @@ import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
 import { installViewportRoot } from './viewport'
+import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
@@ -41,7 +42,9 @@ installCspReporter({ crash: webCrashReporter })
 
 const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
+const cleanupDialogs = installDialogDismissal()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
+if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))

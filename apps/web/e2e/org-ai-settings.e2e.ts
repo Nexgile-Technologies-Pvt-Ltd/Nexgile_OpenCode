@@ -181,6 +181,30 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await page.setViewportSize(WIDE)
   })
 
+  test('connection fields scroll between fixed actions and title, and only a backdrop click dismisses the dialog', async ({ page, org }) => {
+    await openAiPage(page, org)
+    const trigger = page.locator('[data-ai-control="add"]')
+    const dialog = settingsDialog(page, 'add-ai-connection')
+    const title = dialog.getByRole('heading', { name: en('web.settings.ai.addTitle') })
+    const save = dialog.locator('[data-ai-connection-save]')
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 560 })
+      await trigger.focus()
+      await trigger.click()
+      await expect(field(dialog, 'name')).toBeFocused()
+      await title.click()
+      await expect(dialog).toBeVisible()
+      const body = dialog.getByRole('region')
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight })
+      expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+      await expect(title).toBeInViewport({ ratio: 1 })
+      await expect(save).toBeInViewport({ ratio: 1 })
+      await page.mouse.click(5, 150)
+      await expect(dialog).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+    }
+  })
+
   test('the owner adds a shared connection (the key only as ••••last4), edits it, replaces its key and deletes it after typing its name; axe on the page and each dialog at 1280 and 390 px', async ({ page, org }) => {
     test.setTimeout(240_000)
     await openAiPage(page, org)

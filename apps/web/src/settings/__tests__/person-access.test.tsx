@@ -47,7 +47,7 @@ describe('whose access the agent reads with (BRN-4)', () => {
     const labelled = /<section aria-labelledby="([^"]+)"/.exec(html)?.[1]
     expect(labelled).toBeTruthy()
     expect(html).toContain(`<h2 id="${labelled}"`)
-    expect(textOf(html)).toContain('Whose access the agent reads with')
+    expect(textOf(html)).toContain(words['web.settings.git.personAccess.title'])
   })
 
   test('editors and viewers read the value in words, with who may change it, and get no switch', () => {

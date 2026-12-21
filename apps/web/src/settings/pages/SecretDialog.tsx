@@ -23,6 +23,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsSwitch } from '../components/SettingsSwitch'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { useCountdown } from '../components/use-countdown'
 import { reportSettingsProblem } from '../settings-crash'
@@ -206,17 +207,16 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 : <input {...common} type="password" onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`h-9 font-mono ${INPUT_CLASS} ${border}`} />
             }}
           </Field>
-          <label className="flex items-center gap-2 text-label-sm">
-            <input type="checkbox" role="switch" checked={state.multiline} disabled={busy} onChange={event => dispatch({ type: 'multiline', on: event.target.checked })} data-secret-field="multiline" />
+          {/* Like Cancel, keep the target still until the click completes when blur would insert a field error. */}
+          <label className="flex cursor-pointer items-center gap-2 text-label-sm" onMouseDown={event => event.preventDefault()}>
+            <SettingsSwitch checked={state.multiline} disabled={busy} onChange={event => dispatch({ type: 'multiline', on: event.target.checked })} data-secret-field="multiline" />
             {t('web.settings.secrets.multiline')}
           </label>
 
           {scope.kind === 'org' && (
-            <div className="flex flex-col gap-1">
-              <label className="flex items-center gap-2 text-label-sm">
-                <input
-                  type="checkbox"
-                  role="switch"
+            <div className="flex flex-col gap-1.5 rounded-md border border-border bg-sunken p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-label-sm" onMouseDown={event => event.preventDefault()}>
+                <SettingsSwitch
                   checked={state.share}
                   disabled={busy}
                   aria-describedby={`${id}-share-hint`}

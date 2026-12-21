@@ -11,6 +11,9 @@
  * comes back here). The rules are in `sso-model.ts`.
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowRight, Globe, KeyRound, Plus, ShieldCheck } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
+import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import type { SsoDomain, SsoProvider } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
@@ -19,8 +22,9 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
+import { settingsPath } from '../registry'
 import type { SettingsProblem } from '../settings-errors'
 import {
   activeProviderOf,
@@ -79,6 +83,7 @@ export default function SsoPage() {
     ])
     return { domains: domains.items, providers: providers.items }
   })
+  const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
   const [outcome] = useState(() => testOutcomeFromQuery(window.location.search))
 
   return (
@@ -86,8 +91,23 @@ export default function SsoPage() {
       <SettingsPageHeading title={t('web.sso.title')}>{t('web.sso.description')}</SettingsPageHeading>
       {outcome?.outcome === 'succeeded' && <Notice tone="info">{t('web.sso.testSucceeded')}</Notice>}
       {outcome?.outcome === 'failed' && <Notice>{t(testFailureKey(outcome.reason))}</Notice>}
-      {loaded.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
-      {loaded.state.status === 'error' && <ProblemNotice problem={ssoProblem(loaded.state.error)} />}
+      {loaded.state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}
+      {loadProblem?.key === 'web.sso.planNeeded' ? (
+        <SettingsCard
+          id="settings-sso-plan"
+          icon={ShieldCheck}
+          accent
+          title={t('web.sso.setup')}
+          action={
+            <a className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-label font-medium hover:bg-fill-hover max-sm:w-full" href={settingsPath(org.slug, 'usage')}>
+              {t('web.settings.usageLink')}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </a>
+          }
+        >
+          <p className="text-label-sm text-secondary">{t('web.sso.planNeeded')}</p>
+        </SettingsCard>
+      ) : <ProblemNotice problem={loadProblem} />}
       {loaded.state.status === 'ready' && (
         <>
           <DomainsSection domains={loaded.state.data.domains} onChange={loaded.refresh} />
@@ -122,7 +142,7 @@ function CopyValue({ label, value, name }: { label: string; value: string; name:
         >
           {t('web.sso.copy')}
         </SecondaryButton>
-        <span role="status" className="text-label-sm text-foreground/70">
+        <span role="status" className="text-label-sm text-secondary">
           {state === 'copied' ? t('cloud.common.copied') : state === 'failed' ? t('cloud.common.copyFailed') : ''}
         </span>
       </div>
@@ -170,19 +190,23 @@ function DomainsSection({ domains, onChange }: { domains: SsoDomain[]; onChange(
   }
 
   return (
-    <SettingsSection id="settings-sso-domains" title={t('web.sso.domains.title')}>
-      <p className="text-label-sm text-foreground/70">{t('web.sso.domains.description')}</p>
+    <SettingsCard
+      id="settings-sso-domains"
+      icon={Globe}
+      title={<>{t('web.sso.domains.title')}<ListCount count={domains.length} /></>}
+      subtitle={t('web.sso.domains.description')}
+    >
       {domains.length === 0
-        ? <p className="text-label-sm text-foreground/70">{t('web.sso.domains.none')}</p>
+        ? <p className="text-label-sm text-secondary">{t('web.sso.domains.none')}</p>
         : <ul className="flex flex-col gap-3">{domains.map(d => <DomainRow key={d.id} domain={d} onChange={onChange} />)}</ul>}
-      <form noValidate onSubmit={submit} className="flex flex-col gap-2" data-sso-domain-form="">
+      <form noValidate onSubmit={submit} className="grid items-start gap-3 border-t border-border pt-4 lg:grid-cols-[minmax(0,1fr)_auto]" data-sso-domain-form="">
         <TextField id={`${id}-domain`} label={t('web.sso.domains.addLabel')} hint={t('web.sso.domains.addHint')} value={domain} autoComplete="off" spellCheck={false} onChange={event => setDomain(event.target.value)} />
-        <ProblemNotice problem={add.problem} />
-        <div>
-          <PrimaryButton type="submit" disabled={add.busy || domain.trim() === ''} data-sso-domain-add="">{t('web.sso.domains.add')}</PrimaryButton>
+        <div className="lg:mt-6">
+          <PrimaryButton type="submit" disabled={add.busy || domain.trim() === ''} className="min-h-9 gap-2 max-sm:w-full" data-sso-domain-add=""><Plus aria-hidden="true" className="size-4" />{t('web.sso.domains.add')}</PrimaryButton>
         </div>
+        {add.problem && <div className="col-span-full"><ProblemNotice problem={add.problem} /></div>}
       </form>
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 
@@ -194,14 +218,14 @@ function DomainRow({ domain, onChange }: { domain: SsoDomain; onChange(): void }
   const [removing, setRemoving] = useState(false)
   const params = { orgId: org.orgId, domainId: domain.id }
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-sso-domain={domain.domain} data-state={domain.state}>
+    <li className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4" data-sso-domain={domain.domain} data-state={domain.state}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-label">{domain.domain}</span>
-        <span className="text-label-sm text-foreground/70">{t(DOMAIN_STATE_KEYS[domain.state])}</span>
+        <span className="break-all font-mono text-label font-medium">{domain.domain}</span>
+        <span className="rounded-full bg-raised px-2.5 py-1 text-caption font-medium text-secondary">{t(DOMAIN_STATE_KEYS[domain.state])}</span>
       </div>
       {domain.state !== 'verified' && (
         <>
-          <p className="text-label-sm text-foreground/70">{t('web.sso.domains.recordHint')}</p>
+          <p className="text-label-sm text-secondary">{t('web.sso.domains.recordHint')}</p>
           <CopyValue label={t('web.sso.domains.recordName')} value={domain.record.name} name="record-name" />
           <CopyValue label={t('web.sso.domains.recordValue')} value={domain.record.value} name="record-value" />
         </>
@@ -247,9 +271,13 @@ function ProvidersSection({ providers, onChange }: { providers: SsoProvider[]; o
   const [adding, setAdding] = useState(false)
   const active = activeProviderOf(providers)
   return (
-    <SettingsSection id="settings-sso-providers" title={t('web.sso.providers.title')}>
-      <p className="text-label-sm text-foreground/70">{t('web.sso.providers.description')}</p>
-      {providers.length === 0 && <p className="text-label-sm text-foreground/70">{t('web.sso.providers.none')}</p>}
+    <SettingsCard
+      id="settings-sso-providers"
+      icon={KeyRound}
+      title={<>{t('web.sso.providers.title')}<ListCount count={providers.length} /></>}
+      subtitle={t('web.sso.providers.description')}
+    >
+      {providers.length === 0 && <p className="text-label-sm text-secondary">{t('web.sso.providers.none')}</p>}
       {providers.length > 0 && (
         <ul className="flex flex-col gap-3">
           {providers.map(p => <ProviderRow key={p.id} provider={p} otherActive={!!active && active.id !== p.id} onChange={onChange} />)}
@@ -257,8 +285,8 @@ function ProvidersSection({ providers, onChange }: { providers: SsoProvider[]; o
       )}
       {adding
         ? <ProviderForm onDone={() => { setAdding(false); onChange() }} onCancel={() => setAdding(false)} />
-        : <div><SecondaryButton onClick={() => setAdding(true)} data-sso-provider-new="">{t('web.sso.providers.add')}</SecondaryButton></div>}
-    </SettingsSection>
+        : <div><PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setAdding(true)} data-sso-provider-new=""><Plus aria-hidden="true" className="size-4" />{t('web.sso.providers.add')}</PrimaryButton></div>}
+    </SettingsCard>
   )
 }
 
@@ -280,25 +308,25 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-sso-provider={provider.id} data-state={provider.state}>
+    <li className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4" data-sso-provider={provider.id} data-state={provider.state}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-label font-medium">{provider.displayName}</span>
-        <span className="text-label-sm text-foreground/70">
+        <span className="text-label-sm text-secondary">
           {t(KIND_KEYS[provider.kind])} · {t(PROVIDER_STATE_KEYS[provider.state])}
         </span>
       </div>
       {provider.oidc && (
         <>
-          <p className="break-all text-label-sm text-foreground/70">{t('web.sso.providers.issuer', { issuer: provider.oidc.issuer })}</p>
+          <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.issuer', { issuer: provider.oidc.issuer })}</p>
           <CopyValue label={t('web.sso.providers.redirectUri')} value={provider.oidc.redirectUri} name="redirect-uri" />
         </>
       )}
       {provider.saml && (
         <>
-          <p className="break-all text-label-sm text-foreground/70">{t('web.sso.providers.idpEntityId', { entityId: provider.saml.idpEntityId })}</p>
+          <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.idpEntityId', { entityId: provider.saml.idpEntityId })}</p>
           <CopyValue label={t('web.sso.providers.metadataUrl')} value={provider.saml.metadataUrl} name="metadata-url" />
           <CopyValue label={t('web.sso.providers.acsUrl')} value={provider.saml.acsUrl} name="acs-url" />
-          <ul className="flex flex-col gap-0.5 text-label-sm text-foreground/70">
+          <ul className="flex flex-col gap-0.5 text-label-sm text-secondary">
             {provider.saml.certificates.map(c => (
               <li key={c.fingerprint} className="break-all">{t('web.sso.providers.certificate', { fingerprint: c.fingerprint, notAfter: c.notAfter.slice(0, 10) })}</li>
             ))}
@@ -313,7 +341,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
       {provider.lastTest && Object.keys(provider.lastTest.attributes).length > 0 && (
         <div className="flex flex-col gap-1" data-sso-test-attributes="">
           <p className="text-label-sm font-medium">{t('web.sso.providers.attributes')}</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label-sm text-foreground/70">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label-sm text-secondary">
             {Object.entries(provider.lastTest.attributes).map(([name, value]) => (
               <div key={name} className="contents">
                 <dt className="font-mono">{name}</dt>
@@ -389,12 +417,12 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3 rounded-md border border-border p-3" data-sso-provider-form="">
+    <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-sunken p-4 [&_input]:min-w-0" data-sso-provider-form="">
       <fieldset className="flex flex-wrap gap-4">
         <legend className="mb-1 text-label-sm font-medium">{t('web.sso.providers.form.kind')}</legend>
         {(['oidc', 'saml'] as const).map(kind => (
           <label key={kind} className="flex items-center gap-2 text-label-sm">
-            <input type="radio" name={`${id}-kind`} value={kind} checked={draft.kind === kind} onChange={() => set({ kind })} />
+            <input className="accent-accent-solid" type="radio" name={`${id}-kind`} value={kind} checked={draft.kind === kind} onChange={() => set({ kind })} />
             {t(KIND_KEYS[kind])}
           </label>
         ))}
@@ -402,11 +430,11 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
       {errors.summary}
       <TextField id={`${id}-name`} label={t('web.sso.providers.form.displayName')} value={draft.displayName} maxLength={80} error={fault('displayName')} onChange={e => set({ displayName: e.target.value })} />
       {draft.kind === 'oidc' ? (
-        <>
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2 [&>div:first-child]:col-span-full [&>div]:min-w-0">
           <TextField id={`${id}-issuer`} label={t('web.sso.providers.form.issuer')} hint={t('web.sso.providers.form.issuerHint')} value={draft.oidcIssuer} spellCheck={false} autoComplete="off" error={fault('oidcIssuer')} onChange={e => set({ oidcIssuer: e.target.value })} />
           <TextField id={`${id}-client`} label={t('web.sso.providers.form.clientId')} value={draft.oidcClientId} spellCheck={false} autoComplete="off" error={fault('oidcClientId')} onChange={e => set({ oidcClientId: e.target.value })} />
           <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} autoComplete="off" error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
-        </>
+        </div>
       ) : (
         <SamlMetadataField id={`${id}-metadata`} value={draft.samlMetadataXml} error={fault('samlMetadataXml')} onChange={samlMetadataXml => set({ samlMetadataXml })} />
       )}
@@ -425,7 +453,7 @@ function SamlMetadataField({ id, value, error, onChange }: { id: string; value: 
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{t('web.sso.providers.form.metadata')}</label>
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('web.sso.providers.form.metadataHint')}</p>
+      <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.sso.providers.form.metadataHint')}</p>
       <textarea
         id={id}
         rows={8}
@@ -491,14 +519,18 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
   }
 
   return (
-    <SettingsSection id="settings-sso-enforcement" title={t('web.sso.enforcement.title')}>
-      <p className="text-label-sm text-foreground/70">{t('web.sso.enforcement.description')}</p>
+    <SettingsCard
+      id="settings-sso-enforcement"
+      icon={ShieldCheck}
+      title={t('web.sso.enforcement.title')}
+      subtitle={t('web.sso.enforcement.description')}
+    >
       <Explanation>{t('web.sso.enforcement.breakGlass')}</Explanation>
-      {!active && <p className="text-label-sm text-foreground/70">{t('web.sso.enforcement.needsActive')}</p>}
+      {!active && <p className="text-label-sm text-secondary">{t('web.sso.enforcement.needsActive')}</p>}
       {active && (
         <div className="flex flex-col gap-2" data-sso-enforcement={active.enforced ? 'on' : 'off'}>
           <p className="text-label font-medium">{t(active.enforced ? 'web.sso.enforcement.on' : 'web.sso.enforcement.off', { name: active.displayName })}</p>
-          {!active.enforced && blocker === 'no_verified_domain' && <p className="text-label-sm text-foreground/70">{t('web.sso.conflict.no_verified_domain')}</p>}
+          {!active.enforced && blocker === 'no_verified_domain' && <p className="text-label-sm text-secondary">{t('web.sso.conflict.no_verified_domain')}</p>}
           <div>
             {active.enforced
               ? <SecondaryButton disabled={write.busy} onClick={() => void write.run(() => patch({ enforced: false }), onChange)} data-sso-enforce="off">{t('web.sso.enforcement.turnOff')}</SecondaryButton>
@@ -509,10 +541,10 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
       {active && (
         <form noValidate onSubmit={save} className="flex flex-col gap-3" data-sso-settings-form="">
           <label className="flex items-center gap-2 text-label-sm">
-            <input type="checkbox" checked={jit} onChange={e => { setJit(e.target.checked); setSaved(false) }} />
+            <input className="size-4 accent-accent-solid" type="checkbox" checked={jit} onChange={e => { setJit(e.target.checked); setSaved(false) }} />
             {t('web.sso.jit.label')}
           </label>
-          <p className="text-label-sm text-foreground/70">{t('web.sso.jit.hint')}</p>
+          <p className="text-label-sm text-secondary">{t('web.sso.jit.hint')}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.sso.jit.defaultRole')}</label>
             <select id={`${id}-role`} value={role} onChange={e => { setRole(e.target.value as 'editor' | 'viewer'); setSaved(false) }} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
@@ -552,10 +584,10 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
           }}
         />
       )}
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 
 function Explanation({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-sso-break-glass="">{children}</p>
+  return <p className="rounded-md border border-border bg-sunken px-4 py-3 text-label-sm leading-relaxed" data-sso-break-glass="">{children}</p>
 }

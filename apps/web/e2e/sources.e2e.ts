@@ -679,6 +679,13 @@ test.describe('Settings > Network access', () => {
     await expect(faults(page)).toHaveAttribute('data-line', String(EGRESS_MAX_HOSTS + 1))
     await expect(save(page)).toBeDisabled()
 
+    // Discard clears invalid entries and returns focus without submitting the form.
+    await page.getByRole('button', { name: en('web.settings.general.discard') }).click()
+    await expect(hostsBox(page)).toHaveValue('old.example.com')
+    await expect(hostsBox(page)).toBeFocused()
+    await expect(faults(page)).toHaveCount(0)
+    await expect(save(page)).toBeDisabled()
+
     // Back to the saved list: nothing to save
     await hostsBox(page).fill('old.example.com\n')
     await expect(faults(page)).toHaveCount(0)

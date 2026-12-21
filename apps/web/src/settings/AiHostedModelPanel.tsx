@@ -6,6 +6,9 @@
  * policy's default connection changed, since a default connection always comes first.
  */
 import { useEffect, useId, useState } from 'react'
+import { Sparkles } from 'lucide-react'
+import { SettingsCard } from './components/SettingsCard'
+import { SettingsSwitch } from './components/SettingsSwitch'
 import { useTranslation } from 'react-i18next'
 import type { AiHostedModel } from '@nexgile/platform-client'
 import { formatMoney } from '../format'
@@ -13,7 +16,6 @@ import { Notice, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { ProblemNotice } from './components/ProblemNotice'
-import { SettingsSection } from './components/SettingsPageHeading'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -53,18 +55,16 @@ export function HostedModelView({ model, busy, notice, problem, onToggle }: Host
   const status = hostedModelStatus(model)
   const models = model.models.join(', ')
   return (
-    <SettingsSection id="settings-ai-hosted" title={t('web.settings.ai.hostedTitle')}>
-      <p id={`${id}-help`} className="max-w-3xl text-label-sm text-foreground/70">
+    <SettingsCard icon={Sparkles} id="settings-ai-hosted" title={t('web.settings.ai.hostedTitle')}>
+      <p id={`${id}-help`} className="text-label-sm leading-relaxed text-secondary">
         {t('web.settings.ai.hostedHelp', { cost: formatUsd(model.dailyCostUsd, i18n.language || 'en') })}
       </p>
-      <p className="text-label-sm" data-ai-hosted-state={status} role="status">
+      <p className="w-fit max-w-full break-words rounded-md bg-sunken px-3 py-2 text-label-sm font-medium" data-ai-hosted-state={status} role="status">
         {t(STATUS_KEYS[status], { models })}
       </p>
       {model.canChange ? (
-        <label className="flex items-center gap-2 text-label-sm">
-          <input
-            type="checkbox"
-            role="switch"
+        <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+          <SettingsSwitch
             checked={model.enabled}
             disabled={busy}
             aria-describedby={`${id}-help`}
@@ -79,7 +79,7 @@ export function HostedModelView({ model, busy, notice, problem, onToggle }: Host
       {busy && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.ai.hostedSaving')}</p>}
       {notice && <Notice tone="info">{notice}</Notice>}
       {problem && <ProblemNotice problem={problem} />}
-    </SettingsSection>
+    </SettingsCard>
   )
 }
 

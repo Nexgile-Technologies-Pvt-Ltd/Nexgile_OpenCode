@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, LogOut, Mail, MailOpen, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, LogOut, Mail, MailOpen, UserMinus, UserPlus, Users } from 'lucide-react'
 import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
+import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
@@ -45,10 +46,6 @@ const ROLE_TONES: Record<OrgRole, string> = {
   admin: 'bg-info-tint text-info',
   editor: 'bg-success-tint text-success',
   viewer: 'bg-fill-selected text-secondary',
-}
-
-function ListCount({ count, more }: { count: number; more: boolean }) {
-  return <span className="ml-2 inline-flex rounded-full bg-fill-selected px-2 py-0.5 text-caption font-medium tabular-nums text-secondary">{count}{more && '+'}</span>
 }
 
 // Keep native table navigation and stack each row's controls below the identity on small screens.
@@ -274,19 +271,7 @@ export default function MembersPage() {
         title={<>{t('web.settings.members.directory')}{members.status === 'ready' && <ListCount count={filtered.length} more={members.hasMore && !needle && !roleFilter} />}</>}
         toolbar={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex min-w-0 flex-1 items-center max-sm:basis-full lg:w-64 lg:flex-none">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-tertiary" />
-              <input
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="h-9 w-full min-w-0 rounded-md border border-border bg-background pl-9 pr-3 text-label-sm placeholder:text-tertiary"
-              />
-            </div>
+            <ListSearch label={searchLabel} value={query} onChange={setQuery} />
             <select
               aria-label={t('web.settings.members.filterRole')}
               value={roleFilter}
@@ -328,12 +313,7 @@ export default function MembersPage() {
               snapshot={{ ...invitations, items: sortInvitations(invitations.items) }}
               rowKey={i => i.id}
               rowLabel={i => `${i.email}, ${roleLabel(i.role)}`}
-              emptyText={
-                <span className="flex flex-col items-center gap-2 rounded-md border border-dashed border-strong bg-sunken px-4 py-6 text-center">
-                  <MailOpen className="size-6 text-tertiary" aria-hidden="true" strokeWidth={1.5} />
-                  <span className="font-medium text-foreground">{t('web.settings.invitations.empty')}</span>
-                </span>
-              }
+              emptyText={<ListEmpty icon={MailOpen} title={t('web.settings.invitations.empty')} />}
               onLoadMore={() => void invitationList.loadMore()}
               onRetry={() => void (invitations.status === 'error' ? invitationList.load() : invitationList.loadMore())}
             />

@@ -15,6 +15,8 @@
  *   up to 30 s until it shows the change.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowUpRight, CreditCard, Layers } from 'lucide-react'
+import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import type { BillingPlanList } from '@nexgile/platform-client'
 import type { z } from 'zod'
@@ -24,7 +26,7 @@ import { platform } from '../../shell/platform'
 import { followBillingRedirect } from '../billing-redirect'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
-import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
 import { formatDate } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
@@ -151,9 +153,9 @@ export default function BillingPage() {
 
       {view && (
         <>
-          <SettingsSection id={`${id}-subscription`} title={t('web.settings.billing.subscription')}>
+          <SettingsCard icon={CreditCard} id={`${id}-subscription`} title={t('web.settings.billing.subscription')}>
             {disabled && (
-              <p className="text-label-sm" data-billing-disabled="">{t(BILLING_DISABLED_KEY)}</p>
+              <p className="rounded-md bg-sunken px-4 py-3 text-label-sm text-secondary" data-billing-disabled="">{t(BILLING_DISABLED_KEY)}</p>
             )}
             {view.status === 'past_due' && !disabled && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-billing-past-due="">
@@ -161,9 +163,9 @@ export default function BillingPage() {
                 <SecondaryButton onClick={() => void go('portal')} aria-disabled={busy !== null}>{t('web.settings.billing.updatePayment')}</SecondaryButton>
               </div>
             )}
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-label-sm sm:grid-cols-2" data-billing-view="">
+            <dl className="grid gap-3 text-label-sm sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]" data-billing-view="">
               <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{view.plan.name}</span></Row>
-              <Row label={t('web.settings.billing.statusLabel')}><span data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
+              <Row label={t('web.settings.billing.statusLabel')}><span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${view.status === 'past_due' ? 'bg-destructive-tint text-destructive' : view.status === 'active' ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`} data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
               {view.currentPeriodEnd && (
                 <Row label={t(view.cancelAtPeriodEnd ? 'web.settings.billing.endsOn' : 'web.settings.billing.renewsOn')}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
               )}
@@ -172,26 +174,27 @@ export default function BillingPage() {
             {view.cancelAtPeriodEnd && <p className="text-label-sm text-foreground/80" data-billing-cancels="">{t('web.settings.billing.cancelsAtPeriodEnd')}</p>}
             {!disabled && (
               <div className="flex flex-wrap gap-2">
-                <PrimaryButton ref={manage} onClick={() => void go('portal')} aria-disabled={busy !== null} data-billing-manage="">
+                <PrimaryButton ref={manage} onClick={() => void go('portal')} aria-disabled={busy !== null} className="min-h-9 gap-2 max-sm:w-full" data-billing-manage="">
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
                   {busy === 'portal' ? t('web.settings.billing.opening') : t('web.settings.billing.manage')}
                 </PrimaryButton>
               </div>
             )}
             <ProblemNotice problem={problem && !problem.disabled ? problem : null} />
             {!disabled && <BillingEmail view={view} onSaved={email => billing.set({ ...view, billingEmail: email })} />}
-          </SettingsSection>
+          </SettingsCard>
 
-          <SettingsSection id={`${id}-plans`} title={t('web.settings.billing.choosePlan')}>
+          <SettingsCard icon={Layers} id={`${id}-plans`} title={t('web.settings.billing.choosePlan')}>
             {plans.state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
             {plans.state.status === 'error' && <LoadFailed error={plans.state.error} onRetry={plans.reload} name="billing-plans" />}
             {plans.state.status === 'ready' && (
-              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-billing-plans="">
+              <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]" data-billing-plans="">
                 {plans.state.data.items.map(plan => (
                   <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && plan.purchasable && !plan.current && !hidden.has(plan.id)} busy={busy} onChoose={() => void go('checkout', plan.id)} />
                 ))}
               </ul>
             )}
-          </SettingsSection>
+          </SettingsCard>
         </>
       )}
     </SettingsColumn>
@@ -200,9 +203,9 @@ export default function BillingPage() {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 border-b border-border/50 py-1">
+    <div className="flex min-w-0 flex-col gap-1.5 rounded-md bg-sunken px-4 py-3">
       <dt className="text-foreground/70">{label}</dt>
-      <dd className="text-right font-medium">{children}</dd>
+      <dd className="break-words text-label font-semibold">{children}</dd>
     </div>
   )
 }
@@ -212,24 +215,24 @@ function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale
   const org = useCurrentOrg()
   const price = plan.displayPrice ? formatPrice(plan.displayPrice, locale) : null
   return (
-    <li className={`flex flex-col gap-2 rounded-md border p-4 ${plan.current ? 'border-accent' : 'border-border'}`} data-billing-plan-card={plan.id}>
-      <div className="flex items-baseline justify-between gap-2">
+    <li className={`flex min-w-0 flex-col gap-4 rounded-lg border p-5 ${plan.current ? 'border-accent/50 bg-accent-tint' : 'border-border bg-background'}`} data-billing-plan-card={plan.id}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-label font-semibold">{plan.name}</h3>
-        {plan.current && <span className="rounded bg-accent/10 px-1.5 text-label-sm text-foreground" data-billing-current="">{t('web.settings.billing.currentPlan')}</span>}
+        {plan.current && <span className="rounded-full bg-raised px-2.5 py-1 text-caption font-medium text-accent" data-billing-current="">{t('web.settings.billing.currentPlan')}</span>}
       </div>
-      <p className="text-label-sm" data-billing-price="">
+      <p className={price ? 'text-label-lg font-semibold tabular-nums' : 'text-label-sm text-secondary'} data-billing-price="">
         {price && plan.displayPrice ? t(plan.displayPrice.interval === 'year' ? 'web.settings.billing.pricePerYear' : 'web.settings.billing.pricePerMonth', { price }) : t('web.settings.billing.noPrice')}
       </p>
-      <dl className="flex flex-col gap-0.5 text-label-sm text-foreground/80">
+      <dl className="flex flex-col gap-2 border-t border-border pt-4 text-label-sm text-secondary">
         {CARD_LIMITS.filter(key => Object.hasOwn(plan.limits, key) && shownInSpace(key, org.personal)).map(key => (
           <div key={key} className="flex justify-between gap-2">
             <dt>{t(LIMIT_KEYS[key]!)}</dt>
-            <dd className="tabular-nums">{formatLimitValue(key, plan.limits[key] ?? null, locale) ?? t('web.settings.usage.noLimit')}</dd>
+            <dd className="text-right font-medium tabular-nums text-foreground">{formatLimitValue(key, plan.limits[key] ?? null, locale) ?? t('web.settings.usage.noLimit')}</dd>
           </div>
         ))}
       </dl>
       {canBuy && (
-        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="self-start" aria-label={t('web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
+        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="mt-auto min-h-9" aria-label={t('web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
           {busy === plan.id ? t('web.settings.billing.opening') : t('web.settings.billing.choose')}
         </PrimaryButton>
       )}
@@ -266,7 +269,7 @@ function BillingEmail({ view, onSaved }: { view: BillingViewData; onSaved(email:
   }
 
   return (
-    <form noValidate onSubmit={event => void save(event)} className="flex flex-col gap-2 sm:max-w-md" data-billing-email-form="">
+    <form noValidate onSubmit={event => void save(event)} className="grid min-w-0 items-start gap-3 border-t border-border pt-4 lg:grid-cols-[minmax(0,1fr)_auto] [&_input]:min-w-0" data-billing-email-form="">
       <TextField
         id={`${id}-email`}
         type="email"
@@ -281,8 +284,8 @@ function BillingEmail({ view, onSaved }: { view: BillingViewData; onSaved(email:
         }}
         error={problem?.key === 'web.settings.billing.emailInvalid' ? t(problem.key) : null}
       />
-      <div className="flex items-center gap-3">
-        <SecondaryButton type="submit" aria-disabled={saving || !changed} data-billing-email-save="">{saving ? t('web.settings.billing.emailSaving') : t('web.settings.billing.emailSave')}</SecondaryButton>
+      <div className="flex flex-wrap items-center gap-3 lg:mt-6">
+        <SecondaryButton type="submit" className="min-h-9 max-sm:w-full" aria-disabled={saving || !changed} data-billing-email-save="">{saving ? t('web.settings.billing.emailSaving') : t('web.settings.billing.emailSave')}</SecondaryButton>
         <span role="status" className="text-label-sm text-foreground/70">{saved ? t('web.settings.billing.emailSaved') : ''}</span>
       </div>
       <ProblemNotice problem={problem && problem.key !== 'web.settings.billing.emailInvalid' ? problem : null} />

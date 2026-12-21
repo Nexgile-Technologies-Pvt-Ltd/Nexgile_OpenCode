@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 interface SettingsCardProps {
   id: string
   title: ReactNode
+  subtitle?: ReactNode
   icon: LucideIcon
   children: ReactNode
   action?: ReactNode
@@ -14,7 +15,7 @@ interface SettingsCardProps {
 }
 
 /** An action sits beside its description on wide screens, or below it on narrow screens. */
-export function SettingsCard({ id, title, icon: Icon, children, action, toolbar, footer, danger, accent = !action }: SettingsCardProps) {
+export function SettingsCard({ id, title, subtitle, icon: Icon, children, action, toolbar, footer, danger, accent = !action }: SettingsCardProps) {
   const tone = danger ? 'bg-destructive-tint text-destructive' : accent ? 'bg-accent-tint text-accent' : 'bg-sunken text-secondary'
   return (
     <section aria-labelledby={id} className={`min-w-0 rounded-lg border bg-raised shadow-lift-1 ${danger ? 'border-destructive/40' : 'border-border'}`}>
@@ -24,10 +25,11 @@ export function SettingsCard({ id, title, icon: Icon, children, action, toolbar,
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={id} className={`text-label-lg font-semibold ${danger ? 'text-destructive' : ''}`}>{title}</h2>
+          {subtitle && <div className="text-label-sm text-secondary">{subtitle}</div>}
           {action && children}
         </div>
         {toolbar && <div className="col-span-full min-w-0 lg:col-span-1">{toolbar}</div>}
-        {action ? <div className="col-span-full lg:col-span-1 lg:ml-4">{action}</div> : <div className="col-span-full min-w-0">{children}</div>}
+        {action ? <div className="col-span-full lg:col-span-1 lg:ml-4">{action}</div> : <div className="col-span-full flex min-w-0 flex-col gap-4">{children}</div>}
       </div>
       {footer && <div className="rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:px-6">{footer}</div>}
     </section>

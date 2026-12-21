@@ -2,7 +2,7 @@
  * The settings pages' table (WEB-07 step 1): a caption and column headers, "Load more" for the next page of a cursor
  * list, a loading, an empty and an error state with Retry, and rows the keyboard moves through (Arrow Up and Down,
  * Home and End move the focus from row to row; Tab reaches the row's own controls). An optional filter narrows the
- * rows shown as the person types (Secrets' name filter).
+ * rows shown as the person types (workspace and repository searches).
  *
  * A row renders again only when its item, its place, its focus, the columns or `rowLabel` change, so "Load more"
  * renders the new page's rows only where the page keeps `columns` and `rowLabel` the same between renders
@@ -15,6 +15,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { ListSearch } from './SettingsList'
 import { settingsProblem } from '../settings-errors'
 import type { PagedListSnapshot } from './paged-list'
 
@@ -41,6 +42,7 @@ export interface SettingsTableProps<T> {
   filter?: { label: string; match(row: T, text: string): boolean }
   /** `data-settings-table` value, for the tests. */
   name?: string
+  className?: string
 }
 
 /** The row index the key moves the focus to, or null for another key. */
@@ -60,7 +62,7 @@ export function rowFocusTarget(key: string, index: number, count: number): numbe
   }
 }
 
-export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel, emptyText, onLoadMore, onRetry, filter, name }: SettingsTableProps<T>) {
+export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel, emptyText, onLoadMore, onRetry, filter, name, className = '' }: SettingsTableProps<T>) {
   const { t } = useTranslation()
   const id = useId()
   const [text, setText] = useState('')
@@ -110,20 +112,9 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
   }, [])
 
   return (
-    <div className="flex flex-col gap-2" data-settings-table={name}>
+    <div className={`flex min-w-0 flex-col ${filter ? 'gap-3' : 'gap-2'} ${className}`} data-settings-table={name}>
       {filter && snapshot.status === 'ready' && snapshot.items.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{filter.label}</label>
-          <input
-            id={`${id}-filter`}
-            type="search"
-            value={text}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={event => setText(event.target.value)}
-            className="h-9 max-w-xs rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </div>
+        <ListSearch label={filter.label} value={text} onChange={setText} />
       )}
       {snapshot.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
       {snapshot.status === 'error' && problem && !problem.silent && (
