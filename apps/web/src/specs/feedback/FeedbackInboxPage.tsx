@@ -25,6 +25,9 @@ import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { MessageSquareText } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
@@ -91,7 +94,7 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
+    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:min-h-11 [&_select]:max-w-full [&_select]:rounded-lg" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
       <div className="flex min-w-48 flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.feedback.filters.search')}</label>
         <input
@@ -101,7 +104,7 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
           maxLength={200}
           placeholder={t('specs.feedback.filters.searchHint')}
           onChange={(event) => onFilters({ ...filters, query: event.target.value })}
-          className="h-8 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={SPECS_FIELD}
           data-feedback-search=""
         />
       </div>
@@ -184,11 +187,11 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       ) : list.status === 'error' && list.items.length === 0 ? (
         <FeedbackProblemNotice problem={list.problem} onRetry={props.onRetry} />
       ) : list.items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-feedback-empty="">
-          {hasFilters(filters) ? t('specs.feedback.inbox.noMatch') : t('specs.feedback.inbox.empty')}
-        </p>
+        <ProjectEmpty icon={MessageSquareText} data-feedback-empty="">
+          <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.feedback.inbox.noMatch') : t('specs.feedback.inbox.empty')}</p>
+        </ProjectEmpty>
       ) : (
-        <div className="overflow-x-auto">
+        <div className={`${SPECS_PANEL} overflow-x-auto p-3`}>
           <table className="w-full min-w-[40rem] border-collapse text-left text-label-sm" data-feedback-table="">
             <caption className="sr-only">{t('specs.feedback.inbox.caption')}</caption>
             <thead>

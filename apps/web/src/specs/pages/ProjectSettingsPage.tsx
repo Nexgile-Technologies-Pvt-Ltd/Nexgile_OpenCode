@@ -35,6 +35,7 @@ import { navigateShell } from '../../shell/router'
 import { MembersSettings } from '../components/MembersTable'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
@@ -97,16 +98,16 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="settings">
-      <div className="flex flex-col gap-6 md:flex-row" data-project-settings={tab}>
-        <nav aria-label={t('specs.project.settings.label')} className="md:w-48 md:shrink-0">
-          <ul className="flex flex-wrap gap-1 md:flex-col">
+      <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
+        <nav aria-label={t('specs.project.settings.label')} className="overflow-x-auto rounded-xl border border-border bg-sunken p-1.5 [scrollbar-width:thin] md:w-52 md:shrink-0">
+          <ul className="flex w-max min-w-full gap-1 md:w-full md:flex-col">
             {tabs.map(item => (
               <li key={item}>
                 <ShellLink
                   href={projectSettingsPath(org.slug, project.key, item)}
                   aria-current={item === tab ? 'page' : undefined}
                   data-settings-tab={item}
-                  className={`block rounded-md px-3 py-1.5 text-label no-underline ${item === tab ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
+                  className={`block rounded-lg px-3 py-2 text-label-sm font-medium whitespace-nowrap no-underline focus-visible:ring-inset ${item === tab ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                 >
                   {t(SETTINGS_TAB_KEYS[item])}
                 </ShellLink>
@@ -114,7 +115,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
             ))}
           </ul>
         </nav>
-        <div className="min-w-0 flex-1">
+        <div className={`${SPECS_PANEL} min-w-0 flex-1 p-4 sm:p-6`}>
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
           {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}

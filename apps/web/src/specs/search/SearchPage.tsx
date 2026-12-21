@@ -11,13 +11,14 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
+import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTodo, MessageSquareText, Search, SearchX, X } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
@@ -26,6 +27,7 @@ import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
 export interface SearchPageViewProps {
+  orgSlug: string
   value: string
   state: SpecsSearchState
   onChange(value: string): void
@@ -36,17 +38,19 @@ export interface SearchPageViewProps {
   testsOn?: boolean
 }
 
-const CHIP = 'inline-flex h-7 items-center gap-1 rounded-full border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
+const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical }
 
 function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
   const place = resultPlace(result)
   return (
-    <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-search-result={result.objectType}>
+    <li className="flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <a
           href={result.url}
-          className="min-w-0 break-words rounded-sm text-label-lg font-semibold underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-w-0 rounded-sm text-label-lg font-semibold wrap-anywhere underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={event => {
             if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
             event.preventDefault()
@@ -58,13 +62,14 @@ function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(resu
         </a>
         <KeyBadge projectKey={result.projectKey} />
         {result.objectType === 'comment' && result.anchor.resolved && (
-          <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm" data-search-resolved="">
+          <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-caption wrap-anywhere text-muted-foreground" data-search-resolved="">
+            <Check aria-hidden="true" className="size-3 shrink-0" />
             {t('specs.search.result.resolved')}
           </span>
         )}
       </div>
       {place && result.objectType !== 'comment' && (
-        <p className="min-w-0 break-words text-label-sm text-foreground/70 [overflow-wrap:anywhere]" data-search-place="">
+        <p className="min-w-0 text-label-sm wrap-anywhere text-muted-foreground" data-search-place="">
           {result.specSlug ? `${result.specSlug} · ${place}` : place}
         </p>
       )}
@@ -85,9 +90,8 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry, testsOn = true }: SearchPageViewProps) {
+export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, testsOn = true }: SearchPageViewProps) {
   const { t } = useTranslation()
-  const heading = usePageHeadingFocus()
   const query = searchableQuery(value)
   const present = queryFilters(value)
   const chips = withoutTests(FILTER_CHIPS, testsOn)
@@ -95,100 +99,130 @@ export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
   const count = state.items.length
+  const done = state.status === 'done'
   const loading = state.status === 'loading' && count === 0
+  const showEmpty = query === '' || (done && count === 0)
+  const EmptyIcon = query === '' ? Search : SearchX
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-search-page="">
-      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">
-        {t('specs.search.page.title')}
-      </h1>
+    <SpecsScreen orgSlug={orgSlug} title={t('specs.search.page.title')} data-search-page="">
       <form
         role="search"
         aria-label={t('specs.search.box.label')}
-        className="flex flex-col gap-3"
+        className={SPECS_PANEL}
         onSubmit={event => {
           event.preventDefault()
         }}
       >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 p-4 sm:p-5">
           <label htmlFor="specs-search-page-input" className="text-label-sm font-medium">
             {t('specs.search.page.label')}
           </label>
-          <input
-            id="specs-search-page-input"
-            type="search"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={800}
-            value={value}
-            onChange={event => onChange(event.target.value)}
-            aria-describedby="specs-search-page-help"
-            className="h-9 w-full rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-search-page-input=""
-          />
-          <p id="specs-search-page-help" className="text-label-sm text-foreground/70">
-            {t('specs.search.page.help')}{' '}
-            {withoutTests(FILTER_SYNTAX, testsOn).map((word, index) => (
-              <span key={word}>
-                {index > 0 && ' '}
-                <code className="whitespace-nowrap rounded bg-foreground/[0.06] px-1 font-mono">{word}</code>
-              </span>
-            ))}
-          </p>
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              id="specs-search-page-input"
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={800}
+              value={value}
+              onChange={event => onChange(event.target.value)}
+              aria-describedby="specs-search-page-help"
+              className={`${SPECS_FIELD} ps-10`}
+              data-search-page-input=""
+            />
+          </div>
         </div>
-        <div role="group" aria-label={t('specs.search.filters.label')} className="flex flex-wrap gap-2" data-search-chips="">
-          {chips.map(chip => {
-            const on = present.includes(chip.token)
-            return (
-              <button
-                key={chip.token}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange(toggleFilter(value, chip.token))}
-                className={`${CHIP} ${on ? 'border-accent bg-accent/10 font-medium' : 'border-border hover:bg-foreground/5'}`}
-                data-search-chip={chip.token}
-              >
-                {t(chip.key)}
-              </button>
-            )
-          })}
-          {others.map(token => (
-            <button
-              key={token}
-              type="button"
-              onClick={() => onChange(toggleFilter(value, token))}
-              aria-label={t('specs.search.filters.remove', { filter: token })}
-              className={`${CHIP} border-accent bg-accent/10 font-mono`}
-              data-search-chip={token}
-            >
-              {token}
-              <span aria-hidden="true">×</span>
-            </button>
-          ))}
+        <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:px-5">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <span id="specs-search-filters" className="inline-flex items-center gap-1.5 text-label-sm font-semibold text-muted-foreground">
+              <Filter aria-hidden="true" className="size-3.5" />
+              {t('specs.search.filters.label')}
+            </span>
+            <div role="group" aria-labelledby="specs-search-filters" className="flex min-w-0 flex-wrap gap-2" data-search-chips="">
+              {chips.map(chip => {
+                const on = present.includes(chip.token)
+                return (
+                  <button
+                    key={chip.token}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => onChange(toggleFilter(value, chip.token))}
+                    className={`${CHIP} ${on ? ACTIVE_CHIP : 'border-border bg-background hover:bg-fill-hover'}`}
+                    data-search-chip={chip.token}
+                  >
+                    {on && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+                    {t(chip.key)}
+                  </button>
+                )
+              })}
+              {others.map(token => (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() => onChange(toggleFilter(value, token))}
+                  aria-label={t('specs.search.filters.remove', { filter: token })}
+                  className={`${CHIP} ${ACTIVE_CHIP} font-mono`}
+                  data-search-chip={token}
+                >
+                  <span className="min-w-0 wrap-anywhere">{token}</span>
+                  <X aria-hidden="true" className="size-3.5 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+          <details className="group/syntax">
+            <summary className="inline-flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-label-sm font-medium text-muted-foreground hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+              <CircleHelp aria-hidden="true" className="size-3.5" />
+              {t('specs.search.page.syntax')}
+              <ChevronDown aria-hidden="true" className="size-3.5 group-open/syntax:rotate-180" />
+            </summary>
+            <div className="mt-2 flex flex-col gap-2 rounded-lg bg-sunken p-3 text-label-sm text-muted-foreground">
+              <p id="specs-search-page-help">{t('specs.search.page.help')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {withoutTests(FILTER_SYNTAX, testsOn).map(word => (
+                  <code key={word} className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">{word}</code>
+                ))}
+              </div>
+            </div>
+          </details>
         </div>
       </form>
-      <p role="status" className="text-label-sm text-foreground/70" data-search-count={state.status === 'done' ? count : undefined}>
-        {query === '' ? t('specs.search.page.empty') : state.status === 'done' ? (count === 0 ? t('specs.search.page.none', { query }) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
-      </p>
+      <div className={showEmpty ? `${SPECS_PANEL} flex flex-col items-center gap-3 px-5 py-8 text-center sm:py-12` : done ? undefined : 'sr-only'}>
+        {showEmpty && (
+          <span className="grid size-11 place-items-center rounded-xl bg-accent-tint text-accent sm:size-12">
+            <EmptyIcon aria-hidden="true" className="size-5" />
+          </span>
+        )}
+        <p role="status" className="max-w-2xl text-label font-medium wrap-anywhere text-muted-foreground" data-search-count={done ? count : undefined}>
+          {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? t('specs.search.page.none', { query }) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
+        </p>
+      </div>
       {loading && <SkeletonRows rows={3} label={t('specs.search.box.searching')} />}
       {state.problem && <SpecsProblemNotice problem={state.problem} {...(state.problem.retryable ? { onRetry } : {})} />}
       {count > 0 && (
         <div className="flex flex-col gap-6" onKeyDown={moveBetweenResults} data-search-results="">
-          {SEARCH_KINDS.map(kind =>
-            groups[kind].length === 0 ? null : (
-              <section key={kind} aria-labelledby={`specs-search-group-${kind}`} className="flex flex-col gap-2" data-search-group={kind}>
-                <h2 id={`specs-search-group-${kind}`} className="text-label-lg font-semibold">
-                  {t(GROUP_KEYS[kind])} <span className="font-normal text-foreground/70">({groups[kind].length})</span>
+          {SEARCH_KINDS.map(kind => {
+            const results = groups[kind]
+            if (results.length === 0) return null
+            const Icon = GROUP_ICONS[kind]
+            return (
+              <section key={kind} aria-labelledby={`specs-search-group-${kind}`} className={`${SPECS_PANEL} overflow-hidden`} data-search-group={kind}>
+                <h2 id={`specs-search-group-${kind}`} className="flex flex-wrap items-center gap-2 border-b border-border bg-sunken px-4 py-3 text-label-lg font-semibold sm:px-5">
+                  <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                  {t(GROUP_KEYS[kind])}{' '}
+                  <span className="rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">({results.length})</span>
                 </h2>
-                <ul className="flex flex-col gap-2">
-                  {groups[kind].map((result, index) => (
+                <ul className="divide-y divide-border">
+                  {results.map((result, index) => (
                     <ResultItem key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} onOpen={onOpen} />
                   ))}
                 </ul>
               </section>
-            ),
-          )}
+            )
+          })}
           {state.nextCursor ? (
-            <SecondaryButton onClick={onMore} disabled={state.loadingMore} className="self-start" data-search-more="">
+            <SecondaryButton onClick={onMore} disabled={state.loadingMore} className={`${SPECS_CONTROL} self-start`} data-search-more="">
               {state.loadingMore ? t('specs.search.box.searching') : t('specs.search.page.more')}
             </SecondaryButton>
           ) : (
@@ -196,7 +230,7 @@ export function SearchPageView({ value, state, onChange, onOpen, onMore, onRetry
           )}
         </div>
       )}
-    </div>
+    </SpecsScreen>
   )
 }
 
@@ -225,5 +259,5 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <SearchPageView value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} testsOn={testsOn} />
+  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} testsOn={testsOn} />
 }

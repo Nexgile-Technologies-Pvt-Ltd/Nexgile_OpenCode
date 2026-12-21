@@ -23,6 +23,9 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { Boxes } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
@@ -73,11 +76,11 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
   const total = alwaysChars(items)
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-product-empty="">
+      <ProjectEmpty icon={Boxes} data-product-empty="">
         <h2 className="text-label-lg font-semibold">{t('specs.productDocs.page.emptyTitle')}</h2>
         <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.productDocs.page.emptyCreate') : t('specs.productDocs.page.emptyReadOnly')}</p>
         {mayCreate && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <PrimaryButton onClick={onSetUp} disabled={settingUp} aria-disabled={settingUp} data-set-up-product-docs="">
               {settingUp ? t('specs.productDocs.page.settingUp') : t('specs.productDocs.page.setUp')}
             </PrimaryButton>
@@ -85,7 +88,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
           </div>
         )}
         <SpecsProblemNotice problem={setUpProblem} onRetry={setUpProblem?.retryable ? onSetUp : undefined} retrying={settingUp} />
-      </div>
+      </ProjectEmpty>
     )
   }
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
@@ -94,7 +97,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
     const docs = items.filter((doc) => doc.kind === kind)
     const id = `product-docs-${kind}`
     return (
-      <section aria-labelledby={id} className="flex flex-col gap-2" data-product-section={kind}>
+      <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-product-section={kind}>
         <h2 id={id} className="text-label-lg font-semibold">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</h2>
         <p className="text-label-sm text-foreground/70">{t(kind === 'product' ? 'specs.productDocs.page.productHint' : 'specs.productDocs.page.steeringHint')}</p>
         {docs.length === 0 ? (

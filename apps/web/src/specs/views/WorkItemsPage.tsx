@@ -72,7 +72,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
     [people, phases, specs.items, statuses],
   )
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items" full={kind !== 'table'}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="items">
       <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} />
     </ProjectFrame>
   )

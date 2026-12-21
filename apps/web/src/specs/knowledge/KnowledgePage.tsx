@@ -10,6 +10,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
@@ -22,8 +23,11 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
   const { t } = useTranslation()
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
-      <section className="flex flex-col gap-4" data-project-knowledge="">
-        <p className="text-label-sm text-foreground/70">{t('specs.knowledge.intro')}</p>
+      <section aria-labelledby="project-knowledge-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-project-knowledge="">
+        <div className="flex flex-col gap-1">
+          <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
+          <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
+        </div>
         <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
       </section>
     </ProjectFrame>

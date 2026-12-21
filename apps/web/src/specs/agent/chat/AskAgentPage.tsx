@@ -18,6 +18,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
 import { useShellSearch } from '../../../shell/router'
 import { ProjectFrame } from '../../components/ProjectFrame'
+import { SPECS_PANEL } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { AskAgent } from './AskAgentPanel'
@@ -66,7 +67,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const share = useMemo(() => ({ client, orgId: org.orgId, canShare: project.allowed.includes('document.comment') }), [client, org.orgId, project.allowed])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">
-      <div data-project-ask="">
+      <div className={`${SPECS_PANEL} min-w-0 p-4 sm:p-5`} data-project-ask="">
         <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} models={pick} canDownload={typeof client.download === 'function'} />
       </div>
     </ProjectFrame>

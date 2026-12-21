@@ -20,6 +20,9 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { Palette } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designDocPath } from '../paths'
@@ -54,7 +57,7 @@ export function categoryGroups(items: readonly DesignDocumentSummary[]): Array<{
 export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { orgSlug: string; projectKey: string; orgId: string; items: DesignDocumentSummary[]; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const group = (id: string, title: string, docs: DesignDocumentSummary[], attrs: Record<string, string>) => (
-    <section key={id} aria-labelledby={`design-scope-${id}`} className="flex flex-col gap-2" {...attrs}>
+    <section key={id} aria-labelledby={`design-scope-${id}`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} {...attrs}>
       <h2 id={`design-scope-${id}`} className="break-words text-label-lg font-semibold">{title}</h2>
       {docs.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noneInScope')}</p>
@@ -68,7 +71,7 @@ export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { org
     </section>
   )
   return (
-    <div className="flex flex-col gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
       {FIXED_SCOPES.map(scope => group(scope, t(SCOPE_KEYS[scope]), items.filter(d => d.scope === scope), { 'data-design-scope': scope }))}
       {categoryGroups(items).map(g => group(`category-${g.id ?? 'none'}`, g.id === null ? t('specs.designDocs.page.noCategory') : (g.name ?? ''), g.docs, { 'data-design-scope': 'category', 'data-design-category-group': g.name ?? '' }))}
       <DecisionLog orgSlug={orgSlug} projectKey={projectKey} items={items.filter(d => d.scope === 'decision')} />
@@ -80,7 +83,7 @@ export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { org
 export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; projectKey: string; items: DesignDocumentSummary[] }) {
   const { t } = useTranslation()
   return (
-    <section aria-labelledby="design-decision-log" className="flex flex-col gap-2" data-design-scope="decision">
+    <section aria-labelledby="design-decision-log" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-scope="decision">
       <h2 id="design-decision-log" className="text-label-lg font-semibold">{t('specs.designDocs.page.decisionLog')}</h2>
       {items.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noDecisions')}</p>
@@ -116,7 +119,7 @@ export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: strin
     names.set(key, [...(names.get(key) ?? []), e])
   }
   return (
-    <section aria-labelledby="design-components" className="flex flex-col gap-2" data-design-components="">
+    <section aria-labelledby="design-components" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-components="">
       <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
       {entries === null ? (
         <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
@@ -236,7 +239,9 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
       {state.status === 'ready' &&
         (state.items.length === 0 ? (
-          <p className="text-label-sm" data-design-docs="0">{t('specs.designDocs.page.none')}</p>
+          <ProjectEmpty icon={Palette} data-design-docs="0">
+            <p className="text-label-sm text-muted-foreground">{t('specs.designDocs.page.none')}</p>
+          </ProjectEmpty>
         ) : (
           <DesignLists orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} items={state.items} client={client} />
         ))}

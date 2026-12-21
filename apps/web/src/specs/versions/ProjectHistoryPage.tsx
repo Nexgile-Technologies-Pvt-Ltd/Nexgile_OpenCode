@@ -11,6 +11,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { History } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { historyGroups, KIND_KEYS } from './history-model'
@@ -73,13 +76,13 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
-  const select = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm'
+  const select = `${SPECS_FIELD} max-w-full`
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history">
       <section className="flex flex-col gap-4" aria-labelledby={`${id}-title`} data-project-history="">
-        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.versions.timeline.title')}</h2>
-        <fieldset className="flex flex-wrap items-end gap-3" data-history-filters="">
+        <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
+        <fieldset className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>label]:min-w-0 [&>label]:max-w-full" data-history-filters="">
           <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
           <label className="flex flex-col gap-1 text-label-sm">
             {t('specs.versions.timeline.spec')}
@@ -121,11 +124,11 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         </fieldset>
         {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
-        {page.status === 'ready' && groups.length === 0 && <p className="text-label-sm text-foreground/70" data-history-empty="">{t('specs.versions.timeline.empty')}</p>}
+        {page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}
         {groups.map((group) => (
           <section key={group.day} aria-label={day(group.day)} data-history-day={group.day}>
             <h3 className="pb-1 text-label-sm font-medium text-foreground/70">{day(group.day)}</h3>
-            <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+            <ul className={`${SPECS_PANEL} flex flex-col divide-y divide-border`}>
               {group.rows.map(({ version }) => {
                 const doc = documents.get(version.documentId)
                 const title = titleOf(version)

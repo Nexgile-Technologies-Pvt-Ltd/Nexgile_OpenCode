@@ -476,10 +476,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       ]
 
   return (
-    <section aria-labelledby={`${id}-heading`} className={`flex min-w-0 flex-col gap-3 ${myWork ? `${SPECS_PANEL} p-4 sm:gap-4 sm:p-6` : ''}`} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
+    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6`} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
-          <h2 id={`${id}-heading`} className={myWork ? 'text-lg font-semibold tracking-tight' : 'text-label-lg font-semibold'}>{title}</h2>
+          <h2 id={`${id}-heading`} className="text-lg font-semibold tracking-tight">{title}</h2>
           {snap.total !== null && <span className="text-label-sm text-foreground/70" data-views-total={snap.total}>{t('specs.views.total', { count: snap.total })}</span>}
         </div>
         {project && (
@@ -594,8 +594,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {empty && !waiting && (
-        <p className={myWork ? 'flex flex-col items-center gap-3 rounded-lg border border-border px-4 py-7 text-center text-label text-muted-foreground' : 'rounded-lg border border-dashed border-border p-6 text-label-sm text-foreground/70'} data-work-items-empty="">
-          {myWork && <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />}
+        <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
+          <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}

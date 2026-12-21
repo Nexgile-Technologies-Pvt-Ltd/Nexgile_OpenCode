@@ -11,8 +11,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectChecklistItem } from '@nexgile/platform-client'
+import { ArrowRight, ListChecks } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import {
   checklistApplies,
   checklistKey,
@@ -91,7 +93,7 @@ export interface ChecklistBlockProps {
   focusOnShow?: boolean
 }
 
-const LINK = 'inline-flex min-h-6 items-center self-start break-words text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const LINK = 'inline-flex min-h-7 items-center gap-1.5 self-start rounded-md text-start text-label-sm font-medium wrap-anywhere text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The checklist, or nothing when it does not apply or the person hid it. */
 export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec, focusOnShow = false }: ChecklistBlockProps) {
@@ -106,24 +108,25 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
   if (!shown || !items) return null
   const done = doneCount(items)
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4" data-home-checklist="" data-checklist-state={state} data-checklist-done={done}>
+    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-home-checklist="" data-checklist-state={state} data-checklist-done={done}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 id={`${id}-heading`} className="min-w-0 text-label-lg font-semibold">
+        <h2 id={`${id}-heading`} className="min-w-0 text-lg font-semibold tracking-tight">
           <button
             ref={toggle}
             type="button"
             aria-expanded={open}
             aria-controls={`${id}-steps`}
             onClick={() => onState(open ? 'collapsed' : 'open')}
-            className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex min-h-9 max-w-full items-center gap-2.5 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-checklist-toggle=""
           >
-            <Chevron open={open} />
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><ListChecks aria-hidden="true" className="size-4" /></span>
             <span className="min-w-0 break-words">{t('specs.project.checklist.title')}</span>
+            <Chevron open={open} />
           </button>
         </h2>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-label-sm text-foreground/70" data-checklist-progress="">{t('specs.project.checklist.progress', { done, total: items.length })}</span>
+          <span className="rounded-full bg-sunken px-2.5 py-1 text-label-sm font-medium text-muted-foreground" data-checklist-progress="">{t('specs.project.checklist.progress', { done, total: items.length })}</span>
           <button
             type="button"
             onClick={() => onState('hidden')}
@@ -145,24 +148,24 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
       >
         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round((done / items.length) * 100)}%` }} />
       </div>
-      <ol id={`${id}-steps`} hidden={!open} className="flex flex-col gap-3" data-checklist-steps="">
+      <ol id={`${id}-steps`} hidden={!open} className="grid min-w-0 gap-2.5 md:grid-cols-2 xl:grid-cols-5" data-checklist-steps="">
         {items.map((item) => {
           const words = STEP_WORDS[item.step]
           const target = item.done ? null : stepTarget(item.step, place, rights)
           return (
-            <li key={item.step} className="flex min-w-0 items-start gap-3" data-checklist-step={item.step} data-done={item.done ? 'true' : 'false'}>
+            <li key={item.step} className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border bg-sunken p-3 data-[done=true]:bg-background" data-checklist-step={item.step} data-done={item.done ? 'true' : 'false'}>
               <StepMark done={item.done} />
-              <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex h-full min-w-0 flex-col gap-1">
                 <span className={`min-w-0 break-words text-label ${item.done ? 'text-foreground/60' : 'font-medium'}`}>
                   <span className="sr-only">{t(item.done ? 'specs.project.checklist.stepDone' : 'specs.project.checklist.stepOpen')}: </span>
                   {t(words.title)}
                 </span>
                 {!item.done && <span className="min-w-0 break-words text-label-sm text-foreground/70">{t(words.detail)}</span>}
                 {!item.done && target === 'new_spec' && (
-                  <button type="button" onClick={onNewSpec} className={`${LINK} rounded-sm text-left`} data-checklist-action={item.step}>{t(words.action)}</button>
+                  <button type="button" onClick={onNewSpec} className={`${LINK} mt-auto`} data-checklist-action={item.step}>{t(words.action)}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" /></button>
                 )}
                 {!item.done && target !== null && target !== 'new_spec' && (
-                  <ShellLink href={target} className={`${LINK} rounded-sm`} data-checklist-action={item.step}>{t(words.action)}</ShellLink>
+                  <ShellLink href={target} className={`${LINK} mt-auto`} data-checklist-action={item.step}>{t(words.action)}<ArrowRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" /></ShellLink>
                 )}
                 {!item.done && target === null && item.step === 'repository' && (
                   <span className="min-w-0 break-words text-label-sm text-foreground/70" data-checklist-no-action={item.step}>{t('specs.project.checklist.repositoryAdmin')}</span>

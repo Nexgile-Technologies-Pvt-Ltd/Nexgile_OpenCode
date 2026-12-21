@@ -59,7 +59,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary'
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || 'key' in route
   return (
     <div className="flex min-h-full min-w-0" data-specs-area="">
       <div className="min-w-0 flex-1">

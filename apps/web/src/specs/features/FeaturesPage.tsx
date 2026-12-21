@@ -20,6 +20,8 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { Layers3 } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
@@ -76,11 +78,11 @@ export function FeatureList(props: FeatureListProps) {
   )
   if (nodes.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-features-empty="">
+      <ProjectEmpty icon={Layers3} data-features-empty="">
         <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
         <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.features.page.emptyCreate') : t('specs.features.page.emptyReadOnly')}</p>
         {newButton}
-      </div>
+      </ProjectEmpty>
     )
   }
   const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')

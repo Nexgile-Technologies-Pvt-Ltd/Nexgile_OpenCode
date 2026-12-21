@@ -10,9 +10,10 @@
  * Tests (TST-1) shows while the organisation's `specs.tests` is on (OPS-16's flags as the person's tab reads them; on
  * until the platform says off).
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, FileText, FlaskConical, FolderOpen, History, Layers3, ListTodo, MessageSquareText, Palette, Settings2, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -23,16 +24,25 @@ import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
+import { SPECS_PAGE } from './SpecsScreen'
 
 export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
 
-/** `full`: the page takes the window's width (the board and the roadmap, whose columns and time line need it). */
-export function ProjectFrame({ orgSlug, project, current, title, children, wide = true, full = false }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
+const TAB_ICONS = {
+  specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
+  features: Layers3, design: Palette, skills: Sparkles, knowledge: BookOpen, ask: Bot,
+  automations: Zap, history: History, settings: Settings2,
+} satisfies Record<ProjectTab, typeof FileText>
+
+export function ProjectFrame({ orgSlug, project, current, title, children }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
-  const testsOn = useFlag('specs.tests', useOptionalCurrentOrg()?.orgId ?? null)
+  const org = useOptionalCurrentOrg()
+  const testsOn = useFlag('specs.tests', org?.orgId ?? null)
+  const tabNav = useRef<HTMLElement>(null)
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
     { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
@@ -55,7 +65,6 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
   // AGT-1: the drawer's project and the list page its chip names
-  const org = useOptionalCurrentOrg()
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
   const drawer = useAgentDrawer()
@@ -70,61 +79,89 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
   }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, page, pageLabel])
   useEffect(() => () => setAgentProject(null, null), [])
+  useEffect(() => {
+    const nav = tabNav.current
+    const active = nav?.querySelector('[aria-current="page"]')
+    if (!nav || !active) return
+    const frame = nav.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
+    else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
+  }, [current, testsOn])
   return (
-    <div className={`mx-auto flex w-full ${full ? 'max-w-none' : wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>
-      <header className="flex flex-col gap-2">
+    <div className={SPECS_PAGE} data-project-page={project.key}>
+      <header className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <nav aria-label={t('specs.project.breadcrumb')}>
-          <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm text-foreground/70">
-            <li><ShellLink href={specsHomePath(orgSlug)} className="underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink></li>
+          <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm font-medium text-muted-foreground">
+            <li>
+              <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-accent hover:underline">
+                <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+                {t('specs.project.home.title')}
+              </ShellLink>
+            </li>
             {title !== undefined && (
               <li className="flex min-w-0 items-center gap-1.5">
-                <span aria-hidden="true">/</span>
-                <ShellLink href={projectPath(orgSlug, project.key)} className="min-w-0 break-words underline-offset-2 hover:underline" data-breadcrumb-project="">
+                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
+                <ShellLink href={projectPath(orgSlug, project.key)} className="min-w-0 wrap-anywhere underline-offset-4 hover:text-accent hover:underline" data-breadcrumb-project="">
                   <span {...nameProps(project.name)} />
                 </ShellLink>
               </li>
             )}
           </ol>
         </nav>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h1 ref={heading} tabIndex={-1} className="min-w-0 break-words text-title font-semibold outline-none" data-project-name={title === undefined ? '' : undefined}>
-            {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}
-          </h1>
-          <KeyBadge projectKey={project.key} />
-          <span className="sr-only">{t('specs.project.yourRole')}</span>
-          <RoleBadge role={project.myRole} />
-          {withDrawer && (
-            <button
-              type="button"
-              onClick={e => toggleAgentDrawer({ from: e.currentTarget })}
-              aria-expanded={drawer.open}
-              aria-controls={drawer.open ? AGENT_DRAWER_ID : undefined}
-              aria-keyshortcuts="Alt+J"
-              title={t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })}
-              className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${drawer.open ? 'border-accent bg-accent/10 text-foreground' : 'border-border text-foreground hover:bg-foreground/[0.05]'}`}
-              data-agent-drawer-toggle=""
-            >
-              {t('specs.agent.drawer.button')}
-              <span className="hidden text-foreground/60 sm:inline" aria-hidden="true">{agentShortcutLabel(isMac)}</span>
-            </button>
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent"><FolderOpen aria-hidden="true" className="size-5" /></span>
+              <h1 ref={heading} tabIndex={-1} className="min-w-0 text-3xl font-semibold wrap-anywhere tracking-tight outline-none" data-project-name={title === undefined ? '' : undefined}>
+                {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}
+              </h1>
+              <KeyBadge projectKey={project.key} />
+              <span className="sr-only">{t('specs.project.yourRole')}</span>
+              <RoleBadge role={project.myRole} />
+            </div>
+            {project.description && title === undefined && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
+          </div>
+          {org && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
+              <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
+              {withDrawer && (
+                <button
+                  type="button"
+                  onClick={e => toggleAgentDrawer({ from: e.currentTarget })}
+                  aria-expanded={drawer.open}
+                  aria-controls={drawer.open ? AGENT_DRAWER_ID : undefined}
+                  aria-keyshortcuts="Alt+J"
+                  title={t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${drawer.open ? 'border-accent/30 bg-accent-tint text-accent' : 'border-border bg-raised text-foreground hover:bg-fill-hover'}`}
+                  data-agent-drawer-toggle=""
+                >
+                  <Bot aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                  {t('specs.agent.drawer.button')}
+                  <kbd className="hidden rounded border border-border bg-sunken px-1 font-sans text-caption whitespace-nowrap text-muted-foreground xl:inline" aria-hidden="true">{agentShortcutLabel(isMac)}</kbd>
+                </button>
+              )}
+            </div>
           )}
         </div>
-        {project.description && title === undefined && <p className="whitespace-pre-line break-words text-label-sm text-foreground/70" data-project-description="">{project.description}</p>}
-        {/* six tabs are wider than a phone: the row scrolls by itself, not the page (its focus ring drawn inside) */}
-        <nav aria-label={t('specs.project.tabs.label')} className="overflow-x-auto" data-project-tabs="">
-          <ul className="flex w-max min-w-full gap-1 border-b border-border">
-            {tabs.map(tab => (
-              <li key={tab.id} className="-mb-px shrink-0">
-                <ShellLink
-                  href={tab.href}
-                  aria-current={tab.id === current ? 'page' : undefined}
-                  data-project-tab={tab.id}
-                  className={`inline-block whitespace-nowrap border-b-2 px-3 py-2 text-label no-underline focus-visible:ring-inset ${tab.id === current ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
-                >
-                  {tab.label}
-                </ShellLink>
-              </li>
-            ))}
+        <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} className="overflow-x-auto rounded-xl border border-border bg-sunken p-1 [scrollbar-width:thin]" data-project-tabs="">
+          <ul className="flex w-max min-w-full gap-0.5">
+            {tabs.map(tab => {
+              const Icon = TAB_ICONS[tab.id]
+              return (
+                <li key={tab.id} className="shrink-0 grow">
+                  <ShellLink
+                    href={tab.href}
+                    aria-current={tab.id === current ? 'page' : undefined}
+                    data-project-tab={tab.id}
+                    className={`flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-label-sm font-medium whitespace-nowrap no-underline focus-visible:ring-inset ${tab.id === current ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                  >
+                    <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                    {tab.label}
+                  </ShellLink>
+                </li>
+              )
+            })}
           </ul>
         </nav>
       </header>

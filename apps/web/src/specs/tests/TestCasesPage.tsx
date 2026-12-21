@@ -26,6 +26,8 @@ import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { FlaskConical } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
@@ -106,7 +108,7 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
   return (
-    <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
+    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:max-w-full" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
       <div className="flex min-w-48 flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
         <input
@@ -345,9 +347,9 @@ export function TestCasesView(props: TestCasesViewProps) {
           {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={props.onRetry} data-tests-retry="">{t('specs.project.retry')}</SecondaryButton>}
         </div>
       ) : list.items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-tests-empty="">
-          {hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}
-        </p>
+        <ProjectEmpty icon={FlaskConical} data-tests-empty="">
+          <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}</p>
+        </ProjectEmpty>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">

@@ -15,6 +15,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { Zap } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
@@ -91,11 +94,11 @@ export function AutomationsListView({ orgSlug, projectKey, items, orgPause, canM
         )}
       </div>
       {items.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-automations-empty="">
-          {t(canManage ? 'specs.automations.emptyManage' : 'specs.automations.empty')}
-        </p>
+        <ProjectEmpty icon={Zap} data-automations-empty="">
+          <p className="text-label-sm text-muted-foreground">{t(canManage ? 'specs.automations.emptyManage' : 'specs.automations.empty')}</p>
+        </ProjectEmpty>
       ) : (
-        <ul aria-label={t('specs.automations.list.label')} className="divide-y divide-border rounded-md border border-border" data-automations-list="">
+        <ul aria-label={t('specs.automations.list.label')} className={`${SPECS_PANEL} divide-y divide-border`} data-automations-list="">
           {items.map((a) => (
             <Row key={a.id} a={a} orgSlug={orgSlug} projectKey={projectKey} repositories={repositories} now={now} locale={locale} />
           ))}

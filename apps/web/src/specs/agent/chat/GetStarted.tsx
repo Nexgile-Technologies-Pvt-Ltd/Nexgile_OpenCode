@@ -8,6 +8,8 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Sparkles } from 'lucide-react'
+import { SPECS_CONTROL, SPECS_PANEL } from '../../components/SpecsScreen'
 import type { PlatformClient, SpecWorkflowView } from '@nexgile/platform-client'
 import type { GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { PrimaryButton } from '../../../pages/page-parts'
@@ -96,11 +98,17 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
   if (!view?.offer) return null
   const resumes = runUnderWay(view) !== null
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-accent/40 bg-accent/[0.04] p-4" data-get-started-block="">
-      <h2 id={`${id}-heading`} className="min-w-0 break-words text-label-lg font-semibold">{t('specs.agent.getStarted.title')}</h2>
-      <p className="min-w-0 break-words text-label-sm text-foreground/80">{t('specs.agent.getStarted.detail')}</p>
-      {resumes && <p className="min-w-0 break-words text-label-sm text-foreground/70" data-get-started-resumes="">{t('specs.agent.getStarted.resumes')}</p>}
+    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5`} data-get-started-block="">
+      <div className="flex min-w-0 items-start gap-3">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Sparkles className="size-4" /></span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t('specs.agent.getStarted.title')}</h2>
+          <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t('specs.agent.getStarted.detail')}</p>
+          {resumes && <p className="text-label-sm wrap-anywhere text-muted-foreground" data-get-started-resumes="">{t('specs.agent.getStarted.resumes')}</p>}
+        </div>
+      </div>
       <PrimaryButton
+        className={SPECS_CONTROL}
         disabled={busy}
         aria-busy={busy || undefined}
         onClick={(event) => {

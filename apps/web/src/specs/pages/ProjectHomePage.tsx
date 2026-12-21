@@ -25,6 +25,7 @@
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
+import { ArrowLeft, FileText } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -40,6 +41,8 @@ import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_PAGE } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
@@ -56,6 +59,7 @@ import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_K
 import { canCreateProject, projectAllows } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
@@ -120,11 +124,11 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
       {snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
       {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-specs-empty="specs">
+        <ProjectEmpty icon={FileText} data-specs-empty="specs">
           <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
           <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
           {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
-        </div>
+        </ProjectEmpty>
       )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <>
@@ -147,7 +151,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, onNewS
             <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
           </div>
           {download?.(shownIds, snapshot.complete || !filtered)}
-          <table className="w-full border-collapse text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
+          <table className="w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
             <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
             <thead className="max-md:sr-only">
               <tr>
@@ -323,10 +327,13 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 export function ProjectLoading({ orgSlug, problem, onRetry }: { orgSlug: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground">
-      <nav aria-label={t('specs.project.breadcrumb')}>
-        <ShellLink href={specsHomePath(orgSlug)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline">{t('specs.project.home.title')}</ShellLink>
-      </nav>
+    <div className={SPECS_PAGE}>
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <nav aria-label={t('specs.project.breadcrumb')}>
+          <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground underline-offset-4 hover:text-accent hover:underline"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
+        </nav>
+        <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
+      </div>
       {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
     </div>
   )

@@ -22,6 +22,7 @@ import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
@@ -122,7 +123,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
   }
 
   return (
-    <section aria-labelledby={`${boxId}-heading`} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-home-ask="">
+    <section aria-labelledby={`${boxId}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-home-ask="">
       <h2 id={`${boxId}-heading`} className="text-label-lg font-semibold">{t('specs.project.ask.title')}</h2>
       <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -182,7 +183,7 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
   const id = useId()
   const shown = entries.slice(0, RECENT_SHOWN)
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-home-continue="">
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-continue="">
       <BlockHeading id={id}>{t('specs.project.continue.title')}</BlockHeading>
       {shown.length === 0
         ? <p className="text-label-sm text-foreground/70" data-home-continue-empty="">{t('specs.project.continue.empty')}</p>
@@ -236,7 +237,7 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
   const when = (iso: string) => relativeTime(iso, now, locale) ?? ''
   if (snapshot.status === 'loading') {
     return (
-      <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-home-attention="" aria-busy="true">
+      <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-attention="" aria-busy="true">
         <BlockHeading id={id}>{t('specs.project.attention.title')}</BlockHeading>
         <SkeletonRows rows={2} label={t('specs.project.attention.loading')} />
       </section>
@@ -244,7 +245,7 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
   }
   if (snapshot.status === 'error') {
     return (
-      <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2" data-home-attention="">
+      <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-attention="">
         <BlockHeading id={id}>{t('specs.project.attention.title')}</BlockHeading>
         <SpecsProblemNotice problem={specsProblem(snapshot.error)} onRetry={onRetry} />
       </section>
@@ -253,7 +254,7 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
   const n = snapshot.home.needsAttention
   const total = attentionTotal(snapshot.home)
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-home-attention="" data-attention-total={total}>
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-home-attention="" data-attention-total={total}>
       <BlockHeading id={id} count={total}>{t('specs.project.attention.title')}</BlockHeading>
       {total === 0 && <p className="text-label-sm text-foreground/70" data-home-attention-empty="">{t('specs.project.attention.empty')}</p>}
       <AttentionList kind="approvals" title={t('specs.project.attention.approvals')} count={n.approvals.count} shown={n.approvals.items.length}>

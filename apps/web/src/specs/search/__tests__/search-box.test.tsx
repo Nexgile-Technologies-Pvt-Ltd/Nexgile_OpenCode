@@ -23,7 +23,7 @@ function box(props: Partial<SearchBoxViewProps>): string {
   return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
 const page = (value: string, state = IDLE_SEARCH, testsOn?: boolean) =>
-  render(<SearchPageView value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(testsOn === undefined ? {} : { testsOn })} />)
+  render(<SearchPageView orgSlug="acme-dev" value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(testsOn === undefined ? {} : { testsOn })} />)
 
 function apiError(status: number, code: PlatformErrorCode, details?: Record<string, unknown>) {
   return new PlatformApiError({ status, code, message: 'English words a page never shows', ...(details ? { details } : {}), requestId: 'req_1' })

@@ -11174,6 +11174,7 @@
   "specs.search.page.resultsMore_other": "{{count}} results so far",
   "specs.search.page.results_one": "{{count}} result",
   "specs.search.page.results_other": "{{count}} results",
+  "specs.search.page.syntax": "Search syntax",
   "specs.search.page.title": "Search",
   "specs.search.result.commentOn": "Comment on {{title}}",
   "specs.search.result.resolved": "Resolved",

@@ -41,6 +41,9 @@ import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { Sparkles } from 'lucide-react'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { librarySkillPath, skillPath, skillsLibraryPath } from '../paths'
@@ -104,12 +107,12 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
   )
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6" data-skills-empty="">
+      <ProjectEmpty icon={Sparkles} data-skills-empty="">
         <h2 className="text-label-lg font-semibold">{t('specs.skills.page.emptyTitle')}</h2>
         <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.skills.page.emptyCreate') : t('specs.skills.page.emptyReadOnly')}</p>
         {actions}
         {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
-      </div>
+      </ProjectEmpty>
     )
   }
   const groups = SKILL_CATEGORIES.map((category) => ({ category, skills: items.filter((skill) => skill.category === category) })).filter((group) => group.skills.length > 0)
@@ -125,7 +128,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
       {groups.map(({ category, skills }) => {
         const id = `skills-${category}`
         return (
-          <section key={category} aria-labelledby={id} className="flex flex-col gap-2" data-skill-category-section={category}>
+      <section key={category} aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-skill-category-section={category}>
             <h2 id={id} className="text-label-lg font-semibold">{t(SKILL_CATEGORY_KEYS[category].label)}</h2>
             <p className="text-label-sm text-foreground/70">{t(SKILL_CATEGORY_KEYS[category].hint)}</p>
             <ul className="flex flex-col gap-2" aria-labelledby={id}>
@@ -312,7 +315,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
-      <p className="mb-4 max-w-prose text-label-sm text-foreground/70">{t('specs.skills.page.intro')}</p>
+      <p className="max-w-3xl text-label text-muted-foreground">{t('specs.skills.page.intro')}</p>
       <SkillLists
         orgSlug={org.slug}
         projectKey={project.key}
