@@ -7,8 +7,9 @@
  * repository is trusted (RUN-05 queues threads until then), and `onReady` for when every repository is ready and
  * trusted. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
  */
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
 import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protocol'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -23,6 +24,8 @@ import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { allReady, needsTrust, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
 import { REPOSITORY_STATE_KEYS, repositoryErrorKey, WORKSPACE_STATE_KEYS, workspaceErrorKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
+
+const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:gap-6 sm:p-6'
 
 export interface WorkspaceStartupProps {
   orgId: string
@@ -59,7 +62,22 @@ function Elapsed({ since, now }: { since: number; now: () => number }) {
     const timer = setInterval(() => tick(n => n + 1), 1_000)
     return () => clearInterval(timer)
   }, [])
-  return <span className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.elapsed', { time: elapsedText(now() - since) })}</span>
+  return <span className="text-label-sm text-secondary tabular-nums">{t('cloud.workspace.startup.elapsed', { time: elapsedText(now() - since) })}</span>
+}
+
+function ProgressStatus({ label, detail, children }: { label: string; detail?: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-sunken p-4">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
+        <LoaderCircle className="size-5 motion-safe:animate-spin" />
+      </span>
+      <div role="status" className="min-w-0 flex-1">
+        <p className="text-label font-semibold">{label}</p>
+        {detail && <p className="text-label-sm text-secondary">{detail}</p>}
+      </div>
+      {children}
+    </div>
+  )
 }
 
 function FileList({ title, files }: { title: string; files: readonly string[] }) {
@@ -114,7 +132,7 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
   const summary = view?.summary ?? null
   const blocked = summary !== null && summary.outsideLinks.length > 0
   return (
-    <li className="flex flex-col gap-3 rounded-md border border-border p-4" data-trust={repo.path}>
+    <li className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4" data-trust={repo.path}>
       <h3 className="text-label font-semibold">
         {t('cloud.trust.title')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} />
       </h3>
@@ -137,7 +155,7 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
             </Notice>
           )}
           {isOwner && !blocked && (
-            <PrimaryButton className="self-start" disabled={view?.trusting || view?.loading} onClick={onTrust}>
+            <PrimaryButton className="min-h-11 self-start rounded-lg" disabled={view?.trusting || view?.loading} onClick={onTrust}>
               {view?.trusting ? t('cloud.trust.trusting') : t('cloud.trust.trust')}
             </PrimaryButton>
           )}
@@ -158,15 +176,19 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
 function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus; syncing: boolean; onSync(): void }) {
   const { t } = useTranslation()
   return (
-    <li className="flex flex-col gap-1 rounded-md border border-border px-3 py-2" data-repository={repo.nameWithOwner} data-state={repo.state}>
-      <div className="flex flex-wrap items-center gap-2 text-label-sm">
+    <li className="flex flex-col gap-2 rounded-xl border border-border bg-background px-3 py-3 sm:px-4" data-repository={repo.nameWithOwner} data-state={repo.state}>
+      <div className="flex flex-wrap items-center gap-2.5 text-label-sm">
         {repo.state === 'cloning' ? (
-          <span role="status">{t('cloud.workspace.startup.checkingOut')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} /></span>
+          <span role="status" className="flex items-center gap-2">
+            <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />
+            <span>{t('cloud.workspace.startup.checkingOut')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} /></span>
+          </span>
         ) : (
           <>
-            <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} />
-            <span className="rounded-full border border-border px-2 py-0.5">{t(REPOSITORY_STATE_KEYS[repo.state] ?? 'cloud.workspace.repository.error.unknown')}</span>
-            {repo.state === 'ready' && repo.trusted && <span className="text-foreground/70">{t('cloud.trust.trusted')}</span>}
+            <GitFork aria-hidden="true" className="size-4 shrink-0 text-accent" />
+            <span className="min-w-0 break-all font-medium" {...nameProps(repo.nameWithOwner)} />
+            <span className="rounded-md bg-sunken px-2 py-0.5 text-caption font-medium text-secondary">{t(REPOSITORY_STATE_KEYS[repo.state] ?? 'cloud.workspace.repository.error.unknown')}</span>
+            {repo.state === 'ready' && repo.trusted && <span className="text-secondary">{t('cloud.trust.trusted')}</span>}
           </>
         )}
       </div>
@@ -213,12 +235,16 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
   const ws = snap.workspace
   const isOwner = ws?.myAccess === 'owner'
   const step = snap.platform !== 'running' ? 1 : snap.repositories === null || snap.repositories.some(r => r.state !== 'ready') ? 2 : 3
-  const steps = [t('cloud.workspace.startup.step.platform'), t('cloud.workspace.startup.step.checkout'), t('cloud.workspace.startup.step.trust')]
+  const steps = [
+    { label: t('cloud.workspace.startup.step.platform'), icon: Power },
+    { label: t('cloud.workspace.startup.step.checkout'), icon: GitFork },
+    { label: t('cloud.workspace.startup.step.trust'), icon: ShieldCheck },
+  ]
   const waitingTrust = (snap.repositories ?? []).filter(needsTrust)
 
   if (snap.platform === 'gone') {
     return (
-      <div className="flex flex-col gap-3" data-startup="gone">
+      <div className={STARTUP_CARD} data-startup="gone">
         <Notice>{t('cloud.workspace.gone')}</Notice>
         <SecondaryButton className="self-start" onClick={() => navigateShell(agentsPath(orgSlug))}>{t('cloud.workspace.startup.allWorkspaces')}</SecondaryButton>
       </div>
@@ -226,31 +252,45 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
   }
 
   return (
-    <div className="flex flex-col gap-4" data-startup={snap.platform}>
-      <h2 className="text-label-lg font-semibold">
-        {ws ? <span className="break-words" {...nameProps(ws.name)} /> : t('cloud.workspace.startup.title')}
-      </h2>
-      <ol className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm" aria-label={t('cloud.workspace.startup.stepsLabel')}>
-        {steps.map((label, index) => (
-          <li key={label} aria-current={index + 1 === step ? 'step' : undefined} className={index + 1 === step ? 'font-semibold' : 'text-foreground/60'}>
-            {t('cloud.workspace.startup.stepOf', { step: index + 1, total: steps.length, label })}
-          </li>
-        ))}
+    <div className={STARTUP_CARD} data-startup={snap.platform}>
+      <header className="flex min-w-0 items-center gap-3 sm:gap-4">
+        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent">
+          <FolderGit2 className="size-5" strokeWidth={1.75} />
+        </span>
+        <h2 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+          {ws ? <span {...nameProps(ws.name)} /> : t('cloud.workspace.startup.title')}
+        </h2>
+      </header>
+      <ol className="grid gap-2 md:grid-cols-3" aria-label={t('cloud.workspace.startup.stepsLabel')}>
+        {steps.map(({ label, icon }, index) => {
+          const number = index + 1
+          const current = number === step
+          const complete = number < step
+          const Icon = complete ? Check : icon
+          return (
+            <li
+              key={label}
+              aria-current={current ? 'step' : undefined}
+              className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-label-sm ${current ? 'border-accent/35 bg-accent-tint font-semibold text-foreground' : 'border-border bg-background text-secondary'}`}
+            >
+              <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg ${current ? 'bg-accent-solid text-on-accent' : complete ? 'bg-success-tint text-[color:var(--success-text)]' : 'bg-sunken text-secondary'}`}>
+                <Icon className="size-4" strokeWidth={1.75} />
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{t('cloud.workspace.startup.stepOf', { step: number, total: steps.length, label })}</span>
+            </li>
+          )
+        })}
       </ol>
 
       {snap.platformProblem && <ProblemNotice problem={snap.platformProblem} orgSlug={orgSlug} />}
       {actionProblem && <ProblemNotice problem={actionProblem} orgSlug={orgSlug} />}
 
-      {snap.platform === 'loading' && !snap.platformProblem && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.loading')}</p>}
+      {snap.platform === 'loading' && !snap.platformProblem && <ProgressStatus label={t('cloud.workspace.startup.loading')} />}
 
       {snap.platform === 'starting' && ws && (
-        <div className="flex flex-col gap-1" role="status">
-          <p className="text-label">{t('cloud.workspace.startup.starting')}</p>
-          <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-            <span>{t(WORKSPACE_STATE_KEYS[ws.state])}</span>
-            <Elapsed since={snap.openedAt} now={now} />
-          </p>
-        </div>
+        <ProgressStatus label={t('cloud.workspace.startup.starting')} detail={t(WORKSPACE_STATE_KEYS[ws.state])}>
+          <Elapsed since={snap.openedAt} now={now} />
+        </ProgressStatus>
       )}
 
       {snap.platform === 'failed' && ws && (
@@ -272,10 +312,10 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
 
       {snap.platform === 'running' && (
         <section className="flex flex-col gap-3" aria-labelledby={`${id}-repos`}>
-          <h3 id={`${id}-repos`} className="text-label font-semibold">{t('cloud.workspace.startup.repositories')}</h3>
-          {!runner && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.connecting')}</p>}
+          <h3 id={`${id}-repos`} className="text-label-lg font-semibold">{t('cloud.workspace.startup.repositories')}</h3>
+          {!runner && <ProgressStatus label={t('cloud.workspace.startup.connecting')} />}
           {snap.runnerProblem && <Notice>{t(snap.runnerProblem.key)}</Notice>}
-          {runner && snap.repositories === null && !snap.runnerProblem && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.readingRepositories')}</p>}
+          {runner && snap.repositories === null && !snap.runnerProblem && <ProgressStatus label={t('cloud.workspace.startup.readingRepositories')} />}
           {snap.repositories && (
             <ul className="flex flex-col gap-2">
               {snap.repositories.map(repo => <RepositoryRow key={repo.path} repo={repo} syncing={snap.syncing} onSync={() => void model.syncRepositories()} />)}
@@ -286,7 +326,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
 
       {snap.platform === 'running' && waitingTrust.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby={`${id}-trust`}>
-          <h3 id={`${id}-trust`} className="text-label font-semibold">{t('cloud.workspace.startup.step.trust')}</h3>
+          <h3 id={`${id}-trust`} className="text-label-lg font-semibold">{t('cloud.workspace.startup.step.trust')}</h3>
           <ul className="flex flex-col gap-3">
             {waitingTrust.map(repo => (
               <TrustCard

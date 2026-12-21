@@ -29,6 +29,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { roleAllows, type Workspace } from '@nexgile/platform-client'
@@ -352,7 +353,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       case 'failed':
         return (
           <Overlay kind="failed">
-            <div className="w-full max-w-xl rounded-lg border border-border bg-background p-6 shadow-elev-2">
+            <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
               <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} onOpen={retry} />
             </div>
           </Overlay>
@@ -394,8 +395,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {phase === 'loading' ? (
           <LoadingScreen label={t('cloud.workspace.startup.loading')} />
         ) : (
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 font-sans text-foreground">
-            <a href={agentsPath(org.slug)} className="self-start text-label-sm text-accent underline-offset-4 hover:underline">{t('cloud.workspace.startup.allWorkspaces')}</a>
+          <div className="flex w-full flex-col gap-4 px-4 py-5 font-sans text-foreground sm:px-8 sm:py-9">
+            <a href={agentsPath(org.slug)} className="inline-flex min-h-9 items-center gap-2 self-start rounded-md text-label-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+              {t('cloud.workspace.startup.allWorkspaces')}
+            </a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
             <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={openApp} startProblem={atCapacity ? CAPACITY_PROBLEM : null} />
           </div>
