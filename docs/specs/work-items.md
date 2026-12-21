@@ -170,7 +170,8 @@ a heading's link opens the document at that heading. A heading that was renamed 
 - Only what belongs to the item's project can be linked (a knowledge file may also be the organisation's). Everyone
   with a role on the project reads its documents, knowledge files and feedback, so they see the whole Context; a link
   to a document or spec that was deleted, or to a knowledge file that was deleted, is not shown and does not count
-  toward the 50, and comes back if the document is restored.
+  toward the 50, and comes back if the document is restored. A restore may take the Context past 50: every link is
+  listed and counted then ("51 of 50"), and nothing new can be linked until it is under 50 again.
 - Knowledge file links are SAG-02's links of the file ([knowledge.md](knowledge.md)): the file's page lists the item,
   and while knowledge files are switched off for the organisation (`specs.knowledge`), no new one can be added.
 - The item's agent brief has a **Context** section that lists the documents (with their heading and their path in the

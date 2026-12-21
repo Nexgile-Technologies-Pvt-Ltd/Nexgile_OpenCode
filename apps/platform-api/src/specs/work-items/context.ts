@@ -194,7 +194,11 @@ async function knowledgeCreators(tx: OrgTx, ids: readonly string[]): Promise<Map
   return new Map(rows.map((r) => [r.id, r.createdBy]))
 }
 
-/** The item's Context as `reader` may see it, oldest first, and how many links count towards its limit. */
+/**
+ * The item's Context as `reader` may see it, oldest first, and how many links count towards its limit. A restore can
+ * take an item past the limit (its links come back with their document or file); every one is listed then, up to
+ * `contextLinksListed`, so the newest are not hidden while they count.
+ */
 export async function readContext(tx: OrgTx, reader: ContextReader, item: Pick<WorkItem, 'id' | 'projectId'>): Promise<{ links: ContextLinkView[]; total: number }> {
   const rows = (await contextRows(tx, item.id)).filter((r) => visible(reader, r))
   const headings = await headingsOf(tx, rows.filter((r) => r.kind === 'document' && r.heading).map((r) => r.targetId))
@@ -202,7 +206,7 @@ export async function readContext(tx: OrgTx, reader: ContextReader, item: Pick<W
   const by = await knowledgeCreators(tx, knowledge.map((l) => l.id))
   const links = [...rows.map((r) => rowJson(r, headings)), ...knowledge.map((l) => ({ ...knowledgeJson(l), createdBy: by.get(l.id) ?? null }))]
   links.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-  return { links: links.slice(0, WORK_ITEM_LIMITS.contextLinksPerItem), total: await liveContextCount(tx, item.id) }
+  return { links: links.slice(0, WORK_ITEM_LIMITS.contextLinksListed), total: await liveContextCount(tx, item.id) }
 }
 
 /** The answer without the brief's own field. */

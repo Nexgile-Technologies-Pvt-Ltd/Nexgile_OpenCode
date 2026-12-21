@@ -151,6 +151,11 @@ export const WORK_ITEM_LIMITS = {
   externalLinksPerItem: 20,
   /** WI-3: the Context of an item (documents, knowledge files, feedback items and themes together), besides `links`. */
   contextLinksPerItem: 50,
+  /**
+   * WI-3: the most Context links one answer lists. Links to a deleted document or file come back with a restore, so an
+   * item may hold more than `contextLinksPerItem` (a new link is refused until it is under again); they are all listed.
+   */
+  contextLinksListed: 200,
   /** WI-3: the targets one `context-targets` answer lists. */
   contextTargetsPage: 20,
   /** WI-3: the headings of one document a `context-targets` answer lists. */
@@ -1015,7 +1020,8 @@ export const WorkItemContextLink = z.strictObject({
 export type WorkItemContextLink = z.infer<typeof WorkItemContextLink>
 
 export const WorkItemContextList = z.strictObject({
-  links: z.array(WorkItemContextLink).max(WORK_ITEM_LIMITS.contextLinksPerItem),
+  /** Every link the reader may see, oldest first: past `contextLinksPerItem` too, after a restore (`contextLinksListed`). */
+  links: z.array(WorkItemContextLink).max(WORK_ITEM_LIMITS.contextLinksListed),
   /** The links of the item, those the reader may not see included (the limit counts them all). */
   total: z.number().int().min(0),
 })

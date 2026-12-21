@@ -393,6 +393,9 @@
  * `repositoriesNotRead`), which Account settings' Git accounts tab, the organisation's Git page and Ask the agent read,
  * add 1,859 bytes minified and 430 gzip (407,425 and 95,166 on Linux before them, with TST-4 #793; 409,284 and 95,596
  * with them), past 398 KB by 1,732 bytes and past 93 KB gzip by 364. The budget is now 400 KB minified and 94 KB gzip.
+ * WI-3 (2026-12-21): `WORK_ITEM_LIMITS.contextLinksListed`, the bound of an item's Context list once a restore takes it
+ * past its 50 links, adds 22 bytes minified (409,598 before it, 409,620 with it), past 400 KB by 20 bytes. The budget is
+ * now 401 KB minified.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -408,7 +411,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 400 * 1024, gzipBytes: 94 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 401 * 1024, gzipBytes: 94 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

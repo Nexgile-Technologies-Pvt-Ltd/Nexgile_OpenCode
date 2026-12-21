@@ -394,6 +394,37 @@ describe('limits, unlinking and the kill switch', () => {
     await link(key, { kind: 'theme', targetId: F.theme })
   })
 
+  test('a restore may take the Context past 50: every link is listed and counted, and a new one waits until it is under 50', async () => {
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const spec = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, owner, F.p, { name: 'Comes back', type: 'feature', description: 'Deleted, then restored' }), { userId: P.owner.userId })
+    const key = await anItem('Past fifty')
+    const id = ((await w.t.admin`select w.id from work_items w join spec_projects p on p.id = w.project_id where p.key = 'WCP' and w.number = ${Number(key.split('-')[1])}`) as Array<{ id: string }>)[0]!.id
+    for (let i = 0; i < 49; i++) {
+      const theme = await aTheme(F.p, `Past fifty ${i}`)
+      await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, theme_id, created_by) values (${Bun.randomUUIDv7()}, ${A}, ${F.p}, ${id}, 'theme', ${theme}, ${P.editor.userId})`
+    }
+    const doc = await link(key, { kind: 'document', targetId: spec.documents.find((d) => d.kind === 'requirements')!.id })
+    expect((await listOf(key)).total).toBe(50)
+    // the spec goes: its link stops counting, so a 50th link fits
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, owner, spec.spec.id), { userId: P.owner.userId })
+    const added = await link(key, { kind: 'feedback_item', targetId: F.feedback })
+    // the spec comes back: 51 links, the newest among them
+    await w.t.db.withOrg(A, (tx) => restoreSpec(tx, sctx, owner, spec.spec.id), { userId: P.owner.userId })
+    const back = await listOf(key)
+    expect(back.total).toBe(51)
+    expect(back.links).toHaveLength(51)
+    expect(back.links.map((l) => l.id)).toEqual(expect.arrayContaining([doc.id, added.id]))
+    const brief = (await api(P.viewer, 'GET', `${item(key)}?include=brief`)).body.brief as string
+    expect(brief).toContain('Comes back')
+    expect(brief).toContain('FB-1')
+    // over the limit: nothing new until two go
+    expect((await api(P.editor, 'POST', context(key), { kind: 'theme', targetId: F.theme })).status).toBe(422)
+    expect((await api(P.editor, 'DELETE', `${context(key)}/${added.id}`)).status).toBe(204)
+    expect((await api(P.editor, 'POST', context(key), { kind: 'theme', targetId: F.theme })).status).toBe(422)
+    expect((await api(P.editor, 'DELETE', `${context(key)}/${doc.id}`)).status).toBe(204)
+    await link(key, { kind: 'theme', targetId: F.theme })
+  })
+
   test('unlink: 204, then 404; a link of another item 404; history and audit', async () => {
     const key = await anItem('Unlink me')
     const other = await anItem('Another')

@@ -1512,7 +1512,7 @@ const GetWorkItemOutput = z.strictObject({
         heading: z.string().max(200).nullable(),
       }),
     )
-    .max(WORK_ITEM_LIMITS.contextLinksPerItem),
+    .max(WORK_ITEM_LIMITS.contextLinksListed),
   spec: z
     .strictObject({
       slug: z.string().max(64),
