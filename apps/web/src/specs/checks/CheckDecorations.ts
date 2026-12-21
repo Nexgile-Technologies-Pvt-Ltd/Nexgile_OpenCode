@@ -122,21 +122,41 @@ function shownIn(all: DecorationSet, window: CheckState['window'], doc: ProseMir
   return found.length ? DecorationSet.create(doc, found) : DecorationSet.empty
 }
 
-/** The positions of the document on screen in `view` (none: 0 to 0), or null when they cannot be read. */
+/**
+ * The positions of the document on screen in `view` (none: 0 to 0), or null when they cannot be read.
+ *
+ * Read from the top-level blocks, a binary search over their boxes (a few reads a frame however long the document),
+ * never with `posAtCoords`: a point between two blocks or in the editor's margin falls on the editor itself, and
+ * ProseMirror then measures every one of its children, which lays out the whole document on each scrolled frame (a
+ * 200 KB document scrolled at 64 ms a frame on a phone's CPU, where the blocks off screen are not even drawn).
+ */
 export function visibleRange(view: EditorView): { from: number; to: number } | null {
   const rect = view.dom.getBoundingClientRect()
   const height = window.innerHeight || document.documentElement.clientHeight
   if (rect.bottom <= 0 || rect.top >= height) return { from: 0, to: 0 }
-  const at = (y: number) => {
-    // a point on someone's caret label or a widget gives no position: try across the line
-    for (const x of [rect.left + 8, rect.left + rect.width / 2, rect.right - 8]) {
-      const pos = view.posAtCoords({ left: x, top: y })
-      if (pos) return pos.pos
+  const blocks = view.dom.children
+  if (blocks.length === 0) return { from: 0, to: view.state.doc.content.size }
+  // the first block that reaches below `y` (blocks stack top to bottom in document order)
+  const blockAt = (y: number): Element => {
+    let lo = 0
+    let hi = blocks.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if ((blocks[mid] as Element).getBoundingClientRect().bottom < y) lo = mid + 1
+      else hi = mid
     }
-    return null
+    return blocks[lo] as Element
   }
-  const from = at(Math.max(rect.top, 0) + 1)
-  const to = at(Math.min(rect.bottom, height) - 1)
+  const at = (block: Element, end: boolean): number | null => {
+    try {
+      return view.posAtDOM(block, end ? block.childNodes.length : 0)
+    } catch {
+      // a widget of a decoration, not a block of the document
+      return null
+    }
+  }
+  const from = at(blockAt(Math.max(rect.top, 0) + 1), false)
+  const to = at(blockAt(Math.min(rect.bottom, height) - 1), true)
   return from === null || to === null ? null : { from: Math.min(from, to), to: Math.max(from, to) }
 }
 
