@@ -309,14 +309,17 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   await page.locator('[data-view-save-submit]').click()
   await expect(page).toHaveURL(/[?&]view=[0-9a-f-]{36}/)
   const personal = new URL(page.url()).searchParams.get('view')!
-  await expect(page.locator('[data-view-select] option:checked')).toHaveText('Ready only')
+  await expect(page.locator('[data-view-select]')).toHaveText('Ready only')
   await expectNoSeriousViolations(page)
 
   // the editor neither lists it nor opens it from its link
   const editor = team.people[EDITOR]!.page
   await open(editor, itemsPath(team, 'VW'), rows(editor).first())
   await expect(rows(editor)).toHaveCount(5)
-  await expect(editor.locator('[data-view-select] option', { hasText: 'Ready only' })).toHaveCount(0)
+  await editor.locator('[data-view-select]').click()
+  await expect(editor.getByRole('menu')).toBeVisible()
+  await expect(editor.getByRole('menuitemradio', { name: 'Ready only' })).toHaveCount(0)
+  await editor.keyboard.press('Escape')
   await open(editor, itemsPath(team, 'VW', `?view=${personal}`), rows(editor).first())
   await expect(rows(editor)).toHaveCount(5)
   await expect(editor).not.toHaveURL(/view=/)
@@ -331,9 +334,8 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   await page.locator('[data-view-save-submit]').click()
   await expect(page).toHaveURL(/[?&]view=/)
   await reopen(editor, rows(editor).first())
-  const option = editor.locator('[data-view-select] option', { hasText: 'Team in progress' })
-  await expect(option).toHaveCount(1)
-  await editor.locator('[data-view-select]').selectOption({ value: (await option.getAttribute('value'))! })
+  await editor.locator('[data-view-select]').click()
+  await editor.getByRole('menuitemradio', { name: /Team in progress/ }).click()
   await expect(rows(editor)).toHaveCount(2)
   await expect(editor).toHaveURL(/status=in_progress/)
 
@@ -494,7 +496,9 @@ test('AC10: "My work" lists my open items of every project I can view, project b
   await at360(editor, '"My work" at 360 px')
 
   // every item of mine, done ones too
-  await editor.locator('[data-view-select]').selectOption('all')
+  await editor.locator('[data-view-select]').press('ArrowDown')
+  await expect(editor.getByRole('group', { name: en('specs.views.builtIn') })).toBeVisible()
+  await editor.getByRole('menuitemradio', { name: en('specs.views.builtIns.allMine'), exact: true }).click()
   await expect(rows(editor)).toHaveCount(3)
 
   // removed from Beta: its items go
@@ -1091,7 +1095,7 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
   await expect(rows(page)).toHaveCount(1)
   expect(await shownKeys(page)).toEqual(['PH-2'])
-  await expect(page.locator('[data-view-select] option:checked')).toContainText('This sprint')
+  await expect(page.locator('[data-view-select]')).toContainText('This sprint')
   await expect(page.locator('[data-view-save]')).toHaveCount(0)
   const after = (await client.call('specs.views.list', { params: { orgId: team.orgId, projectId: project.id } })).items.find((v: { id: string }) => v.id === viewId)!
   expect(after.updatedAt).toBe(stored.updatedAt)

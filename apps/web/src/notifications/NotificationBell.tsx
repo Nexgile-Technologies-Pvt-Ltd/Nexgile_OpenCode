@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { ArrowRight, CheckCheck, Inbox } from 'lucide-react'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from '../shell/header-menu'
+import { useScrollableMenu } from '../shell/menu-scroll'
 import { navigateShell } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
@@ -47,6 +48,7 @@ export function NotificationBell({ variant = 'shell' }: NotificationBellProps) {
 function Bell({ orgId, memberships, variant }: { orgId: string | null; memberships: readonly { orgId: string; personal?: boolean }[]; variant: 'shell' | 'topbar' }) {
   const { t, i18n } = useTranslation()
   const store = inboxStore({ orgId })
+  const menu = useScrollableMenu()
   const inbox = useInboxStore(store)!
   const count = inbox.unread ?? 0
   const badge = badgeText(inbox.unread)
@@ -69,8 +71,8 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
 
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={t('web.notifications.bell.label', { count })} data-notification-bell="" data-unread={count}>
+      <DropdownMenu {...menu.root}>
+        <DropdownMenuTrigger ref={menu.trigger} autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={t('web.notifications.bell.label', { count })} data-notification-bell="" data-unread={count}>
           <BellIcon />
           {badge && (
             <span aria-hidden="true" data-notification-badge="" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[10px] font-semibold leading-4 text-on-accent">
@@ -78,7 +80,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
             </span>
           )}
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-[22rem] whitespace-normal`} data-notification-menu="">
+        <StyledDropdownMenuContent {...menu.content} align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-[22rem] whitespace-normal`} data-notification-menu="">
           <DropdownMenuPrimitive.Label className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2.5 pt-1.5 pb-2.5 text-label font-semibold text-foreground">
             <span>{t('web.notifications.bell.heading')}</span>
             {count > 0 && <span className="rounded-md bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.notifications.bell.announce', { count })}</span>}

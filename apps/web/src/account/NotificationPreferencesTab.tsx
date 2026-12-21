@@ -14,7 +14,8 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
-import { Bell, Monitor } from 'lucide-react'
+import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
+import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
 import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
@@ -79,6 +80,15 @@ export default function NotificationPreferencesTab() {
   const orgName = scoped ? spaceName(scoped, t) : ''
   // ADR 0014: the sentences about every space, and the types as they read in the chosen space (with one space, in it)
   const every = everySpaceWording(memberships)
+  const iconProps = { className: 'size-4 shrink-0', 'aria-hidden': true } as const
+  const scopes = [
+    { id: EVERY_ORG, label: t('web.notifications.inbox.allOrganisations', every), icon: <Layers {...iconProps} /> },
+    ...memberships.map(m => ({
+      id: m.orgId,
+      label: spaceName(m, t),
+      icon: m.personal ? <UserRound {...iconProps} /> : <Building2 {...iconProps} />,
+    })),
+  ]
   const space = scoped ?? (memberships.length === 1 ? memberships[0] : undefined)
   const wording = spaceWording(space)
   // and without the types a personal space is never sent (a new member, single sign-on, the space's own deletion)
@@ -91,20 +101,17 @@ export default function NotificationPreferencesTab() {
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
       <SettingsCard id={`${id}-heading`} title={t('web.notifications.preferences.heading')} subtitle={t('web.notifications.preferences.intro', every)} icon={Bell}>
         <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <label className="flex min-w-0 max-w-full flex-col gap-1.5">
-            <span className="text-label-sm font-medium">{t('web.notifications.preferences.scope')}</span>
-            <select
-              value={orgId ?? EVERY_ORG}
-              onChange={event => setScope(event.target.value)}
+          <div className="flex w-60 min-w-0 max-w-full flex-col gap-1.5">
+            <label id={`${id}-scope-label`} htmlFor={`${id}-scope`} className="text-label-sm font-medium">{t('web.notifications.preferences.scope')}</label>
+            <ChoiceMenu
+              id={`${id}-scope`}
               data-preferences-scope=""
-              className="min-h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <option value={EVERY_ORG}>{t('web.notifications.inbox.allOrganisations', every)}</option>
-              {memberships.map(m => (
-                <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
-              ))}
-            </select>
-          </label>
+              className="h-10 w-full"
+              value={orgId ?? EVERY_ORG}
+              onChange={setScope}
+              sections={[{ items: scopes }]}
+            />
+          </div>
           <span role="status" className="text-label-sm font-medium text-accent" data-preferences-saved={saved ? '' : undefined}>
             {saved ? t('web.notifications.preferences.saved') : ''}
           </span>

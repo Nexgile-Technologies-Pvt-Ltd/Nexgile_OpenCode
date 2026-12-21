@@ -16,6 +16,7 @@ import { Activity, BookOpen, CircleHelp, ExternalLink, Mail, MessageCircle, Shie
 import { webRelease } from '../host/methods/update-info'
 import { useBetaAllowlist } from './beta'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL } from './header-menu'
+import { useScrollableMenu } from './menu-scroll'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
 import { lastRequestId } from './last-request-id'
 import { reportProblemHref, routeIds, type ReportContext } from './report-problem'
@@ -63,14 +64,15 @@ function HelpMenuItem({ link }: { link: HelpLink }) {
 export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
   const { t } = useTranslation()
   const beta = useBetaAllowlist()
+  const menu = useScrollableMenu()
   const links = given ?? helpLinks(import.meta.env as HelpEnv | undefined, { beta })
   if (links.length === 0) return null
   const label = t('web.help.menu')
   return (
     // Not modal: a modal menu marks the rest of the page aria-hidden while it is open, and the page's focusable
     // controls inside it are an axe violation (aria-hidden-focus). The keyboard behaviour is the same.
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
+    <DropdownMenu {...menu.root}>
+      <DropdownMenuTrigger ref={menu.trigger}
         autoMirrorHoverToOpen={false}
         aria-label={label}
         title={label}
@@ -82,7 +84,7 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
         <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
         <span className="hidden sm:inline">{label}</span>
       </DropdownMenuTrigger>
-      <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-60 gap-1`}>
+      <StyledDropdownMenuContent {...menu.content} align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-60`}>
         {links.map((link) => <HelpMenuItem key={link.id} link={link} />)}
       </StyledDropdownMenuContent>
     </DropdownMenu>

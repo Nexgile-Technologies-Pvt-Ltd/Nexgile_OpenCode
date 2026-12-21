@@ -19,6 +19,7 @@ import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDro
 import { Building2, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, UserRound, UserRoundPlus } from 'lucide-react'
 import { shortName } from './display'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './header-menu'
+import { useScrollableMenu } from './menu-scroll'
 import { orgSwitchPath, switcherOrg } from './org-switch'
 import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
@@ -61,6 +62,7 @@ export function useRoleLabel(): (role: Membership['role']) => string {
 export function OrgSwitcher() {
   const { t } = useTranslation()
   const roleLabel = useRoleLabel()
+  const menu = useScrollableMenu()
   const snap = useKnownSession()
   const path = useShellPath()
   if (snap.state !== 'signed-in' || !snap.session) return null
@@ -78,8 +80,8 @@ export function OrgSwitcher() {
     // WEB-12: the organisations, a navigation landmark of the shell's header
     // On narrow screens the text truncates before the arrow or its button disappears.
     <nav aria-label={t('web.a11y.organisations')} className="min-w-8 sm:min-w-14">
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger
+      <DropdownMenu {...menu.root}>
+        <DropdownMenuTrigger ref={menu.trigger}
           autoMirrorHoverToOpen={false}
           className="group/switcher flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent/30 data-[state=open]:bg-accent-tint sm:h-9 sm:gap-2 sm:px-2.5"
           aria-label={!current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
@@ -93,7 +95,7 @@ export function OrgSwitcher() {
           </span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-data-[state=open]/switcher:rotate-180 group-data-[state=open]/switcher:text-accent motion-safe:transition-transform" />
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-72`}>
+        <StyledDropdownMenuContent {...menu.content} align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-72`}>
           {/* The person, before the places: their own name is not an organisation's (ADR 0014) */}
           <DropdownMenuPrimitive.Label className="flex shrink-0 items-center gap-2.5 rounded-xl bg-sunken p-2.5" data-signed-in-as="">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-tint text-accent">

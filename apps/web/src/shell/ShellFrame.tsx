@@ -17,11 +17,13 @@ import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
 import { HelpMenu } from './HelpMenu'
 import { ProductNav } from './ProductNav'
+import { dismissSelectOnScroll } from './menu-scroll'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
   const productName = t('web.shell.productName')
   const skip = useRef<HTMLAnchorElement>(null)
+  useEffect(dismissSelectOnScroll, [])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return

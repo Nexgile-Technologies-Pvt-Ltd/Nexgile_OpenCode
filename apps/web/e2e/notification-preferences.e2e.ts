@@ -26,6 +26,7 @@ test.use({ orgOwner: freshOwner('prefs') })
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 
 const tab = (page: Page) => page.locator('[data-preferences]')
+const scope = (page: Page) => page.getByRole('button', { name: en('web.notifications.preferences.scope') })
 const toggle = (page: Page, type: string, channel: 'in_app' | 'email') => page.locator(`[data-preference-switch="${type}:${channel}"]`)
 const title = (type: string) => en(`web.notifications.types.${type}.title`)
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -35,7 +36,17 @@ async function openTab(page: Page, org: TestOrg): Promise<void> {
   await page.goto('/account/notifications')
   await expect(tab(page)).toBeVisible()
   await expect(toggle(page, 'thread.failed', 'email')).toBeVisible()
-  await expect(page.locator('[data-preferences-scope] option', { hasText: org.name })).toHaveCount(1)
+  await expect(scope(page)).toHaveText(en('web.notifications.inbox.allOrganisations'))
+  await scope(page).press('ArrowDown')
+  await expect(page.getByRole('menuitemradio', { name: org.name, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(scope(page)).toBeFocused()
+}
+
+async function chooseScope(page: Page, name: string) {
+  await scope(page).click()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+  await expect(scope(page)).toHaveText(name)
 }
 
 async function preferences(page: Page) {
@@ -112,7 +123,7 @@ test('api_token.expiring: the email switch is on and disabled with the reason; a
 
 test('one organisation\'s own settings: a change there says so, and "Reset to my default" removes them', async ({ page, org }) => {
   await openTab(page, org)
-  await page.locator('[data-preferences-scope]').selectOption(org.id)
+  await chooseScope(page, org.name)
   await expect(page.locator('[data-preferences-inherits]')).toHaveText(en('web.notifications.preferences.inherits'))
   const inApp = toggle(page, 'quota.warning', 'in_app')
   await expect(inApp).toHaveAttribute('aria-checked', 'true')
@@ -121,10 +132,10 @@ test('one organisation\'s own settings: a change there says so, and "Reset to my
   await expect(page.locator('[data-preferences-own]')).toContainText(en('web.notifications.preferences.ownSettings', { org: org.name }))
   await expect.poll(async () => (await preferences(page)).filter(p => p.orgId === org.id)).toEqual([{ orgId: org.id, type: 'quota.warning', channel: 'in_app', enabled: false }])
   // "All organisations" is untouched
-  await page.locator('[data-preferences-scope]').selectOption('all')
+  await chooseScope(page, en('web.notifications.inbox.allOrganisations'))
   await expect(toggle(page, 'quota.warning', 'in_app')).toHaveAttribute('aria-checked', 'true')
 
-  await page.locator('[data-preferences-scope]').selectOption(org.id)
+  await chooseScope(page, org.name)
   await page.getByRole('button', { name: en('web.notifications.preferences.reset'), exact: true }).click()
   await expect(page.locator('[data-preferences-inherits]')).toBeVisible()
   await expect(toggle(page, 'quota.warning', 'in_app')).toHaveAttribute('aria-checked', 'true')
@@ -167,6 +178,12 @@ test('with the keyboard only, and at 390 px: tabs by arrow keys, a switch by Spa
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('[data-account-tab-select]')).toBeVisible()
+  await scope(page).click()
+  await expect(scope(page)).toHaveAttribute('aria-expanded', 'true')
+  await page.mouse.move(365, 650)
+  await page.mouse.wheel(0, 250)
+  await expect(scope(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(() => page.locator('main').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   await expect(toggle(page, 'thread.failed', 'email')).toBeVisible()
   await toggle(page, 'thread.failed', 'email').scrollIntoViewIfNeeded()
   await expect(toggle(page, 'thread.failed', 'email')).toBeInViewport()

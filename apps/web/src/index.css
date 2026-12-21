@@ -17,6 +17,7 @@
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
+@import "./shell/select.css";
 /* SPC-03's spec editor */
 @import "./specs/editor/editor.css";
 
