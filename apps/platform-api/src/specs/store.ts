@@ -349,6 +349,30 @@ export function liveDocumentCount(tx: OrgTx, projectId: string) {
       and d.kind <> 'knowledge'`
 }
 
+/** Whether a name holds a letter or a digit of any script. */
+export function hasLetterOrDigit(name: string): boolean {
+  return /[\p{L}\p{N}]/u.test(name)
+}
+
+/**
+ * The slug of a new spec whose name has no Latin letter or digit: the first free `spec`, `spec-2`… (as the desktop app
+ * names its folder). The same title as a live spec of the project is the same name: 409 `conflict` (`slug_taken`).
+ */
+async function slugOfUnscriptedName(tx: OrgTx, projectId: string, name: string, title: string): Promise<string> {
+  const same = await liveSpecSlugWithTitle(tx, projectId, title)
+  const taken = await liveSlugs(tx, projectId)
+  const free = nextFreeSpecName(name, (s) => taken.has(s))
+  if (same) throw new ApiError('conflict', 'A spec with this name exists in the project.', { details: { reason: 'slug_taken', slug: same, suggestedSlug: free } })
+  return free
+}
+
+/** The slug of the project's live spec titled `title` (trimmed), or null. */
+export async function liveSpecSlugWithTitle(tx: OrgTx, projectId: string, title: string): Promise<string | null> {
+  const rows = await tx.named('specs.spec.same_title')<{ slug: string }>`
+    select slug from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null and title = ${title.trim()} limit 1`
+  return rows[0]?.slug ?? null
+}
+
 /** The live slugs of a project, for `suggestedSlug`. */
 async function liveSlugs(tx: OrgTx, projectId: string): Promise<Set<string>> {
   const rows = await tx.named('specs.spec.slugs')<{ slug: string }>`select slug from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`
@@ -357,16 +381,20 @@ async function liveSlugs(tx: OrgTx, projectId: string): Promise<Set<string>> {
 
 /**
  * Create a spec with the starter documents of its type, exactly as the desktop `createSpec` writes them, and the
- * first `auto` version of each document. 422 `invalid_name`, 409 `conflict` (`slug_taken`, with `suggestedSlug`),
- * 422 `limit_reached`, 404 for a repository the project has not connected.
+ * first `auto` version of each document. 422 `invalid_name` for a name with no letter or digit, 409 `conflict`
+ * (`slug_taken`, with `suggestedSlug`), 422 `limit_reached`, 404 for a repository the project has not connected.
  */
 export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateSpecInput): Promise<CreatedSpec> {
-  const slug = slugifySpecName(input.name)
-  if (!SPEC_NAME_REGEX.test(slug)) throw new ApiError('invalid_name')
-  const title = input.name.trim() || slug
+  const latin = slugifySpecName(input.name)
+  // a name of letters or digits that are not Latin ("登录", "כניסה") gets the desktop's slug for it, `spec`, `spec-2`…
+  const unscripted = !SPEC_NAME_REGEX.test(latin)
+  if (unscripted && !hasLetterOrDigit(input.name)) throw new ApiError('invalid_name')
+  const title = input.name.trim() || latin
   if (chars(title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
-  // The project row is locked, so the counts below are exact for parallel creations in one project.
+  // The project row is locked, so the counts below are exact for parallel creations in one project (and so is the
+  // free slug of a name without Latin letters).
   await requireProject(tx, projectId, { forUpdate: true })
+  const slug = unscripted ? await slugOfUnscriptedName(tx, projectId, input.name, title) : latin
   if (input.repositoryId) {
     const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories where id = ${input.repositoryId} and project_id = ${projectId} and org_id = ${tx.orgId}`
     if (repo.length === 0) throw new ApiError('not_found', 'The repository is not connected to this project.')

@@ -334,6 +334,23 @@ describe('the service writes', () => {
     expect(await refusal(f.inA((tx) => createSpec(tx, f.ctx, owner, f.project.id, { name: '!!!', type: 'feature' })))).toMatchObject({ code: 'invalid_name', status: 422 })
   })
 
+  test('a name without Latin letters keeps its title and gets the address spec, spec-2…; the same title again is 409', async () => {
+    const owner = await memberOfA('editor')
+    const project = await newProject(owner)
+    const zh = await f.inA((tx) => createSpec(tx, f.ctx, owner, project.id, { name: ' 登录 ', type: 'feature' }))
+    expect(zh.spec).toMatchObject({ slug: 'spec', title: '登录' })
+    const he = await f.inA((tx) => createSpec(tx, f.ctx, owner, project.id, { name: 'כניסה', type: 'feature' }))
+    expect(he.spec).toMatchObject({ slug: 'spec-2', title: 'כניסה' })
+    expect(await refusal(f.inA((tx) => createSpec(tx, f.ctx, owner, project.id, { name: '登录', type: 'bugfix' })))).toMatchObject({
+      code: 'conflict',
+      status: 409,
+      details: { reason: 'slug_taken', slug: 'spec', suggestedSlug: 'spec-3' },
+    })
+    // a Latin name keeps its own rule (Spec is spec, taken), and a name of symbols only is still refused
+    expect(await refusal(f.inA((tx) => createSpec(tx, f.ctx, owner, project.id, { name: 'Spec', type: 'feature' })))).toMatchObject({ code: 'conflict', details: { reason: 'slug_taken', slug: 'spec' } })
+    expect(await refusal(f.inA((tx) => createSpec(tx, f.ctx, owner, project.id, { name: '🚀 ‼ —', type: 'feature' })))).toMatchObject({ code: 'invalid_name', status: 422 })
+  })
+
   test("a spec's documents: one auto version each, with the Markdown's size and SHA-256; activity and audit name no title", async () => {
     expect(f.spec).toMatchObject({ slug: 'login-flow', title: 'Login flow', type: 'feature', projectId: f.project.id })
     expect(f.documents.map((d) => d.kind)).toEqual(['requirements', 'design', 'tasks'])
