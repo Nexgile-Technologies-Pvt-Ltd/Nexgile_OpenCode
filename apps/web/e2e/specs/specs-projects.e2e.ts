@@ -43,8 +43,8 @@
  *   keyboard only, 320 px and axe.
  * - `@slow`: a project of 500 specs shows all 500 (`data-ready`) after the navigation, its times logged in every
  *   browser; `@perf`: in Chromium on the built app, within 1 s. Both need the stack's `SPECS_MAX_DOCUMENTS_PER_PROJECT`
- *   of 1500 (`infra/.env.example`; SPC-01's default of 1000 documents holds 333 specs of three documents) and skip,
- *   saying so, on a stack without it.
+ *   of 1600 (`infra/.env.example`: 500 specs of three documents and the project's 36 built-in skills, which count as
+ *   documents too; SPC-01's default of 1000 documents holds 321 such specs) and skip, saying so, on a stack without it.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
@@ -1578,7 +1578,7 @@ async function fiveHundredSpecs({ page, browser, browserName, specsTeam }: { pag
       }
     }
   }))
-  test.skip(refusedBy !== null, `the stack refused spec ${next} (${refusedBy}): start it with SPECS_MAX_DOCUMENTS_PER_PROJECT=1500 (infra/.env.example)`)
+  test.skip(refusedBy !== null, `the stack refused spec ${next} (${refusedBy}): start it with SPECS_MAX_DOCUMENTS_PER_PROJECT=1600 (infra/.env.example)`)
 
   // From the Specs home, the project's link: the time from the click to `data-ready` on the list
   await page.goto(specsPaths.home(team.orgSlug))

@@ -82,8 +82,10 @@ person finds it under **Shared with me** on the Specs home and opens it at `/o/<
   notifications of the project. They cannot attach files to a comment, which take the project's storage.
 - Taking a share back (`DELETE …/shares/:userId`, or **Remove** in the dialog) closes the person's open document within
   a few seconds (the live connection closes with 4403). A deleted spec hides its shared documents until it is
-  restored; an archived project ends them. Sharing, a role change and taking a share back are in the project's
-  activity and the audit log (`specs.document.shared`, `specs.document.share_changed`, `specs.document.unshared`).
+  restored, and an archived project hides them until it is restored, which brings the project back as it was; the
+  shares end when the spec or the project is deleted for good, 30 days later. Sharing, a role change and taking a
+  share back are in the project's activity and the audit log (`specs.document.shared`,
+  `specs.document.share_changed`, `specs.document.unshared`).
 
 ## Tests
 

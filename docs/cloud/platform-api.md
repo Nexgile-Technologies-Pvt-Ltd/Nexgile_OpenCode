@@ -221,7 +221,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_PROJECTS_PER_ORG` | `200` | 1–100000 spec projects per organisation, archived ones excluded (SPC-01); the next create answers 422 `limit_reached` (`details.limit: 'projects_per_org'`) |
 | `SPECS_MAX_MEMBERS_PER_PROJECT` | `500` | 1–100000 explicit members of one spec project (`details.limit: 'members_per_project'`) |
 | `SPECS_MAX_SPECS_PER_PROJECT` | `500` | 1–100000 specs of one project, soft-deleted ones excluded (`details.limit: 'specs_per_project'`; a restore checks it again) |
-| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
+| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project: its live specs' documents and its own (product, steering, design, feature and skill documents, the built-in skills included); knowledge notes do not count (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
 | `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
