@@ -7,6 +7,7 @@ import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_LIMITS, type TestCaseStatus, type TestResult, type TestResultCounts, type TestRunStatus, type WorkItemLabel } from '@nexgile/platform-client'
 import { Bug, CirclePlay, ListChecks } from 'lucide-react'
+import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { testBugsPath, testRunsPath, testsPath } from '../paths'
@@ -200,7 +201,7 @@ export function TestsProblemNotice({ problem, onRetry, retrying = false }: { pro
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-tests-problem={problem.key}>
-      <Notice>{t(problem.key, problem.values)}</Notice>
+      {onRetry && problem.retryable ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}
       {onRetry && (problem.retryable ?? false) && (
         <SecondaryButton onClick={onRetry} disabled={retrying} aria-disabled={retrying}>
           {retrying ? t('specs.project.retrying') : t('specs.project.retry')}

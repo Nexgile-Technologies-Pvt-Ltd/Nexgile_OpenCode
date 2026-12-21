@@ -173,3 +173,109 @@ html {
   -webkit-line-clamp: 4 !important;
   overflow-wrap: anywhere !important;
 }
+
+/* The workspace loads its own Sonner styles later. Keep errors consistent across both hosts. */
+[data-sonner-toast][data-type="error"] {
+  background: rgb(225 8 34 / 92%) !important;
+  color: var(--on-destructive) !important;
+  border: 0 !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--elev-2) !important;
+  font: var(--fs-label)/var(--lh-label) var(--font-sans) !important;
+  padding: 12px 40px 12px 14px !important;
+  gap: 10px !important;
+}
+
+/* Leave mobile sizing and the position of stacked toasts to Sonner. */
+@media (min-width: 601px) {
+  [data-sonner-toast].web-request-error[data-styled="true"] {
+    width: min(25rem, calc(100vw - 4rem));
+  }
+}
+
+[data-sonner-toast][data-type="error"] [data-icon] {
+  align-self: flex-start;
+  width: 18px !important;
+  height: 18px !important;
+  margin: calc((var(--lh-label) - 18px) / 2) 0 0 !important;
+  color: inherit !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-icon] svg {
+  width: 18px;
+  height: 18px;
+  margin: 0 !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-content] {
+  min-width: 0;
+  gap: 2px !important;
+}
+
+[data-sonner-toast][data-type="error"] :is([data-title], [data-description]) {
+  color: inherit !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  -webkit-line-clamp: unset !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-title] {
+  font-weight: 600 !important;
+  line-height: var(--lh-label) !important;
+  text-wrap: pretty !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-close-button] {
+  inset: 8px 7px auto auto !important;
+  width: 28px !important;
+  height: 28px !important;
+  transform: none !important;
+  border: none !important;
+  border-radius: var(--radius-sm) !important;
+  background: transparent !important;
+  color: inherit !important;
+  box-shadow: none !important;
+}
+
+[data-sonner-toast][data-type="error"] [data-close-button] svg {
+  width: 16px;
+  height: 16px;
+}
+
+[data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):hover {
+  background: color-mix(in srgb, currentColor 16%, transparent) !important;
+}
+
+[data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+[data-sonner-toast].web-request-error [data-description] {
+  display: block !important;
+  font-size: var(--fs-label-sm);
+  line-height: var(--lh-label-sm);
+}
+
+.web-error-reference code {
+  font-size: 12px;
+}
+
+/* Change only the starting transform. Sonner still owns stacking, swipes and dismissal. */
+[data-sonner-toast][data-type="error"][data-mounted="false"] {
+  --y: translateX(calc(100% + var(--offset-right, 32px)));
+}
+
+[data-sonner-toast][data-type="error"][data-swiping="false"] {
+  transition: transform var(--dur-slow) var(--ease-out-subtle), opacity var(--dur-base) ease-out !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) [data-sonner-toast][data-type="error"] {
+    transition: none !important;
+  }
+}
+
+:root[data-motion="reduced"] [data-sonner-toast][data-type="error"] {
+  transition: none !important;
+}

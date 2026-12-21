@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import type { GitIdentitiesAnswer } from '@nexgile/platform-client'
 import { GitBranch, GitFork } from 'lucide-react'
 import { dateTimeFormat } from '../format'
+import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
@@ -157,9 +158,7 @@ export default function GitAccountsTab() {
         )}
 
         {problem && !confirming && (
-          <Notice>
-            <span data-git-accounts-problem="">{t(problem.key, problem.values)}</span>
-          </Notice>
+          <div className="contents" data-git-accounts-problem=""><RequestError problem={problem} /></div>
         )}
 
       </SettingsCard>

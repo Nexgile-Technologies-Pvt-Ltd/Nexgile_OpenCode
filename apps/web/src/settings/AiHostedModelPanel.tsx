@@ -133,7 +133,7 @@ export function HostedModelPanel({ reads }: { reads: number }) {
       <HostedModelView model={model} busy={busy} notice={notice} problem={problem} onToggle={enabled => void toggle(enabled)} />
       {loadProblem && (
         <div className="flex flex-col gap-2" data-ai-hosted-load-problem="">
-          <ProblemNotice problem={loadProblem} />
+          <ProblemNotice problem={loadProblem} inline />
           <div><SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.settings.ai.retry')}</SecondaryButton></div>
         </div>
       )}

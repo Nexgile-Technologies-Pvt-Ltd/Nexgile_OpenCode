@@ -32,6 +32,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, workspacePath } from './agents-model'
 import { ProblemNotice } from './AgentsHomePage'
 import { CopyLinkButton } from './CopyLinkButton'
+import { RequestError } from '../../notifications/RequestError'
 import { InstallButton } from './InstallButton'
 import {
   accountInitials,
@@ -180,7 +181,7 @@ function RepositoryList({
           })}
         </div>
       )}
-      {snap.problem && snap.status === 'ready' && <Notice>{t(snap.problem.key, snap.problem.values)}</Notice>}
+      {snap.problem && snap.status === 'ready' && <RequestError problem={snap.problem} />}
       {snap.more && (
         <SecondaryButton className="self-start" disabled={snap.loadingMore} onClick={() => void browser.loadMore()}>
           {snap.loadingMore ? t('cloud.newWorkspace.repositories.loadingMore') : t('cloud.newWorkspace.repositories.loadMore')}
@@ -440,7 +441,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
                     </Notice>
                   )}
-                  {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <Notice>{t(syncNote.key, syncNote.values)}</Notice>)}
+                  {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <RequestError problem={syncNote} />)}
                   <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
                     <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
                     <ChosenList selection={selection} onRemove={toggle} />

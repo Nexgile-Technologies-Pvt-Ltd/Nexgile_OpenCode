@@ -20,6 +20,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ArrowLeft, Bug, ClipboardCheck, Clock3, FileText, History, Link2, ListChecks, ListOrdered, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   CRITERION_REF_PATTERN,
   criterionRef,
@@ -47,6 +48,7 @@ import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRuns } from './CaseRuns'
@@ -57,9 +59,15 @@ import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf,
 import { WRITER_ROLES } from './TestCasesPage'
 import { BugStatusBadge } from './bug-parts'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, StepsEditor, TestsProblemNotice } from './parts'
+import './test-case.css'
 
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
-const label = 'text-label-sm font-medium text-foreground/70'
+const label = 'text-label-sm font-medium text-foreground'
+const heading = 'flex min-w-0 items-center gap-2 text-label-lg font-semibold'
+const icon = 'size-4 shrink-0 text-accent'
+const editButton = 'gap-1.5 px-3 text-label-sm'
+const panel = `${SPECS_PANEL} case-panel flex min-w-0 flex-col gap-3`
+const pair = `${SPECS_PANEL} case-pair`
 
 export interface Person {
   userId: string
@@ -100,7 +108,7 @@ export interface TestCaseViewProps {
 
 function Row({ id, name, children }: { id: string; name: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[9rem_1fr] items-center gap-2 max-md:grid-cols-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className={label}>{name}</label>
       <div className="min-w-0">{children}</div>
     </div>
@@ -152,11 +160,17 @@ function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: {
   }, [editing, value])
   const fault = faultOf(faults, field)
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-case-section={field}>
+    <section aria-labelledby={`${id}-h`} className="flex flex-col" data-case-section={field}>
       <div className="flex items-center justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-label-lg font-semibold">{title}</h2>
+        <h2 id={`${id}-h`} className={heading}>
+          {field === 'description' ? <FileText aria-hidden="true" className={icon} /> : <ClipboardCheck aria-hidden="true" className={icon} />}
+          {title}
+        </h2>
         {canEdit && !editing && (
-          <SecondaryButton onClick={() => setEditing(true)} aria-label={t('specs.tests.page.editSection', { section: title })} data-case-edit={field}>{t('specs.tests.page.edit')}</SecondaryButton>
+          <SecondaryButton className={editButton} onClick={() => setEditing(true)} aria-label={t('specs.tests.page.editSection', { section: title })} data-case-edit={field}>
+            <Pencil aria-hidden="true" className="size-3.5" />
+            {t('specs.tests.page.edit')}
+          </SecondaryButton>
         )}
       </div>
       {editing ? (
@@ -183,7 +197,7 @@ function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: {
           />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.field.markdownHint')}</p>
           <FieldFault id={`${id}-fault`} fault={fault} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <PrimaryButton type="submit" disabled={saving} data-case-save={field}>{t('specs.tests.page.save')}</PrimaryButton>
             <SecondaryButton
               onClick={() => {
@@ -206,7 +220,7 @@ function MarkdownSection({ id, title, value, field, canEdit, saving, onSave }: {
   )
 }
 
-/** The steps: drawn as a numbered list, or the editor with Save and Discard. */
+/** A single numbered list, with shared column headings when both columns fit. */
 function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; testCase: TestCase; canEdit: boolean; saving: boolean; onSave(next: StepDraft[]): void }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
@@ -216,14 +230,23 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
     if (!editing) setDrafts(draftsOf(testCase.steps))
   }, [editing, testCase.steps])
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-case-steps="">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.tests.field.steps')}</h2>
-        {canEdit && !editing && <SecondaryButton onClick={() => setEditing(true)} data-case-edit="steps">{t('specs.tests.page.editSteps')}</SecondaryButton>}
+    <section aria-labelledby={`${id}-h`} className={SPECS_PANEL} data-case-steps="">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-[var(--case-inset)] py-3">
+        <h2 id={`${id}-h`} className={heading}>
+          <ListOrdered aria-hidden="true" className={icon} />
+          {t('specs.tests.field.steps')}
+          {!editing && <span aria-hidden="true" className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-medium text-muted-foreground tabular-nums">{testCase.steps.length}</span>}
+        </h2>
+        {canEdit && !editing && (
+          <SecondaryButton className={editButton} onClick={() => setEditing(true)} data-case-edit="steps">
+            <Pencil aria-hidden="true" className="size-3.5" />
+            {t('specs.tests.page.editSteps')}
+          </SecondaryButton>
+        )}
       </div>
       {editing ? (
         <form
-          className="flex flex-col gap-3"
+          className="flex min-w-0 flex-col gap-3 border-t border-border p-[var(--case-inset)] [&_legend]:sr-only"
           onSubmit={(event) => {
             event.preventDefault()
             const found = caseFaults({ steps: stepsOf(drafts) })
@@ -234,7 +257,7 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
           }}
         >
           <StepsEditor steps={drafts} faults={faults} busy={saving} onChange={setDrafts} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <PrimaryButton type="submit" disabled={saving} data-case-save="steps">{t('specs.tests.page.saveSteps')}</PrimaryButton>
             <SecondaryButton
               onClick={() => {
@@ -247,22 +270,29 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
           </div>
         </form>
       ) : (
-        <ol className="flex flex-col gap-2" data-case-step-list="">
-          {testCase.steps.map((step, index) => (
-            <li key={index} className="grid gap-2 rounded-md border border-border p-3 md:grid-cols-[2rem_1fr_1fr]" data-case-step={index + 1}>
-              <span className="font-mono text-label-sm text-foreground/70" aria-hidden="true">{index + 1}.</span>
-              <div className="min-w-0 break-words">
-                <p className="sr-only">{t('specs.tests.steps.number', { n: index + 1 })}</p>
-                <p className="text-label-sm font-medium text-foreground/70">{t('specs.tests.steps.action')}</p>
-                <CommentMarkdown body={step.action} mentionLabel={(name) => name} />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-label-sm font-medium text-foreground/70">{t('specs.tests.steps.expected')}</p>
-                <CommentMarkdown body={step.expected} mentionLabel={(name) => name} />
-              </div>
-            </li>
-          ))}
-        </ol>
+        <>
+          <div aria-hidden="true" className="case-step-columns hidden border-y border-border bg-sunken py-2.5 text-label-sm font-medium text-muted-foreground">
+            <span className="text-center">#</span>
+            <span>{t('specs.tests.steps.action')}</span>
+            <span>{t('specs.tests.steps.expected')}</span>
+          </div>
+          <ol className="divide-y divide-border" data-case-step-list="">
+            {testCase.steps.map((step, index) => (
+              <li key={index} className="hover:bg-fill-hover" data-case-step={index + 1}>
+                <span className="grid h-6 place-items-center rounded-md bg-accent-tint text-label-sm font-medium text-accent tabular-nums" aria-hidden="true">{index + 1}</span>
+                <div className="min-w-0">
+                  <p className="sr-only">{t('specs.tests.steps.number', { n: index + 1 })}</p>
+                  <p className="case-step-label mb-1 text-label-sm font-medium text-muted-foreground">{t('specs.tests.steps.action')}</p>
+                  <CommentMarkdown body={step.action} mentionLabel={(name) => name} />
+                </div>
+                <div className="min-w-0">
+                  <p className="case-step-label mb-1 text-label-sm font-medium text-muted-foreground">{t('specs.tests.steps.expected')}</p>
+                  <CommentMarkdown body={step.expected} mentionLabel={(name) => name} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </section>
   )
@@ -299,7 +329,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const statusWord = (s: string) => ((TEST_CASE_STATUSES as readonly string[]).includes(s) ? t(STATUS_KEYS[s as TestCaseStatus]) : s)
 
   return (
-    <article className="flex flex-col gap-6" data-test-case={tc.key} data-case-version={tc.version} aria-busy={saving}>
+    <article className="flex min-w-0 flex-col gap-4" data-test-case={tc.key} data-case-version={tc.version} aria-busy={saving}>
       {problem && (
         <div className="flex flex-col gap-2" data-case-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
@@ -315,8 +345,33 @@ export function TestCaseView(props: TestCaseViewProps) {
       )}
       {tc.status === 'deprecated' && <Notice tone="info"><span data-case-deprecated="">{t('specs.tests.page.deprecatedNotice')}</span></Notice>}
 
-      <section aria-label={t('specs.tests.page.fields')} className="flex flex-col gap-3">
-        <Row id={id('title')} name={t('specs.tests.field.title')}>
+      <section aria-label={t('specs.tests.page.fields')} className={`${SPECS_PANEL} case-panel case-fields`}>
+        <div className="col-span-full flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <label htmlFor={id('title')} className={label}>{t('specs.tests.field.title')}</label>
+            <p className="flex min-w-0 items-center gap-1.5 text-label-sm text-muted-foreground" data-case-made="">
+              <Clock3 aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>
+                {t('specs.tests.page.made', { name: tc.createdBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(tc.createdAt, now, locale) ?? '' })}
+                {drafted ? (
+                  <>
+                    {' · '}
+                    <span data-case-source="agent" data-case-drafted="">{t('specs.tests.page.draftedByAgent')}</span>
+                    {drafted.href && (
+                      <>
+                        {' '}
+                        <ShellLink href={drafted.href} className="underline underline-offset-2" aria-label={t('specs.tests.page.openChatLabel')} data-case-chat="">
+                          {t('specs.tests.page.openChat')}
+                        </ShellLink>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  tc.source !== 'person' && <> · <span data-case-source={tc.source}>{t(SOURCE_KEYS[tc.source], { client: tc.sourceRef ?? 'MCP' })}</span></>
+                )}
+              </span>
+            </p>
+          </div>
           {edit ? (
             <>
               <TextSave id={id('title')} value={tc.title} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title) => props.onChange({ title })} />
@@ -325,7 +380,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           ) : (
             <p id={id('title')} className="break-words text-label" data-case-title=""><span {...nameProps(tc.title, 300)} /></p>
           )}
-        </Row>
+        </div>
         <Row id={id('status')} name={t('specs.tests.field.status')}>
           {edit ? (
             <select id={id('status')} className={FIELD} value={tc.status} disabled={saving} onChange={(event) => props.onChange({ status: event.target.value as TestCaseStatus })} data-case-field="status">
@@ -346,10 +401,39 @@ export function TestCaseView(props: TestCaseViewProps) {
             <p id={id('assignee')} className="text-label-sm" data-case-assignee="">{tc.defaultAssignee ? <span {...nameProps(tc.defaultAssignee.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.assignee.none')}</p>
           )}
         </Row>
-        <div className="grid grid-cols-[9rem_1fr] items-start gap-2 max-md:grid-cols-1">
-          <span className={label} id={id('labels-h')}>{t('specs.tests.field.labels')}</span>
+        <div className="case-labels flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className={label} id={id('labels-h')}>{t('specs.tests.field.labels')}</span>
+            {tc.labels.length === 0 && <span className="text-label-sm text-muted-foreground">{t('specs.tests.page.noLabels')}</span>}
+          </div>
           <div className="flex min-w-0 flex-col gap-2" aria-labelledby={id('labels-h')} role="group">
-            {tc.labels.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noLabels')}</p>}
+            {edit && (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (labelsToAdd.length === 0) return
+                  props.onChange({ labels: [...tc.labels.map((l) => l.name), ...labelsToAdd] })
+                  setLabelDraft('')
+                }}
+              >
+                <label htmlFor={id('label-add')} className="sr-only">{t('specs.tests.page.addLabels')}</label>
+                <input
+                  id={id('label-add')}
+                  className={`${FIELD} min-w-0 flex-1`}
+                  value={labelDraft}
+                  autoComplete="off"
+                  placeholder={t('specs.tests.page.addLabelsHint')}
+                  onChange={(event) => setLabelDraft(event.target.value)}
+                  data-case-label-input=""
+                />
+                <SecondaryButton type="submit" className="gap-1.5 px-3" disabled={saving || labelsToAdd.length === 0 || tc.labels.length + labelsToAdd.length > TEST_LIMITS.labelsPerCase} data-case-label-add="">
+                  <Plus aria-hidden="true" className="size-4" />
+                  {t('specs.tests.page.add')}
+                </SecondaryButton>
+                {tc.labels.length + labelsToAdd.length > TEST_LIMITS.labelsPerCase && <p className="basis-full text-label-sm text-destructive">{t('specs.tests.errors.tooManyLabels', { max: TEST_LIMITS.labelsPerCase })}</p>}
+              </form>
+            )}
             <LabelChips labels={tc.labels}>
               {(l) =>
                 edit ? (
@@ -366,170 +450,130 @@ export function TestCaseView(props: TestCaseViewProps) {
                 ) : null
               }
             </LabelChips>
-            {edit && (
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (labelsToAdd.length === 0) return
-                  props.onChange({ labels: [...tc.labels.map((l) => l.name), ...labelsToAdd] })
-                  setLabelDraft('')
-                }}
-              >
-                <label htmlFor={id('label-add')} className="sr-only">{t('specs.tests.page.addLabels')}</label>
-                <input
-                  id={id('label-add')}
-                  className={`${FIELD} w-56 max-w-full`}
-                  value={labelDraft}
-                  autoComplete="off"
-                  placeholder={t('specs.tests.page.addLabelsHint')}
-                  onChange={(event) => setLabelDraft(event.target.value)}
-                  data-case-label-input=""
-                />
-                <SecondaryButton type="submit" disabled={saving || labelsToAdd.length === 0 || tc.labels.length + labelsToAdd.length > TEST_LIMITS.labelsPerCase} data-case-label-add="">
-                  {t('specs.tests.page.add')}
-                </SecondaryButton>
-                {tc.labels.length + labelsToAdd.length > TEST_LIMITS.labelsPerCase && <p className="basis-full text-label-sm text-destructive">{t('specs.tests.errors.tooManyLabels', { max: TEST_LIMITS.labelsPerCase })}</p>}
-              </form>
-            )}
           </div>
         </div>
-        <p className="text-label-sm text-foreground/70" data-case-made="">
-          {t('specs.tests.page.made', { name: tc.createdBy?.name ?? t('specs.tests.assignee.former'), when: relativeTime(tc.createdAt, now, locale) ?? '' })}
-          {drafted ? (
-            <>
-              {' · '}
-              <span data-case-source="agent" data-case-drafted="">{t('specs.tests.page.draftedByAgent')}</span>
-              {drafted.href && (
-                <>
-                  {' '}
-                  <ShellLink href={drafted.href} className="underline underline-offset-2" aria-label={t('specs.tests.page.openChatLabel')} data-case-chat="">
-                    {t('specs.tests.page.openChat')}
-                  </ShellLink>
-                </>
-              )}
-            </>
-          ) : (
-            tc.source !== 'person' && <> · <span data-case-source={tc.source}>{t(SOURCE_KEYS[tc.source], { client: tc.sourceRef ?? 'MCP' })}</span></>
-          )}
-        </p>
       </section>
 
-      <MarkdownSection id={id('description')} title={t('specs.tests.field.description')} field="description" value={tc.description} canEdit={edit} saving={saving} onSave={(description) => props.onChange({ description })} />
-      <MarkdownSection id={id('preconditions')} title={t('specs.tests.field.preconditions')} field="preconditions" value={tc.preconditions} canEdit={edit} saving={saving} onSave={(preconditions) => props.onChange({ preconditions })} />
+      <div className={pair}>
+        <MarkdownSection id={id('description')} title={t('specs.tests.field.description')} field="description" value={tc.description} canEdit={edit} saving={saving} onSave={(description) => props.onChange({ description })} />
+        <MarkdownSection id={id('preconditions')} title={t('specs.tests.field.preconditions')} field="preconditions" value={tc.preconditions} canEdit={edit} saving={saving} onSave={(preconditions) => props.onChange({ preconditions })} />
+      </div>
+
       <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} onSave={(drafts) => props.onChange({ steps: stepsOf(drafts) })} />
 
-      <section aria-labelledby={id('items-h')} className="flex flex-col gap-2" data-case-work-items="">
-        <h2 id={id('items-h')} className="text-label-lg font-semibold">{t('specs.tests.page.workItems')}</h2>
-        {tc.workItems.length === 0 ? (
-          <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noWorkItems')}</p>
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {tc.workItems.map((w) => (
-              <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-work-item={w.key}>
-                <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono underline-offset-2 hover:underline">{w.key}</ShellLink>
-                <span className="min-w-0 break-words" {...nameProps(w.title, 200)} />
-                {edit && (
-                  <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onChange({ workItems: tc.workItems.filter((x) => x.id !== w.id).map((x) => x.key) })} data-case-unlink-item={w.key}>
-                    {t('specs.tests.page.unlink')}
-                  </SecondaryButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {edit && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!itemOk) return
-              props.onChange({ workItems: [...tc.workItems.map((w) => w.key), itemKey] })
-              setItemDraft('')
-            }}
-          >
-            <div className="flex flex-col gap-1">
-              <label htmlFor={id('item-add')} className={label}>{t('specs.tests.page.linkItem')}</label>
-              <input id={id('item-add')} className={`${FIELD} w-40`} value={itemDraft} autoComplete="off" maxLength={20} placeholder={`${projectKey}-12`} aria-describedby={id('item-hint')} onChange={(event) => setItemDraft(event.target.value)} data-case-item-input="" />
-            </div>
-            <SecondaryButton type="submit" disabled={saving || !itemOk} data-case-item-add="">{t('specs.tests.page.link')}</SecondaryButton>
-            <p id={id('item-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.tests.page.linkItemHint')}</p>
-          </form>
-        )}
-      </section>
+      <div className={pair}>
+        <section aria-labelledby={id('items-h')} className="flex flex-col" data-case-work-items="">
+          <h2 id={id('items-h')} className={heading}><Link2 aria-hidden="true" className={icon} />{t('specs.tests.page.workItems')}</h2>
+          {tc.workItems.length === 0 ? (
+            <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noWorkItems')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {tc.workItems.map((w) => (
+                <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-work-item={w.key}>
+                  <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono text-accent underline-offset-2 hover:underline">{w.key}</ShellLink>
+                  <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />
+                  {edit && (
+                    <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onChange({ workItems: tc.workItems.filter((x) => x.id !== w.id).map((x) => x.key) })} data-case-unlink-item={w.key}>
+                      {t('specs.tests.page.unlink')}
+                    </SecondaryButton>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {edit && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!itemOk) return
+                props.onChange({ workItems: [...tc.workItems.map((w) => w.key), itemKey] })
+                setItemDraft('')
+              }}
+            >
+              <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1.5">
+                <label htmlFor={id('item-add')} className={label}>{t('specs.tests.page.linkItem')}</label>
+                <input id={id('item-add')} className={FIELD} value={itemDraft} autoComplete="off" maxLength={20} placeholder={`${projectKey}-12`} aria-describedby={id('item-hint')} onChange={(event) => setItemDraft(event.target.value)} data-case-item-input="" />
+              </div>
+              <SecondaryButton type="submit" disabled={saving || !itemOk} data-case-item-add="">{t('specs.tests.page.link')}</SecondaryButton>
+              <p id={id('item-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.tests.page.linkItemHint')}</p>
+            </form>
+          )}
+        </section>
 
-      <section aria-labelledby={id('criteria-h')} className="flex flex-col gap-2" data-case-criteria="">
-        <h2 id={id('criteria-h')} className="text-label-lg font-semibold">{t('specs.tests.page.criteria')}</h2>
-        {tc.criteria.length === 0 ? (
-          <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noCriteria')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {tc.criteria.map((c) => (
-              <li key={c.ref} className="flex flex-wrap items-start gap-2 text-label-sm" data-case-criterion={c.ref}>
-                <ShellLink href={specPath(orgSlug, projectKey, c.specSlug, 'requirements')} className="font-mono underline-offset-2 hover:underline">{c.ref}</ShellLink>
-                {c.text !== null ? <span className="min-w-0 flex-1 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
-                {edit && (
-                  <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkCriterion', { ref: c.ref })} onClick={() => props.onChange({ criteria: tc.criteria.filter((x) => x.ref !== c.ref).map((x) => x.ref) })} data-case-unlink-criterion={c.ref}>
-                    {t('specs.tests.page.unlink')}
-                  </SecondaryButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {edit && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            aria-label={t('specs.tests.page.linkCriterion')}
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!picked || !pickedCriterion) return
-              props.onChange({ criteria: [...tc.criteria.map((c) => c.ref), criterionRef(picked.slug, pickedCriterion)] })
-              setPickedCriterion('')
-            }}
-            data-case-criterion-picker=""
-          >
-            <div className="flex flex-col gap-1">
-              <label htmlFor={id('spec-pick')} className={label}>{t('specs.tests.page.pickSpec')}</label>
-              <select
-                id={id('spec-pick')}
-                className={`${FIELD} w-56 max-w-full`}
-                value={pickedSpec}
-                onChange={(event) => {
-                  setPickedSpec(event.target.value)
-                  setPickedCriterion('')
-                  props.onPickSpec(event.target.value || null)
-                }}
-                data-case-spec-pick=""
-              >
-                <option value="">{t('specs.tests.page.pickSpecNone')}</option>
-                {specs.map((s) => <option key={s.id} value={s.id}>{s.title || s.slug}</option>)}
-              </select>
-            </div>
-            {picked && (
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <label htmlFor={id('criterion-pick')} className={label}>{t('specs.tests.page.pickCriterion')}</label>
+        <section aria-labelledby={id('criteria-h')} className="flex flex-col" data-case-criteria="">
+          <h2 id={id('criteria-h')} className={heading}><ListChecks aria-hidden="true" className={icon} />{t('specs.tests.page.criteria')}</h2>
+          {tc.criteria.length === 0 ? (
+            <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noCriteria')}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {tc.criteria.map((c) => (
+                <li key={c.ref} className="flex flex-wrap items-start gap-2 text-label-sm" data-case-criterion={c.ref}>
+                  <ShellLink href={specPath(orgSlug, projectKey, c.specSlug, 'requirements')} className="font-mono text-accent underline-offset-2 hover:underline">{c.ref}</ShellLink>
+                  {c.text !== null ? <span className="min-w-0 flex-1 break-words" {...nameProps(c.text, 400)} /> : <span className="flex-1 text-foreground/70" data-case-criterion-gone="">{t('specs.tests.page.criterionGone')}</span>}
+                  {edit && (
+                    <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={saving} aria-label={t('specs.tests.page.unlinkCriterion', { ref: c.ref })} onClick={() => props.onChange({ criteria: tc.criteria.filter((x) => x.ref !== c.ref).map((x) => x.ref) })} data-case-unlink-criterion={c.ref}>
+                      {t('specs.tests.page.unlink')}
+                    </SecondaryButton>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {edit && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              aria-label={t('specs.tests.page.linkCriterion')}
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!picked || !pickedCriterion) return
+                props.onChange({ criteria: [...tc.criteria.map((c) => c.ref), criterionRef(picked.slug, pickedCriterion)] })
+                setPickedCriterion('')
+              }}
+              data-case-criterion-picker=""
+            >
+              <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1.5">
+                <label htmlFor={id('spec-pick')} className={label}>{t('specs.tests.page.pickSpec')}</label>
                 <select
-                  id={id('criterion-pick')}
-                  className={`${FIELD} max-w-full`}
-                  value={pickedCriterion}
-                  disabled={!criteria?.items}
-                  onChange={(event) => setPickedCriterion(event.target.value)}
-                  data-case-criterion-pick=""
+                  id={id('spec-pick')}
+                  className={FIELD}
+                  value={pickedSpec}
+                  onChange={(event) => {
+                    setPickedSpec(event.target.value)
+                    setPickedCriterion('')
+                    props.onPickSpec(event.target.value || null)
+                  }}
+                  data-case-spec-pick=""
                 >
-                  <option value="">{criteria?.failed ? t('specs.tests.page.criteriaFailed') : !criteria?.items ? t('specs.tests.page.criteriaLoading') : pickable.length === 0 ? t('specs.tests.page.criteriaNone') : t('specs.tests.page.pickCriterionNone')}</option>
-                  {pickable.map((c) => <option key={c.id} value={c.id}>{`${c.id} · ${c.text}`}</option>)}
+                  <option value="">{t('specs.tests.page.pickSpecNone')}</option>
+                  {specs.map((s) => <option key={s.id} value={s.id}>{s.title || s.slug}</option>)}
                 </select>
               </div>
-            )}
-            <SecondaryButton type="submit" disabled={saving || !picked || !pickedCriterion || tc.criteria.length >= TEST_LIMITS.criteriaPerCase} data-case-criterion-add="">{t('specs.tests.page.link')}</SecondaryButton>
-          </form>
-        )}
-      </section>
+              {picked && (
+                <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
+                  <label htmlFor={id('criterion-pick')} className={label}>{t('specs.tests.page.pickCriterion')}</label>
+                  <select
+                    id={id('criterion-pick')}
+                    className={FIELD}
+                    value={pickedCriterion}
+                    disabled={!criteria?.items}
+                    onChange={(event) => setPickedCriterion(event.target.value)}
+                    data-case-criterion-pick=""
+                  >
+                    <option value="">{criteria?.failed ? t('specs.tests.page.criteriaFailed') : !criteria?.items ? t('specs.tests.page.criteriaLoading') : pickable.length === 0 ? t('specs.tests.page.criteriaNone') : t('specs.tests.page.pickCriterionNone')}</option>
+                    {pickable.map((c) => <option key={c.id} value={c.id}>{`${c.id} · ${c.text}`}</option>)}
+                  </select>
+                </div>
+              )}
+              <SecondaryButton type="submit" disabled={saving || !picked || !pickedCriterion || tc.criteria.length >= TEST_LIMITS.criteriaPerCase} data-case-criterion-add="">{t('specs.tests.page.link')}</SecondaryButton>
+            </form>
+          )}
+        </section>
+      </div>
 
       {tc.bugs.length > 0 && (
-        <section aria-labelledby={id('bugs-h')} className="flex flex-col gap-2" data-case-bugs="">
-          <h2 id={id('bugs-h')} className="text-label-lg font-semibold">{t('specs.tests.page.guardsAgainst')}</h2>
+        <section aria-labelledby={id('bugs-h')} className={panel} data-case-bugs="">
+          <h2 id={id('bugs-h')} className={heading}><Bug aria-hidden="true" className={icon} />{t('specs.tests.page.guardsAgainst')}</h2>
           <p className="text-label-sm text-foreground/70">{t('specs.tests.page.guardsAgainstHint')}</p>
           <ul className="flex flex-col gap-2">
             {tc.bugs.map((b) => {
@@ -550,15 +594,17 @@ export function TestCaseView(props: TestCaseViewProps) {
         </section>
       )}
 
-      {props.attachments}
-      {props.runs}
+      <div className={pair}>
+        {props.attachments}
+        {props.runs}
+      </div>
 
-      <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-case-discussion="">
-        <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.tests.page.discussion')}</h2>
+      <section aria-labelledby={id('talk-h')} className={panel} data-case-discussion="">
+        <h2 id={id('talk-h')} className={heading}><MessageSquare aria-hidden="true" className={icon} />{t('specs.tests.page.discussion')}</h2>
         {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noComments')}</p>}
-        <ol className="flex flex-col gap-3">
+        <ol className="flex flex-col gap-3 empty:hidden">
           {comments.map((c) => (
-            <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-case-comment={c.id}>
+            <li key={c.id} className="flex flex-col gap-1.5 rounded-lg bg-sunken px-4 py-3" data-case-comment={c.id}>
               <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
                 <span className="font-medium text-foreground" {...nameProps(c.authorName ?? t('specs.tests.assignee.former'))} />
                 {c.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-case-comment-source={c.source}>{t(SOURCE_KEYS[c.source], { client: c.sourceRef ?? 'MCP' })}</span>}
@@ -585,7 +631,7 @@ export function TestCaseView(props: TestCaseViewProps) {
             <div className="flex flex-wrap items-end gap-2">
               {people.length > 0 && (
                 <>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex min-w-0 max-w-full flex-col gap-1.5">
                     <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
                     <select id={id('mention')} className={`${FIELD} w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-case-mention-pick="">
                       <option value="">{t('specs.tests.page.mentionNone')}</option>
@@ -606,30 +652,30 @@ export function TestCaseView(props: TestCaseViewProps) {
                   </SecondaryButton>
                 </>
               )}
-              <PrimaryButton type="submit" disabled={!comment.trim() || props.commentBusy} data-case-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
+              <PrimaryButton type="submit" className="ms-auto" disabled={!comment.trim() || props.commentBusy} data-case-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
             </div>
             <TestsProblemNotice problem={props.commentProblem ?? null} />
           </form>
         )}
       </section>
 
-      <section aria-labelledby={id('history-h')} className="flex flex-col gap-2" data-case-history="">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id={id('history-h')} className="text-label-lg font-semibold">{t('specs.tests.page.history')}</h2>
+      <section aria-labelledby={id('history-h')} className={panel} data-case-history="">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id={id('history-h')} className={heading}><History aria-hidden="true" className={icon} />{t('specs.tests.page.history')}</h2>
           <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-case-logs="">
             {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
           </SecondaryButton>
         </div>
-        <ol id={id('history-list')} hidden={!showLogs} className="flex flex-col gap-1 text-label-sm">
+        <ol id={id('history-list')} hidden={!showLogs} className="divide-y divide-border border-t border-border text-label-sm">
           {events.map((event) => {
             const line = historyLine(event, { status: statusWord, person })
             const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) : event.source === 'system' ? t('specs.tests.source.system') : t(SOURCE_KEYS[event.source], { client: event.sourceRef ?? 'MCP' })
             return (
-              <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-case-event={event.field} data-case-event-source={event.source}>
+              <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2.5" data-case-event={event.field} data-case-event-source={event.source}>
                 <span className="font-medium" {...nameProps(who)} />
                 {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1">{t(SOURCE_KEYS[event.source], { client: event.sourceRef ?? 'MCP' })}</span>}
                 <span className="min-w-0 break-words">{t(line.key, line.values)}</span>
-                <time dateTime={event.at} className="text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
+                <time dateTime={event.at} className="ms-auto text-muted-foreground">{relativeTime(event.at, now, locale) ?? ''}</time>
               </li>
             )
           })}
@@ -637,9 +683,11 @@ export function TestCaseView(props: TestCaseViewProps) {
       </section>
 
       {rights.manage && (
-        <section aria-labelledby={id('danger-h')} className="flex flex-col items-start gap-2 rounded-md border border-destructive/40 p-3" data-case-danger="">
-          <h2 id={id('danger-h')} className="text-label font-semibold">{t('specs.tests.page.deleteHeading')}</h2>
-          <p className="text-label-sm text-foreground/70">{t('specs.tests.page.deleteHint')}</p>
+        <section aria-labelledby={id('danger-h')} className="case-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-raised" data-case-danger="">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id={id('danger-h')} className={heading}><Trash2 aria-hidden="true" className="size-4 shrink-0 text-destructive" />{t('specs.tests.page.deleteHeading')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.tests.page.deleteHint')}</p>
+          </div>
           <DangerButton onClick={props.onDelete} disabled={saving} data-case-delete="">{t('specs.tests.page.delete')}</DangerButton>
         </section>
       )}
@@ -767,9 +815,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const tc = state.testCase
   if (state.status === 'notFound') return <NotFoundPage />
   const title = tc ? (
-    <span className="flex min-w-0 flex-wrap items-baseline gap-2">
-      <span className="font-mono">{tc.key}</span>
-      <span className="min-w-0 break-words" {...nameProps(tc.title, 300)} />
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">
+      <span className="font-mono text-label-sm font-semibold tracking-normal text-accent">{tc.key}</span>
+      <span className="order-last min-w-0 basis-full wrap-anywhere text-xl font-semibold leading-snug tracking-tight" {...nameProps(tc.title, 300)} />
       <CaseStatusBadge status={tc.status} />
     </span>
   ) : (
@@ -778,8 +826,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title}>
-      <nav aria-label={t('specs.tests.page.backLabel')}>
-        <ShellLink href={testsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent" data-case-back="">{t('specs.tests.page.back')}</ShellLink>
+      <nav aria-label={t('specs.tests.page.backLabel')} className="-mb-1">
+        <ShellLink href={testsPath(org.slug, project.key)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent" data-case-back="">
+          <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+          {t('specs.tests.page.back')}
+        </ShellLink>
       </nav>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (

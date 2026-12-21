@@ -58,7 +58,7 @@ export default function NetworkAccessPage() {
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.network.title')}>{t('web.settings.network.description')}</SettingsPageHeading>
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
-        {loadProblem && <ProblemNotice problem={loadProblem} />}
+        {loadProblem && <ProblemNotice problem={loadProblem} inline />}
         {!loadProblem && saved === null && <SettingsLoading />}
         {saved !== null && (controls.canEdit
           ? <HostsForm key={org.orgId} saved={saved} onSaved={setSaved} />

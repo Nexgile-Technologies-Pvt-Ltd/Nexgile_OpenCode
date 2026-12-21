@@ -17,6 +17,7 @@ import { isHandledBySession, requestIdOf } from '../shell/errors'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
+import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
 import { publicUrl } from './SignUpPage'
 import { NameForm } from './NameForm'
@@ -37,7 +38,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
   const [round, setRound] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'info'; text: string } | { tone: 'error'; requestId?: string } | null>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const othersRef = useRef<HTMLButtonElement>(null)
   const accountUrl = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_URL)
@@ -85,7 +86,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
     } catch (error) {
       if (isHandledBySession(error)) return
       const requestId = requestIdOf(error)
-      setNotice({ tone: 'error', text: requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected') })
+      setNotice({ tone: 'error', requestId })
     } finally {
       setBusy(null)
     }
@@ -104,7 +105,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
     } catch (error) {
       if (isHandledBySession(error)) return
       const requestId = requestIdOf(error)
-      setNotice({ tone: 'error', text: requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected') })
+      setNotice({ tone: 'error', requestId })
     } finally {
       setBusy(null)
     }
@@ -147,7 +148,12 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       </SettingsCard>
 
       <SettingsCard id="account-sessions" title={t('web.account.sessions.heading')} icon={MonitorSmartphone}>
-        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {notice?.tone === 'info' && <Notice tone="info">{notice.text}</Notice>}
+        {notice?.tone === 'error' && (
+          <RequestError problem={notice.requestId
+            ? { key: 'web.common.unexpectedWithId', values: { requestId: notice.requestId } }
+            : { key: 'web.common.unexpected' }} />
+        )}
         {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
         {sessions.status === 'failed' && (
           <div className="flex flex-col items-start gap-2">

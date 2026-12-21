@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Plus } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
+import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -68,8 +69,9 @@ export function NewWorkspaceButton({ orgSlug, enabled }: { orgSlug: string; enab
   )
 }
 
-export function ProblemNotice({ problem, orgSlug }: { problem: AgentsProblem; orgSlug: string }) {
+export function ProblemNotice({ problem, orgSlug, inline = false }: { problem: AgentsProblem; orgSlug: string; inline?: boolean }) {
   const { t } = useTranslation()
+  if (!inline && !problem.usageLink) return <RequestError problem={problem} />
   return (
     <Notice>
       {t(problem.key, problem.values)}
@@ -250,7 +252,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         {status === 'loading' && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.loading')}</p>}
         {listProblem && !listProblem.silent && (
           <div className="flex flex-col items-start gap-2">
-            <ProblemNotice problem={listProblem} orgSlug={org.slug} />
+            <ProblemNotice problem={listProblem} orgSlug={org.slug} inline />
             <SecondaryButton onClick={() => void store.refresh()}>{t('cloud.common.retry')}</SecondaryButton>
           </div>
         )}

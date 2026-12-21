@@ -14,6 +14,7 @@ import { sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem, type NameFault, type SlugFault } from './create-org'
 import { useErrorSummary } from './error-summary'
+import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { platform } from '../shell/platform'
 
@@ -159,7 +160,9 @@ export default function CreateOrgPage() {
               }}
             />
           </div>
-          {formProblem && <Notice>{heldText ?? t(formProblem.key, formProblem.values)}</Notice>}
+          {formProblem && (formProblem.retryAfterSeconds
+            ? <Notice>{heldText ?? t(formProblem.key, formProblem.values)}</Notice>
+            : <RequestError problem={formProblem} />)}
         </div>
         <div className="flex flex-wrap justify-end gap-3 rounded-b-xl border-t border-border bg-sunken p-4 sm:px-6">
           <SecondaryButton className="min-h-11 max-sm:grow" disabled={busy} onClick={() => navigateShell('/welcome')}>

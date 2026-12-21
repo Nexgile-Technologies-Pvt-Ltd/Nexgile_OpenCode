@@ -4,18 +4,31 @@
  * the page's `dark` class.
  */
 import { useEffect, useState } from 'react'
-import { Toaster } from '@/lib/host-toast'
+import { useTranslation } from 'react-i18next'
+import { CircleAlert } from 'lucide-react'
+import { toast, Toaster } from '@/lib/host-toast'
+import { connectRequestToasts } from './request-toasts'
 
 function isDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 }
 
 export default function ShellToaster() {
+  const { t } = useTranslation()
   const [dark, setDark] = useState(isDark)
+  useEffect(() => connectRequestToasts(toast), [])
   useEffect(() => {
     const observer = new MutationObserver(() => setDark(isDark()))
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     return () => observer.disconnect()
   }, [])
-  return <Toaster theme={dark ? 'dark' : 'light'} position="bottom-right" closeButton />
+  return (
+    <Toaster
+      theme={dark ? 'dark' : 'light'}
+      position="bottom-right"
+      closeButton
+      icons={{ error: <CircleAlert aria-hidden="true" /> }}
+      toastOptions={{ closeButtonAriaLabel: t('common.dismiss') }}
+    />
+  )
 }

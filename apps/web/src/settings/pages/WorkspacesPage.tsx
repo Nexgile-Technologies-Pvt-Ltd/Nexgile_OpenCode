@@ -559,7 +559,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
         <div role="tabpanel" id={`${id}-panel-access`} aria-labelledby={`${id}-tab-access`} className="flex flex-col gap-4" data-owner-tab="access">
           {loadProblem && (
             <div className="flex flex-col items-start gap-2">
-              <ProblemNotice problem={loadProblem} />
+              <ProblemNotice problem={loadProblem} inline />
               <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
             </div>
           )}
@@ -768,7 +768,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
     >
       {loadProblem && (
         <div className="flex flex-col items-start gap-2">
-          <ProblemNotice problem={loadProblem} />
+          <ProblemNotice problem={loadProblem} inline />
           <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}

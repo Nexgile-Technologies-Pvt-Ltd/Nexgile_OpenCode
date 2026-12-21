@@ -67,7 +67,7 @@ export function PersonAccessPanel({ canEdit }: { canEdit: boolean }) {
   if (loadProblem) {
     return (
       <div className="flex flex-col gap-2">
-        <ProblemNotice problem={loadProblem} />
+        <ProblemNotice problem={loadProblem} inline />
         <div><SecondaryButton onClick={() => setRound(n => n + 1)}>{t('cloud.common.retry')}</SecondaryButton></div>
       </div>
     )

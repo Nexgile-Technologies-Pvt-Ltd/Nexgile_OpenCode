@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS } from '@nexgile/platform-client'
-import { Notice, PageColumn, PrimaryButton } from '../pages/page-parts'
+import { RequestError } from '../notifications/RequestError'
+import { PageColumn, PrimaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -56,7 +57,7 @@ export default function RestoreOrgPage({ target }: { target: RestoreTarget }) {
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.privacy.restore.title')}</h1>
         <p className="text-label-sm text-foreground/70">{t('web.privacy.restore.description', { days: DELETION_GRACE_DAYS })}</p>
       </div>
-      {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+      {problem && <RequestError problem={problem} />}
       <div>
         <PrimaryButton onClick={() => void restore()} disabled={busy} aria-disabled={busy}>
           {busy ? t('web.privacy.restore.restoring') : t('web.privacy.restore.action')}

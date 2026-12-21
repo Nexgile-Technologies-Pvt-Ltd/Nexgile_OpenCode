@@ -7,6 +7,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { VIEW_LIMITS, type SavedView } from '@nexgile/platform-client'
 import { ChoiceMenu } from '../../shell/ChoiceMenu'
+import { RequestError } from '../../notifications/RequestError'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsProblem } from '../specs-errors'
@@ -70,7 +71,7 @@ export function ViewsBar(props: ViewsBarProps) {
           {props.open?.canEdit && <SecondaryButton onClick={props.onFix} disabled={props.busy} data-view-fix="">{t('specs.views.fixView')}</SecondaryButton>}
         </div>
       )}
-      {props.problem && !dialog && <Notice>{t(props.problem.key, props.problem.values)}</Notice>}
+      {props.problem && !dialog && <RequestError problem={props.problem} />}
       {dialog === 'save' && (
         <SettingsDialog
           title={t('specs.views.saveTitle')}

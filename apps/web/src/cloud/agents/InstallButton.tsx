@@ -4,8 +4,8 @@
  * callback to `/o/<slug>/settings/git`. Only owners and admins are offered it (`git.installation.manage`).
  */
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { RequestError } from '../../notifications/RequestError'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import type { AgentsClient } from './workspaces-store'
 
@@ -16,7 +16,6 @@ export async function startInstall(client: AgentsClient, orgId: string, go: (url
 }
 
 export function InstallButton({ orgId, client, label, secondary = false, className }: { orgId: string; client: AgentsClient; label: string; secondary?: boolean; className?: string }) {
-  const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const Button = secondary ? SecondaryButton : PrimaryButton
@@ -40,7 +39,7 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
       >
         {label}
       </Button>
-      {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+      {problem && <RequestError problem={problem} alwaysToast />}
     </div>
   )
 }

@@ -18,7 +18,8 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { readSpecTasks } from '@nexgile/spec-editor'
 import { fullWorkItems, type WorkItem } from '@nexgile/platform-client'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { RequestError } from '../../notifications/RequestError'
+import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -54,7 +55,7 @@ export function CreateWorkItemsBar({ count, busy, problem, done, onCreate }: Cre
           </SecondaryButton>
         </div>
       )}
-      {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+      {problem && <RequestError problem={problem} />}
       <div className="sr-only" aria-live="polite">{done ? t('specs.workItems.bar.created', { count: done.created }) : ''}</div>
     </div>
   )

@@ -1,0 +1,192 @@
+/* Align the case and project badges with the folder, even when the title wraps. */
+div:has(> h1 > [data-case-heading]) {
+  align-items: flex-start;
+}
+
+h1:has(> [data-case-heading]) {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+h1:has(> [data-case-heading]),
+h1:has(> [data-case-heading]) ~ :is([data-project-key], [data-role]) {
+  margin-block-start: 0.5rem;
+}
+
+[data-case-heading] [data-case-status] {
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+/* Work with the space left by the resizable drawer, including on wide screens. */
+[data-test-case] {
+  container: test-case / inline-size;
+  --case-inset: 1rem;
+  overflow-wrap: anywhere;
+}
+
+[data-test-case] .case-panel {
+  min-width: 0;
+  padding: var(--case-inset);
+}
+
+[data-test-case] .case-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-test-case] .case-pair > section {
+  min-width: 0;
+  padding: var(--case-inset);
+  gap: 0.75rem;
+}
+
+[data-test-case] .case-pair > section + section {
+  border-block-start: 1px solid var(--border);
+}
+
+/* The two shared sections render their own headings. Keep their decoration local. */
+[data-test-case] :is([data-item-attachments], [data-case-runs]) > h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+[data-test-case] :is([data-item-attachments], [data-case-runs]) > h2::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  background: var(--accent-text);
+  mask: var(--case-heading-icon) center / contain no-repeat;
+}
+
+[data-test-case] [data-item-attachments] {
+  --case-heading-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M21 11 12 20a6 6 0 0 1-8.5-8.5L12 3a4 4 0 0 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8L14 7'/%3E%3C/svg%3E");
+}
+
+[data-test-case] [data-case-runs] {
+  --case-heading-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M10 8l6 4-6 4z'/%3E%3C/svg%3E");
+}
+
+[data-test-case] .case-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+[data-test-case] :is(input:not([type="file"]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+}
+
+[data-test-case] :is(input:not([type="file"]), select, textarea):not([aria-invalid="true"], :focus) {
+  border-color: var(--border-control);
+}
+
+[data-test-case] :is(input:not([type="file"]), select, button[type="submit"], [data-case-mention-add]) {
+  min-height: 2.375rem;
+}
+
+[data-test-case] textarea {
+  padding-block: 0.625rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+[data-test-case] [data-case-mention-pick] {
+  width: 15rem;
+}
+
+[data-test-case] [data-steps-editor] {
+  min-inline-size: 0;
+}
+
+[data-test-case] [data-comment-body] {
+  font-size: var(--fs-label);
+  line-height: 1.6;
+}
+
+[data-test-case] [data-comment-body] li + li {
+  margin-block-start: 0.25rem;
+}
+
+[data-test-case] [data-comment-body] li::marker {
+  color: var(--accent-text);
+}
+
+[data-test-case] [data-case-step] {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: 0.625rem 0.875rem;
+  padding: 0.875rem var(--case-inset);
+}
+
+[data-test-case] [data-case-step] > div {
+  grid-column: 2;
+}
+
+@container test-case (min-width: 30rem) {
+  [data-test-case] .case-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-test-case] .case-labels {
+    grid-column: 1 / -1;
+  }
+}
+
+@container test-case (width < 38rem) {
+  [data-test-case] [data-step] > .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container test-case (min-width: 38rem) {
+  [data-test-case] :is(.case-step-columns, [data-case-step]) {
+    display: grid;
+    grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+    padding-inline: var(--case-inset);
+  }
+
+  [data-test-case] [data-case-step] > div {
+    grid-column: auto;
+  }
+
+  /* Column headings are shared visually, but every list item retains its own labels. */
+  [data-test-case] .case-step-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container test-case (min-width: 46rem) {
+  [data-test-case] > * {
+    --case-inset: 1.25rem;
+  }
+
+  [data-test-case] .case-fields {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+
+  [data-test-case] .case-labels {
+    grid-column: auto;
+  }
+
+  [data-test-case] .case-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-test-case] .case-pair > section + section {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+}

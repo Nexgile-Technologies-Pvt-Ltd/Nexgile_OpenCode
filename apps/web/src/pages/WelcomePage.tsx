@@ -25,6 +25,7 @@ import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName, welcomeStep } from '../shell/spaces'
 import { NameForm } from './NameForm'
+import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
 import { PersonalSpaceStarter, spaceHomePath, type PersonalSpaceProblem } from './personal-space'
 
@@ -160,7 +161,7 @@ export default function WelcomePage() {
                   <OptionHeading id="welcome-personal" className="text-copy-lg font-semibold">{t('web.welcome.personal.title')}</OptionHeading>
                 </div>
                 <p className="mb-2 text-label leading-relaxed text-secondary">{t('web.welcome.personal.description')}</p>
-                {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+                {problem && <RequestError problem={problem} />}
                 <SecondaryButton className="mt-auto min-h-11 gap-2 transition-colors" onClick={() => void startPersonalSpace()} disabled={starting} aria-disabled={starting} data-start-personal="">
                   {starting ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin" /> : <Plus aria-hidden="true" className="size-4 shrink-0" />}
                   {starting ? t('web.welcome.personal.starting') : t('web.welcome.personal.start')}

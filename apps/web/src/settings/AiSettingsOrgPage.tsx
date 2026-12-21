@@ -325,7 +325,7 @@ function PoliciesPanel({ connections, canEdit, reads, onStored }: { connections:
   if (loadProblem) {
     return (
       <div className="flex flex-col gap-2">
-        <ProblemNotice problem={loadProblem} />
+        <ProblemNotice problem={loadProblem} inline />
         <div><SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.settings.ai.retry')}</SecondaryButton></div>
       </div>
     )

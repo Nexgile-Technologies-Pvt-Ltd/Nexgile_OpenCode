@@ -108,7 +108,7 @@ export default function SsoPage() {
         >
           <p className="text-label-sm text-secondary">{t('web.sso.planNeeded')}</p>
         </SettingsCard>
-      ) : <ProblemNotice problem={loadProblem} />}
+      ) : <ProblemNotice problem={loadProblem} inline />}
       {loaded.state.status === 'ready' && (
         <>
           <DomainsSection domains={loaded.state.data.domains} onChange={loaded.refresh} />

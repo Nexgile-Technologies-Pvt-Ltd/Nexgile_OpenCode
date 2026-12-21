@@ -6,6 +6,7 @@ import type { ReactNode, SelectHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeedbackStatus, ThemeStatus } from '@nexgile/platform-client'
 import { Inbox, Layers3 } from 'lucide-react'
+import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { feedbackPath, themesPath } from '../paths'
@@ -53,7 +54,7 @@ export function FeedbackProblemNotice({ problem, onRetry, busy = false }: { prob
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-feedback-problem={problem.key}>
-      <Notice>{t(problem.key, problem.values)}</Notice>
+      {onRetry && problem.retryable ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}
       {onRetry && problem.retryable && (
         <SecondaryButton onClick={onRetry} disabled={busy}>
           {t('specs.project.retry')}

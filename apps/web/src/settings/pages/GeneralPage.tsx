@@ -314,7 +314,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
   if (loadProblem) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <ProblemNotice problem={loadProblem} />
+        <ProblemNotice problem={loadProblem} inline />
         <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
       </div>
     )
