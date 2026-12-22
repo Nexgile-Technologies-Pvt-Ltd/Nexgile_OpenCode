@@ -1,6 +1,6 @@
 /**
  * What breaks a client of an API (DSI-1), as a table with an example each. `compare.ts` finds them; the web app words
- * a rule in the person's language (`specs.contracts.rules.<id>`); `compare.test.ts` runs every example.
+ * a change in the person's language (`specs.contracts.changes.<messageKey>`); `compare.test.ts` runs every example.
  *
  * "Answer" is what the API sends (a response, a message of an operation that sends), "input" is what it takes
  * (parameters, a request's body, a message of an operation that receives). An answer breaks a client when it can hold

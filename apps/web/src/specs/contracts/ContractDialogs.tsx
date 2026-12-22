@@ -93,7 +93,7 @@ function RepositoryFileFields({ id, repositories, value, error, busy, onChange }
       </Field>
       <Field id={`${id}-path`} label={t('specs.contracts.path.label')} hint={t('specs.contracts.path.hint')} error={error}>
         {(attrs) => (
-          <input {...attrs} name="path" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={PATH_INPUT_MAX} placeholder="services/orders/openapi.yaml" value={value.path} disabled={busy} onChange={(event) => onChange({ ...value, path: event.target.value })} className={`${FIELD} font-mono ${error ? 'border-destructive' : 'border-border'}`} data-contract-path="" />
+          <input {...attrs} name="path" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={PATH_INPUT_MAX} placeholder={t('specs.contracts.path.placeholder')} value={value.path} disabled={busy} onChange={(event) => onChange({ ...value, path: event.target.value })} className={`${FIELD} font-mono ${error ? 'border-destructive' : 'border-border'}`} data-contract-path="" />
         )}
       </Field>
     </>

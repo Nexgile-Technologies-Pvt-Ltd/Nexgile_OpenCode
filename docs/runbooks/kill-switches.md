@@ -598,7 +598,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: API contracts (DSI-1) misbehave: a large OpenAPI file slows the service or the checks' threads
   (`specs.contracts.stopped` in the log, the `SpecsChecksStopped` alert), or a comparison calls harmless changes
   breaking.
-- **What people see**: **Add API contract**, rename and **Replace file** are gone from a spec, their routes answer
+- **What people see**: **+ API contract**, **Rename** and **Replace with a file** are gone from a spec, their routes answer
   `feature_disabled`, the agent neither drafts a contract nor takes one over from the repository, and a cloud run
   gets no contract files in its checkout. **Keeps
   working**: reading and editing the contracts that exist, their checks and comparisons, comments, versions, export,
