@@ -79,6 +79,7 @@ export const FLAG_KEYS = [
   'specs.approval_steps',
   'specs.document_files',
   'specs.terms',
+  'specs.quality_targets',
   'specs.integration_sheets',
   'specs.architecture_standards',
   'specs.company_standards',

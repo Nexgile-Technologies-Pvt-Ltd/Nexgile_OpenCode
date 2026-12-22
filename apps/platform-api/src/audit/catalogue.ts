@@ -137,6 +137,7 @@ const TemplateType = z.enum(TEMPLATE_TYPES)
 
 const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
 const TermState = z.enum(SPEC_TERM_STATES)
+const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'question', 'sentence', 'blanks', 'usual', 'proof', 'words'])
 const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
@@ -1547,6 +1548,26 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ language: TermLanguage, state: TermState }),
     description: "A term of the organisation's list was deleted.",
     sample: { language: 'fr', state: 'agreed' },
+  },
+
+  // SCP-5: an organisation's changes to the catalogue of quality targets (the entry's id and the changed fields; never its words).
+  'specs.quality_entry.created': {
+    targetType: 'quality_entry',
+    details: z.strictObject({ hidden: z.boolean() }),
+    description: "An entry of the organisation's own was added to its quality targets.",
+    sample: { hidden: false },
+  },
+  'specs.quality_entry.updated': {
+    targetType: 'quality_entry',
+    details: z.strictObject({ of: z.enum(['product', 'organisation']), hidden: z.boolean(), fields: z.array(QualityEntryFieldName).min(1).max(10) }),
+    description: "An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words).",
+    sample: { of: 'product', hidden: true, fields: ['hidden'] },
+  },
+  'specs.quality_entry.reset': {
+    targetType: 'quality_entry',
+    details: z.strictObject({ of: z.enum(['product', 'organisation']) }),
+    description: "The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted.",
+    sample: { of: 'organisation' },
   },
 
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).

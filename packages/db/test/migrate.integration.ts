@@ -132,6 +132,7 @@ describe('bun run db:migrate', () => {
       'organizations',
       'plans',
       'platform_settings',
+      'quality_entries',
       'quota_notices',
       'rate_limit_windows',
       'repositories',

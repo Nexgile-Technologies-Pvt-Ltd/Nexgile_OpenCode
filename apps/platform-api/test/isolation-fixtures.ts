@@ -698,6 +698,34 @@ function orgTermFixture(make: (termId: string, ctx: TwoOrgContext) => { params: 
   }
 }
 
+const QUALITY_ENTRY_OF_B = {
+  topic: 'cost',
+  name: { en: 'Written by B' },
+  systems: ['web_shop'],
+  question: 'What may it cost?',
+  sentence: { en: 'THE {system} SHALL cost at most {cost} EUR per month' },
+  blanks: [{ id: 'cost', label: 'Euros a month', kind: 'number', example: '200' }],
+  usual: [],
+  proof: 'The invoice.',
+}
+
+/** SCP-5: an entry of A's own in its quality targets. */
+function qualityFixture(make: (entryId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = crypto.randomUUID()
+      const content = { ...QUALITY_ENTRY_OF_B, name: { en: 'A secret target' } }
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('test.quality_entry')`insert into quality_entries (org_id, entry_id, content) values (${tx.orgId}, ${id}, ${content}::jsonb)`,
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make(id, ctx)
+      return { input, ids: [id, 'A secret target'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
 async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -2562,6 +2590,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
   'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
   'specs.orgTerms.delete': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id } })),
+  // SCP-5: A's own entries of the quality targets (B's caller is not A's member)
+  'specs.quality.list': qualityFixture((_id, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.quality.create': qualityFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { entry: QUALITY_ENTRY_OF_B } })),
+  'specs.quality.put': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id }, body: { revision: 1, hidden: true, entry: QUALITY_ENTRY_OF_B } })),
+  'specs.quality.reset': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id } })),
   // SGN-1: A's approval templates (B's caller is not A's member) and the one A's project starts new specs with
   'specs.approvalTemplates.list': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) } })),
   'specs.approvalTemplates.create': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { name: 'Written by B', policy: DEFAULT_APPROVAL_POLICY } })),

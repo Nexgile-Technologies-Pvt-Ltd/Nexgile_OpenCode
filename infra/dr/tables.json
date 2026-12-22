@@ -277,6 +277,9 @@
   "platform_settings": {
     "optional": true
   },
+  "quality_entries": {
+    "optional": true
+  },
   "quota_notices": {
     "optional": true
   },

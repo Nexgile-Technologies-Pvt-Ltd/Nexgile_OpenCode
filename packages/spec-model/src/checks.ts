@@ -108,8 +108,8 @@ export interface SpecChecksOptions {
   /** LNG-3: the project's language, for a document that does not show its own. */
   language?: SpecLanguage;
   /**
-   * SCP-5: the criteria an active test case covers, by ID. Without it (nobody knows yet) no quality target of a spec
-   * is said to have no proof; an empty list says that no criterion has a test case.
+   * SCP-5: the criteria an active test case covers, by ID; an empty list says that none has one (a product document's
+   * never do). Without it (nobody knows yet, or quality targets are turned off) no target is said to have no proof.
    */
   tested?: readonly string[];
 }
@@ -375,7 +375,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   // SCP-5: quality targets nothing shows to be reached. A product document's criteria have no test cases of their own.
   for (const file of ['requirements', 'product'] as const) {
     const markdown = byKind.get(file);
-    if (markdown === undefined || (file === 'requirements' && !options.tested)) continue;
+    if (markdown === undefined || !options.tested) continue;
     const tested = new Set(file === 'requirements' ? options.tested : []);
     for (const target of qualityTargetsOf(markdown, { language: options.language, ...(file === 'requirements' ? { parsed } : {}) }).targets) {
       if (target.measuredBy || tested.has(target.criterionId)) continue;

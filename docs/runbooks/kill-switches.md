@@ -1000,6 +1000,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
   again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
 
+### specs.quality_targets
+
+- **When**: quality targets (SCP-5) misbehave: **Choose quality targets** breaks or damages a document, the Checks tab
+  fills with wrong lines about targets without a proof, or an organisation's own entries show up where they should not.
+- **What people see**: the toolbar of a spec's requirements and of a product document has no **Choose quality targets**;
+  the page **Quality targets** of the organisation still shows its entries and says that they are turned off, and
+  changing one answers 403 `feature_disabled`. The Checks tab lists no target without a proof, and the approval window
+  says nothing about targets. The MCP tools `list_quality_questions` and `suggest_quality_targets` are not listed and
+  answer `feature_disabled`. **Keeps working**: every other check, targets already in documents (they are ordinary
+  acceptance criteria with a note), their test cases, and suggestions already made. No entry is deleted.
+- **Command and back on**: `kill specs.quality_targets`, then `set specs.quality_targets --enabled true`. An open
+  document reads it again within 30 seconds of the next change. Guide: [../specs/quality-targets.md](../specs/quality-targets.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for
