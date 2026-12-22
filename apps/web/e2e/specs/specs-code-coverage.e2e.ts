@@ -54,16 +54,33 @@ async function setUp(team: SpecsTeam, fake: { installApp(org: SpecsTeam['org'], 
  * A system design document whose text links `area`, saved through the editor so its links are stored (a seeded text is
  * stored without them until someone edits it): the area's run writing its document.
  */
-async function areaDoc(page: Page, team: SpecsTeam, projectId: string, key: string, area: string): Promise<void> {
+async function areaDoc(page: Page, team: SpecsTeam, projectId: string, key: string, area: string, link = `#[[folder:src/${area}]]`): Promise<void> {
   const name = `area-${area}`
   const doc = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'system_design', name, title: `Area ${area}`, scope: 'module' } })
-  await seedDocument(team, doc.id, `# Area ${area}\n\n## Code\n\nThe area's code: #[[folder:src/${area}]]\n\nDone.\n`)
+  await seedDocument(team, doc.id, `# Area ${area}\n\n## Code\n\nThe area's code: ${link}\n\nDone.\n`)
   await page.goto(`${designPage(team, key)}/${name}`)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await caretAtEndOf(page, 'Done.')
   await page.keyboard.type(' Checked.')
   await untilStored(team, doc.id, md => md.includes('Done. Checked.'), `area ${area}'s edit`)
 }
+
+test('CIX-2: an older .NET shop: its pages, settings and project files count, the designer file does not, and a link to a page covers it', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const shop = (await fakeGithub.installApp(team.org, { repositories: ['dotnet-demo'] })).repositories[0]!
+  const project = await createProject(team, { name: 'Shop', key: 'SHP', visibility: 'organisation' })
+  const client = clientOf(team)
+  await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: shop.id } })
+  const coverage = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories[0]!
+  await areaDoc(page, team, project.id, 'SHP', 'orders', '#[[file:Shop.Web/Orders/Order.aspx]] and #[[file:Shop.Web/Orders/Order.aspx.designer.vb]]')
+  await expect.poll(async () => (await coverage()).covered, { timeout: 30_000 }).toBe(1)
+  expect(await coverage()).toMatchObject({ files: 23, covered: 1, leftOut: { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] }, error: null })
+  await page.goto(designPage(team, 'SHP'))
+  await expect(panel(page).locator('[data-left-out-row]')).toContainText('1 generated')
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
 
 test('the panel counts what the documents link: area A leaves B and C uncovered by name, area B leaves C; Refresh by keyboard; a Viewer; 320 px', async ({ page, browser, specsTeam, fakeGithub }) => {
   test.setTimeout(180_000)

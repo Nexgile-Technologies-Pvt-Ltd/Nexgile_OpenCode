@@ -400,6 +400,8 @@ describe('buildAgentChatInstructions', () => {
     const all = buildAgentChatInstructions(input({ knowledgeAvailable: true, repositories: ['acme/app'] }));
     expect(all).toContain('[kb:<file id>#<section>]');
     expect(all).toContain('search_knowledge');
+    // LNG-1: what was found by its meaning alone is read before it is quoted
+    expect(all).toContain('a hit whose match is meaning may be about something else, so read it in its file before you quote it');
     expect(all).toContain('[code:<owner>/<repo>/<path>:<line>]');
     expect(all).toContain('acme/app');
   });

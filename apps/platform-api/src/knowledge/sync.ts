@@ -100,6 +100,8 @@ export interface SyncDeps {
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'sourceMaxFiles' | 'sourceMaxBytes' | 'projectMaxFiles' | 'orgMaxBytes'>
   /** The kill switch `specs.knowledge_sync` for the organisation. */
   enabled(orgId: string): boolean
+  /** DRD-11: whether files of this type are refused for the organisation now (`olderFilesOff`). */
+  refuses?(orgId: string, contentType: string): Promise<boolean>
   audit: AuditSink
   onActivityJob?: (subscriber: string) => void
 }
@@ -422,6 +424,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     // A page that leads to itself would be listed for ever
     if (page.more && page.marker === marker) throw new SyncError('listing_stuck')
     const changes = cleanPage(page.items, d.config.fileMaxBytes)
+    for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const counts = await ctx.db.withOrg(
       orgId,
       async (tx) => {
@@ -590,7 +593,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         version: file.version === undefined ? item.version : cleanVersion(file.version),
         modifiedAt: file.modifiedAt === undefined ? item.modifiedAt : (file.modifiedAt?.toISOString() ?? null),
       }
-      const problem = itemProblem({ contentType: now.contentType, size: null }, d.config.fileMaxBytes)
+      const problem = itemProblem({ contentType: now.contentType, size: null }, d.config.fileMaxBytes) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
         await file.body.cancel().catch(() => undefined)
         throw new ConnectorError(problem)

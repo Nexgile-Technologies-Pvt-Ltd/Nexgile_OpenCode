@@ -1,0 +1,19 @@
+@model Shop.Portal.Models.OrderDetailsModel
+@{
+    ViewBag.Title = "Order " + Model.Number;
+}
+@helper Money(decimal amount) {
+    <span class="money">@amount.ToString("C")</span>
+}
+@functions {
+    private bool CanReturn(DateTime delivered)
+    {
+        return (DateTime.Today - delivered).TotalDays <= 30;
+    }
+}
+<h1>Order @Model.Number</h1>
+@if (Model.Discount > 0)
+{
+    <p>Your discount: @Model.Discount %</p>
+}
+@Money(Model.Total)

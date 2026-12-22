@@ -724,6 +724,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_drawings`, then `set specs.knowledge_drawings --enabled true`. Runbook:
   [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_old_files
+
+- **When**: old Office files or saved emails (DRD-11) misbehave: LibreOffice endangers the extract service, or the files
+  attached to emails fill projects with what nobody wants.
+- **What people see**: a new `.doc`, `.xls`, `.ppt`, `.rtf`, `.odt`, `.ods`, `.odp`, `.msg` or `.eml` file is refused with
+  "…can't be read here now…" (415 `unsupported_media_type`, `details.reason` `cannot_read_here`), in Knowledge and in a
+  chat with the agent. A sync leaves such an original out as `unsupported_type`, and what is attached to an email that is
+  here already does not become files. **Keeps working**: the files that are here, which stay in search, and every other
+  type.
+- **Command and back on**: `kill specs.knowledge_old_files`, then `set specs.knowledge_old_files --enabled true`; people
+  upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -811,9 +824,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: computing the vectors of the search by meaning (LNG-1) takes too much: the job `knowledge.embed` keeps the
   processor or the memory of a worker busy, or its table grows faster than the database's disk allows. To make it
-  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`.
-- **What people see**: no message. New files and those from before get no vectors. **Keeps working**: uploads, and the
-  search by words, in which a new file is found as before; the vectors that are there stay.
+  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`. Also when the search of Knowledge is slow because
+  of it, or finds passages that mislead people or agents.
+- **What people see**: no message. The search of Knowledge, `search_knowledge` and the agent's passages are found by words
+  alone, exactly as before LNG-1, and no hit says **Found by its meaning**. New files and those from before get no vectors.
+  **Keeps working**: uploads, and the search by words, in which a new file is found as before; the vectors that are there
+  stay, and are used again when the switch is back on.
 - **Command and back on**: `kill specs.knowledge_meaning`, then `set specs.knowledge_meaning --enabled true`. A run that
   is going on stops before its next 16 passages; when it is back on, the job goes on with the files added meanwhile,
   newest first. Runbook: [specs-knowledge.md](specs-knowledge.md#vectors-for-the-search-by-meaning).
@@ -856,6 +872,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
   `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
   Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+
+### specs.knowledge_scans
+
+- **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
+  adds wrong text to files.
+- **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
+  found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
+  read already stays in its file. A run ends with the page it is at.
+- **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
+  pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).
+
 ### specs.knowledge_sync
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a

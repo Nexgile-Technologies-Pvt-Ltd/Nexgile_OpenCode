@@ -52,7 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [], pictures: 0,
     languages: [],
     language: null,
-    personalData: null,
+    personalData: null, attachedTo: null, attachedFiles: 0,
     ...overrides,
   }
 }
@@ -87,6 +87,13 @@ describe('the rules and words', () => {
     expect(knowledgeContentTypeOf({ name: 'NOTES.MARKDOWN', type: 'application/octet-stream' })).toBe('text/markdown')
     expect(knowledgeContentTypeOf({ name: 'table.csv', type: 'application/vnd.ms-excel' })).toBe('text/csv')
     expect(knowledgeContentTypeOf({ name: 'page.htm', type: '' })).toBe('text/html')
+    // DRD-11: old Office files and saved emails; the end of the name decides before what the browser says
+    expect(knowledgeContentTypeOf({ name: 'Terms.DOC', type: '' })).toBe('application/msword')
+    expect(knowledgeContentTypeOf({ name: 'rates.xls', type: 'application/octet-stream' })).toBe('application/vnd.ms-excel')
+    expect(knowledgeContentTypeOf({ name: 'Offer.msg', type: '' })).toBe('application/vnd.ms-outlook')
+    expect(knowledgeContentTypeOf({ name: 'offer.eml', type: 'application/octet-stream' })).toBe('message/rfc822')
+    for (const accept of ['.doc', '.xls', '.ppt', '.rtf', '.odt', '.ods', '.odp', '.msg', '.eml']) expect(KNOWLEDGE_ACCEPT.split(',')).toContain(accept)
+    for (const name of ['plan.vsd', 'notes.one']) expect(knowledgeContentTypeOf({ name, type: '' })).toBeNull()
     expect(knowledgeContentTypeOf({ name: 'readme.txt', type: 'text/plain; charset=utf-8' })).toBe('text/plain')
     expect(knowledgeContentTypeOf({ name: 'setup.exe', type: 'application/x-msdownload' })).toBeNull()
     expect(knowledgeContentTypeOf({ name: 'noextension', type: '' })).toBeNull()
@@ -136,6 +143,8 @@ describe('the rules and words', () => {
     expect(words(new PlatformApiError({ status: 413, code: 'payload_too_large', message: 'x' }))).toContain('50 MB')
     expect(words(new PlatformApiError({ status: 413, code: 'payload_too_large', message: 'x', details: { maxBytes: 20 * 1024 * 1024 } }))).toContain('20 MB knowledge images')
     expect(words(new PlatformApiError({ status: 415, code: 'unsupported_media_type', message: 'x' }))).toContain('PDF, Word')
+    // DRD-11: a type Knowledge takes, but this server has nothing that reads it
+    expect(words(new PlatformApiError({ status: 415, code: 'unsupported_media_type', message: 'x', details: { reason: 'cannot_read_here' } }))).toStartWith("Old Office, OpenDocument and RTF files and saved emails can't be read here now.")
     expect(words(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'x' }))).toContain('turned off for now')
     expect(knowledgeProblem(new PlatformApiError({ status: 404, code: 'not_found', message: 'x' })).gone).toBe(true)
     for (const key of Object.values(PICK_KEYS)) expect(en(key, { name: 'a', max: 20, size: '20 MB' })).not.toBe(key)
@@ -284,6 +293,23 @@ describe('the parts of the page', () => {
     expect(render(<StatusBadge status="refused" />)).toContain('data-knowledge-status="refused"')
   })
 
+  test('DRD-11: an email says how many files were attached to it, and an attached file which email it came with', () => {
+    const row = (over: Partial<KnowledgeFile>) => render(<FileRow {...rowProps({ file: file(over), loadAttached: async () => [], onShowFile: () => undefined })} />)
+    const email = row({ name: 'Offer.eml', attachedFiles: 2 })
+    expect(textOf(email)).toContain('2 attached files')
+    expect(email).toContain('aria-expanded="false"')
+    expect(email).not.toContain('data-knowledge-attached-to=')
+    const attached = row({ name: 'Offer - terms.pdf', attachedTo: { id: 'e1', name: SCRIPT } })
+    expect(textOf(attached)).toContain('Attached to')
+    expect(attached).toContain('&lt;script&gt;')
+    expect(attached).not.toContain(SCRIPT)
+    // an email that was itself attached to one says both
+    const both = textOf(row({ attachedTo: { id: 'e1', name: 'Offer.eml' }, attachedFiles: 1 }))
+    expect(both).toContain('Attached to Offer.eml')
+    expect(both).toContain('1 attached file')
+    expect(row({})).not.toContain('data-knowledge-attached')
+  })
+
   test('versions, newest first, each with its download link through the session; one not stored has none', () => {
     const versions: KnowledgeVersion[] = [
       { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true, personalData: null },
@@ -307,6 +333,14 @@ describe('the parts of the page', () => {
     expect(textOf(html)).toContain('Organisation file')
     expect(html).not.toContain('<script>')
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
+  })
+
+  test('LNG-1: only a hit that no word of the question led to says that it was found by its meaning', () => {
+    const hit = (fileId: string, match?: KnowledgeHit['match']): KnowledgeHit => ({ fileId, name: `${fileId}.md`, version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'A passage', score: 0.1, ...(match ? { match } : {}) })
+    const labels = (hits: KnowledgeHit[]) => textOf(render(<SearchHits hits={hits} query="refund" />)).split('Found by its meaning').length - 1
+    expect(labels([hit('a', 'meaning')])).toBe(1)
+    expect(labels([hit('a', 'both'), hit('b', 'words'), hit('c')])).toBe(0)
+    expect(labels([hit('a', 'meaning'), hit('b', 'words'), hit('c', 'meaning')])).toBe(2)
   })
 
   test('DRD-1: a file without text says so to a Viewer, in words with an icon and with its name for a screen reader; other files say nothing', () => {
@@ -337,6 +371,12 @@ describe('the parts of the page', () => {
     expect(textOf(list([{ code: 'little_text', count: 2, places: ['page 4', 'page 5'] }]))).not.toContain('more')
     // the line under the name counts the others
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
+  })
+
+  test('DRD-11: attached files that are not here are counted, with their names in the list', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'attachments_left_out', count: 2, places: ['song.mp3', 'the 3rd file'] }]
+    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this email are not here (2).')
+    expect(textOf(render(<ReadingNoteList id="notes" name="Offer.eml" report={report} />))).toContain('Where: song.mp3, the 3rd file.')
   })
 
   test('DRD-8: pictures nobody read are counted, with their places in the list', () => {

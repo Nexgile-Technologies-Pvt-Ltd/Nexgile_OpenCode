@@ -1,6 +1,6 @@
 /**
  * FND-01 (#378): `docs/adr` holds one Architecture Decision Record per platform
- * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, D17, AGT-8's web search (option (c) of D12), D18, ACC-5's hosted model, D19, the code graph engine, D20, names in running text, D21, search by meaning, D22, text recognition, and D23, who registers the app that reads a document system), an index (`README.md`) and a template (`TEMPLATE.md`).
+ * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, D17, AGT-8's web search (option (c) of D12), D18, ACC-5's hosted model, D19, the code graph engine, D20, names in running text, D21, search by meaning, D22, text recognition, D23, who registers the app that reads a document system, and D24, old Office files), an index (`README.md`) and a template (`TEMPLATE.md`).
  * `checkAdrs` keeps the index and the ADR files consistent; the fixture cases
  * prove that each check reports exactly its own problem when the documents drift.
  */
@@ -236,6 +236,7 @@ const EXPECTED_ADRS = [
   '0021-search-by-meaning.md',
   '0022-text-recognition.md',
   '0023-document-system-app-registrations.md',
+  '0024-old-office-files.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -263,9 +264,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D21: ['LNG-1.2', 'LNG-1.3', 'RPO-16'],
   D22: ['DRD-5.2', 'DRD-5.3'],
   D23: ['SRC-2.1', 'SRC-2.3', 'SRC-3', 'SRC-4'],
+  D24: ['DRD-13'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D23 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D24 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -290,6 +292,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D21: 'Search by words only',
   D22: 'Nothing waits: the choice is made.',
   D23: 'Nothing waits: the choice is made.',
+  D24: 'Nothing waits: the choice is made.',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -316,7 +319,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the twenty-three ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the twenty-four ADRs, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

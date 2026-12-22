@@ -60,11 +60,14 @@ import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor
 import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
+import { recognisedText } from './file-pages.ts'
 import { conversionPlaces, readAll } from './ingest.ts'
+import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
+import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { pictureHandlers } from './pictures/routes.ts'
-import { createPgKnowledgeRetriever } from './retrieve.ts'
+import { knowledgeRetrieverOf } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { knowledgeFilePassages } from './text.ts'
 import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
@@ -127,6 +130,7 @@ function callerOf(ctx: RequestContext): KnowledgeCaller {
   return caller
 }
 
+const examplesIn = (text: string) => coveredExamples(text, scanPersonalData(text))
 const exampleList = (of: PersonalDataExamples) => PERSONAL_DATA_KINDS.flatMap((kind) => (of[kind]?.length ? [{ kind, values: of[kind] }] : []))
 
 export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
@@ -139,7 +143,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
     },
   })
-  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) })
+  const retriever = knowledgeRetrieverOf(deps, 'rest')
   const checkSpecs = specsCheckOf(deps)
   // SPC-10's brief names the files linked to an item ("Reference files").
   registerKnowledgeBriefSection()
@@ -304,20 +308,24 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             const rows = await tx.named('knowledge.personal_data.examples_object')<{ objectId: string | null }>`
               select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId}`
             const objectId = rows[0]?.objectId
-            return objectId ? { objectId, contentType: file.contentType as string, markdown: undefined } : null
+            return objectId ? { objectId, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
           },
           { name: 'knowledge.personal_data.examples' },
         )
         if (!source) throw new ApiError('not_found')
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
-        if (source.markdown !== undefined) return { examples: exampleList(coveredExamples(source.markdown, scanPersonalData(source.markdown))) }
+        if (source.markdown !== undefined) return { examples: exampleList(examplesIn(source.markdown)) }
+        // DRD-5: the text of its scanned pages is stored, and an image has no other
+        const recognised = examplesIn(source.recognised)
+        if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
         const release = await examplePlaces.take()
         try {
           const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
-          return { examples: exampleList(await extractor().examples(bytes, source.contentType)) }
+          const own = await extractor().examples(bytes, source.contentType)
+          return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {
           // the dialog works without them: a file whose text cannot be read, or a converter that does not answer
-          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: [] }
+          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: exampleList(recognised) }
           throw err
         } finally {
           release()

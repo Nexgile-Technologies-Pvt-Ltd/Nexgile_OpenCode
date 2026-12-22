@@ -45,6 +45,21 @@ const SHOP = tree([
 ])
 
 describe('coverageOf', () => {
+  test('an older .NET system (CIX-2): pages, their code, settings and projects count, a link to Order.aspx covers it alone', () => {
+    const shop = tree([
+      'Shop.sln', 'Shop.Web/Shop.Web.vbproj', 'Shop.Web/Web.config', 'Shop.Web/Global.asax', 'Shop.Web/Site.Master', 'Shop.Web/Orders/Order.aspx', 'Shop.Web/Orders/Order.aspx.vb',
+      'Shop.Web/Controls/Lines.ascx', 'Shop.Web/Services/Prices.asmx', 'Shop.Web/Services/Orders.svc', 'Shop.Web/Handlers/Invoice.ashx',
+      'Shop.Web/Texts.resx', 'Shop.Web/My Project/Settings.settings', 'Shop.Data/ShopModel.edmx', 'Shop.Data/Shop.Data.csproj', 'Shop.Portal/Details.cshtml', 'Shop.Portal/Old.vbhtml',
+      'Shop.Portal/Returns.razor', 'Shop.Desktop/Packing.xaml', 'Shop.Web/logo.png',
+    ])
+    const n = coverageOf(shop, [link('d1', 'Shop.Web/Orders/Order.aspx')])
+    expect(n.files).toBe(19)
+    expect(n.covered).toBe(1)
+    expect(n.folders.find((f) => f.path === 'Shop.Web/Orders')).toEqual({ path: 'Shop.Web/Orders', depth: 2, files: 2, covered: 1 })
+    expect(n.leftOut.groups).toEqual([{ reason: 'binary', label: null, files: 1 }])
+    expect(coverageOf(shop, [link('d1', 'Shop.Web')]).covered).toBe(12)
+  })
+
   test('a link to a file covers it; a link to a folder covers every file under it, at any depth', () => {
     const n = coverageOf(SHOP, [link('d1', 'src/billing'), link('d2', 'lib/util.ts')])
     // README.md, package.json, src/index.ts, 3 billing, 2 auth, 1 catalog, lib/util.ts: 10 code files

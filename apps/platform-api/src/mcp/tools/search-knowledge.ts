@@ -7,11 +7,12 @@
  * SRC-1: a hit in a file with a source gives the source's name, the original's address and state (`sourceName`,
  * `sourceUrl`, `sourceState`, in the text too).
  * DRD-1: a hit in a file whose reading left something out says so (`readingNotes`, in the text too).
+ * LNG-1.3: a hit says what found it (`match`); the text marks those found by meaning alone, and says to read them first.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine } from '@nexgile/spec-model'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
-import { createPgKnowledgeRetriever, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
+import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
@@ -20,7 +21,7 @@ const retrievers = new WeakMap<McpToolDeps['app'], KnowledgeRetriever>()
 function retrieverOf(deps: McpToolDeps): KnowledgeRetriever {
   let r = retrievers.get(deps.app)
   if (!r) {
-    r = createPgKnowledgeRetriever({ route: 'mcp', seconds: deps.app.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.app.flags.isEnabled('specs.search_languages', { orgId }) })
+    r = knowledgeRetrieverOf(deps.app, 'mcp')
     retrievers.set(deps.app, r)
   }
   return r
@@ -57,7 +58,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}`)
-          .join('\n')
+          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}`)
+          .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   return { result: { hits: kept }, text }
 })

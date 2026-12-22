@@ -26,6 +26,9 @@
  *    report, its converter's version (DRD-1, reading-report.ts) and its pictures, the
  *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
  *    or the current one; their objects go through PLT-17's `delete`).
+ *    DRD-5: a PDF with scanned pages, and every image, keeps its pages (page-store.ts). The ones without text are read by
+ *    `knowledge.recognise` (recognise-job.ts), queued here; what was read of this version before is part of its text and
+ *    of the checks of step 3.
  *
  * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. A file a sync
  * copied (SRC-5) has the same job under the name `knowledge.ingest_synced`, which gets a place when nobody else waits. Logs hold
@@ -37,25 +40,31 @@ import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
-import type { PersonalDataFinding } from '@nexgile/shared/personal-data'
+import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { isMessageType } from './convert/file-types.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
+import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
+import { IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, type OwnPage } from './file-pages.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
-import { countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { pagesOf, savePages } from './page-store.ts'
+import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
-import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
+import { enqueueAttachments, enqueueIngest, enqueueRecognise, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
 import { confirmedDescriptions, markInText, storePictures } from './pictures/store.ts'
-import { withDescriptions } from './pictures/text.ts'
+import { describePages, withDescriptions, type ConfirmedDescription } from './pictures/text.ts'
+import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
+import { refuseForSecret } from './refuse.ts'
 import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
@@ -77,8 +86,16 @@ export interface IngestDeps {
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'versionsKept' | 'ingestConcurrency'>
   /** The kill switch `specs.knowledge` for the organisation. */
   enabled(orgId: string): boolean
+  /** DRD-5: the kill switch `specs.knowledge_scans` and KNOWLEDGE_OCR_MAX_PAGES; absent: scanned pages are not read. */
+  scans?: ScanSettings
   auditSink?: AuditSink
   metrics?: IngestMetrics
+}
+
+export interface ScanSettings {
+  enabled(orgId: string): boolean
+  /** Scanned pages of one file that are read. */
+  maxPages: number
 }
 
 export type IngestOutcome = 'ready' | 'held' | 'refused' | 'failed' | 'skipped' | 'waiting'
@@ -100,8 +117,13 @@ interface VersionRow {
 }
 
 /** A file that was read, and whether nothing was found that the policy looks for. */
-interface ReadFile extends Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion' | 'pictures'> {
+interface ReadFile extends ExtractResult {
   clear: boolean
+}
+
+/** The converter's findings with those of the scanned pages that were read before; null when the converter did not look. */
+export function withRecognised(found: readonly PersonalDataFinding[] | undefined, recognised: string): PersonalDataFinding[] | null {
+  return found ? addFindings(found, findPersonalData(recognised)) : null
 }
 
 /** Deleted, or a newer version, while its values were hidden. */
@@ -210,6 +232,47 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   await keepVectors(tx, input.fileId, vectors)
 }
 
+/** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
+async function isUnsettled(tx: OrgTx, at: { fileId: string; version: number }, text: string): Promise<boolean> {
+  if (!personalDataOn(tx.orgId) || lookedFor(await personalDataPolicy(tx), findPersonalData(text)).length === 0) return false
+  const [row] = await tx.named('knowledge.ingest.settled')<{ state: string | null }>`
+    select personal_data as state from knowledge_versions where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
+  return row?.state !== 'kept' && row?.state !== 'listed'
+}
+
+/** What is known of the pictures of a file, to write it into the text of its pages (DRD-8). */
+export interface Described {
+  pictures: ReadonlyArray<Pick<FilePicture, 'key' | 'number'>>
+  confirmed: ReadonlyMap<string, ConfirmedDescription>
+}
+
+/**
+ * DRD-5: keeps the pages of a version that was converted, queues the job that reads the scanned ones, and answers the
+ * file's text and report with what was read before. `own` and `report` are the converter's, and all there is while the
+ * kill switch is off and nothing was read. While pages wait, what was read before is left out when it holds personal data the
+ * policy looks for: that is settled after the last page.
+ */
+export async function withPages(
+  tx: OrgTx,
+  scans: ScanSettings | undefined,
+  at: { fileId: string; version: number; contentType: string },
+  read: { own: string; report: KnowledgeReadingNote[]; pages: readonly OwnPage[]; described?: Described },
+): Promise<{ text: string; report: KnowledgeReadingNote[]; recognised: string }> {
+  const kept = await savePages(tx, at, read.pages, scans?.maxPages ?? 0)
+  const pages = read.described ? describePages(kept, read.described.pictures, read.described.confirmed) : kept
+  const isOn = scans?.enabled(tx.orgId) ?? false
+  const waits = pages.some((p) => p.state === 'waiting')
+  if (isOn && waits) await enqueueRecognise(tx, at)
+  const recognised = recognisedText(pages)
+  const isOpen = waits && (await isUnsettled(tx, at, recognised))
+  const known = isOn || pages.some((p) => p.state === 'read')
+  return {
+    text: isOpen ? read.own : textOfPages(read.own, at.contentType, pages),
+    report: known && pages.length > 0 && !isOpen ? reportOfPages(read.report, at.contentType, pages) : read.report,
+    recognised,
+  }
+}
+
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */
 export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, fileId: string, current: number, kept: number): Promise<number> {
   const rows = await tx.named('knowledge.versions.list')<{ version: number; objectId: string | null }>`
@@ -226,21 +289,25 @@ export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'de
 
 /**
  * What a conversion of a version gave, in the caller's transaction, which has locked the file: its chunks, its reading
- * report and its pictures, with the descriptions that a person confirmed in their places (DRD-8).
+ * report, its pictures, with the descriptions that a person confirmed in their places (DRD-8), and its pages when some
+ * are scans (DRD-5).
  */
 export async function storeConversion(
   tx: OrgTx,
-  at: { fileId: string; version: number; projectId: string | null },
-  read: Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion' | 'pictures'>,
-): Promise<{ chunks: number; described: number; report: KnowledgeReadingNote[] }> {
+  at: { fileId: string; version: number; projectId: string | null; contentType: string },
+  read: Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion' | 'pictures' | 'filePages'>,
+  scans: ScanSettings | undefined,
+): Promise<{ chars: number; chunks: number; described: number; report: KnowledgeReadingNote[]; recognised: string }> {
   const pictures = read.pictures ?? []
-  const text = withDescriptions(read, pictures.length > 0 ? await confirmedDescriptions(tx, at.fileId) : new Map())
-  const chunks = chunkMarkdown(text.markdown)
-  await replaceChunks(tx, { ...at, chunks })
-  await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: text.report, converterVersion: read.converterVersion })
+  const confirmed = pictures.length > 0 ? await confirmedDescriptions(tx, at.fileId) : new Map<string, ConfirmedDescription>()
+  const own = withDescriptions(read, confirmed)
+  const whole = await withPages(tx, scans, at, { own: own.markdown, report: own.report, pages: read.filePages ? ownPages(read.markdown, read.filePages) : [], described: { pictures, confirmed } })
+  const chunks = chunkMarkdown(whole.text)
+  await replaceChunks(tx, { fileId: at.fileId, version: at.version, projectId: at.projectId, chunks })
+  await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: whole.report, converterVersion: read.converterVersion })
   await storePictures(tx, at, pictures)
-  await markInText(tx, at.fileId, text.keys)
-  return { chunks: chunks.length, described: text.keys.length, report: text.report }
+  await markInText(tx, at.fileId, own.keys)
+  return { chars: whole.text.length, chunks: chunks.length, described: own.keys.length, report: whole.report, recognised: whole.recognised }
 }
 
 function parsePayload(payload: Record<string, unknown>): { fileId: string; version: number } {
@@ -326,10 +393,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         async (tx) => {
           const now = await stillProcessing(tx, fileId, version)
           if (!now) return null
-          const stored = await storeConversion(tx, { fileId, version, projectId: now.projectId }, converted)
+          const stored = await storeConversion(tx, { fileId, version, projectId: now.projectId, contentType: row.contentType }, converted, d.scans)
           if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          // DRD-11: what is attached to an email becomes files of their own
+          if (isMessageType(row.contentType)) await enqueueAttachments(tx, { fileId, version })
           return { ...stored, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.ready' },
@@ -337,7 +406,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       if (!done) return 'skipped'
       const { report } = done
       for (const note of report) d.metrics?.notes.inc({ code: note.code })
-      return finished('ready', { chars: converted.markdown.length, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
+      return finished('ready', { chars: done.chars, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
     }
@@ -350,6 +419,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       let bytes = original
       let decision = parseDecision(row!.personalDataDecision)
       const asked = parseFindings(row!.personalDataFound)
+      /** DRD-5: the pages of this version that were read before it was converted again. */
+      const before = await db.withOrg(orgId, (tx) => pagesOf(tx, { fileId, version }), { name: 'knowledge.ingest.pages' })
       /** Hidden in this run, or in one before that stopped later. */
       let hidden = row!.personalData === 'hidden'
       /** A person's wish that could not be carried out on a file that was stored before: it stays as it was. */
@@ -390,9 +461,10 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           failed = err
         }
         const markdown = read?.markdown ?? ''
-        const secret = findSecretsInContent(markdown)[0]
+        const recognised = recognisedText(before)
+        const secret = findSecretsInContent(markdown)[0] ?? findSecretsInContent(recognised)[0]
         if (secret) return finishSecret(secret.rule, secret.line ?? 0, markdown.length)
-        const found = read ? (read.personalData ?? null) : failed!.personalData
+        const found = read ? withRecognised(read.personalData, recognised) : failed!.personalData
         let clear = false
         if (policy && found && !left) {
           const verdict = judgePersonalData(policy, found, { person: row!.personalDataAsk, decision })
@@ -502,14 +574,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         orgId,
         async (tx) => {
           if (!(await stillProcessing(tx, fileId, version))) return false
-          await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
-          await tx.named('knowledge.ingest.refused')`
-            update knowledge_files set status = 'refused', refused_reason = ${`${rule}:${line}`}, failed_reason = null, updated_at = now()
-            where id = ${fileId} and org_id = ${orgId}`
-          await d.auditSink?.record(
-            { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, rule, line } },
-            tx,
-          )
+          await refuseForSecret(tx, d.auditSink, { fileId, version }, { rule, line }, INGEST_JOB)
           return true
         },
         { name: 'knowledge.ingest.refuse' },
@@ -528,22 +593,16 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           if (!place) return null
           const [now] = await tx.named('knowledge.ingest.image_text')<{ name: string; description: string | null }>`
             select name, description from knowledge_files where id = ${fileId} and org_id = ${orgId}`
-          const text = imageText(checked, now?.name ?? row!.name, now?.description ?? null)
+          const { text, report } = await withPages(tx, d.scans, { fileId, version, contentType: row!.contentType }, { own: imageText(checked, now?.name ?? row!.name, now?.description ?? null), report: [], pages: IMAGE_PAGE })
           const first = findSecretsInContent(text)[0]
           if (first) {
             const line = first.line ?? 0
-            await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
-            await tx.named('knowledge.ingest.refused')`
-              update knowledge_files set status = 'refused', refused_reason = ${`${first.rule}:${line}`}, failed_reason = null, updated_at = now()
-              where id = ${fileId} and org_id = ${orgId}`
-            await d.auditSink?.record(
-              { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, rule: first.rule, line } },
-              tx,
-            )
+            await refuseForSecret(tx, d.auditSink, { fileId, version }, { rule: first.rule, line }, INGEST_JOB)
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: first.rule, line }
           }
           const chunks = chunkMarkdown(text)
           await replaceChunks(tx, { fileId, version, projectId: place.projectId, chunks })
+          await storeReadingReport(tx, { fileId, version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }

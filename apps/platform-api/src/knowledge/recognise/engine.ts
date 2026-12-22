@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { languageFile, ORIENTATION } from './languages.ts'
+import { HARD_TO_READ_BELOW } from './pages.ts'
 import { tidyText } from './text.ts'
 
 /** A page as a grey picture (one byte a pixel), or an image file as it is. */
@@ -21,9 +22,6 @@ export interface PageText {
   /** 0 to 100; 0 with an empty text. */
   confidence: number
 }
-
-/** Below this confidence a page is hard to read: its text is marked, and it is tried upside down. */
-export const HARD_TO_READ_BELOW = 60
 
 export interface TextEngine {
   read(image: PageImage): PageText

@@ -36,7 +36,7 @@ import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
-import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
+import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -45,7 +45,7 @@ import { createEmailProvider, type EmailProvider } from '../notifications/email/
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
-import { withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -265,6 +265,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
   const storageMetrics = createStorageMetrics(metrics.registry)
+  let reader: KnowledgeExtractor | null = null
+  const knowledgeReader = () => (reader ??= extractorFor(config.knowledge))
   const objectStore = instrumentStore(
     overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
     { metrics: storageMetrics, log: logger, bucketNames: config.storage.buckets },
@@ -277,7 +279,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       store: objectStore,
       env: config.env,
       // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
-      classes: withKnowledgeLimits(OBJECT_CLASSES, config.knowledge.fileMaxBytes),
+      classes: withKnowledgeLimits(
+        OBJECT_CLASSES,
+        config.knowledge.fileMaxBytes,
+        // DRD-11: 415 for old Office files and saved emails while they are switched off, or LibreOffice is missing
+        olderFilesOff({ enabled: (orgId) => flags.isEnabled('specs.knowledge_old_files', { orgId }), extractor: () => overrides.knowledgeExtractor ?? knowledgeReader() }),
+      ),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max

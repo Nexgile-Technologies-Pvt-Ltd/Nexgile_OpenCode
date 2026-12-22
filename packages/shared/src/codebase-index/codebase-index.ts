@@ -18,10 +18,13 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
+import { redactSecretsInMarkup } from '../utils/redaction.ts'
 import { chunkLines } from './chunker.ts'
+import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
 import { LeftOutCounter, type LeftOut } from './file-rules.ts'
+import { readableFile } from './readable.ts'
 import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
-import { isEncodedFile, readableLines } from './sql-symbols.ts'
+import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, stem, tokenize } from './tokenize.ts'
 import {
@@ -35,7 +38,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say). */
-const INDEX_FORMAT_VERSION = 3
+const INDEX_FORMAT_VERSION = 4
 const BM25_K1 = 1.2
 const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
@@ -43,7 +46,7 @@ const MAX_LINE_CHARS = 300
 const STALE_CHECK_MS = 30_000
 /** Once the watcher has started, the tree is checked once more after this long (`startWatching`). */
 const WATCH_CATCH_UP_MS = 1_000
-/** Most other halves of a package named with a hit: a repository can keep one for each release. */
+/** Most other halves named with a hit: a repository can keep a package once for each release. */
 const MAX_RELATED = 3
 const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec|e2e)\.[a-z]+$/i
 
@@ -64,10 +67,14 @@ export interface CodebaseIndexStatus {
   error?: string
 }
 
-/** The other half of the package or type that a hit is in: Oracle keeps the specification and the body apart. */
+/**
+ * The other half of what a hit is in: Oracle keeps the specification and the body of a package or type apart, .NET a page
+ * and its code.
+ */
 export interface RelatedHalf {
+  /** The package or type; for a page and its code, the hit's own file. */
   name: string
-  half: 'spec' | 'body'
+  half: 'spec' | 'body' | 'page' | 'code'
   path: string
   line: number
 }
@@ -81,7 +88,7 @@ export interface CodebaseSearchHit {
   /** Symbols defined in this chunk. */
   symbols: string[]
   text: string
-  /** Where the hit's package or type has its other half, when the index has it. */
+  /** Where the other half of the hit's package, type, page or code file is, when the index has it. */
   related?: RelatedHalf[]
 }
 
@@ -161,7 +168,7 @@ interface FoundContent {
   mtimeMs: number
 }
 
-type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema'>]
+type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile'>]
 
 interface PersistedIndex {
   version: number
@@ -190,6 +197,14 @@ export function indexCacheFileName(root: string): string {
 
 /** What identifies a package or type whatever its half: its kind and its name, in no case. */
 const halfKey = (symbol: CodeSymbol): string => `${symbol.kind}:${symbol.name.toLowerCase()}`
+
+const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+/** The base names, in no case, of the files that can hold the code of a page; none for any other file. */
+function pageNames(file: FileData): Set<string> {
+  return new Set(isDotnetPage(file.rel) ? codeFilesOf(file.rel, codeFileIn(file)).map(path => baseName(path).toLowerCase()) : [])
+}
+const codeFileIn = (page: FileData): string | undefined => page.symbols.find(s => s.codeFile !== undefined)?.codeFile
 
 /** How many folders two paths share from the root. */
 function sharedFolders(a: string, b: string): number {
@@ -234,6 +249,9 @@ export class CodebaseIndex {
   private readonly found = new Map<string, FoundContent>()
   /** The files that hold a half of a package or type, by `halfKey`. */
   private readonly halves = new Map<string, Set<FileData>>()
+  /** .NET's code files by their path, and the pages by the base name of each file that can hold their code; no case. */
+  private readonly codeFiles = new Map<string, FileData>()
+  private readonly pages = new Map<string, Set<FileData>>()
   private chunkCount = 0
   private totalChunkLength = 0
   private symbolCount = 0
@@ -669,7 +687,7 @@ export class CodebaseIndex {
     }
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
     const symbols = extractSymbols(file.rel, lines)
-    const readable = database ? readableLines(lines) : lines
+    const readable = readableFile(file.rel, lines)
     const chunks: ChunkData[] = []
     for (const range of chunkLines(lines.length, symbols)) {
       const counts = new Map<number, number>()
@@ -714,6 +732,12 @@ export class CodebaseIndex {
       if (held) held.add(data)
       else this.halves.set(key, new Set([data]))
     }
+    if (/\.(?:cs|vb)$/i.test(data.rel)) this.codeFiles.set(data.rel.toLowerCase(), data)
+    for (const name of pageNames(data)) {
+      const held = this.pages.get(name)
+      if (held) held.add(data)
+      else this.pages.set(name, new Set([data]))
+    }
     for (const chunk of data.chunks) {
       this.chunkCount++
       this.totalChunkLength += chunk.length
@@ -731,6 +755,12 @@ export class CodebaseIndex {
       const held = this.halves.get(halfKey(symbol))
       held?.delete(data)
       if (held?.size === 0) this.halves.delete(halfKey(symbol))
+    }
+    if (this.codeFiles.get(rel.toLowerCase()) === data) this.codeFiles.delete(rel.toLowerCase())
+    for (const name of pageNames(data)) {
+      const held = this.pages.get(name)
+      held?.delete(data)
+      if (held?.size === 0) this.pages.delete(name)
     }
     for (const chunk of data.chunks) {
       this.chunkCount--
@@ -818,7 +848,7 @@ export class CodebaseIndex {
       if (lines === undefined) {
         try {
           const read = (await readFile(join(this.root, candidate.file.rel), 'utf8')).split(/\r?\n/)
-          lines = isDatabaseCode(candidate.file.rel) ? readableLines(read) : read
+          lines = readableFile(candidate.file.rel, read)
         } catch {
           lines = null
         }
@@ -829,7 +859,7 @@ export class CodebaseIndex {
       const slice = lines.slice(candidate.chunk.start - 1, end)
         .filter(line => line !== null)
         .map(line => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line))
-      let text = slice.join('\n')
+      let text = redactSecretsInMarkup(slice.join('\n'))
       const budget = maxChars - chars
       if (text.length > budget) {
         if (budget < 400) break
@@ -837,7 +867,7 @@ export class CodebaseIndex {
       }
       chars += text.length
       perFile.set(candidate.file.rel, count + 1)
-      const related = this.relatedHalves(candidate.file, candidate.chunk)
+      const related = [...this.relatedHalves(candidate.file, candidate.chunk), ...this.relatedFiles(candidate.file, candidate.chunk)]
       hits.push({
         path: candidate.file.rel,
         startLine: candidate.chunk.start,
@@ -902,6 +932,35 @@ export class CodebaseIndex {
       }
     }
     return out
+  }
+
+  /** The code file of a page that `chunk` is in, or the pages of a code file, at the routine or control both name. */
+  private relatedFiles(file: FileData, chunk: ChunkData): RelatedHalf[] {
+    const page = isDotnetPage(file.rel)
+    const others = page ? [this.codeFileOf(file)] : [...(this.pages.get(baseName(file.rel).toLowerCase()) ?? [])].filter(p => this.codeFileOf(p) === file)
+    // a routine before a control: the page names both, the code file defines the routine
+    const shown = file.symbols
+      .filter(s => s.line >= chunk.start && s.line <= chunk.end && s.kind !== 'class')
+      .sort((a, b) => Number(a.kind === 'control') - Number(b.kind === 'control'))
+      .map(s => s.name.toLowerCase())
+    return others
+      .filter(other => other !== undefined)
+      .sort((a, b) => (a.rel < b.rel ? -1 : 1))
+      .slice(0, MAX_RELATED)
+      .map(other => {
+        const named = new Map([...other.symbols].reverse().filter(s => s.kind !== 'class').map(s => [s.name.toLowerCase(), s] as const))
+        const both = shown.find(name => named.has(name))
+        const at = both === undefined ? other.symbols.find(s => s.kind === 'class') : named.get(both)
+        return { name: baseName(file.rel), half: page ? 'code' as const : 'page' as const, path: other.rel, line: at?.line ?? 1 }
+      })
+  }
+
+  private codeFileOf(page: FileData): FileData | undefined {
+    for (const path of codeFilesOf(page.rel, codeFileIn(page))) {
+      const file = this.codeFiles.get(path.toLowerCase())
+      if (file && file !== page) return file
+    }
+    return undefined
   }
 
   // ==========================================================================

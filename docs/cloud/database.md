@@ -803,6 +803,19 @@ The base tables:
   ids and paths, compressed), which GitLab gives 100 at a time, with the place to go on from while it is read. At most
   two for a repository, and none once no project is connected to it. A backup may leave it out: it is read again.
   Expand only.
+- `0186_knowledge_pages.sql` (DRD-5, [../adr/0022-text-recognition.md](../adr/0022-text-recognition.md)) adds
+  `knowledge_pages` on the tenant convention: one row for each page of a PDF that has scanned pages, and one for an image
+  file, with the page's own text, the text that was read in its picture, how sure text recognition was, and the state
+  (`text`, `waiting`, `read`, `failed`, `left_out`). A page is stored as soon as it was read, so a stopped
+  `knowledge.recognise` goes on with the next one. A partial index finds the pages that wait. Rows go with their version
+  and with a file that is refused. Expand only.
+- `0187_knowledge_attachments.sql` (DRD-11, [../specs/knowledge.md](../specs/knowledge.md#how-a-saved-email-is-read)) adds
+  `knowledge_files.attached_to`, the saved email a file was attached to. It becomes null when that email is deleted for
+  good. Expand only. `0188_knowledge_attachments_index.sql` (no transaction) builds the index from an email to its files.
+- `0189_knowledge_search_meaning.sql` (LNG-1.3, [Search by meaning](#search-by-meaning)) adds the function
+  `knowledge_search_meaning`: the passages nearest to a question's vector, in the files the caller says the person may read,
+  of the transaction's organisation alone. Security definer for `nexgile_app` only, like `knowledge_search_languages`, which
+  finds them by words. It is accepted by a server without pgvector and finds nothing there. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -936,11 +949,15 @@ there and the index is missing or broken (`ensureVectorIndexes` in `packages/db/
 `vector_index_created`, or `vector_index_failed`, which is a note and fails no deploy). A row and its index entry take about
 4 kB. Deleting a passage deletes its rows.
 
+**How they are searched.** `knowledge_search_meaning` (`0189_knowledge_search_meaning.sql`) compares the question with every
+passage the person may read while those are 10,000 or fewer: exact, and a small organisation is not in the way of a large one.
+Above that it uses the index, which goes on past the rows of others until it has the 50 nearest, for at most 40,000 rows.
+
 **Where they are computed.** On the worker, by a model that platform-api's image holds
 (`KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding`), or by the extract service when `KNOWLEDGE_EXTRACT_MODE=service`, which
 then needs the same variable; the image is the same. Nothing leaves the machine. Plan for:
 
-- **memory**: about 700 MB for each process of the model, of which there are at most two in the service that computes, one
+- **memory**: up to 950 MB for each process of the model while it computes, of which there are at most two in the service that computes, one
   for passages and one for questions;
 - **time**: about half a second of two processor cores a passage. The files from before are filled in in the background,
   newest first, in the part of the time that `KNOWLEDGE_EMBED_FILL_PERCENT` allows (50 when it is not set): 10,000 passages

@@ -2,21 +2,31 @@
 /**
  * LNG-1: how often a search in Knowledge finds the right passage. 60 made-up questions
  * (`scripts/knowledge-search-eval/questions.json`) over 20 made-up files, 11 in English and 9 in German: the share with
- * the right passage first and among the first five, with at most two hits a file as the search gives them.
+ * the right passage first and among the first five.
  *
- *   TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun scripts/knowledge-search-eval.ts [--models <folder>] [--threads 2]
+ *   TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun scripts/knowledge-search-eval.ts [--check] [--models <folder>] [--threads 2]
  *
- * Without `--models` it asks today's search alone, by words, in a database made by PLT-02's `createTestDatabase()` and
- * dropped at the end. With it, it also downloads the open models of docs/adr/0021-search-by-meaning.md into the folder
- * (1.1 GB, once) and prints the record's table: each model alone, and its list merged with the words' by reciprocal rank.
- * Nothing but the download leaves this machine.
+ * It asks the search the product uses (`apps/platform-api/src/knowledge/retrieve.ts`), by words alone and by words and
+ * meaning, in a database made by PLT-02's `createTestDatabase()` and dropped at the end, and prints a table in Markdown.
+ * The meaning needs the model (`bun run models:fetch`) and pgvector; without them it prints the words' row alone.
+ * It also asks 20 questions that none of the files answers. `--check`, for the nightly run (.github/workflows/test.yml):
+ * exits 1 when the model is missing, less than 85 % are among the first five, or that is less than 20 points more than
+ * with words.
+ *
+ * `--models` downloads the open models of docs/adr/0021-search-by-meaning.md into the folder (1.1 GB, once) and prints
+ * the record's table: each model alone, and its list merged with the words' by reciprocal rank. Nothing but the
+ * download leaves this machine.
  */
 import { cpus } from 'node:os'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chunkMarkdown } from '../apps/platform-api/src/knowledge/chunker.ts'
+import { processEmbedder } from '../apps/platform-api/src/knowledge/embed/embedder.ts'
+import { createEmbedFiller } from '../apps/platform-api/src/knowledge/embed/fill.ts'
+import { devModelDir, hasModelFiles } from '../apps/platform-api/src/knowledge/embed/model.ts'
 import { replaceChunks } from '../apps/platform-api/src/knowledge/ingest.ts'
-import { createPgKnowledgeRetriever, HITS_PER_FILE } from '../apps/platform-api/src/knowledge/retrieve.ts'
+import { createQuestionReader } from '../apps/platform-api/src/knowledge/meaning.ts'
+import { createPgKnowledgeRetriever, HITS_PER_FILE, type KnowledgeRetriever } from '../apps/platform-api/src/knowledge/retrieve.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../apps/platform-api/src/specs/store.ts'
 import { orgsWorld, twoOrgs } from '../apps/platform-api/test/helpers/two-orgs.ts'
 
@@ -49,8 +59,15 @@ const arg = (name: string): string | undefined => {
   return at >= 0 ? process.argv[at + 1] : undefined
 }
 
-/** Today's search for each question: indexes into `passages`, best first. */
-async function byWords(): Promise<number[][]> {
+interface Answers {
+  /** For each question, indexes into `passages`, best first. */
+  lists: number[][]
+  /** For each question no file answers, the hits. */
+  nothing: number[]
+}
+
+/** The product's search over the files: by words alone, and by words and meaning where the model and pgvector are there. */
+async function bySearch(): Promise<{ words: Answers; both: Answers | null }> {
   const w = await orgsWorld()
   try {
     const { orgA, members } = await twoOrgs(w, 'searcheval')
@@ -64,13 +81,26 @@ async function byWords(): Promise<number[][]> {
         values (gen_random_uuid(), ${orgA.id}, ${projectId}, ${name}, 'file', 1, 'ready') returning id`) as Array<{ id: string }>
       await inOrg((tx) => replaceChunks(tx, { fileId: file!.id, version: 1, projectId, chunks }))
     }
-    const retriever = createPgKnowledgeRetriever()
-    const lists: number[][] = []
-    for (const q of questions) {
-      const hits = await inOrg((tx) => retriever.search(tx, { projectId, viewerId: userId, query: q.ask, limit: 20 }))
-      lists.push(hits.map((h) => passages.findIndex((p) => p.file === h.name && p.section === h.headingPath.at(-1))))
+    const ask = async (retriever: KnowledgeRetriever): Promise<Answers> => {
+      const search = (query: string) => inOrg((tx) => retriever.search(tx, { projectId, viewerId: userId, query, limit: 20 }))
+      const out: Answers = { lists: [], nothing: [] }
+      for (const q of questions) out.lists.push((await search(q.ask)).map((h) => passages.findIndex((p) => p.file === h.name && p.section === h.headingPath.at(-1))))
+      for (const q of nothing) out.nothing.push((await search(q)).length)
+      return out
     }
-    return lists
+    const words = await ask(createPgKnowledgeRetriever())
+    if (!hasModelFiles(devModelDir())) return { words, both: null }
+    const embedder = processEmbedder({ modelDir: devModelDir(), threads: Number(arg('threads') ?? 2), maxRssMb: 1536 })
+    try {
+      const log = { warn: (message: string, fields: unknown) => console.error(message, fields) } as never
+      const filled = await createEmbedFiller({ embedder, enabled: () => true, fillPercent: 100 }).run({ db: w.t.db, signal: new AbortController().signal, log }, { runMs: 600_000 })
+      if (filled.ended !== 'done' || filled.stored === 0) return { words, both: null }
+      // the time a question may take is tested elsewhere: a busy machine must not change this score
+      const questionsOf = createQuestionReader(embedder, { withinMs: 60_000 })
+      return { words, both: await ask(createPgKnowledgeRetriever({ meaning: { questions: questionsOf, enabled: () => true } })) }
+    } finally {
+      await embedder.close()
+    }
   } finally {
     await w.close()
   }
@@ -118,8 +148,22 @@ const share = (n: number) => `${n} (${Math.round((n / questions.length) * 100)} 
 const line = (name: string, s: Score) => `${name.padEnd(64)} first ${share(s.first).padEnd(10)} first five ${share(s.five).padEnd(10)} ${Object.entries(s.kinds).map(([k, v]) => `${k} ${v}`).join(', ')}; missed ${s.missed.join(' ') || 'none'}`
 
 console.log(`${questions.length} questions, ${files.length} files, ${passages.length} passages`)
-const words = await byWords()
-console.log(line('by words', score(words)))
+const found = await bySearch()
+const words = found.words.lists
+const row = (name: string, a: Answers) => {
+  const s = score(a.lists)
+  return `| ${[name, share(s.first), share(s.five), ...Object.values(s.kinds), `${a.nothing.filter((n) => n === 0).length} of ${nothing.length}`, s.missed.join(' ') || 'none'].join(' | ')} |`
+}
+const heads = ['Search', 'first', 'first five', ...Object.keys(score(words).kinds), 'finds nothing where there is nothing', 'missed']
+console.log(`\n| ${heads.join(' | ')} |\n|${heads.map(() => ' --- ').join('|')}|\n${row('by words', found.words)}`)
+if (found.both) console.log(`${row('by words and meaning', found.both)}\n`)
+else console.log('\nNot asked by meaning: it needs the model (`bun run models:fetch`) and pgvector.\n')
+if (process.argv.includes('--check')) {
+  const five = (a: Answers | null) => (a ? (score(a.lists).five / questions.length) * 100 : 0)
+  const ok = five(found.both) >= 85 && five(found.both) - five(found.words) >= 20
+  console.log(ok ? 'The targets of LNG-1 are reached.' : 'The targets of LNG-1 (85 % among the first five, 20 points more than by words) are missed.')
+  if (!ok) process.exit(1)
+}
 
 const folder = arg('models')
 if (folder) {

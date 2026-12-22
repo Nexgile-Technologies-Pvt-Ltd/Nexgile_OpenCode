@@ -1075,9 +1075,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Text of one knowledge file | file | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
+| Scanned pages that are read | file | 300 (`KNOWLEDGE_OCR_MAX_PAGES`) | — | the pages after them are not read, and the file says so | DRD-5 |
+| Files whose scanned pages are read (`knowledge.recognise`) | platform-api instance | 1 | at once | the next one waits; after 1 min a file lets the others go first | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
 | Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
+| Files attached to a saved email that become knowledge files | email | 50 | — | the others stay in the email, whose note `attachments_left_out` counts them | DRD-11 |
+| Emails attached to an email, one inside the other | email | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |

@@ -19,15 +19,21 @@
  * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits. So does
  * `picture` (DRD-8), which gives one picture of a file.
  *
+ * DRD-11: `attachments` gives the files attached to a saved email, and `reads` tells whether files of a type can be read
+ * at all: old Office files need LibreOffice, which the extract service's image has and platform-api's has not.
+ *
  * DRD-5: `recognise` reads the text of scanned pages (recognise/run.ts), page after page.
  */
 import { fileURLToPath } from 'node:url'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
+import { unpackFiles, type AttachedFile } from './attached-files.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
 import { CANNOT_HIDE_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
+import { isOldOfficeType, OFFICE_COMMAND } from './convert/file-types.ts'
 import type { FilePicture } from './convert/pictures.ts'
+import { parseFilePages, type FilePages } from './file-pages.ts'
 import { IMAGE_MAX_BYTES } from './limits.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
@@ -65,6 +71,8 @@ export interface ExtractResult {
   personalData?: PersonalDataFinding[]
   /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
   pictures?: FilePicture[]
+  /** The pages of a PDF with scanned pages (DRD-5); absent for every other file. */
+  filePages?: FilePages
 }
 
 /** What `hide` hides: whole kinds, and columns (`<table>:<column>` of a finding) whose values are left out. */
@@ -88,6 +96,10 @@ export interface KnowledgeExtractor {
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
   /** The picture of a file with this key (`FilePicture.key`), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
   picture(bytes: Uint8Array, contentType: string, key: string, opts?: { signal?: AbortSignal }): Promise<Uint8Array | null>
+  /** The files attached to a saved email that Knowledge can read, at most `KNOWLEDGE_ATTACHMENTS_MAX`. */
+  attachments(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<AttachedFile[]>
+  /** Whether files of this type can be read here (DRD-11); true while an extract service does not say. */
+  reads(contentType: string): Promise<boolean>
   /** A few values of each kind, partly covered. */
   examples(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<PersonalDataExamples>
   /**
@@ -108,25 +120,37 @@ export function parseExamples(value: unknown): PersonalDataExamples {
   return out
 }
 
-/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks move with it. */
-function withoutNulls(markdown: string, pictures: FilePicture[]): { markdown: string; pictures: FilePicture[] } {
-  if (!markdown.includes('\u0000')) return { markdown, pictures }
-  const clean = (text: string) => text.replaceAll('\u0000', '')
-  return { markdown: clean(markdown), pictures: pictures.map((p) => ({ ...p, at: clean(markdown.slice(0, p.at)).length })) }
+/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks and the pages' starts move with it. */
+function withoutNulls(markdown: string, pictures: FilePicture[], filePages: FilePages | null): { markdown: string; pictures: FilePicture[]; filePages: FilePages | null } {
+  if (!markdown.includes('\u0000')) return { markdown, pictures, filePages }
+  /** For places in ascending order. */
+  const moved = (places: readonly number[]): number[] => {
+    let [nulls, from] = [0, 0]
+    return places.map((at) => {
+      for (let next = markdown.indexOf('\u0000', from); next !== -1 && next < at; next = markdown.indexOf('\u0000', from)) {
+        nulls += 1
+        from = next + 1
+      }
+      return at - nulls
+    })
+  }
+  const at = moved(pictures.map((p) => p.at))
+  return { markdown: markdown.replaceAll('\u0000', ''), pictures: pictures.map((p, i) => ({ ...p, at: at[i]! })), filePages: filePages && { ...filePages, starts: moved(filePages.starts) } }
 }
 
 /** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
 export function parseExtractAnswer(value: unknown): ExtractResult | null {
-  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown }
+  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown; filePages?: unknown }
   if (typeof body.markdown !== 'string') return null
   const written = body.markdown.toWellFormed()
-  const { markdown, pictures } = withoutNulls(written, parsePictures(body.pictures, written))
+  const { markdown, pictures, filePages } = withoutNulls(written, parsePictures(body.pictures, written), parseFilePages(body.filePages, written))
   return {
     markdown,
     report: parseReadingReport(body.report),
     converterVersion: parseConverterVersion(body.converterVersion),
     ...(Array.isArray(body.personalData) ? { personalData: parseFindings(body.personalData) } : {}),
     ...(pictures.length > 0 ? { pictures } : {}),
+    ...(filePages ? { filePages } : {}),
   }
 }
 
@@ -139,7 +163,7 @@ function firstFindings(printed: string): PersonalDataFinding[] | null {
 
 /**
  * The most characters the converter's JSON answer takes for `maxChars` characters of text: JSON writes a control
- * character as six (`\u0001`), and the report and the pictures beside it are small.
+ * character as six (`\u0001`), and the report, the pictures and the pages beside it are small.
  */
 const answerCap = (maxChars: number) => maxChars * 6 + 300_000
 
@@ -170,8 +194,8 @@ function jsonOf(text: string): unknown {
   }
 }
 
-/** Hiding makes a file larger at most by its markers; a file of twice the size and a megabyte is no answer. */
-const hiddenCap = (bytes: number) => bytes * 2 + 1024 * 1024
+/** Hiding makes a file larger at most by its markers, and what is attached to an email is a part of it; twice the size and a megabyte is no answer. */
+const partCap = (bytes: number) => bytes * 2 + 1024 * 1024
 
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
   const { command = [process.execPath, INGEST_WORKER_PATH], maxChars, timeoutMs, recognise, ...limits } = options
@@ -202,7 +226,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       return answer
     },
     async hide(bytes, contentType, request, opts = {}) {
-      const { out, failure, code } = await run([contentType, 'hide', JSON.stringify(request)], bytes, hiddenCap(bytes.byteLength), opts.signal)
+      const { out, failure, code } = await run([contentType, 'hide', JSON.stringify(request)], bytes, partCap(bytes.byteLength), opts.signal)
       if (failure) throw new ExtractError(failure)
       if (code === CANNOT_HIDE_EXIT) throw new CannotHide()
       if (code !== 0) throw new ExtractError('convert_error')
@@ -216,6 +240,14 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       if (code !== 0) throw new ExtractError('convert_error')
       return out
     },
+    async attachments(bytes, contentType, opts = {}) {
+      const { out, failure, code } = await run([contentType, 'attachments'], bytes, partCap(bytes.byteLength), opts.signal)
+      if (failure) throw new ExtractError(failure)
+      const files = code === 0 ? unpackFiles(out) : null
+      if (!files) throw new ExtractError('convert_error')
+      return files
+    },
+    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND) !== null),
     async examples(bytes, contentType, opts = {}) {
       const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)
@@ -233,6 +265,10 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
     },
   }
 }
+
+/** How long an answer of the extract service about what it can read holds, and how long one is waited for. */
+const READS_FRESH_MS = 60_000
+const READS_TIMEOUT_MS = 3_000
 
 /** What to hide, as JSON (`HideRequest`: codes of kinds and numbers of columns). */
 export const HIDE_HEADER = 'x-nexgile-hide'
@@ -270,6 +306,26 @@ export interface ExtractAnswer {
 export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExtractor {
   const doFetch = options.fetch ?? fetch
 
+  // Whether the service has LibreOffice: asked once a minute at most; only the first upload of an old file waits for the answer
+  let oldOffice: boolean | null = null
+  let askedAt = -Infinity
+  let asking: Promise<void> | null = null
+  async function readsOldOffice(): Promise<boolean> {
+    if (performance.now() - askedAt >= READS_FRESH_MS) asking ??= askOldOffice().finally(() => (asking = null))
+    if (oldOffice === null) await asking
+    return oldOffice ?? true
+  }
+  async function askOldOffice(): Promise<void> {
+    askedAt = performance.now()
+    try {
+      const res = await doFetch(new URL('/healthz', options.url).toString(), { signal: AbortSignal.timeout(READS_TIMEOUT_MS) })
+      // a service older than this API does not say, and cannot
+      if (res.ok) oldOffice = ((await res.json()) as { oldOffice?: unknown }).oldOffice === true
+    } catch {
+      // it is starting or gone: a file sent now waits for it like any other
+    }
+  }
+
   /** One request, counted: `ok`, `refused` (the file cannot be read) or `error`. */
   async function counted<T>(work: () => Promise<T>): Promise<T> {
     try {
@@ -306,6 +362,14 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
         const res = await call('/v1/picture', bytes, contentType, opts.signal, { [PICTURE_HEADER]: key })
         return res.status === 204 ? null : new Uint8Array(await res.arrayBuffer())
       }),
+    attachments: (bytes, contentType, opts = {}) =>
+      counted(async () => {
+        const res = await call('/v1/attachments', bytes, contentType, opts.signal)
+        const files = unpackFiles(new Uint8Array(await res.arrayBuffer()))
+        if (!files) throw new ExtractUnavailable('the extract service answered without the attached files')
+        return files
+      }),
+    reads: (contentType) => (isOldOfficeType(contentType) ? readsOldOffice() : Promise.resolve(true)),
     examples: (bytes, contentType, opts = {}) =>
       counted(async () => parseExamples(await (await call('/v1/personal-data/examples', bytes, contentType, opts.signal)).json().catch(() => undefined))),
   }

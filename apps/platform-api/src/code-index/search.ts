@@ -29,7 +29,7 @@ export interface CodeSnippet {
   startLine: number
   endLine: number
   text: string
-  /** CIX-4: the other half of the passage's Oracle package or type, as `body hr/pay.pkb:1`. */
+  /** The other half of the passage's Oracle package (CIX-4), .NET page or code file (CIX-2), as `body hr/pay.pkb:1`. */
   related?: string[]
 }
 
@@ -122,12 +122,15 @@ export function snippetsOf(repository: string, answer: Partial<CodeIndexSearchRe
   return out
 }
 
+const HALF_WORDS = new Map([['body', 'body'], ['spec', 'specification'], ['page', 'page'], ['code', 'code file']])
+
 /** The other halves a hit names; malformed ones are dropped. */
 function relatedOf(raw: unknown): string[] {
   const out: string[] = []
   for (const r of Array.isArray(raw) ? raw.slice(0, RELATED_MAX) : []) {
     if (!r || typeof r.path !== 'string' || !r.path || r.path.length > PATH_MAX || !Number.isInteger(r.line) || r.line < 1) continue
-    if (r.half === 'body' || r.half === 'spec') out.push(`${r.half === 'body' ? 'body' : 'specification'} ${r.path}:${r.line}`)
+    const half = typeof r.half === 'string' ? HALF_WORDS.get(r.half) : undefined
+    if (half) out.push(`${half} ${r.path}:${r.line}`)
   }
   return out
 }

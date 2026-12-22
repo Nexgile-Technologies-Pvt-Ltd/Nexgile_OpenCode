@@ -11,7 +11,7 @@
  *   "Rechnungen" for `Rechnung`, and Enter opens the section with the Japanese word marked in the editor.
  */
 import type { Page } from '@playwright/test'
-import { platformScript } from '../support/admin.ts'
+import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test, type GuardedTeam } from './support/specs-fixtures.ts'
@@ -77,6 +77,8 @@ test('the Knowledge search finds German forms and Japanese inside a sentence; a 
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
   const project = await createProject(team, { name: 'Languages', key: 'LN' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
+  // where the machine has the model of LNG-1, the search also finds what means the same: this is about the words
+  await setFlag('specs.knowledge_meaning', '--deny-org', team.orgSlug)
   await openKnowledge(page, team, project.key)
   await writeNote(page, 'buchhaltung.md', GERMAN)
   await writeNote(page, 'keiri.md', JAPANESE)

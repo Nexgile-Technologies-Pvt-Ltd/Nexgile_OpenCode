@@ -1757,6 +1757,15 @@
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               "application/vnd.ms-visio.drawing.main+xml",
                               "application/vnd.jgraph.mxfile",
+                              "application/msword",
+                              "application/vnd.ms-excel",
+                              "application/vnd.ms-powerpoint",
+                              "application/rtf",
+                              "application/vnd.oasis.opendocument.text",
+                              "application/vnd.oasis.opendocument.spreadsheet",
+                              "application/vnd.oasis.opendocument.presentation",
+                              "application/vnd.ms-outlook",
+                              "message/rfc822",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -1796,6 +1805,11 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -1826,7 +1840,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 20,
+                            "maxItems": 30,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -1847,7 +1861,11 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
+                                    "attachments_left_out",
                                     "pictures",
+                                    "recognised_pages",
+                                    "unsure_pages",
+                                    "unread_pages",
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden"
@@ -2124,6 +2142,37 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "attachedTo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attachedFiles": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -2148,7 +2197,9 @@
                           "documentId",
                           "folderId",
                           "source",
-                          "personalData"
+                          "personalData",
+                          "attachedTo",
+                          "attachedFiles"
                         ],
                         "additionalProperties": false
                       }
@@ -2288,6 +2339,15 @@
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               "application/vnd.ms-visio.drawing.main+xml",
                               "application/vnd.jgraph.mxfile",
+                              "application/msword",
+                              "application/vnd.ms-excel",
+                              "application/vnd.ms-powerpoint",
+                              "application/rtf",
+                              "application/vnd.oasis.opendocument.text",
+                              "application/vnd.oasis.opendocument.spreadsheet",
+                              "application/vnd.oasis.opendocument.presentation",
+                              "application/vnd.ms-outlook",
+                              "message/rfc822",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -2327,6 +2387,11 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -2357,7 +2422,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 20,
+                            "maxItems": 30,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -2378,7 +2443,11 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
+                                    "attachments_left_out",
                                     "pictures",
+                                    "recognised_pages",
+                                    "unsure_pages",
+                                    "unread_pages",
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden"
@@ -2656,6 +2725,37 @@
                               }
                             ]
                           },
+                          "attachedTo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attachedFiles": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -2683,6 +2783,8 @@
                           "folderId",
                           "source",
                           "personalData",
+                          "attachedTo",
+                          "attachedFiles",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -5638,6 +5740,15 @@
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-visio.drawing.main+xml",
                             "application/vnd.jgraph.mxfile",
+                            "application/msword",
+                            "application/vnd.ms-excel",
+                            "application/vnd.ms-powerpoint",
+                            "application/rtf",
+                            "application/vnd.oasis.opendocument.text",
+                            "application/vnd.oasis.opendocument.spreadsheet",
+                            "application/vnd.oasis.opendocument.presentation",
+                            "application/vnd.ms-outlook",
+                            "message/rfc822",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -5677,6 +5788,11 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
@@ -5707,7 +5823,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 20,
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -5728,7 +5844,11 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
+                                  "attachments_left_out",
                                   "pictures",
+                                  "recognised_pages",
+                                  "unsure_pages",
+                                  "unread_pages",
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden"
@@ -6005,6 +6125,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "attachedTo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attachedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -6029,9 +6180,34 @@
                         "documentId",
                         "folderId",
                         "source",
-                        "personalData"
+                        "personalData",
+                        "attachedTo",
+                        "attachedFiles"
                       ],
                       "additionalProperties": false
+                    },
+                    "attachments": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "versions": {
                       "maxItems": 1000,
@@ -6053,6 +6229,15 @@
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               "application/vnd.ms-visio.drawing.main+xml",
                               "application/vnd.jgraph.mxfile",
+                              "application/msword",
+                              "application/vnd.ms-excel",
+                              "application/vnd.ms-powerpoint",
+                              "application/rtf",
+                              "application/vnd.oasis.opendocument.text",
+                              "application/vnd.oasis.opendocument.spreadsheet",
+                              "application/vnd.oasis.opendocument.presentation",
+                              "application/vnd.ms-outlook",
+                              "message/rfc822",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -6182,6 +6367,7 @@
                   },
                   "required": [
                     "file",
+                    "attachments",
                     "versions"
                   ],
                   "additionalProperties": false
@@ -6309,6 +6495,15 @@
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-visio.drawing.main+xml",
                             "application/vnd.jgraph.mxfile",
+                            "application/msword",
+                            "application/vnd.ms-excel",
+                            "application/vnd.ms-powerpoint",
+                            "application/rtf",
+                            "application/vnd.oasis.opendocument.text",
+                            "application/vnd.oasis.opendocument.spreadsheet",
+                            "application/vnd.oasis.opendocument.presentation",
+                            "application/vnd.ms-outlook",
+                            "message/rfc822",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -6348,6 +6543,11 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
@@ -6378,7 +6578,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 20,
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -6399,7 +6599,11 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
+                                  "attachments_left_out",
                                   "pictures",
+                                  "recognised_pages",
+                                  "unsure_pages",
+                                  "unread_pages",
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden"
@@ -6676,6 +6880,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "attachedTo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attachedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -6700,7 +6935,9 @@
                         "documentId",
                         "folderId",
                         "source",
-                        "personalData"
+                        "personalData",
+                        "attachedTo",
+                        "attachedFiles"
                       ],
                       "additionalProperties": false
                     }
@@ -7036,6 +7273,15 @@
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-visio.drawing.main+xml",
                             "application/vnd.jgraph.mxfile",
+                            "application/msword",
+                            "application/vnd.ms-excel",
+                            "application/vnd.ms-powerpoint",
+                            "application/rtf",
+                            "application/vnd.oasis.opendocument.text",
+                            "application/vnd.oasis.opendocument.spreadsheet",
+                            "application/vnd.oasis.opendocument.presentation",
+                            "application/vnd.ms-outlook",
+                            "message/rfc822",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -7075,6 +7321,11 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
@@ -7105,7 +7356,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 20,
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -7126,7 +7377,11 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
+                                  "attachments_left_out",
                                   "pictures",
+                                  "recognised_pages",
+                                  "unsure_pages",
+                                  "unread_pages",
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden"
@@ -7403,6 +7658,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "attachedTo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attachedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -7427,7 +7713,9 @@
                         "documentId",
                         "folderId",
                         "source",
-                        "personalData"
+                        "personalData",
+                        "attachedTo",
+                        "attachedFiles"
                       ],
                       "additionalProperties": false
                     }
@@ -7743,6 +8031,15 @@
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-visio.drawing.main+xml",
                             "application/vnd.jgraph.mxfile",
+                            "application/msword",
+                            "application/vnd.ms-excel",
+                            "application/vnd.ms-powerpoint",
+                            "application/rtf",
+                            "application/vnd.oasis.opendocument.text",
+                            "application/vnd.oasis.opendocument.spreadsheet",
+                            "application/vnd.oasis.opendocument.presentation",
+                            "application/vnd.ms-outlook",
+                            "message/rfc822",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -7782,6 +8079,11 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
@@ -7812,7 +8114,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 20,
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -7833,7 +8135,11 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
+                                  "attachments_left_out",
                                   "pictures",
+                                  "recognised_pages",
+                                  "unsure_pages",
+                                  "unread_pages",
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden"
@@ -8110,6 +8416,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "attachedTo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attachedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -8134,7 +8471,9 @@
                         "documentId",
                         "folderId",
                         "source",
-                        "personalData"
+                        "personalData",
+                        "attachedTo",
+                        "attachedFiles"
                       ],
                       "additionalProperties": false
                     }
@@ -10717,6 +11056,15 @@
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               "application/vnd.ms-visio.drawing.main+xml",
                               "application/vnd.jgraph.mxfile",
+                              "application/msword",
+                              "application/vnd.ms-excel",
+                              "application/vnd.ms-powerpoint",
+                              "application/rtf",
+                              "application/vnd.oasis.opendocument.text",
+                              "application/vnd.oasis.opendocument.spreadsheet",
+                              "application/vnd.oasis.opendocument.presentation",
+                              "application/vnd.ms-outlook",
+                              "message/rfc822",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -10756,6 +11104,11 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -10786,7 +11139,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 20,
+                            "maxItems": 30,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -10807,7 +11160,11 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
+                                    "attachments_left_out",
                                     "pictures",
+                                    "recognised_pages",
+                                    "unsure_pages",
+                                    "unread_pages",
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden"
@@ -11084,6 +11441,37 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "attachedTo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attachedFiles": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -11108,7 +11496,9 @@
                           "documentId",
                           "folderId",
                           "source",
-                          "personalData"
+                          "personalData",
+                          "attachedTo",
+                          "attachedFiles"
                         ],
                         "additionalProperties": false
                       }
@@ -11258,6 +11648,15 @@
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               "application/vnd.ms-visio.drawing.main+xml",
                               "application/vnd.jgraph.mxfile",
+                              "application/msword",
+                              "application/vnd.ms-excel",
+                              "application/vnd.ms-powerpoint",
+                              "application/rtf",
+                              "application/vnd.oasis.opendocument.text",
+                              "application/vnd.oasis.opendocument.spreadsheet",
+                              "application/vnd.oasis.opendocument.presentation",
+                              "application/vnd.ms-outlook",
+                              "message/rfc822",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -11297,6 +11696,11 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
+                                  },
+                                  "page": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -11327,7 +11731,7 @@
                             ]
                           },
                           "readingReport": {
-                            "maxItems": 20,
+                            "maxItems": 30,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -11348,7 +11752,11 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
+                                    "attachments_left_out",
                                     "pictures",
+                                    "recognised_pages",
+                                    "unsure_pages",
+                                    "unread_pages",
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden"
@@ -11626,6 +12034,37 @@
                               }
                             ]
                           },
+                          "attachedTo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attachedFiles": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -11653,6 +12092,8 @@
                           "folderId",
                           "source",
                           "personalData",
+                          "attachedTo",
+                          "attachedFiles",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -13071,6 +13512,15 @@
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             "application/vnd.ms-visio.drawing.main+xml",
                             "application/vnd.jgraph.mxfile",
+                            "application/msword",
+                            "application/vnd.ms-excel",
+                            "application/vnd.ms-powerpoint",
+                            "application/rtf",
+                            "application/vnd.oasis.opendocument.text",
+                            "application/vnd.oasis.opendocument.spreadsheet",
+                            "application/vnd.oasis.opendocument.presentation",
+                            "application/vnd.ms-outlook",
+                            "message/rfc822",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -13110,6 +13560,11 @@
                                   "type": "integer",
                                   "minimum": 0,
                                   "maximum": 9007199254740991
+                                },
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
                                 }
                               },
                               "required": [
@@ -13140,7 +13595,7 @@
                           ]
                         },
                         "readingReport": {
-                          "maxItems": 20,
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -13161,7 +13616,11 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
+                                  "attachments_left_out",
                                   "pictures",
+                                  "recognised_pages",
+                                  "unsure_pages",
+                                  "unread_pages",
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden"
@@ -13438,6 +13897,37 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "attachedTo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attachedFiles": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -13462,7 +13952,9 @@
                         "documentId",
                         "folderId",
                         "source",
-                        "personalData"
+                        "personalData",
+                        "attachedTo",
+                        "attachedFiles"
                       ],
                       "additionalProperties": false
                     }
@@ -13662,9 +14154,17 @@
                             "type": "number",
                             "minimum": 0
                           },
+                          "match": {
+                            "type": "string",
+                            "enum": [
+                              "words",
+                              "meaning",
+                              "both"
+                            ]
+                          },
                           "readingReport": {
                             "minItems": 1,
-                            "maxItems": 20,
+                            "maxItems": 30,
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -13685,7 +14185,11 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
+                                    "attachments_left_out",
                                     "pictures",
+                                    "recognised_pages",
+                                    "unsure_pages",
+                                    "unread_pages",
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden"

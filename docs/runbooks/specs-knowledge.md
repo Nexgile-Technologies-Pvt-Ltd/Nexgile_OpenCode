@@ -23,9 +23,15 @@ PostgreSQL's parser reads no HTML tag in it and `<DatePicker>` is found by its w
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
 
+DRD-11: old Office files (`.doc`, `.xls`, `.ppt`, `.rtf`, OpenDocument) become today's formats with LibreOffice first,
+which only the image `knowledge-extract` has ([ADR 0024](../adr/0024-old-office-files.md)). Elsewhere they are refused at the
+upload (415, `cannot_read_here`). A saved email needs no such program; when it is `ready`, the job
+`knowledge.attachments` makes a file of each file attached to it (`knowledge.attachments_stored` in the log, with numbers only).
+Both types alone: the kill switch `specs.knowledge_old_files` ([kill-switches.md](kill-switches.md#specsknowledge_old_files)).
+
 The converter also says what it found while reading (DRD-1, `reading-report.ts`): notes with a code, a count and at most
 20 places, kept on the version (`knowledge_versions.reading_report`) with the version of the converter that read it
-(`converter_version`; null for one read before this, an image and a note written in the editor). `no_text`: the file has
+(`converter_version`; null for one read before this and for a note written in the editor). `no_text`: the file has
 no letter and no digit (a scan, or an empty file); `little_text`: a PDF with fewer than 40 letters and digits a page on
 average. Such a file is `ready`: it is not an outage, but the agent has little or nothing to read in it. The API and the
 extract service can be deployed in either order: an answer without a report is an empty one, and a code the API does not
@@ -62,8 +68,8 @@ A file ends in one of these states; only the first two are outages:
 - **`SpecsKnowledgeExtractUnavailable`**: in `service` mode, the extract service answered an error (5xx, 401) or did
   not answer for more than 5% of the files sent in the last 30 minutes. New files stay Processing while their jobs
   are retried; search keeps working on the files already ready.
-- **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest`, `knowledge.purge`, `knowledge.document_index` or
-  `knowledge.reconvert` job failed its last attempt in the last hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
+- **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest`, `knowledge.purge`, `knowledge.document_index`,
+  `knowledge.reconvert` or `knowledge.recognise` job failed its last attempt in the last hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
 
 ## Dashboard
 
@@ -76,13 +82,18 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Files read again: `sum by (result) (increase(knowledge_reconvert_total{job="nexgile-platform-api"}[1h]))`
   (`converted`; `kept`: the file could not be read again and keeps its text; `skipped`: it changed meanwhile;
   `postponed`: the converter or the store did not answer, so it is tried again).
+- Scanned pages: `sum by (result) (increase(knowledge_recognised_pages_total{job="nexgile-platform-api"}[1h]))` (`read`;
+  `unsure`: under 60 % sure; `empty`: no text on it; `failed`: too slow, too large or broken), and
+  `histogram_quantile(0.95, sum by (le) (rate(knowledge_recognise_page_seconds_bucket[1h])))`, the seconds of one page.
 - Conversion time: `histogram_quantile(0.95, sum by (le, content_type) (rate(knowledge_ingest_seconds_bucket[1h])))`.
 - The extract service: `sum by (result) (increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))`
   (`ok`, `refused` for a 422 with a reason, `error`).
 - Waiting and dead jobs: `sum by (kind) (jobs_queue_depth{kind=~"knowledge\\..+"})` and
   `sum by (kind) (increase(jobs_dead_total{kind=~"knowledge\\..+"}[1h]))`.
 - Search: `histogram_quantile(0.95, sum by (le, route) (rate(knowledge_search_seconds_bucket[10m])))`, and the size
-  of the index, `max(knowledge_chunks)`.
+  of the index, `max(knowledge_chunks)`. Whether questions are answered by meaning too:
+  `sum by (route, result) (increase(knowledge_search_meaning_total[1h]))` (`used`; `slow`: the question's vector took more
+  than 300 ms; `unavailable`: the model did not answer. After the last two the answer came from the words alone).
 - Vectors: passages that wait, `max(knowledge_passages_waiting)`; computed,
   `sum by (result) (increase(knowledge_embed_passages_total[1h]))` (`stored`; `none`: the model gave no vector); seconds a
   passage, `histogram_quantile(0.5, sum by (le) (rate(knowledge_embed_seconds_bucket[1h])))`.
@@ -139,10 +150,41 @@ converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versi
   They upload the file again.
 - **The review of old files is slow**: it reads one file at a time in the places uploads are converted in, for at most 4
   minutes of every 10. `select count(*) from knowledge_versions where personal_data is null` (as the organisation) says
-  how many are left; images stay null.
+  how many are left; an image is null until the text in it was read.
 - **It marks too much, or damages a file**: turn off `specs.personal_data`
   ([kill-switches.md](kill-switches.md#specspersonal_data)) and open an issue with the kind and the shape of the value,
   never the value itself.
+
+## Scanned pages
+
+DRD-5 ([ADR 0022](../adr/0022-text-recognition.md)): a PDF with pages that are pictures becomes `ready` at once, with a note
+that text is missing. `knowledge.ingest` keeps each of its pages in `knowledge_pages` and queues `knowledge.recognise`
+`{ fileId, version }`, which has the extract service read the scanned ones and puts the file's text together again every 10
+seconds and at the end. An image is read in the same way. The version stays the same, and no picture of a page is stored.
+
+- **One run** reads for 60 seconds, then queues the next one, so that several files take turns. A worker does one run at a
+  time, after every other job that is due, and in no conversion place: an upload never waits for a scan. A page takes 2 to 4
+  seconds of one processor.
+- **At most 300 scanned pages of a file** are read (`KNOWLEDGE_OCR_MAX_PAGES`); the note names the pages that are missing.
+- **States of a page**: `text` (the file has it), `waiting`, `read`, `failed`, `left_out`. As the organisation: `select
+  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text` or
+  `read_text`.
+- **Logs**: `knowledge.recognised` (one run: `status`, `read`, `unsure`, `empty`, `failed`, `duration_ms`),
+  `knowledge.recognise_refused` (`rule`, `page`), `knowledge.recognise_failed` (the file cannot be opened: `reason`,
+  `pages`), `knowledge.recognise_gave_up` (the extract service did not answer three times), `knowledge.recognise_due`
+  (`files` that were queued again), `knowledge.recognise_skipped`. They hold ids, counts and codes.
+- **Pages wait and nothing reads them**: `knowledge.recognise_due` looks every 10 minutes for files whose pages wait and that
+  have no job, so an outage of the extract service or a `specs.knowledge_scans` that was off needs no action. If it goes on,
+  look at [the extract service](#the-extract-service).
+- **A secret or personal data on a scanned page** is treated as in any text: the file is `refused` (`refused_reason` is
+  `rule:line@page`), or `held` with one question after the last page. In a version that is older than 24 hours personal data
+  is `listed` instead, so that nobody loses a file they work with. Images that were read while `specs.personal_data` was off are
+  not looked at again.
+- **Files from before DRD-5** are read once `bun run admin knowledge reconvert` was run
+  ([below](#reading-files-again-after-the-converter-improved)). For a large organisation this is hours of work for the extract
+  service: start with one organisation.
+- **It takes too much of the extract service, or reads badly**: turn off `specs.knowledge_scans`
+  ([kill-switches.md](kill-switches.md#specsknowledge_scans)).
 
 ## First 5 minutes
 
@@ -198,6 +240,13 @@ converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versi
 
 - Is it up? `GET <KNOWLEDGE_EXTRACT_URL>/healthz` from a platform-api task answers 200. If it does not answer, follow
   OPS-02's service runbook for the `api-service` instance that runs it (restart, scale, its own logs).
+- Old Office files are refused though the service runs (415, `cannot_read_here`): `GET <KNOWLEDGE_EXTRACT_URL>/healthz` says
+  `"oldOffice":false`. It runs the image `platform-api`. Deploy `knowledge-extract` for it, the same Dockerfile with
+  LibreOffice: `docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice …`, with the command
+  `bun src/knowledge/extract-service.ts`. platform-api asks again within a minute.
+- Every old Office file ends `convert_error` or `timeout` and files of other types do not: LibreOffice does not start in
+  the image. `NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh` shows it. Until it is mended, turn
+  `specs.knowledge_old_files` off, so that people hear it at the upload.
 - `result="error"` with 401: platform-api's `KNOWLEDGE_EXTRACT_TOKEN` and the service's differ (a token rotated on one
   side only). Set the same token on both and restart the service, then platform-api.
 - The service refuses to start (`refusing to start with platform credentials` in its log, exit code 78): its
@@ -236,6 +285,16 @@ one for questions.
   them once more.
 - The machine is slow since the update: files from before are being filled in. Lower `KNOWLEDGE_EMBED_FILL_PERCENT` (5 leaves
   95 % of the time free), or `kill specs.knowledge_meaning` for the working day.
+- `knowledge_search_meaning_total` has many `slow`: the processor is busy, and questions wait for it. A question takes about
+  25 ms alone and up to 125 ms beside passages and conversions. Lower `KNOWLEDGE_EMBED_FILL_PERCENT`, or give the machine
+  more processor. Many `unavailable`: see `knowledge.embed_unavailable` above. People get answers either way.
+- People say the search finds things that have nothing to do with their question: a question without an answer finds what is
+  nearest to it. The least similarity is `LEAST_SIMILARITY` in `apps/platform-api/src/knowledge/meaning.ts`; before you change it,
+  run `bun scripts/knowledge-search-eval.ts --check` (it prints how many of its 60 questions find their passage, and how many of
+  20 without an answer find nothing). `kill specs.knowledge_meaning` gives an organisation the search by words alone.
+- The database's log has `knowledge_search_meaning: …` as a warning: that search answered from the words. In an organisation with
+  more than 10,000 passages it needs the index `knowledge_chunk_vectors_near_384`; without it, or while it is not valid, nothing is
+  found by meaning. The next run of the migrations builds it ([database.md](../cloud/database.md#search-by-meaning)).
 - How far is it, as an organisation: `select count(*) filter (where vectors_model is null) as waiting, count(*) from
   knowledge_files where status = 'ready';`.
 
@@ -255,8 +314,9 @@ for an incident.
    that has files left, their first runs spread by one second a file.
 4. Follow it with the query "Files read again" above. The same command prints 0 files when it is done.
 
-- **What it takes**: the Ready files whose current version an older converter read. Not images, not notes of the
-  editor, not Failed or Refused files (Retry reads a failed one with the new converter).
+- **What it takes**: the Ready files whose current version an older converter read. Not notes of the editor, not Failed
+  or Refused files (Retry reads a failed one with the new converter). An image of before DRD-5 is not converted: the text in it is
+  read by `knowledge.recognise`. Scanned pages that were read already keep their text and are not read again.
 - **What people see**: a file is Ready all the time, and search finds its old text until the new one is stored. The
   file list's "updated" time does not change.
 - **One run** reads up to 50 files, starts none after 4 minutes, and queues the next. It waits for the same

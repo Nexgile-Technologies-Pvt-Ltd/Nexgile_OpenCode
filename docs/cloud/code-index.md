@@ -29,6 +29,10 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   `.pck`, `.pkg`, `.prc`, `.fnc`, `.trg`, `.typ`, `.tps`, `.tpb`, `.pls`, `.plb`); views, tables, synonyms, definitions
   and data changes (`.vw`, `.tab`, `.syn`, `.ddl`, `.dml`); PostgreSQL, SQL Server, Db2 and Hive (`.psql`, `.pgsql`,
   `.tsql`, `.db2`, `.hql`). How they are read: [below](#packages-triggers-and-tables).
+- An older .NET system (CIX-2): Visual Basic (`.vb`); Web Forms pages, controls, handlers and services (`.aspx`, `.ascx`,
+  `.master`, `.asax`, `.ashx`, `.asmx`, `.svc`); Razor (`.cshtml`, `.vbhtml`, `.razor`); `.xaml`; settings (`.config`,
+  `.settings`); texts (`.resx`); models (`.edmx`); projects and solutions (`.csproj`, `.vbproj`, `.fsproj`, `.sln`,
+  `.slnx`). How they are read: [below](#net-pages-their-code-and-settings).
 
 ### What is left out
 
@@ -73,6 +77,31 @@ texts (`q'[…]'` and `$$ … $$` too) and the free text of `PROMPT` and `REM`:
 - **`.sql` files** are found as they always were, with the names they had (`hr.employees`). Only a `.sql` file of PL/SQL
   (it has a package or SQL*Plus's line of `/`) has its packages, triggers and type bodies on top, and an encoded one is
   still searched.
+
+### .NET: pages, their code and settings
+
+In an older .NET system the rules are spread over the page (`Order.aspx`), its code file (`Order.aspx.vb`) and
+`Web.config`. `packages/shared/src/codebase-index/dotnet-symbols.ts` reads them:
+
+- **Symbols.** Visual Basic's classes, modules, structures, interfaces, enums, properties, subs and functions, whatever
+  case the words have. A page has its class (from its directive, or `x:Class`), its controls that have an ID, the
+  handlers they name (`OnClick="btnSave_Click"`), and what the code inside it defines (`<script runat="server">`,
+  `@code`, `@functions`). A settings file has the names of its settings and connection strings, a `.resx` those of its
+  texts, a model its entities and stored procedures, a project what it builds.
+- **A page and its code file name each other.** A hit in one has the other's file and line in `related`: at the routine
+  that both name (the button's `btnSave_Click`), else at the class. They belong together by their names
+  (`Order.aspx.vb`), or by the page's directive (`CodeBehind="~/App_Code/PriceService.vb"`).
+- **What the designer writes** (`*.designer.cs`, `*.designer.vb`, `*.g.cs`, `*.g.i.cs`) is left out as `generated`.
+- **`.resx` files** are read as names and texts. The schema that each repeats, a form's layout and embedded files are not
+  shown.
+- **Passwords.** `redactSecretsInMarkup` (`packages/shared/src/utils/redaction.ts`) masks them in the whole file before it
+  is cut into passages, so also where the name of a setting is on the line above its value. A connection string keeps its
+  server, database and user: `Data Source=sql1;User ID=shop;Password=[REDACTED]`. It knows `Password`, `Pwd` and the keys
+  of storage accounts and message buses, in quotes and inside Entity Framework's strings; `<add key="SmtpPassword"
+  value="…"/>` in either order; `<setting>`, `<machineKey>` and `<ClearTextPassword>`. A rule such as
+  `PasswordMinLength` keeps its value. Neither the words the index keeps nor its file on disk have a masked value.
+
+The code graph reads `.vb`, `.cshtml` and `.razor`, not the other pages and no settings.
 
 ### Which files are the repository's own code
 
@@ -179,9 +208,10 @@ Search hits leave the runner only for the same organisation's features:
   they can open that repository on GitHub: the project's admin chose to connect it.
 - **`#codebase` in a cloud session** reads the session's own working folder, as on the desktop.
 
-Every hit's text passes `redactSecretsInText` on the runner and again in platform-api, so key-shaped values (cloud keys,
-tokens, `password=` values) are masked before any prompt has them. When the workspace is asleep, the index is still
-building, the runner does not answer or the switch below is off, a job goes on without snippets.
+Every hit's text passes `redactSecretsInText` (with `redactSecretsInMarkup`,
+[above](#net-pages-their-code-and-settings)) on the runner and again in platform-api, so key-shaped values (cloud
+keys, tokens, `password=` values) are masked before any prompt has them. When the workspace is asleep, the index is
+still building, the runner does not answer or the switch below is off, a job goes on without snippets.
 
 ## Limits
 

@@ -1,0 +1,11 @@
+<%@ Master Language="VB" AutoEventWireup="false" CodeBehind="Site.Master.vb" Inherits="Shop.Web.SiteMaster" %>
+<!DOCTYPE html>
+<html>
+<head runat="server"><title>Shop</title></head>
+<body>
+  <form id="form1" runat="server">
+    <asp:Menu ID="mnuMain" runat="server" DataSourceID="siteMap" OnMenuItemClick="mnuMain_MenuItemClick" />
+    <asp:ContentPlaceHolder ID="Main" runat="server" />
+  </form>
+</body>
+</html>

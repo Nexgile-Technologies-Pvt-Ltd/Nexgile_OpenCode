@@ -100,6 +100,7 @@ describe('bun run db:migrate', () => {
       'knowledge_files',
       'knowledge_folders',
       'knowledge_links',
+      'knowledge_pages',
       'knowledge_picture_descriptions',
       'knowledge_sources',
       'knowledge_sync_items',

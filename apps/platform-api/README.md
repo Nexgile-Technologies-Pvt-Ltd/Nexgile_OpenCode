@@ -3088,6 +3088,15 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
   `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
   stops the start-up.
+  `convert/pdf-scans.ts` finds the scanned pages: no letter and something drawn, or few letters and pictures over half of the
+  page. For a file with such pages the converter also answers where each page starts (`filePages`), and ingest keeps every page
+  in `knowledge_pages` (`page-store.ts`, migration `0186_knowledge_pages.sql`), marks the file `ready` with its warning and
+  queues `knowledge.recognise` (`recognise-job.ts`). An image is one such page. The job reads for 60 seconds a run, stores each page
+  in a transaction of its own and puts the file's text and report together from the pages (`file-pages.ts`), with a heading for
+  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A secret on a page refuses the file
+  (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
+  whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
+  are read.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3116,6 +3125,19 @@ anyone else gets 404, signed out 401.
   reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
   SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
+- **Old Office files** (`convert/old-office.ts`, DRD-11, [ADR 0024](../../docs/adr/0024-old-office-files.md)) become a file of
+  today's format with LibreOffice, which the readers above then read. Each conversion has a new profile that holds only
+  `convert/office-profile.ts`: no macros, no links, nothing that opens an address. `convert/file-kind.ts` tells what the
+  bytes are, whatever the name says. `KnowledgeExtractor.reads` says whether LibreOffice is there; without it the object
+  class refuses the type (415, `details.reason` `cannot_read_here`). `__tests__/old-office-files.ts` makes the files that
+  `fixtures/old-office` was saved from.
+- **Saved emails** (`convert/message.ts`, DRD-11) are read by `postal-mime` (`.eml`) and `@kenjiuno/msgreader` (`.msg`), with
+  each address cut to its domain (`convert/email-addresses.ts`). `KnowledgeExtractor.attachments` answers the files
+  attached to one (`attached-files.ts` packs them for the extract service), and the job `knowledge.attachments`
+  (`attachments.ts`) makes them files of their own, at most `KNOWLEDGE_ATTACHMENTS_MAX` (50) an email and
+  `KNOWLEDGE_ATTACHMENTS_DEPTH` (3) emails deep. `knowledge_files.attached_to` names the email (migration
+  `0187_knowledge_attachments.sql`), answered as `attachedTo` and `attachedFiles`, and the detail lists `attachments`.
+  `__tests__/message-file.ts` writes both kinds of email.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
@@ -3377,23 +3399,38 @@ anyone else gets 404, signed out 401.
   - It is off without the extension pgvector, without a model, or with the kill switch `specs.knowledge_meaning` off;
     Knowledge is then searched by words. Tests: `embed/__tests__/`; `worker.test.ts` runs the real model when it is there.
     `scripts/knowledge-embed-bench.ts [passages]` measures time and memory.
+- **Search by meaning** (LNG-1.3, `src/knowledge/meaning.ts`, `retrieve.ts`). `knowledgeRetrieverOf(deps, route)`
+  is the one search of the REST route, `search_knowledge` and the agent's passages. While PostgreSQL looks for the words, the
+  model reads the question; `knowledge_search_meaning` then gives the 50 nearest passages with at least 0.81 similarity
+  (`LEAST_SIMILARITY`), by the same scopes, and `mergeHits` makes one list: linked files, then passages with a code of the
+  question, then by reciprocal rank in both lists, at most two a file.
+  - Each hit has `match` (`words`, `meaning`, `both`). It is absent when only the words were asked: the kill switch
+    `specs.knowledge_meaning` off, no model, no pgvector, a phrase in quotes, an excluded word, or a question of codes only.
+    The answer is then exactly the one of before.
+  - A question waits at most 300 ms for its vector (`QUESTION_MS`), then the words answer; the late vector is kept for the
+    next time (the last 200 questions). `knowledge_search_meaning_total{route,result}` counts `used`, `slow`, `unavailable`.
+  - Tests: `__tests__/meaning.test.ts`, `__tests__/knowledge-meaning.integration.ts` (rights, a small organisation beside a large
+    one, slow and missing model), with a stand-in model that knows a few synonyms (`test/helpers/pretend-meaning.ts`).
+    `bun scripts/knowledge-search-eval.ts --check` asks 60 test questions with the real model, each night in CI;
+    `scripts/knowledge-bench.ts --meaning` measures the time over 200,000 passages.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
-  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EMBED_MODEL_DIR`,
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_OCR_MAX_PAGES` (300), `KNOWLEDGE_EMBED_MODEL_DIR`,
   `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
   `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_recognised_pages_total{result}`,
+  `knowledge_recognise_page_seconds`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
   `knowledge_chunks` and `knowledge_passages_waiting`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
-  `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
+  `knowledge.purge_finished`, `knowledge.recognised`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in
   `infra/observability/alerts/specs-knowledge.yaml` ([runbook](../../docs/runbooks/specs-knowledge.md)).
 - **Scripts.** `scripts/knowledge-bench.ts` measures the search over a seeded throwaway organisation (p50, p95,
@@ -3406,6 +3443,7 @@ anyone else gets 404, signed out 401.
 **Tests.** `src/knowledge/__tests__/`: `chunker.test.ts`, `limits.test.ts`, `ingest-worker.test.ts` (each fixture
 type, the timeout, the memory cap, the child's environment), `extract-service.test.ts`, `knowledge-class.test.ts`,
 `alerts.test.ts`, and against PostgreSQL `knowledge.integration.ts` (ingest, versions, refusals, purge),
+`recognise-job.integration.ts` (scanned pages and images, with the real text recognition),
 `knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
 `knowledge-links.integration.ts`, `knowledge-rollback.integration.ts` and `knowledge-documents.integration.ts` (KB-3:
 co-editing through the live room, rights of each role, the organisation's knowledge project, old notes opened, the

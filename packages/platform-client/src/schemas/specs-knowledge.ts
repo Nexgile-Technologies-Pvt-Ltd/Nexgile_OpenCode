@@ -96,6 +96,29 @@ import { WorkItemRef } from './specs-work-items.ts'
 export const KNOWLEDGE_IMAGE_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 export type KnowledgeImageContentType = (typeof KNOWLEDGE_IMAGE_CONTENT_TYPES)[number]
 
+/**
+ * DRD-11: Office's formats of before 2007, RTF and OpenDocument. LibreOffice turns them into today's formats, so a service
+ * without it answers 415 for them (`details.reason: 'cannot_read_here'`).
+ */
+export const KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES = [
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/rtf',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+] as const
+export type KnowledgeOldOfficeContentType = (typeof KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES)[number]
+
+/** DRD-11: saved emails, `.msg` of Outlook and `.eml`. What is attached to one becomes files of their own. */
+export const KNOWLEDGE_MESSAGE_CONTENT_TYPES = ['application/vnd.ms-outlook', 'message/rfc822'] as const
+export type KnowledgeMessageContentType = (typeof KNOWLEDGE_MESSAGE_CONTENT_TYPES)[number]
+/** Attached files of one message that become files; the note `attachments_left_out` names the others. */
+export const KNOWLEDGE_ATTACHMENTS_MAX = 50
+/** A message attached to a message attached to a message: the files of one deeper than this stay in it. */
+export const KNOWLEDGE_ATTACHMENTS_DEPTH = 3
+
 /** The content types a knowledge file may have (PLT-17's `knowledge` object class; anything else is 415). */
 export const KNOWLEDGE_CONTENT_TYPES = [
   'application/pdf',
@@ -105,6 +128,8 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   // DRD-8: drawings of Visio (`.vsdx`) and draw.io (`.drawio`)
   'application/vnd.ms-visio.drawing.main+xml',
   'application/vnd.jgraph.mxfile',
+  ...KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES,
+  ...KNOWLEDGE_MESSAGE_CONTENT_TYPES,
   'text/csv',
   'text/markdown',
   'text/plain',
@@ -113,6 +138,43 @@ export const KNOWLEDGE_CONTENT_TYPES = [
 ] as const
 export type KnowledgeContentType = (typeof KNOWLEDGE_CONTENT_TYPES)[number]
 export const KnowledgeContentTypeSchema = z.enum(KNOWLEDGE_CONTENT_TYPES)
+
+/** The type of a file by the end of its name: browsers and mail programs often give none, or one of their own. */
+export const KNOWLEDGE_EXTENSIONS: Readonly<Record<string, KnowledgeContentType>> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
+  drawio: 'application/vnd.jgraph.mxfile',
+  doc: 'application/msword',
+  xls: 'application/vnd.ms-excel',
+  ppt: 'application/vnd.ms-powerpoint',
+  rtf: 'application/rtf',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  msg: 'application/vnd.ms-outlook',
+  eml: 'message/rfc822',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  html: 'text/html',
+  htm: 'text/html',
+  // KB-1: images, which agents look at with view_knowledge_image
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+
+/** The type of a file with this name, or null for one that Knowledge does not read. */
+export function knowledgeTypeOfName(name: string): KnowledgeContentType | null {
+  const extension = /\.([^.]*)$/.exec(name.trim())?.[1]?.toLowerCase() ?? ''
+  return Object.hasOwn(KNOWLEDGE_EXTENSIONS, extension) ? KNOWLEDGE_EXTENSIONS[extension]! : null
+}
 
 /** Whether a knowledge file of this type is an image (KB-1). */
 export function isKnowledgeImageType(contentType: string): contentType is KnowledgeImageContentType {
@@ -228,16 +290,20 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
+ * - `attachments_left_out`: files attached to a saved email that did not become files of their own; the places are their names;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
+ * - `recognised_pages`: scanned pages whose text was read by text recognition (DRD-5), headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
+ * - `unsure_pages`: the ones of them that were hard to read, marked so in the text;
+ * - `unread_pages`: scanned pages without their text: still being read, not readable, or past the number of pages that is read;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'recognised_pages', 'unsure_pages', 'unread_pages', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
-export const KNOWLEDGE_READING_NOTES_MAX = 20
+export const KNOWLEDGE_READING_NOTES_MAX = 30
 /** Places one note names; `count` says how many there are in all. */
 export const KNOWLEDGE_READING_PLACES_MAX = 20
 export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200
@@ -419,6 +485,10 @@ export const KnowledgeFileSource = z.strictObject({
 })
 export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
 
+/** A knowledge file by its name, where another one names it. */
+export const KnowledgeFileRef = z.strictObject({ id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS) })
+export type KnowledgeFileRef = z.infer<typeof KnowledgeFileRef>
+
 export const KnowledgeFile = z.strictObject({
   id: Id,
   /** null: one of the organisation's own files. */
@@ -433,7 +503,7 @@ export const KnowledgeFile = z.strictObject({
   /** KB-1: what the uploader typed about the file (an image's searchable text with its name), or null. */
   description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable(),
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
-  refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0) }).nullable(),
+  refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0), page: z.number().int().min(1).optional() }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
   /**
    * DRD-1: what was found while the current version was read (no text, little text), empty for a file without notes and
@@ -461,6 +531,10 @@ export const KnowledgeFile = z.strictObject({
   source: KnowledgeFileSource.nullable(),
   /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
   personalData: KnowledgePersonalDataSummary.nullable(),
+  /** DRD-11: the saved email it was attached to, while that is in Knowledge. */
+  attachedTo: KnowledgeFileRef.nullable(),
+  /** DRD-11: how many files that were attached to it are here, when it is a saved email (`specs.knowledge.get` names them). */
+  attachedFiles: z.number().int().min(0),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -563,6 +637,8 @@ export type KnowledgeVersion = z.infer<typeof KnowledgeVersion>
 
 export const KnowledgeFileDetail = z.strictObject({
   file: KnowledgeFile,
+  /** DRD-11: the files that were attached to it, when it is a saved email. */
+  attachments: z.array(KnowledgeFileRef).max(200),
   /** Newest first. */
   versions: z.array(KnowledgeVersion).max(1000),
 })
@@ -722,6 +798,10 @@ export const KnowledgeOriginFields = {
   sourceState: z.enum(['current', 'withdrawn']).optional(),
 } as const
 
+/** LNG-1.3: what found a passage: the words of the question, what it means, or both. */
+export const KNOWLEDGE_MATCHES = ['words', 'meaning', 'both'] as const
+export type KnowledgeMatch = (typeof KNOWLEDGE_MATCHES)[number]
+
 export const KnowledgeHit = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
@@ -733,7 +813,10 @@ export const KnowledgeHit = z.strictObject({
   headingPath: z.array(z.string().max(1000)).max(50),
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
+  /** Higher is better, within one answer only. */
   score: z.number().min(0),
+  /** LNG-1.3: absent while the search by meaning is off. A hit by meaning alone need not hold a word of the question. */
+  match: z.enum(KNOWLEDGE_MATCHES).optional(),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
   ...KnowledgeOriginFields,

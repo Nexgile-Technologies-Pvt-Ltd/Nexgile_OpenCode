@@ -38,6 +38,8 @@ export interface Converted {
   markdown: string
   notes: KnowledgeReadingNote[]
   pictures: FilePicture[]
+  /** The text with what `markdown` leaves out (the addresses in an email), for the personal data finder only: it is neither stored nor shown. */
+  whole?: string
 }
 
 export const pictureKey = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 32)
@@ -46,6 +48,8 @@ export const PICTURE_KEY = /^[0-9a-f]{32}$/
 export const pictureWords = (number: number): string => `[Picture ${number}: not read]`
 /** What stands for a picture that nobody described, in a text of `placePictures`. */
 export const UNREAD_PICTURES = /\[Picture \d+: not read\]/g
+/** What stands for a picture in a file's text, described (`describedWords`, pictures/text.ts) or not. */
+export const PICTURE_WORDS = /\[Picture \d+(?:: not read|, described by [^\]]*)\]/g
 
 /** The note about pictures that were not read: how many, and where the first ones are. */
 export function pictureNote(count: number, pictures: ReadonlyArray<Pick<FilePicture, 'number' | 'place'>>): KnowledgeReadingNote {

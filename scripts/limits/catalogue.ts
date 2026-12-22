@@ -37,6 +37,8 @@ import {
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
+  KNOWLEDGE_ATTACHMENTS_DEPTH,
+  KNOWLEDGE_ATTACHMENTS_MAX,
   KNOWLEDGE_FOLDER_MAX_DEPTH,
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
@@ -115,6 +117,7 @@ import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/module
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
+import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
@@ -1084,9 +1087,13 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
+    { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },
+    { what: 'Files whose scanned pages are read (`knowledge.recognise`)', key: 'platform-api instance', limit: '1', window: 'at once', over: `the next one waits; after ${duration(RECOGNISE_RUN_MS / 1000)} a file lets the others go first`, owner: 'DRD-5' },
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
     row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),
     row('Time that files from before take to get their vectors', 'platform-api instance', `${num(k.embedFillPercent)} %`, 'KNOWLEDGE_EMBED_FILL_PERCENT', '—', 'the rest of the time is left free; a new file does not wait'),
+    { what: 'Files attached to a saved email that become knowledge files', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in the email, whose note `attachments_left_out` counts them', owner: 'DRD-11' },
+    { what: 'Emails attached to an email, one inside the other', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
     { what: 'Pictures of a knowledge file that people and the agent can describe', key: 'file', limit: num(KNOWLEDGE_PICTURES_MAX), window: '—', over: 'the pictures after them are counted in the file\'s note, without a mark in its text', owner: 'DRD-8' },
     { what: 'Pictures one Describe the drawings looks at', key: 'agent job', limit: num(DESCRIBE_DRAWINGS_MAX_PICTURES), window: '—', over: 'the others wait for the next time someone presses the button', owner: 'DRD-8' },
     {

@@ -4,11 +4,13 @@
  * answers 415 and 413 before converting; its failures come back as the same reasons; and the service started as its
  * own process refuses an environment with platform credentials and serves with only its own variables. Scanned pages
  * (DRD-5) come back one by one, and a page that is damaged, too slow or too large does not cost the others.
+ * DRD-11: the files attached to an email come through it, and it says whether it can read old Office files.
  * LNG-1.2: files are converted within the same limits while the model computes vectors, and neither waits for the other.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import type { KnowledgeEmbedder } from '../embed/embedder.ts'
 import { serviceEmbedder } from '../embed/service.ts'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
@@ -17,6 +19,8 @@ import { ExtractError, ExtractUnavailable, PAGES_HEADER, PICTURE_HEADER, process
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
+import { emlFile } from './message-file.ts'
+import { OLD_OFFICE } from './old-office-files.ts'
 import { pdfFile } from './pdf-file.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
@@ -168,6 +172,72 @@ describe('answers', () => {
       .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ExtractUnavailable)
   })
+})
+
+describe('old Office files and saved emails (DRD-11)', () => {
+  const DOC = 'application/msword'
+  const EMAIL = 'message/rfc822'
+  const doc = () => new Uint8Array(readFileSync(join(OLD_OFFICE, 'terms.doc')))
+  /** A service with this extractor, and its client. */
+  async function serving<T>(extractor: KnowledgeExtractor, work: (client: KnowledgeExtractor, at: string) => Promise<T>): Promise<T> {
+    const s = Bun.serve({ port: 0, fetch: createExtractService({ token: TOKEN, maxBytes: 4 * 1024 * 1024, extractor }) })
+    try {
+      return await work(serviceExtractor({ url: `http://127.0.0.1:${s.port}`, token: TOKEN, timeoutMs: 30_000, maxChars: 2_000_000 }), `http://127.0.0.1:${s.port}`)
+    } finally {
+      await s.stop(true)
+    }
+  }
+
+  test('both extractors give the same files attached to an email; another type and a damaged email are refused', async () => {
+    const email = emlFile({ subject: 'Offer', text: 'See the files.', attachments: [{ name: 'prices.pdf', bytes: fixture('rate-limits.pdf') }, { name: 'a.txt', bytes: 'one' }, { name: 'tool.exe', bytes: 'MZ' }] })
+    const [here, there] = await Promise.all([local.attachments(email, EMAIL), remote().attachments(email, EMAIL)])
+    expect(here.map((f) => [f.name, f.contentType, f.bytes.byteLength])).toEqual([['prices.pdf', 'application/pdf', fixture('rate-limits.pdf').byteLength], ['a.txt', 'text/plain', 3]])
+    expect(there).toEqual(here)
+    for (const e of [local, remote()]) expect(((await e.attachments(new Uint8Array([1, 2, 3]), EMAIL).catch((err: unknown) => err)) as ExtractError).reason).toBe('convert_error')
+    const other = await fetch(`${url}/v1/attachments`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'text/markdown' }, body: fixture('notes.md') })
+    expect(other.status).toBe(415)
+  }, 60_000)
+
+  test('without LibreOffice the service says so and answers 415 for an old file; the client knows, and asks once a minute at most', async () => {
+    const without: KnowledgeExtractor = { ...local, reads: async (type) => type !== DOC }
+    await serving(without, async (client, at) => {
+      expect(await (await fetch(`${at}/healthz`)).json()).toEqual({ ok: true, oldOffice: false })
+      const res = await fetch(`${at}/v1/extract`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': DOC }, body: doc() })
+      expect(res.status).toBe(415)
+      expect([await client.reads(DOC), await client.reads('application/pdf'), await client.reads(EMAIL)]).toEqual([false, true, true])
+    })
+    await serving({ ...local, reads: async () => true }, async (client, at) => {
+      expect(await (await fetch(`${at}/healthz`)).json()).toEqual({ ok: true, oldOffice: true })
+      expect(await client.reads(DOC)).toBe(true)
+    })
+    let asked = 0
+    const answering = (answer: () => Response | Promise<Response>) => serviceExtractor({ url: 'http://extract.test', token: TOKEN, timeoutMs: 1000, maxChars: 1000, fetch: (async () => (asked++, answer())) as unknown as typeof fetch })
+    const older = answering(() => Response.json({ ok: true }))
+    expect(await Promise.all([older.reads(DOC), older.reads(DOC), older.reads(DOC)])).toEqual([false, false, false])
+    expect(await older.reads(DOC)).toBe(false)
+    expect(asked).toBe(1)
+    // a service that is starting: the file is taken, and waits for it like any other
+    expect(await answering(() => Promise.reject(new Error('refused'))).reads(DOC)).toBe(true)
+  }, 30_000)
+
+  test.skipIf(process.platform === 'win32')('an old file that hangs is stopped at the time limit, and the next one converts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-office-'))
+    const before = process.env.PATH
+    const officeDoes = (script: string) => writeFileSync(join(dir, 'soffice'), `#!/bin/sh\nfor last; do :; done\n${script}\n`, { mode: 0o755 })
+    writeFileSync(join(dir, 'answer.docx'), fixture('word-struck.docx'))
+    process.env.PATH = `${dir}${delimiter}${before}`
+    try {
+      await serving(processExtractor({ timeoutMs: 3_000, maxChars: 2_000_000, maxRssMb: 1024 }), async (client) => {
+        officeDoes('sleep 60')
+        expect(((await client.extract(doc(), DOC).catch((err: unknown) => err)) as ExtractError).reason).toBe('timeout')
+        officeDoes(`mkdir -p "$(dirname "$last")/out"; cp ${dir}/answer.docx "$(dirname "$last")/out/file.docx"`)
+        expect((await client.extract(doc(), DOC)).markdown).toContain('~~Refunds within 14 days~~ (removed)')
+      })
+    } finally {
+      process.env.PATH = before
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 })
 
 describe('a picture of a file (DRD-8)', () => {

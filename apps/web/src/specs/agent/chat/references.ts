@@ -256,7 +256,7 @@ export function attachmentFileHref(orgId: string, chatId: string, attachment: Pi
 // ---- files ----
 
 /** Why a picked, dropped or pasted file is not added. */
-export type FileRefusal = 'type' | 'empty' | 'tooLarge' | 'tooMany'
+export type FileRefusal = 'type' | 'cannotReadHere' | 'empty' | 'tooLarge' | 'tooMany'
 
 /** The largest file, in MB (its refusal's sentence says it). */
 export const ATTACHMENT_MAX_MB = Math.round(AGENT_CHAT_LIMITS.attachmentMaxBytes / (1024 * 1024))
@@ -272,6 +272,8 @@ export function fileRefusal(file: { name: string; type: string; size: number }, 
 
 const FILE_REFUSAL_KEYS: Readonly<Record<FileRefusal, string>> = {
   type: 'specs.agent.chat.files.refused.type',
+  // DRD-11: a type that is taken, but not on this server
+  cannotReadHere: 'specs.agent.chat.files.refused.cannotReadHere',
   empty: 'specs.agent.chat.files.refused.empty',
   tooLarge: 'specs.agent.chat.files.refused.tooLarge',
   tooMany: 'specs.agent.chat.files.refused.tooMany',

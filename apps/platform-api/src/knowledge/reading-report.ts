@@ -19,8 +19,8 @@ import {
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { PICTURE_KEY, PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). */
-export const KNOWLEDGE_CONVERTER_VERSION = 12
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). */
+export const KNOWLEDGE_CONVERTER_VERSION = 13
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -33,6 +33,9 @@ const OWN_HEADINGS: Readonly<Record<string, RegExp>> = {
   [XLSX]: /^(## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
   [VSDX]: /^## .*$/gm,
   [DRAWIO]: /^## .*$/gm,
+  // the lines above an email's text; its subject is the writer's own
+  'message/rfc822': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
+  'application/vnd.ms-outlook': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
 }
 
 /** Letters and digits of the file's own text, of any script. */
@@ -116,7 +119,11 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   encoding_guessed: 'This file does not say how its letters are stored; they were read in the most likely way, named here. If names or words look wrong, say so instead of using them.',
   cells_left_out: 'This file has more rows than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   formulas_left_out: 'This workbook has more formulas than can be read: some are missing from the sheets named here. A value there may follow a rule that you do not see: say so, and do not present it as fixed.',
+  attachments_left_out: 'Files were attached to this message that are not in Knowledge; they are named here. Do not guess what is in them: say that they are missing, and ask for them when they matter.',
   pictures: 'Pictures stand in this file that nobody read, each marked [Picture 1: not read]. Do not guess what they show: when one matters, say that it was not read and ask what is in it.',
+  recognised_pages: 'The text of these pages was read from a picture of the page by text recognition. Single letters, digits and signs can be wrong: when an exact value matters, name the page and ask the person to check it.',
+  unsure_pages: 'These pages were hard to read, and words in them are likely wrong. They are marked (hard to read). Do not rely on them: say that the page could not be read well, and ask what it says.',
+  unread_pages: 'These pages are pictures of text that is missing here: they are still being read, could not be read, or are past the number of pages that is read. Do not say that something is not in the file.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
   personal_data: 'This file holds personal data. Do not repeat a value of it in what you write unless the person asks for that value.',

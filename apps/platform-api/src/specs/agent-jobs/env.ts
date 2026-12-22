@@ -4,7 +4,7 @@ import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
-import { createPgKnowledgeRetriever } from '../../knowledge/retrieve.ts'
+import { knowledgeRetrieverOf } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { commentsEnv } from '../comments.ts'
@@ -32,7 +32,7 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
     // SAG-02: draft and refine jobs carry knowledge snippets, as the person who asked
     searchKnowledge: createAgentKnowledgeSearch({
-      retriever: createPgKnowledgeRetriever({ route: 'agent', seconds: m.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) }),
+      retriever: knowledgeRetrieverOf(deps, 'agent'),
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
     }),
     runners: deps.runners,

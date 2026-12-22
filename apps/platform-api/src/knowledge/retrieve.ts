@@ -19,21 +19,27 @@
  * - KB-2: each hit gives its file's folder path (`folderPath`, the folders' names from the top; empty for none).
  * - SRC-1: a hit in a file with a source gives the source's name, the original's address and state (origins.ts).
  * - DRD-1: a hit in a file with a reading report gives it (`readingReport`), so nobody takes the text for all of it.
+ * - LNG-1.3: the question is asked by meaning too (meaning.ts, the function `knowledge_search_meaning`),
+ *   with the same scopes, and both lists become one; each hit then says where it is from (`match`). The answer is the
+ *   words' alone, as before, without a model or pgvector, while the kill switch `specs.knowledge_meaning` is off, for a
+ *   phrase in quotes, and when the question's vector does not come in time.
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
- *
- * The interface leaves room for an embeddings retriever later (out of scope here).
  */
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import type { KnowledgeHit } from '@nexgile/platform-client'
+import type { KnowledgeHit, KnowledgeMatch } from '@nexgile/platform-client'
+import type { AppDeps } from '../http/deps.ts'
 import { textArray } from '../modules/oauth/clients.ts'
-import type { Histogram } from '../observability/metrics.ts'
+import type { Counter, Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
+import type { KnowledgeEmbedder } from './embed/embedder.ts'
+import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
+import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
-import { anyWordQueries, questionQueries } from '../text-search/store.ts'
+import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
 
@@ -74,6 +80,14 @@ export interface RetrieverOptions {
   seconds?: Pick<Histogram, 'observe'>
   /** The kill switch `specs.search_languages` for the organisation (LNG-2); absent: on. */
   languages?: (orgId: string) => boolean
+  /** LNG-1.3: the search by meaning; absent: words alone. */
+  meaning?: {
+    questions: QuestionReader
+    /** The kill switch `specs.knowledge_meaning` for the organisation. */
+    enabled: (orgId: string) => boolean
+    /** Searches that could ask by meaning, by what came of it. */
+    results?: Pick<Counter, 'inc'>
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -96,6 +110,73 @@ interface HitRow {
   headingPath: string[]
   text: string
   score: number
+  match?: KnowledgeMatch
+}
+
+interface AskInput {
+  scopes: { org: boolean; projectId: string | null }
+  prefer: readonly string[]
+  languages: boolean
+}
+
+/** The hits by words, those of preferred files first, then the best of each file by rank. */
+async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages }: AskInput, limit: number): Promise<HitRow[]> {
+  if (!questions) return []
+  // A function (migration 0160, after SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // this transaction's organisation (app.org_id), and the scopes say which files.
+  return tx.named('knowledge.search')<HitRow>`
+    select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
+    from knowledge_search_languages(
+      ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
+      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
+    ) k`
+}
+
+/** The passages nearest to the question, by the same rights; the least similar ones are left out. */
+async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes }: AskInput): Promise<HitRow[]> {
+  return tx.named('knowledge.search_meaning')<HitRow>`
+    select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.similarity::float8 as score
+    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real) k`
+}
+
+/**
+ * One list of both, as `mergeHits` orders it. A question that names a code beside other words also asks for the code
+ * alone: no passage may have all the words of "What does ERR-4711 mean?".
+ */
+async function byBoth(tx: OrgTx, asked: { query: string; any: boolean; model: string; vector: Float32Array }, words: readonly HitRow[], ask: AskInput, limit: number): Promise<HitRow[]> {
+  const near = await byMeaning(tx, asked.model, asked.vector, ask)
+  const codes = codesOf(asked.query)
+  const exact = codes.length > 0 && !asked.any ? await byWords(tx, await questionQueries(tx, readQuestion(codes.map((code) => `"${code}"`).join(' or ')), { asWritten: false }), ask, NEAREST) : []
+  return mergeHits({
+    words: [...words.toSorted((a, b) => b.score - a.score), ...exact],
+    meaning: near,
+    key: (r) => [r.fileId, ...r.headingPath, r.text].join('\n'),
+    file: (r) => r.fileId,
+    prefer: ask.prefer,
+    code: (r) => codes.length > 0 && holdsCode([r.name, ...r.headingPath, unbreakTags(r.text)].join('\n'), codes),
+    perFile: HITS_PER_FILE,
+    limit,
+  }).map(({ hit, match, score }) => ({ ...hit, match, score }))
+}
+
+/** One reader a model, for every retriever of this service: they share the last questions and one look at the database. */
+const readers = new WeakMap<KnowledgeEmbedder, QuestionReader>()
+function readerOf(embedder: KnowledgeEmbedder): QuestionReader {
+  const known = readers.get(embedder)
+  if (known) return known
+  const reader = createQuestionReader(embedder)
+  readers.set(embedder, reader)
+  return reader
+}
+
+/** The search as platform-api's routes, tools and agent jobs use it: with the service's switches, metrics and model. */
+export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | 'embedder'>, route: SearchRoute): KnowledgeRetriever {
+  return createPgKnowledgeRetriever({
+    route,
+    seconds: deps.metrics.knowledgeSearchSeconds,
+    languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }),
+    ...(deps.embedder ? { meaning: { questions: readerOf(deps.embedder), enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_meaning', { orgId }), results: deps.metrics.knowledgeSearchMeaning } } : {}),
+  })
 }
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
@@ -103,7 +184,8 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     async search(tx, input) {
       const started = performance.now()
       try {
-        const query = input.query.trim().slice(0, QUERY_MAX_CHARS)
+        // PostgreSQL's text takes no NUL
+        const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
         const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
         const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
         if (!query) return []
@@ -111,17 +193,17 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
         if (!scopes.org && !scopes.projectId) return []
         const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
         const any = input.match === 'any'
+        const { meaning } = options
+        // the model reads the question while PostgreSQL looks for its words
+        const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
         const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
-        if (!questions) return []
-        const languages = options.languages?.(tx.orgId) ?? true
-        // A function (migration 0160, after SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
-        // this transaction's organisation (app.org_id), and the scopes above say which files.
-        const rows = await tx.named('knowledge.search')<HitRow>`
-          select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
-          from knowledge_search_languages(
-            ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
-            ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
-          ) k`
+        const ask: AskInput = { scopes, prefer, languages: options.languages?.(tx.orgId) ?? true }
+        const words = await byWords(tx, questions, ask, asked ? NEAREST : limit)
+        const vector = await asked
+        if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
+        const rows: HitRow[] = !vector ? words
+          : 'vector' in vector ? await byBoth(tx, { query, any, model: meaning!.questions.model, vector: vector.vector }, words, ask, limit)
+          : words.slice(0, limit).map((r) => ({ ...r, match: 'words' }))
         const each = Math.max(1, Math.floor(maxChars / limit))
         // KB-2: where each file is filed (the names of its folders from the top)
         const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
@@ -136,6 +218,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
           headingPath: r.headingPath,
           snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
           score: Number(r.score),
+          ...(r.match ? { match: r.match } : {}),
           ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
           ...originFields(origins.get(r.fileId)),
         }))

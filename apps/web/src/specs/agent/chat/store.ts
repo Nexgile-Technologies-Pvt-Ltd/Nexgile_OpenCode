@@ -324,7 +324,7 @@ function reasonCode(reason: string | null): string | null {
 function createRefusal(error: unknown): FileRefusal | null {
   const code = codeOf(error)
   if (code === 'payload_too_large' || statusOf(error) === 413) return 'tooLarge'
-  if (code === 'unsupported_media_type' || statusOf(error) === 415) return 'type'
+  if (code === 'unsupported_media_type' || statusOf(error) === 415) return detailString(error, 'reason') === 'cannot_read_here' ? 'cannotReadHere' : 'type'
   if (code === 'limit_reached') return 'tooMany'
   return null
 }

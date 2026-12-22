@@ -13,7 +13,7 @@ import { readAll, storeConversion, type ConversionPlaces, type IngestDeps } from
 import { INGEST_MAX_ATTEMPTS, PICTURES_JOB } from '../queue.ts'
 import { pictureFile } from './store.ts'
 
-export interface PicturesDeps extends Pick<IngestDeps, 'extractor'> {
+export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -50,7 +50,7 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
           const now = await pictureFile(tx, fileId, { lock: true })
           // deleted, a new version, or on its way through another conversion
           if (now?.status !== 'ready' || now.version !== file.version || now.pictures.length === 0) return null
-          return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId }, read)
+          return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId, contentType: now.contentType }, read, d.scans)
         },
         { name: 'knowledge.pictures.apply' },
       )

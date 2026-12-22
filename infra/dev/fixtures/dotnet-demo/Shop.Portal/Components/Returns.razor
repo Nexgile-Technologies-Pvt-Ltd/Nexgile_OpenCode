@@ -1,0 +1,14 @@
+@page "/orders/{OrderId:int}/return"
+@inherits ReturnsBase
+
+<h1>Return an order</h1>
+<button @onclick="SendReturn">Send</button>
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+
+    private async Task SendReturn()
+    {
+        await Returns.SendAsync(OrderId);
+    }
+}

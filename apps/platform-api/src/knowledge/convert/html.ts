@@ -9,6 +9,7 @@
  *   `hidden_text`: nobody who reads the page sees it, and instructions to the agent could hide there.
  * - **Confluence's macros** keep their words; one whose content is not in the page is named (`confluence.ts`), and
  *   `macros` lists the names.
+ * - **Tables that only place text**, which the pages of emails are full of (`mail`), are read as the text in them.
  * - **Tasks** keep whether they are done: `[x]`, `[ ]`. A table's caption stands in front of it.
  *
  * Runs in the converter's child process only. It loads nothing: pictures, styles and frames of the page stay where they
@@ -106,12 +107,46 @@ function prepare(page: HtmlElement): void {
   }
 }
 
-/** The page's text as Markdown, and the notes of what it holds beside plain text. */
-export function convertHtml(html: string): { markdown: string; notes: KnowledgeReadingNote[] } {
+/**
+ * Emails place their text with tables. One without two rows of two cells with words holds no data, nor does one around a
+ * table that does: its cells follow each other as text.
+ */
+function unwrapLayout(page: HtmlElement): void {
+  const tableOf = (el: HtmlElement): HtmlNode | null => {
+    let at = el.parentNode
+    while (at && !(isElement(at) && at.localName === 'table')) at = at.parentNode
+    return at
+  }
+  const cells = new Map<HtmlNode, HtmlElement[]>()
+  const tables: HtmlElement[] = []
+  for (const el of elementsOf(page)) {
+    if (el.localName === 'table') tables.push(el)
+    else if (el.localName === 'td' || el.localName === 'th') {
+      const table = tableOf(el)
+      if (table) cells.set(table, [...(cells.get(table) ?? []), el])
+    }
+  }
+  // the innermost first: what was a table for a button alone is none any more when the one around it is looked at
+  const around = new Set<HtmlNode>()
+  for (const table of tables.reverse()) {
+    const own = cells.get(table) ?? []
+    const rows = new Map<HtmlNode | null, number>()
+    for (const cell of own) if (hasWords(cell.textContent)) rows.set(cell.parentNode, (rows.get(cell.parentNode) ?? 0) + 1)
+    if (!around.has(table) && [...rows.values()].filter((n) => n > 1).length >= 2) {
+      for (let at = tableOf(table); at && !around.has(at); at = tableOf(at as HtmlElement)) around.add(at)
+      continue
+    }
+    replace(table, element(table, 'div', own.map((cell) => element(cell, 'div', childrenOf(cell)))))
+  }
+}
+
+/** The page's text as Markdown, and the notes of what it holds beside plain text. `mail`: it is the page of an email. */
+export function convertHtml(html: string, { mail = false }: { mail?: boolean } = {}): { markdown: string; notes: KnowledgeReadingNote[] } {
   const page = parseHtml(readableStorage(withoutMarks(html)))
   const hidden = dropHidden(page)
   const macros = readConfluence(page)
   const struck = markStruck(page)
+  if (mail) unwrapLayout(page)
   prepare(page)
   const markdown = renderMarks(htmlToMarkdown(page))
   const notes: KnowledgeReadingNote[] = []
