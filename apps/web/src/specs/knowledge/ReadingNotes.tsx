@@ -20,6 +20,8 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   struck_text: { said: 'specs.knowledge.reading.struckText', todo: 'specs.knowledge.reading.struckTextTodo' },
   open_changes: { said: 'specs.knowledge.reading.openChanges', todo: 'specs.knowledge.reading.openChangesTodo' },
   comments: { said: 'specs.knowledge.reading.comments', todo: 'specs.knowledge.reading.commentsTodo' },
+  hidden_sheets: { said: 'specs.knowledge.reading.hiddenSheets', todo: 'specs.knowledge.reading.hiddenSheetsTodo' },
+  hidden_cells: { said: 'specs.knowledge.reading.hiddenCells', todo: 'specs.knowledge.reading.hiddenCellsTodo' },
   cells_left_out: { said: 'specs.knowledge.reading.cellsLeftOut', todo: 'specs.knowledge.reading.cellsLeftOutTodo' },
   reconvert_failed: { said: 'specs.knowledge.reading.reconvertFailed', todo: 'specs.knowledge.reading.reconvertFailedTodo' },
 }

@@ -1,6 +1,7 @@
 /**
  * DRD-3: Excel files to Markdown (`convert/xlsx.ts`), on workbooks `excel-file.ts` makes: blank cells, headings, several
- * tables on a sheet, merged headings, empty sheets, the limits, and other ways to write the same file.
+ * tables on a sheet, merged headings, empty and hidden sheets, notes, values as Excel shows them, the limits, and other
+ * ways to write the same file.
  * `ingest-worker.test.ts` and `extract-service.test.ts` convert the fixtures in the child process and the service.
  */
 import { describe, expect, test } from 'bun:test'
@@ -10,7 +11,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { chunkMarkdown } from '../chunker.ts'
 import { convertXlsx } from '../convert/xlsx.ts'
 import { INGEST_WORKER_PATH } from '../extractor.ts'
-import { error, EXCEL_FIXTURES, excelFile, formula, inline, type ExcelParts, type SheetParts, type Value } from './excel-file.ts'
+import { shownNumber } from '../convert/xlsx-values.ts'
+import { error, EXCEL_FIXTURES, excelFile, formatted, formula, inline, type ExcelParts, type SheetParts, type Value } from './excel-file.ts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const NO_LIMIT = { maxChars: 2_000_000 }
@@ -110,6 +112,127 @@ describe('sheets', () => {
     const parts = unzipSync(file)
     parts['xl/_rels/workbook.xml.rels'] = strToU8(strFromU8(parts['xl/_rels/workbook.xml.rels']!).replace('/worksheet" Target="worksheets/sheet2.xml"', '/chartsheet" Target="chartsheets/sheet1.xml"'))
     expect(convertXlsx(zipSync(parts), NO_LIMIT).markdown).not.toContain('Chart')
+  })
+})
+
+describe('what Excel hides', () => {
+  const rows = [['Port', 'Fee'], ['Oslo', 1]]
+
+  test('hidden and very hidden sheets come last, say so, and are named in the report; an empty one too', () => {
+    const { markdown, notes } = convertXlsx(excelFile({ sheets: [{ name: 'Old', state: 'hidden', rows }, { name: 'Now', rows }, { name: 'None', state: 'veryHidden', rows: [] }] }), NO_LIMIT)
+    const hidden = 'This sheet is hidden in Excel and may be out of date.'
+    const text = table('| Row | Port | Fee |', '| 2 | Oslo | 1 |')
+    expect(markdown).toBe(`## Now\n\n${text}\n\n## Hidden sheet: Old\n\n${hidden}\n\n${text}\n\n## Hidden sheet: None\n\n${hidden}\n\nThis sheet is empty.`)
+    expect(notes).toEqual([{ code: 'hidden_sheets', count: 2, places: ['Old', 'None'] }])
+  })
+
+  test('a hidden sheet is the first to be left out of a workbook that is too large', () => {
+    const { notes } = convertXlsx(excelFile({ sheets: [{ name: 'Old', state: 'hidden', rows }, { name: 'Now', rows }] }), { ...NO_LIMIT, maxCells: 4 })
+    expect(notes).toEqual([{ code: 'cells_left_out', count: 1, places: ['Sheet "Old" from row 1 (4 cells)'] }, { code: 'hidden_sheets', count: 1, places: ['Old'] }])
+  })
+
+  test('hidden rows and columns stay, marked, and are named by their place; empty ones are not', () => {
+    const many = [['Title', null, null, null], ['Port', 'Fee', 'Old fee', 'Note'], ...Array.from({ length: 6 }, (_, i) => [`p${i}`, i, i, 'n']), []]
+    const { markdown, notes } = convertXlsx(excelFile({ sheets: [{ name: 'S', rows: many, hiddenRows: [1, 4, 5, 6, 8, 9], hiddenColumns: [[3, 4], [9, 20]] }] }), NO_LIMIT)
+    expect(markdown).toContain('Title (hidden)\n\n| Row | Port | Fee | Old fee (hidden) | Note (hidden) |')
+    expect(markdown).toContain('| 3 | p0 | 0 | 0 | n |\n| 4 (hidden) | p1 | 1 | 1 | n |')
+    expect(notes).toEqual([{ code: 'hidden_cells', count: 1, places: ['Sheet "S": rows 1, 4-6, 8; columns C-D'] }])
+    expect(textOf(rows, { hiddenRows: [1] })).toBe(table('| Row (the headings are hidden) | Port | Fee |', '| 2 | Oslo | 1 |'))
+  })
+})
+
+describe('notes and comments on cells', () => {
+  const rows = [['Port', 'Fee'], ['Oslo', 1], [], ['Plan', 'Seats', null], ['Team', 'many']]
+
+  test("each follows the table of its cell, by the cell's address and heading, with replies and without names", () => {
+    const { markdown, notes } = convertXlsx(
+      excelFile({
+        sheets: [
+          {
+            name: 'S',
+            rows,
+            notes: { B2: 'first line\nsecond line', A4: 'about the heading', D9: 'far away' },
+            threads: [
+              { id: '1', ref: 'B5', text: 'How many, @Ben Sample?', mentions: [[10, 11]] },
+              { id: '2', ref: 'B5', text: 'Fifty', answers: '1' },
+              { id: '3', ref: 'B5', text: 'Done', answers: '1' },
+              { id: '4', ref: 'A5', text: 'Settled', resolved: true },
+            ],
+          },
+        ],
+      }),
+      NO_LIMIT,
+    )
+    expect(markdown).toBe(
+      [
+        '## S',
+        table('| Row | Port | Fee |', '| 2 | Oslo | 1 |'),
+        'Note on B2 (Fee): first line / second line',
+        table('| Row | Plan | Seats |', '| 5 | Team | many |'),
+        'Note on B5 (Seats): How many, @someone? [Reply: Fifty] [Reply: Done]',
+        'Note on A5 (Plan): Settled (resolved)',
+        'Note on A4: about the heading',
+        'Note on D9: far away',
+      ].join('\n\n'),
+    )
+    expect(notes).toEqual([{ code: 'comments', count: 5, places: [] }])
+  })
+
+  test('a note on a sheet without any value is not lost', () => {
+    expect(textOf([], { notes: { A1: 'Fill this in' } })).toBe('This sheet is empty.\n\nNote on A1: Fill this in')
+  })
+})
+
+describe('values as Excel shows them', () => {
+  /** The text of a number under a format: a code, or Excel's number of one. */
+  const shown = (value: number, format: string | number) => shownNumber(value, typeof format === 'number' ? { id: format, code: undefined } : { id: 164, code: format }).text
+
+  test('dates and times, however the format writes them', () => {
+    for (const format of [14, 15, 30, 'dd/mm/yyyy;@', '[$-409]mmmm\\ d\\,\\ yyyy;@', 'yyyy"年"m"月"d"日"', 'dddd']) expect([format, shown(46204, format)]).toEqual([format, '2026-07-01'])
+    expect([shown(46204.604166666664, 22), shown(46204.604166666664, 'd.m.yy hh:mm:ss')]).toEqual(['2026-07-01 14:30', '2026-07-01 14:30:00'])
+    expect([shown(46204, 17), shown(46204, 'yyyy')]).toEqual(['2026-07', '2026'])
+    expect([shown(0.604166666666667, 20), shown(0.604166666666667, 'h:mm AM/PM'), shown(0.00072, 45)]).toEqual(['14:30', '14:30', '00:01:02'])
+    // longer than a day
+    expect([shown(1.5208333333, '[h]:mm'), shown(1.5208333333, 46), shown(0.0625, '[mm]:ss')]).toEqual(['36:30', '36:30:00', '90:00'])
+    // the 29 February 1900 that Excel counts, and numbers that are no day
+    expect([1, 59, 60, 61, 2_958_465, 0, -1, 2_958_466].map((n) => shown(n, 14))).toEqual(['1900-01-01', '1900-02-28', '1900-02-29', '1900-03-01', '9999-12-31', '0', '-1', '2958466'])
+  })
+
+  test('both date systems, and a date that is stored as text', () => {
+    const file = (since1904: boolean) => convertXlsx(excelFile({ formats: [14], since1904, sheets: [{ name: 'S', rows: [['A', 'B'], [formatted(44742, 0), { attributes: 't="d"', inside: '<v>2026-07-01T00:00:00</v>' }], ['x', { attributes: 't="d"', inside: '<v>2026-07-01T14:30:00</v>' }]] }] }), NO_LIMIT).markdown
+    expect(file(true)).toContain('| 2 | 2026-07-01 | 2026-07-01 |')
+    expect(file(false)).toContain('| 2 | 2022-06-30 | 2026-07-01 |')
+    expect(file(false)).toContain('| 3 | x | 2026-07-01 14:30:00 |')
+  })
+
+  test('percentages, currencies, decimals and thousands', () => {
+    expect([shown(0.05, 9), shown(0.1234, 10), shown(0.999999, '0%')]).toEqual(['5%', '12.34%', '100%'])
+    expect([shown(1234.5, '"€"#,##0.00'), shown(1234.5, '[$€-407]\\ #,##0.00'), shown(1234.5, '#,##0.00\\ [$€-407]'), shown(1234.5, 44)]).toEqual(['€1,234.50', '€ 1,234.50', '1,234.50 €', '$1,234.50'])
+    expect([shown(0.5, '#.##'), shown(5, '#.##'), shown(1234567.891, '#,##0.0##'), shown(2.005, '0.00')]).toEqual(['0.5', '5', '1,234,567.891', '2.01'])
+    expect([shown(1234567, '#,##0,'), shown(1234567, '0.0,,"M"'), shown(42, '0 "days"'), shown(12, 'General" pcs"')]).toEqual(['1,235', '1.2M', '42 days', '12 pcs'])
+  })
+
+  test('a negative number always has its sign, also where Excel shows brackets or a colour', () => {
+    expect([shown(-1234.5, '#,##0.00_);[Red]\\(#,##0.00\\)'), shown(-5, '0.00;[Red]0.00'), shown(-5, '$#,##0;-$#,##0'), shown(-1234.5, 44), shown(-5, 0)]).toEqual(['-1,234.50', '-5.00', '-$5', '-$1,234.50', '-5'])
+    expect([shown(-680, '00-000'), shown(-0.001, '0.00')]).toEqual(['-00-680', '0.00'])
+  })
+
+  test('sections for zero and by a condition; a value whose format hides it is there, marked', () => {
+    const accounting = '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-'
+    expect([shown(0, accounting), shown(5, accounting), shown(1, '"yes";"no";"none"'), shown(0, '"yes";"no";"none"')]).toEqual(['-', '5.00', 'yes', 'none'])
+    expect([shown(1500, '[>=1000]#,##0.0,"K";0'), shown(500, '[>=1000]#,##0.0,"K";0')]).toEqual(['1.5K', '500'])
+    expect(shown(5, ';;;')).toBe('5 (hidden)')
+  })
+
+  test('long numbers have no exponent and keep their digits; leading zeros stay', () => {
+    expect([shown(1_200_000_000_000, 0), shown(1_200_000_000_000, 11), shown(1.2e25, 0), shown(0.0000001, 0), shown(0.1 + 0.2, 0), shown(0.25, 12)]).toEqual(['1200000000000', '1200000000000', '12000000000000000000000000', '0.0000001', '0.3', '0.25'])
+    expect([shown(7, '000'), shown(5_551_234_567, '(000) 000-0000'), shown(3, '@')]).toEqual(['007', '(555) 123-4567', '3'])
+    expect(textOf([['Code', 'Number'], ['007', 1_200_000_000_000]])).toContain('| 007 | 1200000000000 |')
+  })
+
+  test('a row of dates after an empty row is a new table, not more rows of the one above', () => {
+    const { markdown } = convertXlsx(excelFile({ formats: [17], sheets: [{ name: 'S', rows: [['Country', 'Limit', 'Days'], ['France', 1, 2], [], ['Growth', formatted(46204, 0), formatted(46235, 0)], ['France', 3, 4]] }] }), NO_LIMIT)
+    expect(markdown).toContain('| Row | Growth | 2026-07 | 2026-08 |')
   })
 })
 

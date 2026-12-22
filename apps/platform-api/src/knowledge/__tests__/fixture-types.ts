@@ -1,9 +1,9 @@
 /**
  * The converter fixtures (fixtures/) with their content type, what their Markdown must and must not hold, and the notes
- * of their reading report (DRD-1; none unless named), one of each unless a number follows. word-*.docx are written by
+ * of their reading report (DRD-1; none unless named), one of each unless a number follows, and with places in full. word-*.docx are written by
  * word-file.ts, excel-*.xlsx by excel-file.ts.
  */
-export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number]> }> = [
+export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number] | { code: string; count: number; places: string[] }> }> = [
   { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit'] },
   {
     file: 'word-table.docx',
@@ -56,6 +56,24 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
   },
+  {
+    file: 'excel-hidden.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['## Rates\n\n| Row | Country | Limit | Internal (hidden) |', '| 3 (hidden) | Spain | 300 | 250 |\n\n## Hidden sheet: Rates 2025\n\nThis sheet is hidden in Excel and may be out of date.', '## Hidden sheet: Lists'],
+    notes: [{ code: 'hidden_sheets', count: 2, places: ['Rates 2025', 'Lists'] }, { code: 'hidden_cells', count: 1, places: ['Sheet "Rates": row 3; column C'] }],
+  },
+  {
+    file: 'excel-notes.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['Note on B2 (Limit): Is this per month? [Reply: Yes, @someone asked for it]\n\nNote on C3 (Days): Operations says 5 days, not 10'],
+    not: ['Example', 'Sample', 'Threaded comment'],
+    notes: [['comments', 2]],
+  },
+  {
+    file: 'excel-formats.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['| 2 | 2026-07-01 | 5% | €1,234.50 | 14:30 | 2026-07-01 09:00 | 007 | 1200000000000 |'],
+  },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
   { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },
@@ -64,4 +82,5 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
 ]
 
 /** The notes of a fixture as its report has them. */
-export const notesOf = (fixture: (typeof FIXTURE_TYPES)[number]) => (fixture.notes ?? []).map((note) => (typeof note === 'string' ? { code: note, count: 1, places: [] } : { code: note[0], count: note[1], places: [] }))
+export const notesOf = (fixture: (typeof FIXTURE_TYPES)[number]) =>
+  (fixture.notes ?? []).map((note) => (typeof note === 'string' ? { code: note, count: 1, places: [] } : Array.isArray(note) ? { code: note[0], count: note[1], places: [] } : note))

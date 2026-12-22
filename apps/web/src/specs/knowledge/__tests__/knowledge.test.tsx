@@ -349,6 +349,16 @@ describe('the parts of the page', () => {
     for (const text of ['This file has open changes (2).', 'Settle the changes in Word', 'This file has comments (1).', "without its author's name"]) expect(list).toContain(text)
   })
 
+  test('DRD-3: a workbook says which sheets, rows and columns Excel hides, and where a large one was cut', () => {
+    const report: KnowledgeReadingNote[] = [
+      { code: 'cells_left_out', count: 1, places: ['Sheet "Rates" from row 10001 (12 cells)'] },
+      { code: 'hidden_sheets', count: 2, places: ['Rates 2025', 'Lists'] },
+      { code: 'hidden_cells', count: 1, places: ['Sheet "Rates": row 3; column C'] },
+    ]
+    const list = textOf(render(<ReadingNoteList id="notes" name="rates.xlsx" report={report} />))
+    for (const text of ['larger than can be read', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
+  })
+
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
     const report = [{ code: 'constructor', count: 3, places: ['page 2'] }] as unknown as KnowledgeReadingNote[]
     expect(textOf(render(<ReadingNoteLine name="a.pdf" report={report} />))).toContain('Part of this file could not be read.')

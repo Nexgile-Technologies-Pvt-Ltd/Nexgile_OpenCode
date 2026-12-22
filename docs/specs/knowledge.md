@@ -233,6 +233,15 @@ the project's `Decision log` note.
   has its letter: `(column C)`.
 - **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
   its headings.
+- **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
+  `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
+  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula is read as the
+  result Excel stored.
+- **Hidden sheets** come after the visible ones as "Hidden sheet: Rates 2025", with the words "This sheet is hidden in
+  Excel and may be out of date.". Hidden rows and columns stay in their table, marked `(hidden)`. The file names them
+  ([below](#what-a-file-says-about-itself)), and a search hit from a hidden sheet says so in its heading.
+- **Notes and comments** on cells follow their table, by the cell's address and heading: `Note on C7 (Days): 5 since May
+  [Reply: Agreed]`. The names of the people who wrote them are left out.
 - **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read. Charts and
   pictures are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
@@ -251,7 +260,9 @@ to a chat with the agent, show the same words.
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
 | This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
-| This file has comments (3). | A Word file has that many comments; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This file has comments (3). | A Word file has that many comments, or a workbook that many notes and comments on cells; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
+| This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
 | This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |

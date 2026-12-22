@@ -206,6 +206,12 @@ describe('upload, ready hook and ingest', () => {
     expect(hit.text).toContain('| Row | Country | Limit | Days | Rate |')
     expect(hit.text).toContain('France')
     expect(hit.text).toContain('|  | 14 | 0.1 |')
+
+    // last year's rates stand on a hidden sheet, and the hit says so
+    const hidden = await upload('rates-hidden.xlsx', fixture('excel-hidden.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(await createIngestHandler(deps())({ fileId: hidden.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const paths = (await search('France')).filter((h) => h.file_id === hidden.fileId).map((h) => h.heading_path)
+    expect(paths.map((path) => path.join())).toContain('Hidden sheet: Rates 2025')
   }, 60_000)
 })
 

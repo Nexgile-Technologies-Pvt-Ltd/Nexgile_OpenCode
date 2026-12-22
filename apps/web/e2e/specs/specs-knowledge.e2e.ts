@@ -23,6 +23,8 @@
  *   with the keyboard; a PDF with text says nothing. Axe with the details open, at 320 px too.
  * - DRD-2: Word files with open changes, comments and struck-through text say so with their number; search shows both
  *   texts of a change, marked, and a page header.
+ * - DRD-3: a workbook names its hidden sheets, rows and columns; search shows a row under its headings, and a hidden
+ *   sheet's name.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -449,4 +451,28 @@ test('DRD-2: Word files say that they have open changes, comments or struck-thro
   await expect(hit('word-comments.docx')).toContainText('[Comment 1: Operations says 5 days, not 2]')
   await search(page, 'superseded')
   await expect(hit('word-header.docx')).toContainText('Page header: DRAFT, superseded by policy 12')
+})
+
+test('DRD-3: a workbook names its hidden sheets; search shows a row under its headings, and says when it is from a hidden sheet', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Excel demo', key: 'XL' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['excel-hidden.xlsx', 'excel-blanks.xlsx', 'excel-empty-sheet.xlsx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const hidden = row(page, 'excel-hidden.xlsx')
+  await expect(hidden.locator('[data-knowledge-reading-note]')).toContainText('This workbook has hidden sheets (2). And 1 more note.')
+  await hidden.locator('[data-knowledge-reading-toggle]').click()
+  await expect(hidden.locator('[data-knowledge-reading-item="hidden_sheets"]')).toContainText('Where: Rates 2025, Lists.')
+  await expect(hidden.locator('[data-knowledge-reading-item="hidden_cells"]')).toContainText('Where: Sheet "Rates": row 3; column C.')
+  await expect(row(page, 'excel-blanks.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+
+  await search(page, 'France')
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await expect(hit('excel-blanks.xlsx')).toContainText('| Row | Country | Limit | Days | Rate |')
+  await expect(hit('excel-hidden.xlsx').filter({ hasText: 'Hidden sheet: Rates 2025' })).toHaveCount(1)
+  await search(page, 'Oslo')
+  await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
 })

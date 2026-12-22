@@ -2720,7 +2720,9 @@ anyone else gets 404, signed out 401.
   each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
   a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
   The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
-  that at a whole row; `cells_left_out` names each sheet that is not whole. `__tests__/excel-file.ts` writes the made-up
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/xlsx-values.ts` writes a number as
+  its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and columns are marked (`hidden_cells`),
+  and notes and threaded comments follow the table of their cell (`comments`). `__tests__/excel-file.ts` writes the made-up
   files of the tests.
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
