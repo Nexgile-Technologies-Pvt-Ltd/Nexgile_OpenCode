@@ -174,8 +174,9 @@ async function write(documentId: string, markdown: string): Promise<void> {
   await runMaterializedHandlers(out.event, log.logger)
 }
 
-async function projectDoc(projectId: string, body: Record<string, unknown>, markdown: string): Promise<string> {
-  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, body)
+/** `as`: a person makes at most 30 documents an hour, and the editor makes the ones of the tests before. */
+async function projectDoc(projectId: string, body: Record<string, unknown>, markdown: string, as = P.editor): Promise<string> {
+  const res = await w.call(as, 'POST', `${org()}/spec-projects/${projectId}/documents`, body)
   expect(res.status).toBe(201)
   await write(res.body.id, markdown)
   return res.body.id as string
@@ -576,7 +577,7 @@ describe('propose_document: the links of a design off the default branch (the ep
 
   test('RPO-1.2: suggest_spec_change refuses a repository that is not connected, before anything is written; a name the text had may stay', async () => {
     const m = await aProject([git.alpha, git.beta])
-    const id = await projectDoc(m.projectId, { kind: 'system_design', name: `named-${n}`, title: 'Named', scope: 'module' }, '# Named\n\nThe greeting is old.\n\nGone: #[[file:octo-org/gone//a.ts]].\n')
+    const id = await projectDoc(m.projectId, { kind: 'system_design', name: `named-${n}`, title: 'Named', scope: 'module' }, '# Named\n\nThe greeting is old.\n\nGone: #[[file:octo-org/gone//a.ts]].\n', P.owner)
     const token = await turnToken(m.projectId)
     const suggest = (kind: string, exact: string, text: string) => turnTool(token, 'suggest_spec_change', { document: id, kind, quote: { exact }, text, note: 'From the code' })
     const refused = await suggest('replace', 'The greeting is old.', 'The greeting is in #[[file:octo-org/betta//src/greet.ts]].')
