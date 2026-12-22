@@ -17,6 +17,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 |---|---|
 | A feature spec's requirements, design and tasks | `<specs folder>/<slug>/requirements.md`, `design.md`, `tasks.md` |
 | A bugfix spec's bugfix, design and tasks | `<specs folder>/<slug>/bugfix.md`, `design.md`, `tasks.md` |
+| A spec's API contracts ([API contracts](api-contracts.md)) | `<specs folder>/<slug>/api/<file name>`, byte for byte (YAML or JSON, up to 2 MB) |
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
 | The project's agreed terms ([terms](terms.md)) | `<steering folder>/glossary.md`, unless a project document has that path |

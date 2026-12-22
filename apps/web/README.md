@@ -408,6 +408,10 @@ address):
 - **Strings:** `specs.project.*` and `specs.members.*` in `packages/shared/src/i18n/locales/en.json`; the New spec
   dialog reuses the desktop's `SpecTypeToggle` and `SpecFlowPicker` (`packages/app-ui`), whose `specs.type.*`,
   `specs.flow.*` and `specs.designLevel.*` keys are listed in `SHARED_SPECS_KEYS` (`packages/shared/src/i18n/prefixes.ts`).
+- **API contracts** (DSI-1): `src/specs/contracts/`, one part of the spec's page and a page of its own at
+  `…/s/:slug/contract/:documentId`. The file is edited in the spec editor as source text; its checks and the reading view
+  run in a worker (`contract-worker.ts`, `worker-client.ts`), which is loaded with the first contract that is opened.
+  Tests: `contracts/__tests__/`, `e2e/specs/specs-api-contract.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

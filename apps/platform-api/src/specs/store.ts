@@ -70,6 +70,8 @@ export type SpecsLimitName =
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
+  // DSI-1: a spec's API contracts (`MAX_CONTRACTS_PER_SPEC`)
+  | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
   | 'rehearsals_per_spec'
   // IMP-3: what the criteria of one spec do to the rules of its features (`FEATURE_RULE_LIMITS.changesPerSpec`)

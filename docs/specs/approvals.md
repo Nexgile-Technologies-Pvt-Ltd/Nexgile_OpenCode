@@ -28,6 +28,9 @@ leads to the spec's work items.
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
   ("The document changed after you looked at it") and the page shows the newer text to approve.
+- For the design of a spec with [API contracts](api-contracts.md), the dialog also lists the breaking changes of each
+  contract against its last approved version ("2 breaking changes"). The contracts are approved and become read-only with
+  the design, each at the version you saw.
 - By default, pending suggestions block an approval (decide them first); open comments do not, unless the spec's
   policy says so.
 - **Withdraw** takes back your approval while the phase still waits for more.
@@ -48,6 +51,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Approvals needed | 1 | How many approvals a phase needs (1 to 5, and not more than the people who may approve). |
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
+| A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their

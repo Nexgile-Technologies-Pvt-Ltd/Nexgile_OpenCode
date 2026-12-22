@@ -36,6 +36,14 @@ describe('the layout', () => {
     expect(specFiles(ROOTS, spec).map((f) => f.path)).toEqual(['.nexgile/specs/crash/bugfix.md', '.nexgile/specs/crash/tasks.md', '.nexgile/specs/crash/workflow.json'])
   })
 
+  test('DSI-1: its API contracts go to api/<file name>, before workflow.json, whatever the type of the spec', () => {
+    const contracts = [doc('d-b', 'contract', 'b: 1\r\n', 'b.yaml'), doc('d-a', 'contract', '\uFEFF{}', 'a.json')]
+    const paths = (type: 'feature' | 'bugfix') => specFiles(ROOTS, feature({ type, documents: [doc('d-des', 'design', '# Design\n'), ...contracts] })).map((f) => [f.path.slice('.nexgile/specs/login/'.length), f.content, f.contract ?? false])
+    expect(paths('feature').slice(0, 3)).toEqual([['design.md', '# Design\n', false], ['api/a.json', '\uFEFF{}', true], ['api/b.yaml', 'b: 1\r\n', true]])
+    expect(paths('bugfix').map(([path]) => path)).toEqual(['design.md', 'api/a.json', 'api/b.yaml', 'workflow.json'])
+    expect(layoutOf(ROOTS, [feature({ documents: contracts })], []).map((f) => f.path)).toEqual(['.nexgile/specs/login/api/a.json', '.nexgile/specs/login/api/b.yaml', '.nexgile/specs/login/workflow.json'])
+  })
+
   test("a file's text is the document's Markdown byte for byte", () => {
     const md = '# Requirements\r\n\nÜnïcödé — and a trailing space \n'
     const files = specFiles(ROOTS, feature({ documents: [doc('d', 'requirements', md)] }))
@@ -156,6 +164,13 @@ describe('the paths an export may write', () => {
     ['.nexgile/specs/login/workflow.json', true],
     ['.nexgile/steering/product.md', true],
     ['.nexgile/steering/sub/notes.md', true],
+    ['.nexgile/specs/login/api/orders.yaml', true],
+    ['.nexgile/specs/login/api/Events-v2.json', true],
+    ['.nexgile/specs/login/api/orders.md', false],
+    ['.nexgile/specs/login/api/v2/orders.yaml', false],
+    ['.nexgile/specs/login/api/..yaml', false],
+    ['.nexgile/specs/login/api/.github.yaml', false],
+    ['.nexgile/specs/login/orders.yaml', false],
     ['.nexgile/specs/login/other.json', false],
     ['.nexgile/specs/login/nested/tasks.md', false],
     ['.nexgile/specs/Login/tasks.md', false],

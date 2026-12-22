@@ -45,6 +45,8 @@ export interface PolicyDraft {
   blockOnPendingSuggestions: boolean
   /** RPL-2: the last approval waits for a rehearsal in which every check held (a spec that moves data only). */
   requireRehearsal: boolean
+  /** DSI-1: whoever approves the design gives a reason for each breaking change of an API contract. */
+  requireBreakingChangeReasons: boolean
   allowSamePerson: boolean
   earlierApprovals: EarlierApprovals
   /** null: nobody is reminded; NaN while the field is empty. */
@@ -80,6 +82,7 @@ export function draftOf(policy: ApprovalPolicy): PolicyDraft {
     blockOnOpenComments: policy.blockOnOpenComments,
     blockOnPendingSuggestions: policy.blockOnPendingSuggestions,
     requireRehearsal: policy.requireRehearsal,
+    requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
     allowSamePerson: policy.allowSamePerson ?? false,
     earlierApprovals: policy.earlierApprovals ?? 'again_if_changed',
     remindAfterDays: policy.remindAfterDays ?? null,
@@ -113,6 +116,7 @@ export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
     blockOnOpenComments: draft.blockOnOpenComments,
     blockOnPendingSuggestions: draft.blockOnPendingSuggestions,
     requireRehearsal: draft.requireRehearsal,
+    ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
     ...(Object.keys(phases).length > 0 ? { phases } : {}),
     ...(draft.allowSamePerson ? { allowSamePerson: true } : {}),
     ...(draft.earlierApprovals !== 'again_if_changed' ? { earlierApprovals: draft.earlierApprovals } : {}),
@@ -138,6 +142,7 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
   if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
+  if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
   if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null
   const phases = new Set([...Object.keys(before.phases ?? {}), ...Object.keys(after.phases ?? {})]) as Set<SpecPhase>
   if ([...phases].some((phase) => !sameRule(before.phases?.[phase], after.phases?.[phase]))) out.phases = after.phases ?? null

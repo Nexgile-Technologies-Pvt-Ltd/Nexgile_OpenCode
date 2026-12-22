@@ -80,7 +80,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 
 /** A design category's name (DOC-3): 1 to 60 characters, no control characters. */
@@ -556,7 +556,7 @@ export const DocumentMention = z.strictObject({
   /** A document mention: the document, and where the web app shows it. */
   documentId: Id.nullable(),
   documentKind: SpecDocumentKindSchema.nullable(),
-  documentName: z.string().max(64).nullable(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   specSlug: z.string().max(64).nullable(),
   /** A heading link: the heading's slug. */
   heading: z.string().max(1000).nullable(),
@@ -594,7 +594,7 @@ export const MentionTarget = z.strictObject({
   ref: MentionRef.nullable(),
   documentId: Id.nullable(),
   documentKind: SpecDocumentKindSchema.nullable(),
-  documentName: z.string().max(64).nullable(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   specSlug: z.string().max(64).nullable(),
   /** The spec's title; for a component, the title of the document that defines it. */
   specTitle: z.string().max(200).nullable(),

@@ -1,0 +1,210 @@
+/**
+ * The breaking changes of an API contract (DSI-1), against a base the person chooses: its last approved version, its
+ * file in the repository, a frozen release that holds it, or one of its versions. The server compares the text as it is stored; when the contract
+ * changed after that, the view says so and compares again when asked. A change says which routes it is in, where in
+ * them, and what a client that was written against the base would meet; its line opens in the source text.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ContractChangeJson, ContractComparisonResult, DocumentVersionSummary, SpecContract } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useVersionTimes, useVersionTitle } from '../versions/parts'
+import { changePlace, changeText, COMPARISON_STATE_KEYS, contractProblem, type ContractRequestProblem } from './model'
+
+/** Breaking changes, other changes and new routes drawn at once, each. */
+const CHANGES_SHOWN = 100
+
+export interface ContractChangesProps {
+  client: SpecsClient
+  orgId: string
+  contract: SpecContract
+  /** Shows a line of the source text. */
+  onShowLine(line: number): void
+  /** Opens the dialog that chooses the repository's file; null for a person who may not. */
+  onChooseFile: (() => void) | null
+}
+
+/** The base a contract opens with: its approved version, else its repository file, else none yet. */
+export function firstBase(contract: Pick<SpecContract, 'approved' | 'repository'>): string {
+  return contract.approved ? 'approved' : contract.repository ? 'repository' : ''
+}
+
+export function ContractChanges({ client, orgId, contract, onShowLine, onChooseFile }: ContractChangesProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const titleOf = useVersionTitle()
+  const { dateTime } = useVersionTimes()
+  const [base, setBase] = useState(() => firstBase(contract))
+  const [versions, setVersions] = useState<DocumentVersionSummary[]>([])
+  const [state, setState] = useState<{ status: 'none' } | { status: 'loading' } | { status: 'ready'; result: ContractComparisonResult } | { status: 'error'; problem: ContractRequestProblem }>({ status: base ? 'loading' : 'none' })
+  const round = useRef(0)
+
+  useEffect(() => {
+    let live = true
+    client.call('specs.versions.list', { params: { orgId, documentId: contract.id }, query: { limit: 100 } }).then(
+      (page) => live && setVersions(page.items),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, contract.id, orgId])
+
+  const compare = useCallback(
+    async (with_: string) => {
+      const mine = ++round.current
+      setState({ status: 'loading' })
+      try {
+        const result = await client.call('specs.contracts.compare', { params: { orgId, documentId: contract.id }, query: { base: with_ } })
+        if (mine === round.current) setState({ status: 'ready', result })
+      } catch (error) {
+        if (mine === round.current) setState({ status: 'error', problem: contractProblem(error) })
+      }
+    },
+    [client, contract.id, orgId],
+  )
+  const file = contract.repository ? `${contract.repository.repositoryId}:${contract.repository.path}` : null
+  const approved = contract.approved?.versionId ?? null
+  const baseText = base === 'repository' ? file : base === 'approved' ? approved : null
+  useEffect(() => {
+    if (base) void compare(base)
+    return () => {
+      round.current += 1
+    }
+    // a file or an approval that arrives while its base is chosen is compared with at once
+  }, [base, baseText, compare])
+
+  const result = state.status === 'ready' ? state.result : null
+  const named = versions.filter((v) => v.name !== null || v.kind !== 'auto')
+  const others = versions.filter((v) => v.name === null && v.kind === 'auto')
+  const option = (v: DocumentVersionSummary) => (
+    <option key={v.id} value={v.id}>{v.name === null ? titleOf(v) : `${titleOf(v)}, ${dateTime(v.createdAt)}`}</option>
+  )
+  return (
+    <section className="flex flex-col gap-4" aria-label={t('specs.contracts.compare.label')} data-contract-changes={state.status}>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={`${id}-base`} className="text-label-sm font-medium">{t('specs.contracts.compare.base')}</label>
+          <select
+            id={`${id}-base`}
+            value={base}
+            onChange={(event) => setBase(event.target.value)}
+            className="h-9 max-w-full overflow-hidden whitespace-nowrap rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-contract-base=""
+          >
+            {base === '' && <option value="">{t('specs.contracts.compare.choose')}</option>}
+            <option value="approved">{contract.approved ? t('specs.contracts.compare.approvedAt', { date: dateTime(contract.approved.at) }) : t('specs.contracts.compare.approved')}</option>
+            <option value="repository">{contract.repository ? t('specs.contracts.compare.repositoryFile', { path: contract.repository.path }) : t('specs.contracts.compare.repository')}</option>
+            {contract.releases.length > 0 && (
+              <optgroup label={t('specs.contracts.compare.releases')}>
+                {contract.releases.map((r) => <option key={r.id} value={`release:${r.id}`}>{`${r.name}, ${dateTime(r.at)}`}</option>)}
+              </optgroup>
+            )}
+            {named.length > 0 && <optgroup label={t('specs.contracts.compare.versions')}>{named.map(option)}</optgroup>}
+            {others.length > 0 && <optgroup label={t('specs.contracts.compare.automatic')}>{others.map(option)}</optgroup>}
+          </select>
+        </div>
+        {base !== '' && (
+          <SecondaryButton onClick={() => void compare(base)} disabled={state.status === 'loading'} aria-disabled={state.status === 'loading'} data-contract-compare-again="">
+            {t('specs.contracts.compare.again')}
+          </SecondaryButton>
+        )}
+        {onChooseFile && (base === 'repository' || contract.repository === null) && (
+          <SecondaryButton onClick={onChooseFile} data-contract-choose-file="">{t(contract.repository ? 'specs.contracts.compare.changeFile' : 'specs.contracts.compare.chooseFile')}</SecondaryButton>
+        )}
+      </div>
+      {state.status === 'none' && <p className="max-w-prose text-label-sm text-foreground/70">{t('specs.contracts.compare.none')}</p>}
+      {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.contracts.compare.loading')} />}
+      {state.status === 'error' && <SpecsProblemNotice problem={{ ...state.problem, field: undefined }} onRetry={state.problem.retryable ? () => void compare(base) : undefined} />}
+      {result && result.revision < contract.revision && (
+        <Notice tone="info">{t('specs.contracts.compare.changedSince')}</Notice>
+      )}
+      {result && <Comparison result={result} onShowLine={onShowLine} />}
+    </section>
+  )
+}
+
+/** The outcome (separate so the tests and the approval dialog render it without a request). */
+export function Comparison({ result, onShowLine }: { result: ContractComparisonResult; onShowLine?: (line: number) => void }) {
+  const { t } = useTranslation()
+  const { dateTime } = useVersionTimes()
+  if (result.state !== 'compared') return <Notice tone="info"><span data-contract-comparison={result.state}>{t(COMPARISON_STATE_KEYS[result.state])}</span></Notice>
+  const breaking = result.changes.filter((c) => c.breaking)
+  const notes = result.changes.filter((c) => !c.breaking)
+  const added = result.routes.added
+  return (
+    <div className="flex flex-col gap-5" data-contract-comparison="compared" data-contract-breaking={result.breaking}>
+      <div className="flex flex-col gap-1">
+        <p role="status" className="text-label font-medium">{result.breaking === 0 ? t('specs.contracts.compare.noBreaking') : t('specs.contracts.compare.breaking', { count: result.breaking })}</p>
+        {result.base?.repository && (
+          <p className="break-words text-label-sm text-foreground/70">
+            {t('specs.contracts.compare.fileOn', { repository: result.base.repository.fullName, path: result.base.repository.path, branch: result.base.repository.branch })}
+          </p>
+        )}
+        {result.base?.release && result.base.at && <p className="break-words text-label-sm text-foreground/70">{t('specs.contracts.compare.releaseOf', { name: result.base.release.name, date: dateTime(result.base.at) })}</p>}
+        {!result.base?.repository && !result.base?.release && result.base?.at && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.versionOf', { date: dateTime(result.base.at) })}</p>}
+        {!result.complete && <p className="text-label-sm">{t('specs.contracts.compare.incomplete')}</p>}
+      </div>
+      {breaking.length > 0 && <ChangeList title={t('specs.contracts.compare.breakingTitle')} group="breaking" changes={breaking} onShowLine={onShowLine} />}
+      {notes.length > 0 && <ChangeList title={t('specs.contracts.compare.notesTitle')} group="notes" changes={notes} onShowLine={onShowLine} />}
+      {added.length > 0 && (
+        <section className="flex flex-col gap-2" data-contract-change-group="added">
+          <h3 className="text-label-sm font-semibold">{t('specs.contracts.compare.addedTitle', { count: added.length })}</h3>
+          <ul className="flex flex-col gap-1">
+            {added.slice(0, CHANGES_SHOWN).map((route) => <li key={route} className="break-all font-mono text-label-sm">{route}</li>)}
+          </ul>
+          {added.length > CHANGES_SHOWN && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.moreRoutes', { count: added.length - CHANGES_SHOWN })}</p>}
+        </section>
+      )}
+      {result.omitted > 0 && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.omitted', { count: result.omitted })}</p>}
+      {breaking.length + notes.length + added.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.same')}</p>}
+    </div>
+  )
+}
+
+function ChangeList({ title, group, changes, onShowLine }: { title: string; group: string; changes: readonly ContractChangeJson[]; onShowLine?: (line: number) => void }) {
+  const { t } = useTranslation()
+  const [shown, setShown] = useState(CHANGES_SHOWN)
+  return (
+    <section className="flex flex-col gap-2" data-contract-change-group={group}>
+      <h3 className="text-label-sm font-semibold">{title}</h3>
+      <ul className="flex flex-col gap-2">
+        {changes.slice(0, shown).map((change) => (
+          <li key={change.id} className={`rounded-md border px-3 py-2 ${change.breaking ? 'border-destructive/40' : 'border-border'}`}>
+            <ChangeWords change={change} />
+            {onShowLine && change.afterLine !== null && (
+              <button type="button" onClick={() => onShowLine(change.afterLine!)} className="rounded-sm text-label-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-contract-line={change.afterLine}>
+                {t('specs.contracts.read.showLine', { line: change.afterLine })}
+              </button>
+            )}
+            {change.afterLine === null && change.beforeLine !== null && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.lineBefore', { line: change.beforeLine })}</p>}
+          </li>
+        ))}
+      </ul>
+      {changes.length > shown && (
+        <div>
+          <SecondaryButton onClick={() => setShown((n) => n + CHANGES_SHOWN)}>{t('specs.contracts.compare.more', { count: Math.min(CHANGES_SHOWN, changes.length - shown) })}</SecondaryButton>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** One change: its sentence, where it is, and the routes it is in. */
+export function ChangeWords({ change }: { change: ContractChangeJson }) {
+  const { t } = useTranslation()
+  const place = changePlace(change, t)
+  const more = change.routeCount - change.routes.length
+  return (
+    <div className="flex flex-col gap-0.5 text-label-sm" data-contract-change={change.rule}>
+      <p className="break-words font-medium">{changeText(change, t)}</p>
+      <p className="break-words">
+        <span className="font-mono">{change.routes.slice(0, 3).join(', ')}</span>
+        {change.routes.length > 3 || more > 0 ? <> {t('specs.contracts.compare.andRoutes', { count: change.routeCount - Math.min(3, change.routes.length) })}</> : null}
+        {change.where.part !== 'route' && <span className="text-foreground/70"> · {place}</span>}
+      </p>
+    </div>
+  )
+}

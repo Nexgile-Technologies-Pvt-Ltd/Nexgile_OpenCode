@@ -62,13 +62,15 @@ export const ThreadNotificationPayload = z.strictObject({
 
 /**
  * Where a `specs.*` notification leads (SPC-16 step 9 builds the link from these): the project's key, the spec's slug
- * (null for a project's steering document), the document's kind and id.
+ * (null for a project's steering document), the document's kind and id, and an API contract's file name.
  */
 export const SpecsDocumentPayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).nullable(),
   documentKind: z.string().regex(/^[a-z_]{1,40}$/),
   documentId: Id,
+  /** The file name of an API contract (DSI-1), which its kind alone does not give; absent for every other document. */
+  fileName: z.string().max(100).optional(),
 })
 /** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
 export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60) })

@@ -415,6 +415,72 @@ describe('Run in cloud (happy path)', () => {
 
 // ── options ─────────────────────────────────────────────────────────────────
 
+// ── DSI-1: the spec's API contracts ─────────────────────────────────────────
+
+describe('the API contracts of the item\'s spec', () => {
+  const contract = (title: string, ref = '#/components/schemas/Order') => `openapi: 3.1.0\ninfo: { title: ${title}, version: "1" }\npaths:\n  /orders:\n    get:\n      responses:\n        "200": { description: Done, content: { application/json: { schema: { $ref: "${ref}" } } } }\ncomponents:\n  schemas:\n    Order: { type: object }\n`
+  const add = async (spec: string, name: string, text: string) => {
+    const res = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${spec}/contracts`, { name, text })
+    expect(res.status, res.text).toBe(201)
+    return res.body.id as string
+  }
+  const remove = async (id: string) => expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/contracts/${id}`)).status).toBeLessThan(300)
+  const runOf = async (over: Record<string, unknown> = {}) => {
+    const { key } = await newItem({ acceptance: ['It works'], spec: true, ...over })
+    const res = await create(P.dana, key)
+    expect(res.status, res.text).toBe(202)
+    await runQueued()
+    const [request] = startsOf(res.body.run.id)
+    await stopActive()
+    return request!.input!
+  }
+
+  test('go with the run as files, byte for byte, with those they refer to in other specs; not while they are switched off', async () => {
+    const other = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { name: 'Common parts', type: 'feature' }), { userId: P.owner.userId })
+    const text = `# kept as it is \r\n${contract('Orders ✓', '../../common-parts/api/common.yaml#/components/schemas/Order')}`
+    const ids = [await add(other.spec.id, 'common.yaml', contract('Common')), await add(other.spec.id, 'unrelated.yaml', contract('Unrelated')), await add(specId, 'orders.yaml', text), await add(specId, 'Events.json', '{"asyncapi":"3.0.0","info":{"title":"E","version":"1"},"channels":{},"operations":{}}')]
+    try {
+      const input = await runOf()
+      expect(input.contracts!.map((c) => [c.path, c.reference ?? false])).toEqual([
+        ['dark-mode/api/Events.json', false],
+        ['dark-mode/api/orders.yaml', false],
+        ['common-parts/api/common.yaml', true],
+      ])
+      expect(input.contracts!.find((c) => c.path.endsWith('orders.yaml'))!.text).toBe(text)
+      expect(input.contractsLeftOut).toBeUndefined()
+      // the other documents go as before, and the brief names the files
+      expect(input.specDocuments!.map((d) => d.kind)).not.toContain('contract')
+      expect(input.brief).toContain('- `.nexgile/specs/dark-mode/api/orders.yaml` (API contract)')
+      expect(workItemThreadTask(input)).toContain('- `.nexgile/contracts/dark-mode/api/orders.yaml` in your checkout')
+      expect((await runOf({ spec: false })).contracts).toBeUndefined()
+      // `flag.on` answers every switch; contracts only are off here
+      const flagEnabled = env.flagEnabled
+      env.flagEnabled = (key) => key !== 'specs.contracts'
+      try {
+        expect((await runOf()).contracts).toBeUndefined()
+      } finally {
+        env.flagEnabled = flagEnabled
+      }
+    } finally {
+      for (const id of ids) await remove(id)
+    }
+    expect((await runOf()).contracts).toBeUndefined()
+  })
+
+  test('one that is too large to go with the others is named instead', async () => {
+    const large = (n: number) => `${contract(`Large ${n}`)}# ${'x'.repeat(1_900_000)}\n`
+    const ids: string[] = []
+    for (let n = 1; n <= 5; n++) ids.push(await add(specId, `large-${n}.yaml`, large(n)))
+    try {
+      const input = await runOf()
+      expect(input.contracts!.map((c) => c.path)).toEqual([1, 2, 3, 4].map((n) => `dark-mode/api/large-${n}.yaml`))
+      expect(input.contractsLeftOut).toEqual(['large-5.yaml'])
+    } finally {
+      for (const id of ids) await remove(id)
+    }
+  })
+})
+
 describe('options', () => {
   test("the person's workspaces (owner or editor) with the project's repositories, the default one, the budgets, open waits and the active run", async () => {
     const first = await newItem()

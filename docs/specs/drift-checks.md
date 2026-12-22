@@ -110,9 +110,17 @@ documents' exported files and removed files are not listed. The list is read fro
 never changes the conclusion. When GitHub cannot list the files, the check completes without the list. The "Drift
 checks" list in the project's settings shows the count ("3 changed files no document covers").
 
+Nexgile also compares the project's **API contracts** that name an API file of this repository
+([API contracts](api-contracts.md#in-the-repository)) with that file at the pull request's head commit, under **API
+contracts**. When the pull request changes the file, each breaking difference counts: something that a client who follows
+the contract does not find in the code's API. A file that is gone or cannot be read any more counts too. A file the pull
+request leaves alone is reported as information. At most 10 contracts are compared in one check, those of the linked
+items' specs first, with at most 10 differences named for each. When the files cannot be read, the check completes
+without them.
+
 | Result | Conclusion on GitHub |
 |---|---|
-| every linked item matches, no spec update proposed, nothing unexpected | **Success** |
+| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken | **Success** |
 | anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |

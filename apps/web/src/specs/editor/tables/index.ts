@@ -5,13 +5,13 @@
  * caret is in a table. Imported once by each document page; in the browser only, and a hot reload removes the
  * registration before the module runs again.
  */
-import { insertTable } from '@nexgile/spec-editor'
+import { insertTable, kindIsSource } from '@nexgile/spec-editor'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../registries'
 
 export const INSERT_TABLE_ACTION_ID = 'tables.insert'
 
 export function insertTableVisible(ctx: SpecDocumentContext): boolean {
-  return ctx.mode === 'editing' && ctx.editor !== null && !ctx.editor.isDestroyed && !ctx.locked
+  return !kindIsSource(ctx.kind) && ctx.mode === 'editing' && ctx.editor !== null && !ctx.editor.isDestroyed && !ctx.locked
 }
 
 /** Puts a new table where the caret is and moves the focus into its first cell. */

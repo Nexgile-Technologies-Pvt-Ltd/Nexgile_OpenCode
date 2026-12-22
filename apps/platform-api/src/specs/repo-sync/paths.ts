@@ -10,11 +10,14 @@
  *   name rule, nothing deeper), or a spec's `workflow.json` or `sources.json` (TRC-1)
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
- *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder.
+ *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder;
+ * - or an API contract of a spec (DSI-1): `<specs root>/<slug>/api/<file name>`, a `.yaml`, `.yml` or `.json` name of the
+ *   same characters (`isContractName`), nothing deeper.
  *
  * Anything else is 422 `path_not_allowed` naming the path.
  */
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { isContractName } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { isProjectDocName } from '@nexgile/spec-model/project-docs'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
@@ -66,6 +69,8 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
     if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
     // <specs root>/<slug>/assets/<id>-<safe name>: an image of the spec's documents (SPC-17)
     if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null
+    // <specs root>/<slug>/api/<file name>: an API contract of the spec (DSI-1)
+    if (rest.length === 3 && rest[1] === 'api') return isContractName(rest[2]!)
     // <specs root>/<slug>/<file>: the spec's Markdown files, its workflow.json and its sources.json
     return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json' || rest[1] === 'sources.json')
   }

@@ -227,6 +227,8 @@ describe('the import plan', () => {
     expect(en(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'feature' }))!)).toBe('larger than 256 KB, the most a feature can hold')
     expect(en(refusalKey(file({ status: 'refused', reason: 'name_reserved', kind: 'feature' }))!)).toBe('a feature deleted here in the last 30 days still holds this name')
     expect(en(refusalKey(file({ status: 'refused', reason: 'invalid_name', kind: 'feature' }))!)).toBe('a name the layout does not allow')
+    // DSI-1: an API contract's own limit, also of one named as a spec's file of sources
+    expect(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'contract', path: '.nexgile/specs/login/api/sources.json' }))).toBe('specs.repo.import.refusal.tooLargeContract')
     for (const reason of SPEC_IMPORT_REFUSALS) expect(en(refusalKey(file({ status: 'refused', reason }))!)).not.toBe(refusalKey(file({ status: 'refused', reason })))
   })
 })

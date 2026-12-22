@@ -110,9 +110,13 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(dialog).toBeHidden()
   expect((await approvalsOf(team, target)).phases[0]!.approvals).toEqual([])
   await approveButton.click()
+  // someone who read to the end of the document finds the bar again, with what comes next
+  await editorContent(owner).locator('li, p').last().evaluate((end) => end.scrollIntoView({ block: 'end' }))
+  await expect(step(owner, 'requirements')).not.toBeInViewport()
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
   const approvedAt = Date.now()
+  await expect(step(owner, 'design')).toBeInViewport()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
   await expect(step(owner, 'design')).toHaveAttribute('data-state', 'current')
   const today = new Date().toLocaleDateString('en', { dateStyle: 'medium' })

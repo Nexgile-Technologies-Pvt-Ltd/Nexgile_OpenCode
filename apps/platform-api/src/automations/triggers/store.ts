@@ -88,10 +88,10 @@ export async function documentFacts(tx: OrgTx, documentId: string): Promise<{ ki
   return rows[0] ?? null
 }
 
-/** The kinds of a spec's documents. */
+/** The kinds of a spec's Markdown documents. */
 export async function specDocumentKinds(tx: OrgTx, specId: string): Promise<string[]> {
   const rows = await tx.named('automations.spec_document_kinds')<{ kind: string }>`
-    select kind from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} order by kind`
+    select kind from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind <> 'contract' order by kind`
   return rows.map((r) => r.kind)
 }
 

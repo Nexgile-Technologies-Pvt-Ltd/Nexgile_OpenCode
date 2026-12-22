@@ -32,7 +32,14 @@ sources and builds the package for the browser).
 | `subscribeProjectEvents(orgId, projectId, onEvent, opts)` | `collab/events.ts` | The project event stream: tells an open page that comments, suggestions, approvals, work items or documents of a project changed (SPC-02); see [Project events](#project-events) |
 | `N`, `NODE_ATTRS`, `MARK_ATTRS`, `SOURCE_ATTRS` | `nodes.ts` | Node and mark names and their attributes: one table the schema, the codec and the hashes read |
 
-Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`.
+Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`, `skill`,
+`knowledge`, `feature` and `contract`.
+
+An API contract (`contract`, DSI-1) is YAML or JSON, not Markdown. Its document is one `specSource` block that holds
+the text as it is, with the suggestion marks and nothing else; line endings and a byte order mark are kept beside it,
+so an unchanged file comes back byte for byte. `kindIsSource(kind)` says so, `MARKDOWN_DOCUMENT_KINDS` lists the
+others, and `source-text.ts` holds its reader, its writer and `lineChanges`, the changed lines a restore or an import
+applies. It may be 2 MB (`documentByteLimit`), the Markdown kinds at most 512 KB.
 Only `steering` and `product` may start with front matter.
 
 ## Nodes and marks
@@ -339,7 +346,7 @@ answer the chat's Cancel request waited behind them and was never sent (SAG-09).
 
 ## Limits
 
-- 512 KB (UTF-8 bytes) per document; one byte more throws `SpecDocTooLarge`, whose message holds
+- 512 KB (UTF-8 bytes) per document, 2 MB for an API contract (`documentByteLimit`); one byte more throws `SpecDocTooLarge`, whose message holds
   sizes only.
 - Lists and quotes nested deeper than 100 levels (`MAX_NESTING`) are one `rawBlock`: no recursion
   past that depth.

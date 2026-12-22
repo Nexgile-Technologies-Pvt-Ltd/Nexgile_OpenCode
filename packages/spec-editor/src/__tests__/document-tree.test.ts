@@ -92,7 +92,8 @@ describe('documentTree', () => {
   }
 
   it('has a use for every node and mark of the schema, and every node it calls a block comes out as one', () => {
-    const { nodes, marks } = specSchema('skill')
+    // a contract's schema has the one block that no other document has
+    const { nodes, marks } = { nodes: { ...specSchema('skill').nodes, ...specSchema('contract').nodes }, marks: specSchema('skill').marks }
     expect(Object.keys(NODE_USE).sort()).toEqual([...Object.keys(nodes), ...Object.keys(marks)].sort())
     const seen = new Set<string>()
     const visit = (node: JSONContent) => {
@@ -101,8 +102,13 @@ describe('documentTree', () => {
       for (const child of node.content ?? []) visit(child)
     }
     for (const { markdown, kind } of Object.values(CASES)) visit(parse(markdown, kind))
+    visit(parse('openapi: 3.1.0\n', 'contract'))
     const unread = Object.entries(NODE_USE).filter(([name, use]) => use !== 'left_out' && !name.startsWith('suggestion') && !seen.has(name))
     expect(unread).toEqual([])
+  })
+
+  it('reads an API contract as one block of code, as it is written', () => {
+    expect(tree('openapi: 3.1.0\ninfo: { title: "# A" }', 'contract')).toEqual([{ type: 'code', place: 0, language: null, text: 'openapi: 3.1.0\ninfo: { title: "# A" }' }])
   })
 
   it('leaves front matter out, and its place is not given to the text after it', () => {

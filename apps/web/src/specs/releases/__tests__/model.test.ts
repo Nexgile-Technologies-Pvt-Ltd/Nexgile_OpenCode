@@ -40,7 +40,7 @@ describe('the documents of a release', () => {
     const groups = documentGroups(documents, specs)
     expect(groups.map((g) => g.title ?? en(g.labelKey!))).toEqual(['Features', 'Product and steering', 'Checkout', 'Skills'])
     expect(groups[0]!.documents.map((d) => [d.document.title, d.depth])).toEqual([['Payments', 0], ['Cards', 1]])
-    expect(groups[2]!.documents.map((d) => d.document.kind)).toEqual(['requirements', 'design'])
+    expect(groups[2]!.documents.map((d) => d.document.kind)).toEqual(['requirements', 'design', 'contract'])
     expect(groups[2]!.spec).toBe(specs[0]!)
   })
 
@@ -55,7 +55,7 @@ describe('the documents of a release', () => {
     const groups = documentGroups(documents, specs)
     const found = (words: string) => filterGroups(groups, words).flatMap((g) => g.documents.map((d) => d.document.title))
     expect(found('  TECH ')).toEqual(['Tech stack'])
-    expect(found('check')).toEqual(['Requirements', 'Design'])
+    expect(found('check')).toEqual(['Requirements', 'Design', 'orders.yaml'])
     expect(found('nothing like it')).toEqual([])
     expect(filterGroups(groups, ' ')).toEqual(groups)
   })

@@ -8,7 +8,7 @@ import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
-import { designComponentPath, designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPath, themePath, workItemPath } from '../paths'
+import { designComponentPath, designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPartPath, specPath, themePath, workItemPath } from '../paths'
 import { BLOCK_KIND_KEYS, relativeLink } from './links-model'
 
 /** The i18n key of each item kind's name (the picker's groups, the chip's name for screen readers). */
@@ -55,7 +55,7 @@ export function mentionPath(m: DocumentMention, orgSlug: string, projectKey: str
   if (m.target === 'document') {
     if (!m.documentId || !m.documentKind) return null
     const hash = m.heading ? `#${encodeURIComponent(m.heading)}` : ''
-    if (m.specSlug) return `${specPath(orgSlug, projectKey, m.specSlug, m.documentKind as Parameters<typeof specPath>[3])}${hash}`
+    if (m.specSlug) return `${specPartPath(orgSlug, projectKey, m.specSlug, { kind: m.documentKind, documentId: m.documentId }) ?? specPath(orgSlug, projectKey, m.specSlug)}${hash}`
     if (!m.documentName) return null
     return `${m.documentKind === 'system_design' ? designDocPath(orgSlug, projectKey, m.documentName) : projectDocPath(orgSlug, projectKey, m.documentName)}${hash}`
   }

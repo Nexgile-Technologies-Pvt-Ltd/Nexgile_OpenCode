@@ -22,6 +22,10 @@ describe('documents of the release', () => {
       expect(to(`${origin}/o/acme/specs/NEX/s/checkout/design`)).toEqual({ kind: 'held', href: `${BASE}/${uid(11)}` })
       expect(to(`${origin}/o/acme/specs/NEX/features/cards`)).toEqual({ kind: 'held', href: `${BASE}/${uid(15)}` })
     }
+    // DSI-1: an API contract by its id, or by its file
+    expect(to(`${ORIGIN}/o/acme/specs/NEX/s/checkout/contract/${uid(16)}`)).toEqual({ kind: 'held', href: `${BASE}/${uid(16)}` })
+    expect(to('api/orders.yaml')).toEqual({ kind: 'held', href: `${BASE}/${uid(16)}` })
+    expect(to(`${ORIGIN}/o/acme/specs/NEX/s/checkout/contract/${uid(17)}`)).toMatchObject({ kind: 'elsewhere' })
     expect(to(`${ORIGIN}/o/acme/specs/NEX/skills/plan`)).toEqual({ kind: 'held', href: `${BASE}/${uid(13)}` })
   })
 

@@ -48,6 +48,8 @@ interface DocumentRow {
   projectId: string
   specId: string | null
   kind: SpecDocumentKind
+  /** An API contract's file name. */
+  name: string | null
   revision: number
   lock: string
   markdown: string
@@ -56,7 +58,7 @@ interface DocumentRow {
 
 async function readDocument(tx: OrgTx, documentId: string, lock = false): Promise<DocumentRow | null> {
   const rows = await tx.named(lock ? 'specs.versions.restore.document_lock' : 'specs.versions.document')<Omit<DocumentRow, 'revision'> & { revision: string }>`
-    select d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.revision::text as revision, d.lock, d.markdown, d.markdown_sha256 as sha
+    select d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name, d.revision::text as revision, d.lock, d.markdown, d.markdown_sha256 as sha
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null
     ${lock ? tx.fragment`for update of d` : tx.fragment``}`
@@ -341,6 +343,7 @@ async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null =
 const previewOf = (p: PlanItem): SpecRestoreDocument => ({
   documentId: p.doc.id,
   documentKind: p.doc.kind,
+  ...(p.doc.kind === 'contract' && p.doc.name !== null ? { documentName: p.doc.name } : {}),
   revision: p.doc.revision,
   action: p.version && p.version.sha !== p.doc.sha ? 'restore' : 'unchanged',
   reason: !p.version ? 'no_version' : p.version.sha === p.doc.sha ? 'same_text' : null,

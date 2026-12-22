@@ -113,6 +113,9 @@ describe('the registry', () => {
       'specs.skills.updateFromLibrary': 'specs.skills_library',
       'specs.skills.mergeLibrary': 'specs.skills_library',
       // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
+      'specs.contracts.create': 'specs.contracts',
+      'specs.contracts.update': 'specs.contracts',
+      'specs.contracts.replace': 'specs.contracts',
       'specs.automations.create': 'specs.automations',
       'specs.automations.enable': 'specs.automations',
       'specs.automations.runNow': 'specs.automations',

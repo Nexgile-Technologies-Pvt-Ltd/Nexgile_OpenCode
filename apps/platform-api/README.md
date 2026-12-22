@@ -2534,6 +2534,32 @@ everything changed, failures, pressing twice, scopes, each cleaning job, deletes
 zip's sums, rights), `compare-export.test.ts` (paths, sums and lists), `test/mcp-releases.integration.ts`, and the web
 app's `specs-release.e2e.ts`.
 
+## API contracts
+
+`src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
+[docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
+`0183_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+so co-editing, versions, comments, suggestions, search and mentions are the document's own.
+
+- `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
+  text in as the lines that differ, between two versions.
+- `runner.ts` and `worker.ts` run the checks and comparisons of `@nexgile/spec-model/contracts` on two threads of their
+  own, 10 seconds at most a run, and keep results by the hashes of the texts. `texts.ts` collects the files a contract
+  refers to: those of the project now, those of a version's time, those a frozen release holds, or those of one commit
+  (`repository.ts`). Nothing here asks the network for a reference.
+- `compare.ts` compares a contract with its approved version, a version, a release or the repository's file;
+  `approval.ts` does so for the Approve dialog, and refuses an approval without the reasons the policy asks for.
+- `draft.ts` and `draft-reading.ts` are the agent's side (`propose_contract`): what is proposed must pass the checks,
+  name a criterion for each route and hold no credential. `../../handoff/` gives a cloud run its spec's contracts as
+  files, and `../../drift/contracts.ts` compares them with a pull request's.
+
+Audit and activity: `specs.contract.created`, `.updated`, `.replaced`, `.deleted` (ids, sizes and field names; never a
+file name or text). Log lines: `specs.contracts.stopped`, `specs.contracts.unavailable`, `drift.contracts_unread`,
+`handoff.contracts_unread`. A stopped run counts in `specs_checks_runs_stopped_total`.
+
+Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contracts-agent.integration.ts` and
+`contracts-repo.integration.ts` (PostgreSQL), and the engine's own in `packages/spec-model/src/contracts/__tests__/`.
+
 ## Repository sync
 
 `src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the

@@ -124,6 +124,8 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                 </div>
                 {/* the steps say what the phase waits for, so "Waiting for approval" is not said twice */}
                 {(step.steps.length === 0 || words.key !== 'specs.approvals.step.current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
+                {/* DSI-1: they are approved with the Design phase */}
+                {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
                 {shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step) && (
                   <div><ShellLink href={hrefOf(step.phase)} className={`${PRIMARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink></div>
                 )}

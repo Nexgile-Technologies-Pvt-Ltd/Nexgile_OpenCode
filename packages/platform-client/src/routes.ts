@@ -42,6 +42,7 @@ import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
+import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
@@ -121,6 +122,7 @@ export const ROUTES = {
   ...SPECS_TERM_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
+  ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,

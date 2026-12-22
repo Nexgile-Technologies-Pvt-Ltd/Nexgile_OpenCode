@@ -76,14 +76,20 @@ export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
 export const SpecTypeSchema = z.enum(['feature', 'bugfix'])
 export const SpecFlowSchema = z.enum(['requirements-first', 'design-first', 'bugfix', 'quick'])
 export const SpecDesignLevelSchema = z.enum(['high-level', 'low-level'])
-/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3; features: DOC-1). */
-export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge', 'feature'])
+/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3; features: DOC-1). `contract`: an API contract of a spec (DSI-1). */
+export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge', 'feature', 'contract'])
 export const SpecDocumentLockSchema = z.enum(['none', 'approved'])
 export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'system'] as const
 export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
 
 /** Largest Markdown of one document, in UTF-8 bytes (SPECS_MAX_DOCUMENT_BYTES may lower it). */
 export const SPEC_DOCUMENT_MAX_BYTES = 524_288
+
+/** Largest text of an API contract (`contract`, DSI-1), in UTF-8 bytes. */
+export const SPEC_CONTRACT_MAX_BYTES = 2_097_152
+
+/** The most characters of a document's own name: a project document's has 64, an API contract's file name (DSI-1) 100. */
+export const SPEC_DOCUMENT_NAME_CHARS = 100
 
 /** Text on one line: no control characters (names, titles; and no bidirectional ones, `nameText`). */
 const ONE_LINE = /^[^\p{Cc}]*$/u
@@ -354,10 +360,11 @@ export const SpecDocument = z.strictObject({
   /** null for a project-level document (product, steering, system design). */
   specId: Id.nullable(),
   kind: SpecDocumentKindSchema,
-  /** The name of a project-level document; null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  /** The name of a project-level document, the file name of an API contract (DSI-1); null for a spec's other documents. */
+  name: z.string().max(100).nullable(),
   title: z.string().max(200),
-  markdown: z.string().max(SPEC_DOCUMENT_MAX_BYTES),
+  /** The text: Markdown, at most 512 KB; an API contract's YAML or JSON, at most 2 MB. */
+  markdown: z.string().max(SPEC_CONTRACT_MAX_BYTES),
   markdownSha256: z.string().regex(/^[0-9a-f]{64}$/).max(64),
   sizeBytes: z.number().int().min(0),
   revision: z.number().int().min(1),

@@ -79,6 +79,7 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
+import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { changedPlaces, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -100,6 +101,7 @@ import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
+import { draftRefusal, knownRequirements, readContractDraft } from '../../src/specs/contracts/draft-reading.ts'
 import { QUOTE_PROBLEMS, type NamedSource, type RefusedSource } from '../../src/specs/requirement-sources.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
@@ -145,6 +147,8 @@ export interface SkillChatSwitches {
   itemChanges: boolean
   /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
   wireframes?: boolean
+  /** DSI-1: `specs.contracts`, `propose_contract`. */
+  contracts?: boolean
   /** DSI-4: `specs.terms`, `list_terms`, `propose_terms` and the terms in the prompt. */
   terms?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
@@ -159,7 +163,7 @@ export interface SkillChatSwitches {
   security?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, terms: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -349,7 +353,7 @@ export interface SkillToolCall {
 export interface SkillProposal {
   /** `p1`, `p2`, … in the answer. */
   id: string
-  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | FeedbackWriteTool
+  tool: 'propose_document' | 'propose_work_items' | 'propose_rename' | 'propose_move' | 'propose_delete' | 'propose_test_cases' | 'propose_work_item_changes' | 'propose_contract' | FeedbackWriteTool
   input: Record<string, unknown>
   turn: number
 }
@@ -749,6 +753,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       testCases: switches.tools && switches.writes && switches.testCases,
       itemChanges: switches.tools && switches.writes && switches.itemChanges,
       wireframes: switches.tools && switches.writes && switches.wireframes !== false,
+      contracts: switches.tools && switches.writes && switches.contracts !== false,
       terms: switches.tools && switches.terms !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
@@ -1586,6 +1591,19 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         requireRulesRead(turn, 'tests.write')
         return propose(turn, 'propose_test_cases', input, 'test_cases')
       }
+      case 'propose_contract': {
+        // DSI-1's checks of a drafted contract (mcp/tools/propose-contract.ts); a fixture has no file of a repository
+        const doc = docs().find((d) => d.spec && (d.spec.slug === str('spec') || d.spec.id === str('spec')) && (d.kind === 'requirements' || d.kind === 'bugfix'))
+        if (!doc) throw new Refusal('not_found', `The spec ${str('spec')} was not found in the project of this chat, or you cannot open it.`)
+        if (!may('document.edit')) throw new Refusal('forbidden', "The person's role in this project does not allow them to add API contracts, so you cannot propose one. Describe the routes in your answer instead.")
+        const text = str('text')
+        if (text === undefined) throw new Refusal('not_found', 'path: the fixture has no such file.')
+        const known = knownRequirements(criterionIdsOf(doc.markdown, doc.kind === 'bugfix' ? 'bugfix' : 'requirements'))
+        const draft = readContractDraft({ path: contractPath(doc.spec!.slug, str('name')!), text, others: [] })
+        const refused = draftRefusal(draft, known)
+        if (refused) throw new Refusal(refused.code, refused.message)
+        return { ...(propose(turn, 'propose_contract', input, 'contract') as object), routes: draft.routes.map((r) => ({ route: r.id, requirements: r.requirements })), routeCount: draft.routeCount }
+      }
       case 'get_code_coverage': {
         // BRN-2.1's tool: the fixture's repository at FIXTURE_COMMIT, counted as coverage.ts counts it (`coverageOf`)
         // over its files, covered by the code links of the project's documents (those made from proposals too)
@@ -2218,6 +2236,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.testCases || t !== 'propose_test_cases') &&
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
+      (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

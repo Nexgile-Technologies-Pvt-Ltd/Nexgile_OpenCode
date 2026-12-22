@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { createWorkflowState } from '@nexgile/spec-model'
+import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import { exportFiles } from '../export.ts'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
 import { buildPlan, listRepository, type PlanTargets } from '../import.ts'
@@ -137,5 +138,14 @@ describe('in the layout and the plan', () => {
     expect(listing('sources.json', SOURCES_FILE_MAX_BYTES)).toEqual([])
     expect(listing('sources.json', SOURCES_FILE_MAX_BYTES + 1)).toEqual(['too_large'])
     expect(listing('requirements.md', 600 * 1024)).toEqual(['too_large'])
+  })
+
+  test('DSI-1: an API contract of that name is a contract: its own size, its own kind, and an export may write it', () => {
+    const listing = (size: number) => listRepository([blob('.nexgile/specs/login/api/sources.json', 'x', size)], ROOTS).refused.map((f) => [f.reason, f.kind])
+    expect(listing(MAX_CONTRACT_BYTES)).toEqual([])
+    expect(listing(MAX_CONTRACT_BYTES + 1)).toEqual([['too_large', 'contract']])
+    const contract = '{"openapi":"3.1.0","info":{"title":"Sources","version":"1"},"paths":{}}'
+    expect(plan({ 'api/sources.json': contract, 'sources.json': JSON_TEXT }, { specs: new Map([['login', here()]]) }).map(([status, , kind]) => [status, kind])).toEqual([['new', 'contract'], ['unchanged', 'sources']])
+    expect(exportPathAllowed('.nexgile/specs/login/api/sources.json', ROOTS)).toBe(true)
   })
 })

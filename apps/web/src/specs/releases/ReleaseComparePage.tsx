@@ -144,7 +144,7 @@ function DocumentCompare({ org, projectKey, releaseId, to, documentId, client, n
           <SecondaryButton onClick={onBack}>{t('specs.releases.compare.back')}</SecondaryButton>
         </div>
       )}
-      {compare.status === 'ready' && <CompareBody compare={compare.value} onBack={onBack} names={names} backLabel={t('specs.releases.compare.back')} />}
+      {compare.status === 'ready' && <CompareBody compare={compare.value} onBack={onBack} initialMode={change?.kind === 'contract' ? 'lines' : undefined} names={names} backLabel={t('specs.releases.compare.back')} />}
     </div>
   )
 }

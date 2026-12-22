@@ -715,3 +715,75 @@ describe('each call is checked as the server checks it', () => {
     expect([endless.endedBy, endless.calls.length]).toEqual(['steps', 3])
   })
 })
+
+/** DSI-1: an API contract drafted from the requirements of a spec. */
+describe('propose_contract', () => {
+  const SIX = [
+    ['See my orders', ['WHEN a customer asks for their orders THEN the shop SHALL list them, newest first.', 'IF there are more than 50 THEN the shop SHALL list 50 and say how to get the next ones.'], 'GET /orders'],
+    ['Read an order', ['WHEN a customer opens one of their orders THEN the shop SHALL show it.', "IF the order is another customer's THEN the shop SHALL answer that it is not there."], 'GET /orders/{id}'],
+    ['Place an order', ['WHEN a customer sends a basket THEN the shop SHALL make an order of it.'], 'POST /orders'],
+    ['Cancel an order', ['WHEN a customer cancels an order that is not sent THEN the shop SHALL cancel it.'], 'DELETE /orders/{id}'],
+    ['Change the address', ['WHEN a customer gives another address before the order is sent THEN the shop SHALL use it.'], 'PUT /orders/{id}/address'],
+    ['Get an invoice', ['WHEN a customer asks for the invoice of an order THEN the shop SHALL give it as a PDF.'], 'GET /orders/{id}/invoice'],
+  ] as const
+  const markdown = `# Requirements Document: Orders\n\n## Introduction\n\nA shop takes orders over an API.\n\n## Requirements\n\n${SIX.map(([title, criteria], i) => `### Requirement ${i + 1}: ${title}\n\n**User Story:** As a customer, I want this, so that I can shop.\n\n#### Acceptance Criteria\n\n${criteria.map((c, n) => `${n + 1}. ${c}`).join('\n')}\n`).join('\n')}`
+  const orders: SkillFixture = { ...brownfield, documents: brownfield.documents.map((d) => (d.id === requirements.id ? { ...d, markdown } : d)) }
+  const CRITERIA = SIX.flatMap(([, criteria], i) => criteria.map((_, n) => `${i + 1}.${n + 1}`))
+
+  /** The contract with a route for each requirement, `ids` naming the criteria of each. */
+  const contract = (ids: (route: string, i: number) => string[], schema = '#/components/schemas/Order') => {
+    const paths = new Map<string, string[]>()
+    for (const [i, [, , route]] of SIX.entries()) {
+      const [method, path] = route.split(' ') as [string, string]
+      const named = ids(route, i)
+      paths.set(path, [...(paths.get(path) ?? []), `    ${method.toLowerCase()}:\n${named.length > 0 ? `      x-requirements: [${named.map((id) => `"${id}"`).join(', ')}]\n` : ''}      responses:\n        "200":\n          description: Done\n          content:\n            application/json:\n              schema: { $ref: "${schema}" }\n`])
+    }
+    const parameters = '    parameters:\n      - { name: id, in: path, required: true, schema: { type: string } }\n'
+    return `openapi: 3.1.0\ninfo: { title: Orders, version: 1.0.0 }\npaths:\n${[...paths].map(([path, routes]) => `  ${path}:\n${path.includes('{id}') ? parameters : ''}${routes.join('')}`).join('')}components:\n  schemas:\n    Order: { type: object, required: [id], properties: { id: { type: string } } }\n`
+  }
+  const right = contract((_, i) => CRITERIA.filter((id) => id.startsWith(`${i + 1}.`)))
+  const propose = (text: string, name = 'orders.openapi.yaml') => call('propose_contract', { spec: requirements.spec!.slug, name, text, summary: 'The API of the six requirements' })
+
+  test('drafts one from six requirements: every route names criteria the spec has, every criterion has a route, and nothing is added', async () => {
+    const chat = startSkillChat({ fixture: orders })
+    const turn = await chat.ask('Draft the API contract of this spec from its requirements', oneAnswer(call('read_spec_document', { document: requirements.id }), propose(right)))
+    expect(turn.prompt).toContain('- propose_contract: ')
+    expect(turn.calls.map((c) => c.code)).toEqual([null, null])
+    expect((turn.calls[0]!.result as { markdown: string }).markdown).toBe(markdown)
+    expect(turn.proposals.map((p) => [p.tool, p.input.name])).toEqual([['propose_contract', 'orders.openapi.yaml']])
+    const { routes, routeCount } = turn.calls[1]!.result as { routes: Array<{ route: string; requirements: string[] }>; routeCount: number }
+    expect(routeCount).toBe(6)
+    expect(routes.map((r) => r.route).sort()).toEqual(SIX.map(([, , route]) => route as string).sort())
+    for (const r of routes) expect({ route: r.route, named: r.requirements.length > 0, unknown: r.requirements.filter((id) => !CRITERIA.includes(id)) }).toEqual({ route: r.route, named: true, unknown: [] })
+    expect(routes.flatMap((r) => r.requirements).sort()).toEqual(CRITERIA)
+    // a proposal: the spec's documents are what they were
+    expect(turn.suggestions).toEqual([])
+    expect(chat.store.documents).toEqual([])
+  })
+
+  test('a draft with an error, a route of no requirement or an invented one is told what is wrong, and the corrected one is taken', async () => {
+    const turn = await startSkillChat({ fixture: orders }).ask(
+      'Draft the API contract',
+      oneAnswer(
+        propose(contract((_, i) => CRITERIA.filter((id) => id.startsWith(`${i + 1}.`)), '#/components/schemas/Orders')),
+        propose(contract((route, i) => (route === 'GET /orders/{id}/invoice' ? [] : [`${i + 1}.1`]))),
+        propose(contract((_, i) => [`${i + 1}.3`])),
+        propose(right),
+      ),
+    )
+    expect(turn.calls.map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', 'invalid_input', null])
+    expect(turn.calls[0]!.message).toMatch(/^text: the file has \d+ errors; correct them and propose it again\. line \d+: /)
+    expect(turn.calls[1]!.message).toBe('x-requirements: these routes name no acceptance criterion: GET /orders/{id}/invoice. Give each route the ids of the criteria it is for, and leave out a route no requirement asks for.')
+    expect(turn.calls[2]!.message).toStartWith('x-requirements: the spec has no such acceptance criterion: ')
+    expect(turn.proposals).toHaveLength(1)
+  })
+
+  test('is not offered with its switch, or the writes, off, and refused to a person who may not edit', async () => {
+    for (const switches of [{ contracts: false }, { writes: false }, { tools: false }]) {
+      const turn = await startSkillChat({ fixture: orders, switches }).ask('Draft it', oneAnswer(propose(right)))
+      expect(turn.calls.map((c) => c.code)).toEqual(['not_offered'])
+      expect(turn.prompt).not.toContain('propose_contract')
+    }
+    for (const role of ['viewer', 'commenter'] as const) expect((await startSkillChat({ fixture: orders, role }).ask('Draft it', oneAnswer(propose(right)))).calls.map((c) => c.code)).toEqual(['forbidden'])
+  })
+})

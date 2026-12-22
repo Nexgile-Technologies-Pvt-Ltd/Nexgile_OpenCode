@@ -163,6 +163,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
 
 function DocumentList({ contents, documentId, path }: { contents: ReleaseContents; documentId: string | null; path(id: string): string }) {
   const { t } = useTranslation()
+  const nameInSpec = useNameInSpec()
   const [filter, setFilter] = useState('')
   const groups = useMemo(() => documentGroups(contents.documents, contents.specs), [contents.documents, contents.specs])
   const shown = filterGroups(groups, filter)
@@ -186,7 +187,7 @@ function DocumentList({ contents, documentId, path }: { contents: ReleaseContent
               {g.documents.map(({ document: d, depth }) => (
                 <li key={d.documentId} ref={d.documentId === documentId ? current : undefined} style={{ paddingInlineStart: `${Math.min(depth, 8) * 0.75}rem` }}>
                   <ShellLink href={path(d.documentId)} aria-current={d.documentId === documentId ? 'page' : undefined} className={`flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-label-sm focus-visible:ring-inset ${d.documentId === documentId ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-fill-hover'}`} data-release-document={d.documentId}>
-                    <span className="min-w-0 wrap-anywhere">{d.spec ? t(DOCUMENT_KIND_KEYS[d.kind]) : d.title}</span>
+                    <span className="min-w-0 wrap-anywhere">{nameInSpec(d) ?? d.title}</span>
                     {d.approved && <span className="shrink-0 text-foreground/70">{t('specs.releases.view.approved')}</span>}
                   </ShellLink>
                 </li>
@@ -212,6 +213,7 @@ function Documents({ org, project, releaseId, documentId, client, contents, sett
 
 function OpenDocument({ org, project, releaseId, documentId, client, contents, settled }: PageProps & { documentId: string; contents: ReleaseContents; settled: RefObject<boolean> }) {
   const { t } = useTranslation()
+  const documentName = useDocumentName()
   const [text, retry] = useLoaded(`${releaseId}:${documentId}`, () => client.call('specs.releases.document', { params: { orgId: org.orgId, releaseId, documentId } }))
   const [elsewhere, setElsewhere] = useState<Extract<FrozenLink, { kind: 'elsewhere' }> | null>(null)
   const notice = useRef<HTMLDivElement>(null)
@@ -235,13 +237,13 @@ function OpenDocument({ org, project, releaseId, documentId, client, contents, s
   }
 
   if (!held || !place) return <p role="status" className="text-label-sm" data-release-document-missing="">{t('specs.releases.view.documentNotHeld')}</p>
-  const title = held.spec ? `${held.spec.title}: ${t(DOCUMENT_KIND_KEYS[held.kind])}` : held.title
+  const title = documentName(held)
   return (
     <article className="flex min-w-0 flex-col gap-3" data-release-open-document={documentId}>
       <div className="flex min-w-0 flex-col gap-1">
         <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight wrap-anywhere outline-none">{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-          {!held.spec && <span>{t(DOCUMENT_KIND_KEYS[held.kind])}</span>}
+          {(!held.spec || held.kind === 'contract') && <span>{t(DOCUMENT_KIND_KEYS[held.kind])}</span>}
           {held.approved && <ApprovedMark approved />}
           <code className="min-w-0 font-mono wrap-anywhere">{held.path}</code>
         </div>
@@ -318,8 +320,16 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
   )
 }
 
-/** A document's name as the comparison and the lists say it: its spec with its kind, or its own title. */
-export function useDocumentName(): (d: { kind: ReleaseDocument['kind']; title: string; spec: { title: string } | null }) => string {
+type Named = { kind: ReleaseDocument['kind']; title: string; spec: { title: string } | null }
+
+/** What a document of a spec is called beside its spec: its kind, or an API contract's file name (a spec can have several); null for another document. */
+export function useNameInSpec(): (d: Named) => string | null {
   const { t } = useTranslation()
-  return (d) => (d.spec ? `${d.spec.title}: ${t(DOCUMENT_KIND_KEYS[d.kind])}` : d.title)
+  return (d) => (d.spec === null ? null : d.kind === 'contract' ? d.title : t(DOCUMENT_KIND_KEYS[d.kind]))
+}
+
+/** A document's name as the comparison and the lists say it: its spec with its kind, or its own title. */
+export function useDocumentName(): (d: Named) => string {
+  const nameInSpec = useNameInSpec()
+  return (d) => (d.spec ? `${d.spec.title}: ${nameInSpec(d)}` : d.title)
 }

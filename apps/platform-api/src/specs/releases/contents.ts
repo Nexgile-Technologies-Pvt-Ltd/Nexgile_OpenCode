@@ -9,7 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ReleaseApproval, ReleaseContents, ReleaseDocument, ReleaseDocumentText, ReleaseOpenPoint, ReleaseSpec, ReleaseStates, ReleaseStateSection, ReleaseTestCase, ReleaseWorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
+import { CONTRACTS_FOLDER, projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
 import { readRelease, type ReleaseRow } from './store.ts'
 
 export type FrozenRow = ReleaseRow & { frozenAt: Date }
@@ -61,13 +61,13 @@ export async function heldDocuments(tx: OrgTx, releaseId: string, only?: string)
     from spec_release_documents d join spec_document_versions v on v.org_id = d.org_id and v.id = d.version_id
     where d.org_id = ${tx.orgId} and d.release_id = ${releaseId} and (${only ?? null}::uuid is null or d.document_id = ${only ?? null}::uuid)
     order by d.spec_id is null, d.spec_slug collate "C",
-             array_position(array['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'feature', 'skill'], d.kind),
+             array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract', 'product', 'steering', 'system_design', 'feature', 'skill'], d.kind),
              d.position collate "C" nulls last, d.name collate "C", d.document_id`
 }
 
 /** The file of a held document in the repository's layout, with the names and folders of the freeze. */
 export function heldPath(roots: { specsRoot: string; steeringRoot: string }, d: Pick<HeldDocument, 'kind' | 'name' | 'exportPath' | 'specSlug'>): string {
-  if (d.specSlug !== null) return specFilePath(roots, d.specSlug, `${d.kind}.md`)
+  if (d.specSlug !== null) return specFilePath(roots, d.specSlug, d.kind === 'contract' ? `${CONTRACTS_FOLDER}/${d.name}` : `${d.kind}.md`)
   return projectDocumentPath(roots, d) ?? `${roots.steeringRoot}/${d.name}.md`
 }
 

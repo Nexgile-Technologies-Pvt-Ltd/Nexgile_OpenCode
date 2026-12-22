@@ -37,6 +37,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   terms: 'specs.productDocs.checks.source.terms',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',
+  contract: 'specs.contracts.checks.source',
 }
 
 export const SEVERITY_KEYS: Record<SpecCheckSeverity, string> = {
@@ -57,7 +58,9 @@ export function checksGroups(view: ChecksView): ChecksGroup[] {
   return SPEC_CHECK_SOURCES.map((source) => ({ source, findings: all.filter((f) => f.source === source) })).filter((group) => group.findings.length > 0)
 }
 
-function fileName(file: ShownFinding['file']): string {
+function fileName({ file, document }: ShownFinding): string {
+  // DSI-1: an API contract by its own file name
+  if (document) return document
   return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
 }
 
@@ -115,7 +118,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
 
 function FindingRow({ finding, own, onGo }: { finding: ShownFinding; own: boolean; onGo: () => void }) {
   const { t } = useTranslation()
-  const where = own ? t('specs.productDocs.checks.line', { line: finding.line }) : t('specs.productDocs.checks.lineIn', { file: fileName(finding.file), line: finding.line })
+  const where = own ? t('specs.productDocs.checks.line', { line: finding.line }) : t('specs.productDocs.checks.lineIn', { file: fileName(finding), line: finding.line })
   const body = (
     <>
       <span className={`spec-check-badge spec-check-badge-${finding.severity}`}>{t(SEVERITY_KEYS[finding.severity])}</span>{' '}

@@ -106,6 +106,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
+import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
@@ -113,7 +114,7 @@ import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
-import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -164,6 +165,13 @@ export const AGENT_CHAT_LIMITS = {
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
   documentMarkdownChars: 20_000,
+  /**
+   * DSI-1: characters of an API contract the agent drafts; a file taken over from the repository is named, not sent.
+   * And the routes a proposal lists, with the requirements each may name.
+   */
+  contractTextChars: 100_000,
+  contractRoutes: 200,
+  requirementsPerRoute: 20,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
   /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
@@ -273,7 +281,7 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** Where the chip leads: the spec's slug (a spec document), or the project document's name (product, steering or
      * system design). Absent in answers stored before SAG-09 M3. */
     specSlug: z.string().max(100).nullable().optional(),
-    documentName: z.string().max(64).nullable().optional(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable().optional(),
     /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
     documentKind: z.string().max(40),
     title: z.string().max(300),
@@ -391,7 +399,7 @@ export const AgentChatItemChange = z.strictObject({
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback', 'contract'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -435,6 +443,8 @@ export const AgentChatApplied = z.strictObject({
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
   /** FB-3: a merge: how many feedback items and quotes moved. */
   moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
+  /** DSI-1: the API contract a `contract` proposal made, and where its page is. */
+  contract: z.strictObject({ id: Id, specSlug: z.string().max(100), name: z.string().max(CONTRACT_LIMITS.nameChars) }).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -499,6 +509,9 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
   }),
 ])
 export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
+
+/** DSI-1: a route of a contract (`GET /orders/{id}`, `sends orders.created`) and the requirements it is for (`1.2`). */
+const ContractRouteRequirements = z.strictObject({ route: z.string().min(1).max(1000), requirements: z.array(z.string().min(1).max(64)).max(50) })
 
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -637,6 +650,27 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     reason: z.string().max(4000).nullable(),
     applied: AgentChatApplied.nullable(),
   }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * DSI-1: an API contract for a spec, drafted from its requirements (`text`) or taken over from an API file of a
+     * connected repository (`repository`; **Create** reads the file then, and writes the requirements of `takenOver`
+     * into it). Nothing is added to the spec before the person presses Create.
+     */
+    kind: z.literal('contract'),
+    summary: z.string().max(300),
+    spec: z.strictObject({ id: Id, slug: z.string().max(100), title: z.string().max(300) }),
+    name: z.string().max(CONTRACT_LIMITS.nameChars),
+    format: ContractFormatSchema,
+    text: z.string().max(AGENT_CHAT_LIMITS.contractTextChars * 2).nullable(),
+    repository: z.strictObject({ repositoryId: Id, fullName: z.string().max(512), path: z.string().max(CONTRACT_LIMITS.pathChars) }).nullable(),
+    /** The requirements to write into a file taken over, by route. */
+    takenOver: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes).optional(),
+    /** The file's first routes with the requirements each names, and how many routes it has in all. */
+    routes: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes),
+    routeCount: z.number().int().min(0),
+    applied: AgentChatApplied.nullable(),
+  }),
 ])
 export type AgentChatProposal = z.infer<typeof AgentChatProposal>
 
@@ -724,7 +758,7 @@ export const AgentChatMessageReference = z.discriminatedUnion('kind', [
     /** A spec document's spec, and where its page is; a project document's name (product, steering, system design). */
     specId: Id.nullable(),
     specSlug: z.string().max(100).nullable(),
-    documentName: z.string().max(64).nullable(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
     passage: z.strictObject({ quote: z.string().max(AGENT_CHAT_LIMITS.passageQuoteChars), chars: z.number().int().min(1) }).nullable(),
   }),
   z.strictObject({ kind: z.literal('workItem'), id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }),
@@ -847,7 +881,7 @@ export const AgentChatTurnChange = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   suggestions: z.number().int().min(0),
   comments: z.number().int().min(0),
@@ -1153,7 +1187,7 @@ export const AgentChatChangedDocument = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   /** Approved (SPC-07): a decision there may be refused with `document_locked`. */
   locked: z.boolean(),

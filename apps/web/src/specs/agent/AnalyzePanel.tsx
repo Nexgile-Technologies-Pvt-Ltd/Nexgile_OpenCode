@@ -12,10 +12,10 @@ import { useEffect, useId, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, PlatformClient } from '@nexgile/platform-client'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
-import { TextSelection } from '@tiptap/pm/state'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { placeFindings } from '../checks/placement'
+import { revealRange } from '../editor/reveal'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { analyzeActionShown, analyzeSummary, findingGroups, findingLine, GROUP_KEYS, hasPlace, isAnalyzeReport, SEVERITY_KEYS, type ShownFinding } from './checks-model'
@@ -158,10 +158,7 @@ export function revealFinding(editor: SpecDocumentContext['editor'], finding: Sh
   const probe = { code: 'ANALYZE', source: 'analysis', severity: finding.severity, file: kind, line: line + 1, message: finding.message } as SpecCheckFinding
   const placed = placeFindings([probe], { doc: state.doc, ...serialized })[0]
   if (!placed || placed.from === null || placed.to === null) return false
-  const from = Math.max(0, Math.min(placed.from, state.doc.content.size))
-  const to = Math.max(from, Math.min(placed.to, state.doc.content.size))
-  editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))).scrollIntoView())
-  editor.view.focus()
+  revealRange(editor, { from: placed.from, to: placed.to })
   return true
 }
 

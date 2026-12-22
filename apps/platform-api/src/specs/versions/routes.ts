@@ -13,7 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specResource, traceProject, WRITES } from '../http.ts'
 import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
-import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionFileName, versionResource, type VersionsEnv } from './store.ts'
+import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionContractName, versionFileName, versionResource, type VersionsEnv } from './store.ts'
 
 type R = typeof SPECS_VERSIONS_ROUTES
 
@@ -76,10 +76,18 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const version = await deps.db.withOrg(params.orgId, (tx) => readVersionText(tx, params.versionId), { userId: actorOf(ctx).userId, name: 'specs.versions.download' })
-        if (!version) throw new ApiError('not_found')
+        const read = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const version = await readVersionText(tx, params.versionId)
+            return version ? { version, contractName: version.documentKind === 'contract' ? await versionContractName(tx, version.documentId) : null } : null
+          },
+          { userId: actorOf(ctx).userId, name: 'specs.versions.download' },
+        )
+        if (!read) throw new ApiError('not_found')
+        const { version, contractName } = read
         traceProject(ctx, version.projectId)
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${versionFileName(version)}"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${versionFileName(version, contractName)}"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         return { body: version.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }

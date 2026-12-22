@@ -291,7 +291,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
         />
         <p id={`${id}-name-hint`} className={`text-label-sm ${nameTooLong ? 'text-destructive' : 'text-foreground/70'}`}>{t('specs.approvals.templates.nameHint', { max: APPROVAL_TEMPLATE_LIMITS.nameChars })}</p>
       </div>
-      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
+      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

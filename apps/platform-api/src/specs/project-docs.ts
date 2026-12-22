@@ -98,6 +98,11 @@ export function registerExportedDocumentCheck(check: ExportedDocumentCheck): () 
   }
 }
 
+/** Whether the document has been exported to a repository: its name is then its file name there and stays (also a contract's, DSI-1). */
+export async function documentWasExported(tx: OrgTx, documentId: string): Promise<boolean> {
+  return exportedCheck !== null && (await exportedCheck(tx, documentId))
+}
+
 // ---- summaries ----
 
 /** `inclusion:` of front matter too large to parse here (the summary marks it complex). */
@@ -479,7 +484,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const design = doc.kind === 'system_design'
   if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
-  const exported = async () => exportedCheck !== null && (await exportedCheck(tx, documentId))
+  const exported = () => documentWasExported(tx, documentId)
   const fields: Array<'name' | 'title' | 'scope' | 'category' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
     if (await exported()) throw new ApiError('name_locked')

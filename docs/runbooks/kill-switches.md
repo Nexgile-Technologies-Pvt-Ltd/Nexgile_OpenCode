@@ -610,6 +610,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
   organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
+### specs.contracts
+
+- **When**: API contracts (DSI-1) misbehave: a large OpenAPI file slows the service or the checks' threads
+  (`specs.contracts.stopped` in the log, the `SpecsChecksStopped` alert), or a comparison calls harmless changes
+  breaking.
+- **What people see**: **+ API contract**, **Rename** and **Replace with a file** are gone from a spec, their routes answer
+  `feature_disabled`, the agent neither drafts a contract nor takes one over from the repository, and a cloud run
+  gets no contract files in its checkout. **Keeps
+  working**: reading and editing the contracts that exist, their checks and comparisons, comments, versions, export,
+  import, deleting one, and the approval of the Design phase with them.
+- **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
+  then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
+
 ### specs.document_files
 
 - **When**: Word files and PDFs (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or

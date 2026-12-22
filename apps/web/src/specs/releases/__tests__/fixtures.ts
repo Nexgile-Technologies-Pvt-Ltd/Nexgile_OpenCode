@@ -39,6 +39,7 @@ const checkout = { id: uid(50), slug: 'checkout', title: 'Checkout', type: 'feat
 export const documents: ReleaseDocument[] = [
   held(10, { kind: 'requirements', name: null, title: 'Requirements', path: '.nexgile/specs/checkout/requirements.md', spec: checkout, approved: true }),
   held(11, { kind: 'design', name: null, title: 'Design', path: '.nexgile/specs/checkout/design.md', spec: checkout }),
+  held(16, { kind: 'contract', name: 'orders.yaml', title: 'orders.yaml', path: '.nexgile/specs/checkout/api/orders.yaml', spec: checkout }),
   held(12, { kind: 'steering', name: 'tech', title: 'Tech stack', path: '.nexgile/steering/tech.md' }),
   held(13, { kind: 'skill', name: 'plan', title: 'Plan', path: '.nexgile/skills/plan/SKILL.md' }),
   held(14, { kind: 'feature', name: 'payments', title: 'Payments', path: '.nexgile/features/payments.md' }),

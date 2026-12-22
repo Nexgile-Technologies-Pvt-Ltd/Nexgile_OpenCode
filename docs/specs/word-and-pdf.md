@@ -14,7 +14,8 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 | The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter |
 
 Everyone who may read the documents can make a file, also of a document that is only shared with them (without the
-approvals of its spec). Knowledge notes have no such file. The dialog asks for the type (**Word**, to work on it further,
+approvals of its spec). Knowledge notes have no such file, and an
+[API contract](api-contracts.md) downloads as the YAML or JSON file it is. The dialog asks for the type (**Word**, to work on it further,
 or **PDF**, to read, print or keep) and what to put in beside the text. Nothing is ticked at first: the file holds the
 accepted text and nothing else.
 

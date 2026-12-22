@@ -17,7 +17,12 @@ export function alsoReopened(steps: readonly StepView[], step: StepView): string
   return steps.filter((s) => s.number > step.number && s.state === 'approved').map((s) => s.file)
 }
 
-export function ReopenDialog({ target, step, also, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; also: readonly string[]; onClose(): void; onDone(): void }) {
+/** The API contracts a reopen of `step` makes editable again (DSI-1): those of the Design phase, when it reopens. */
+export function contractsReopened(steps: readonly StepView[], step: StepView): number {
+  return steps.filter((s) => s.number === step.number || (s.number > step.number && s.state === 'approved')).reduce((n, s) => n + s.contracts.length, 0)
+}
+
+export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; also: readonly string[]; contracts?: number; onClose(): void; onDone(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [reason, setReason] = useState('')
@@ -60,6 +65,7 @@ export function ReopenDialog({ target, step, also, onClose, onDone }: { target: 
       description={
         <>
           <p>{also.length > 0 ? t('specs.approvals.reopen.cascade', { file: step.file, files: also.join(', ') }) : t('specs.approvals.reopen.single', { file: step.file })}</p>
+          {contracts > 0 && <p data-reopen-contracts={contracts}>{t('specs.contracts.approval.reopened', { count: contracts })}</p>}
           <p className="text-foreground/70">{t('specs.approvals.reopen.told')}</p>
         </>
       }

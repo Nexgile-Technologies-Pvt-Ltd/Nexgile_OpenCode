@@ -18,7 +18,7 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { parseCommentInline, type CommentInline } from '../../comments/markdown'
-import { knowledgePath, projectDocPath, specPath, SPEC_DOCUMENT_KINDS, workItemPath } from '../../paths'
+import { knowledgePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
@@ -200,7 +200,8 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   // AGT-1: a work item of the chat's project
   if (c.kind === 'item') return workItemPath(place.orgSlug, place.projectKey, c.key)
   const hash = c.blockId ? `#${encodeURIComponent(c.blockId)}` : ''
-  if (c.specSlug && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(c.documentKind)) return `${specPath(place.orgSlug, place.projectKey, c.specSlug, c.documentKind as SpecDocKind)}${hash}`
+  const ofSpec = c.specSlug ? specPartPath(place.orgSlug, place.projectKey, c.specSlug, { kind: c.documentKind, documentId: c.documentId }) : null
+  if (ofSpec) return `${ofSpec}${hash}`
   if (c.documentName) return `${projectDocPath(place.orgSlug, place.projectKey, c.documentName)}${hash}`
   return null
 }

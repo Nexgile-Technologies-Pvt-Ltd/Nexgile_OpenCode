@@ -33,6 +33,12 @@
  *   the phase back (`sendBackPhaseOf`): the reason is a comment on the document. A phase without steps is one step of
  *   the policy's own roles, people and number, and behaves as before SGN-1.
  *
+ * - DSI-1: a spec's API contracts belong to its Design phase (`contracts/approval.ts`). Approving it compares each with
+ *   its last approved version, writes an `approval` version of each beside the document's, and stores the breaking
+ *   changes and the reasons given with the approval; a contract at another revision than the one compared is 409
+ *   `stale_revision`. The approved phase locks them (`approved_version_id` is what the next approval compares with),
+ *   reopening it unlocks them. With steps, a contract that changed, came or went since an approval is a changed text.
+ *
  * Activity and audit: `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested|sent_back` and
  * `specs.approval_policy.changed`, with ids, phases, codes and counts; never a note or a reason.
  */
@@ -43,9 +49,11 @@ import {
   ApprovalStepRules as ApprovalStepRulesSchema,
   DEFAULT_APPROVAL_POLICY,
   SPECS_APPROVE_SCOPE,
+  type ApproveContract,
   type ApprovalCandidates,
   type ApprovalPolicy,
   type ApprovalPolicyResult,
+  type ApprovedContract,
   type ApproverRole,
   type ApprovalStepRules,
   type PhaseApprovalRule,
@@ -76,6 +84,7 @@ import {
   type GivenApproval,
 } from '@nexgile/spec-model/approval-steps'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
@@ -111,6 +120,8 @@ import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandler
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
+import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
+import type { ContractsEnv } from './contracts/compare.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { rehearsalState } from './rehearsals.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -145,6 +156,8 @@ export interface ApprovalsEnv {
   notifier?: SpecsNotifier
   /** SPC-01's check (the app's authorizer); PLT-04's default registry when absent. */
   check?: SpecsCheck
+  /** DSI-1: counts a comparison of an API contract that was stopped. */
+  contractStopped?: ContractsEnv['stopped']
   /** OPS-16's switches; every one is on without it (tests). */
   flagEnabled?: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
 }
@@ -167,6 +180,7 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
     logger: deps.logger,
     notifier: createSpecsNotifier(deps.notifier),
     check: specsCheckOf(deps),
+    contractStopped: m.specsChecksStopped,
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   }
 }
@@ -312,16 +326,33 @@ interface ApprovalRow {
   withdrawReason: WithdrawReason | null
   stepId: string
   stepName: string | null
-  /** The phase's document is not the text the approval was given for (compared by hash). */
+  /** DSI-1: `{ items }`, on an approval of the Design phase of a spec with API contracts. */
+  contracts: { items: ApprovedContract[] } | null
+  /** The phase's document, or an API contract of its Design phase, is not the text the approval was given for (by hash). */
   textChanged: boolean
 }
+
+/** DSI-1: whether the spec's API contracts are not the texts approval `a` was given for: one changed, came or went. */
+const contractsChanged = (tx: OrgTx) => tx.fragment`(
+  exists (
+    select 1 from spec_documents c
+    where c.org_id = a.org_id and c.spec_id = a.spec_id and c.kind = 'contract' and c.deleted_at is null and not exists (
+      select 1 from jsonb_array_elements(coalesce(a.contracts->'items', '[]'::jsonb)) i
+      join spec_document_versions cv on cv.org_id = a.org_id and cv.id = (i->>'versionId')::uuid
+      where cv.document_id = c.id and cv.markdown_sha256 is not distinct from c.markdown_sha256))
+  or exists (
+    select 1 from jsonb_array_elements(coalesce(a.contracts->'items', '[]'::jsonb)) i
+    where not exists (
+      select 1 from spec_documents c
+      where c.org_id = a.org_id and c.id = (i->>'documentId')::uuid and c.spec_id = a.spec_id and c.kind = 'contract' and c.deleted_at is null)))`
 
 const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
   a.step_id as "stepId", a.step_name as "stepName",
   coalesce((select v.markdown_sha256 is distinct from d.markdown_sha256 from spec_document_versions v
-    join spec_documents d on d.org_id = v.org_id and d.id = v.document_id where v.id = a.version_id and v.org_id = a.org_id), false) as "textChanged",
+    join spec_documents d on d.org_id = v.org_id and d.id = v.document_id where v.id = a.version_id and v.org_id = a.org_id), false)
+    or (a.phase = 'design' and ${contractsChanged(tx)}) as "textChanged",
   a.id, a.phase, a.user_id::text as "userId", u.display_name as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
-  a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason"`
+  a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason", a.contracts`
 
 async function openApprovals(tx: OrgTx, specId: string, phase?: SpecPhase): Promise<ApprovalRow[]> {
   return tx.named('specs.approvals.open')<ApprovalRow>`
@@ -346,6 +377,7 @@ export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}):
     withdrawnAt: iso(a.withdrawnAt),
     withdrawnBy: a.withdrawnBy,
     withdrawReason: a.withdrawReason,
+    ...(a.contracts ? { contracts: a.contracts.items } : {}),
     // a phase without steps answers as before SGN-1
     ...(a.stepId !== DEFAULT_STEP_ID && a.stepName ? { step: { id: a.stepId, name: a.stepName } } : {}),
     ...(opts.outdated ? { outdated: true as const } : {}),
@@ -436,6 +468,23 @@ export interface ApproveInput {
   note?: string | undefined
   /** SGN-1: the step to approve in, for someone who belongs to more than one open step. */
   stepId?: string | undefined
+  /** DSI-1: the API contracts as the person looked at them. */
+  contracts?: readonly ApproveContract[] | undefined
+}
+
+/** The `approval` versions of the spec's API contracts, by contract (empty for another phase or a spec without one). */
+type ContractVersions = ReadonlyMap<string, { versionId: string; revision: number; name: string }>
+
+/** Writes an `approval` version of every API contract of the spec (their rows locked), for its Design phase. */
+async function writeContractVersions(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, phase: SpecPhase, after: DocumentMaterialized[]): Promise<ContractVersions> {
+  const out = new Map<string, { versionId: string; revision: number; name: string }>()
+  if (phase !== 'design') return out
+  for (const contract of await lockContracts(tx, specId)) {
+    const version = await writeDocumentVersion(tx, contract.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+    if (version.materialized) after.push(version.materialized)
+    out.set(contract.id, { versionId: version.versionId, revision: version.revision, name: contract.name })
+  }
+  return out
 }
 
 interface Completion {
@@ -449,11 +498,11 @@ interface Completion {
  * `versionId`, live editors told, open review requests closed, the activity recorded and the owner and requesters
  * notified. Approvals of an earlier text, which did not count, are withdrawn (`text_changed`).
  */
-async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, at: Date): Promise<Completion> {
+async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, contracts: ContractVersions, at: Date): Promise<Completion> {
   const now = await standingOf(tx, spec, phase)
   if (!now.progress.complete) return { approved: false, workflow: spec.workflow, count: now.count }
   await withdrawRows(tx, now.given.filter((a) => a.outdated).map((a) => a.id), null, 'text_changed', at)
-  return { approved: true, workflow: await completePhase(env, tx, actor, spec, phase, doc, versionId), count: now.count }
+  return { approved: true, workflow: await completePhase(env, tx, actor, spec, phase, doc, versionId, contracts), count: now.count }
 }
 
 const listed = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? 'An earlier step') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
@@ -505,25 +554,29 @@ async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, p
   }
 }
 
-async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentId: string): Promise<void> {
+/** The pending suggestions and open comments of the documents to approve: the phase's own and, for Design, the API contracts. */
+async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentIds: string): Promise<void> {
   if (policy.blockOnPendingSuggestions) {
     const [{ n }] = (await tx.named('specs.approvals.pending_suggestions')<{ n: number }>`
-      select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`) as [{ n: number }]
+      select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = any(${documentIds}::uuid[]) and status = 'pending'`) as [{ n: number }]
     if (n > 0) throw new ApiError('pending_suggestions', undefined, { details: { count: n } })
   }
   if (policy.blockOnOpenComments) {
     const [{ n }] = (await tx.named('specs.approvals.open_comments')<{ n: number }>`
-      select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'open'`) as [{ n: number }]
+      select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = any(${documentIds}::uuid[]) and status = 'open'`) as [{ n: number }]
     if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
   }
 }
 
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
-async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string): Promise<SpecWorkflowState> {
+async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, contracts: ContractVersions): Promise<SpecWorkflowState> {
   const nowIso = new Date(env.now()).toISOString()
   const workflow = requireCurrent(spec.workflow, phase, nowIso)
   await tx.named('specs.approvals.workflow')`update specs set workflow = ${workflow}::jsonb, updated_at = ${new Date(nowIso)} where id = ${spec.id} and org_id = ${tx.orgId}`
   await tx.named('specs.approvals.lock')`update spec_documents set lock = 'approved', updated_at = ${new Date(nowIso)} where id = ${doc.id} and org_id = ${tx.orgId}`
+  for (const [id, version] of contracts) {
+    await tx.named('specs.approvals.lock_contract')`update spec_documents set lock = 'approved', approved_version_id = ${version.versionId}, updated_at = ${new Date(nowIso)} where id = ${id} and org_id = ${tx.orgId}`
+  }
   await notifyRightsChanged(tx, spec.projectId)
   const requests = await tx.named('specs.approvals.requests_close')<{ requestedBy: string | null }>`
     update spec_review_requests set closed_at = ${new Date(nowIso)}
@@ -556,13 +609,15 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
  * Null when the phase is approved here already, or the spec has no document of it; 409 `not_current_phase` while an
  * earlier phase is not approved here.
  */
-export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specId: string, phase: SpecPhase, actor: SpecsChangeActor): Promise<{ versionId: string; materialized: DocumentMaterialized | null } | null> {
+export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specId: string, phase: SpecPhase, actor: SpecsChangeActor): Promise<{ versionId: string; materialized: DocumentMaterialized[] } | null> {
   const spec = await lockSpec(tx, specId)
   if (isPhaseApproved(spec.workflow, phase)) return null
   requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
   const doc = await phaseDocument(tx, specId, phase, true)
   if (!doc) return null
   const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+  const materialized = version.materialized ? [version.materialized] : []
+  const contracts = await writeContractVersions(env, tx, actor, specId, phase, materialized)
   const approvalId = Bun.randomUUIDv7()
   await tx.named('specs.approvals.insert_imported')`
     insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, created_at)
@@ -581,20 +636,24 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
     data: { specId, phase, approvalId, versionId: version.versionId, count: now.rows.length, required: now.required },
     meta: actor.meta,
   })
-  await completePhase(env, tx, actor, spec, phase, doc, version.versionId)
+  await completePhase(env, tx, actor, spec, phase, doc, version.versionId, contracts)
   env.metrics.approvals.inc({ result: 'imported' })
-  return { versionId: version.versionId, materialized: version.materialized }
+  return { versionId: version.versionId, materialized }
 }
 
 /**
  * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`,
- * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal); 403
+ * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal), and `conflict`
+ * for a breaking change of an API contract without the reason the policy asks for; 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
  */
 export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> {
   const started = performance.now()
-  let ran: { result: SpecPhaseApprovalResult; materialized: Awaited<ReturnType<typeof writeDocumentVersion>>['materialized'] }
+  let ran: SpecPhaseApprovalResult
+  const after: DocumentMaterialized[] = []
   try {
+    // compared before the rows are held: it may take seconds
+    const compared = phase === 'design' ? await contractsForApproval({ db: env.db, logger: env.logger, stopped: env.contractStopped ?? { inc: () => {} } }, orgId, actor.userId, specId) : []
     ran = await env.db.withOrg(
       orgId,
       async (tx) => {
@@ -608,28 +667,32 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
+        const approving = uuidArray([doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])])
         if (!stepped) {
-          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireDecided(tx, spec.approvalPolicy, approving)
           await requireRehearsalHeld(tx, spec, phase)
         }
         // the stored updates are materialized first: the version is the text at the revision compared, and what the
         // earlier approvals are compared with
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+        const versions = await writeContractVersions(env, tx, actor, specId, phase, after)
         const before = stepped ? await standingOf(tx, spec, phase) : null
         const step = before ? await requireTurn(tx, actor, spec, phase, before, await roleOn(tx, actor, spec.projectId), input.stepId) : null
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
         if (stepped) {
-          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireDecided(tx, spec.approvalPolicy, approving)
           await requireRehearsalHeld(tx, spec, phase)
         }
+        if (version.materialized) after.push(version.materialized)
+        const contracts = approvedContracts(compared, versions, input.contracts, spec.approvalPolicy.requireBreakingChangeReasons === true)
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
         // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only)
         const again = (before?.given ?? []).filter((a) => a.outdated && a.userId === actor.userId && (a.stepId === step?.id || !spec.approvalPolicy.allowSamePerson))
         await withdrawRows(tx, again.map((a) => a.id), actor.userId, 'text_changed', at)
         const inserted = await tx.named('specs.approvals.insert')<{ id: string }>`
-          insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, step_id, step_name, created_at)
-          values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, ${actor.source}, ${version.versionId}, ${version.revision}, ${input.note ?? null}, ${step?.id ?? DEFAULT_STEP_ID}, ${step?.name ?? null}, ${at})
+          insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, step_id, step_name, contracts, created_at)
+          values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, ${actor.source}, ${version.versionId}, ${version.revision}, ${input.note ?? null}, ${step?.id ?? DEFAULT_STEP_ID}, ${step?.name ?? null}, ${contracts.length > 0 ? { items: contracts } : null}::jsonb, ${at})
           on conflict do nothing
           returning id`
         if (inserted.length === 0) throw new ApiError('already_approved')
@@ -643,17 +706,23 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           documentId: doc.id,
           eventType: 'approval.changed',
           ...eventActor(actor),
-          data: { specId, phase, approvalId, versionId: version.versionId, count: now.count, required: now.required, ...(step ? { stepId: step.id } : {}) },
+          data: {
+            specId,
+            phase,
+            approvalId,
+            versionId: version.versionId,
+            count: now.count,
+            required: now.required,
+            ...(step ? { stepId: step.id } : {}),
+            ...(contracts.length > 0 ? { contracts: contracts.length, breaking_changes: contracts.reduce((n, c) => n + c.breaking, 0), reasons: contracts.reduce((n, c) => n + c.reasons.length, 0) } : {}),
+          },
           meta: actor.meta,
         })
-        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, at)
+        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, versions, at)
         if (before && !done.approved) await tellOpenedSteps(env, tx, spec, phase, doc.id, actor, before.progress, now, approvalId)
         const [row] = await tx.named('specs.approvals.read')<ApprovalRow>`
           select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id where a.id = ${approvalId} and a.org_id = ${tx.orgId}`
-        return {
-          result: { approval: approvalJson(row as ApprovalRow), phase, count: done.count, required: now.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] },
-          materialized: version.materialized,
-        }
+        return { approval: approvalJson(row as ApprovalRow), phase, count: done.count, required: now.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] }
       },
       { userId: actor.userId, name: 'specs.approvals.approve' },
     )
@@ -661,10 +730,10 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
     if (err instanceof ApiError) throw refused(env, err, specId, phase)
     throw err
   }
-  if (ran.materialized) await runMaterializedHandlers(ran.materialized, env.logger)
-  env.metrics.approvals.inc({ result: ran.result.approved ? 'approved' : 'partial' })
+  for (const event of after) await runMaterializedHandlers(event, env.logger)
+  env.metrics.approvals.inc({ result: ran.approved ? 'approved' : 'partial' })
   env.metrics.duration.observe(undefined, (performance.now() - started) / 1000)
-  return ran.result
+  return ran
 }
 
 /**
@@ -690,12 +759,19 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         const last = open.rows[open.rows.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+        const contracts = await writeContractVersions(env, tx, actor, specId, phase, [])
         if (open.stepped) {
           // the text stored by now decides which approvals count
           open = await standingOf(tx, spec, phase)
           if (!open.progress.complete) throw missing()
-        } else if (version.revision !== Number(last.revision)) throw new ApiError('stale_revision', 'The document changed after the last approval: approve it again.', { details: { revision: version.revision } })
-        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, new Date(env.now()))
+        } else {
+          if (version.revision !== Number(last.revision)) throw new ApiError('stale_revision', 'The document changed after the last approval: approve it again.', { details: { revision: version.revision } })
+          const approved = new Map((last.contracts?.items ?? []).map((c) => [c.documentId, c.revision]))
+          for (const [id, c] of contracts) {
+            if (approved.get(id) !== c.revision) throw new ApiError('stale_revision', `The API contract ${c.name} changed after the last approval: approve the phase again.`, { details: { documentId: id, name: c.name, revision: c.revision } })
+          }
+        }
+        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, contracts, new Date(env.now()))
         return { approval: null, phase, count: done.count, required: open.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] }
       },
       { userId: actor.userId, name: 'specs.approvals.finish' },
@@ -826,7 +902,7 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
   await withdrawRows(tx, open.map((a) => a.id), actor.userId, 'reopened', at)
   const unlocked = await tx.named('specs.approvals.unlock')<{ id: string }>`
     update spec_documents set lock = 'none', updated_at = ${at}
-    where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = any(${phaseArray(affected)}::text[]) and lock = 'approved'
+    where org_id = ${tx.orgId} and spec_id = ${spec.id} and (kind = any(${phaseArray(affected)}::text[]) or (kind = 'contract' and ${affected.includes('design')})) and lock = 'approved'
     returning id`
   if (unlocked.length > 0) await notifyRightsChanged(tx, spec.projectId)
   const reopenId = Bun.randomUUIDv7()
@@ -892,9 +968,11 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
   return async (tx, actor, suggestion) => {
     const [doc] = await tx.named('specs.approvals.suggestion_document')<{ specId: string | null; kind: string }>`
       select spec_id::text as "specId", kind from spec_documents where id = ${suggestion.documentId} and org_id = ${tx.orgId}`
-    if (!doc?.specId || !PHASE.test(doc.kind)) return 'refuse'
+    // DSI-1: an API contract is approved with the Design phase
+    const kind = doc?.kind === 'contract' ? 'design' : doc?.kind
+    if (!doc?.specId || !kind || !PHASE.test(kind)) return 'refuse'
     const spec = await lockSpec(tx, doc.specId)
-    const phase = doc.kind as SpecPhase
+    const phase = kind as SpecPhase
     if (!(await mayReopen(tx, actor, spec, phase))) {
       throw new ApiError('forbidden', 'The document is approved: only people who may reopen its phase can decide suggestions on it.')
     }
@@ -1113,22 +1191,24 @@ export async function tellOutdatedApprovers(env: ApprovalsEnv, e: Pick<DocumentM
     e.orgId,
     async (tx) => {
       const [doc] = await tx.named('specs.approvals.outdated_document')<{ kind: string }>`
-        select d.kind from spec_documents d
+        select case when d.kind = 'contract' then 'design' else d.kind end as kind from spec_documents d
         where d.org_id = ${tx.orgId} and d.id = ${e.documentId} and d.deleted_at is null and exists (
           select 1 from spec_phase_approvals a
-          where a.org_id = d.org_id and a.spec_id = ${specId} and a.phase = d.kind and a.withdrawn_at is null and a.changed_told_at is null and a.step_id <> ${DEFAULT_STEP_ID})`
+          where a.org_id = d.org_id and a.spec_id = ${specId} and a.phase = case when d.kind = 'contract' then 'design' else d.kind end and a.withdrawn_at is null and a.changed_told_at is null and a.step_id <> ${DEFAULT_STEP_ID})`
       if (!doc || !PHASE.test(doc.kind)) return 0
       const phase = doc.kind as SpecPhase
       const spec = await lockSpec(tx, specId)
       if (isPhaseApproved(spec.workflow, phase)) return 0
       const now = await standingOf(tx, spec, phase)
       const outdated = now.rows.filter((r) => r.userId && now.given.some((a) => a.id === r.id && a.outdated))
+      // DSI-1: a changed API contract asks for the approval of the design again: the notice opens the design
+      const documentId = (await phaseDocument(tx, specId, phase, false))?.id ?? e.documentId
       let told = 0
       for (const r of outdated) {
         const marked = await tx.named('specs.approvals.outdated_told')<{ id: string }>`
           update spec_phase_approvals set changed_told_at = ${new Date(env.now())} where id = ${r.id} and org_id = ${tx.orgId} and changed_told_at is null returning id`
         if (marked.length === 0) continue
-        await notifyPhase(env, tx, 'specs.phase.approval_outdated', spec, phase, e.documentId, null, [r.userId!], `phase.outdated:${r.id}`, { stepName: r.stepName ?? '' })
+        await notifyPhase(env, tx, 'specs.phase.approval_outdated', spec, phase, documentId, null, [r.userId!], `phase.outdated:${r.id}`, { stepName: r.stepName ?? '' })
         told++
       }
       return told
@@ -1322,9 +1402,13 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
   if (!doc) return false
   if (findTemplatePlaceholders(doc.markdown).length > 0) return true
   const kind = phase as SpecDocKind
-  const starters = [buildStarterDocument(kind, doc.title, undefined, doc.type)]
+  // LNG-3: in every language, since the project's may have been another one when the spec was made
+  const starters = SPEC_LANGUAGES.map((language) => buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { language }))
   // RPL-2: a spec that moves data starts with criteria and tasks of its own, numbered as the project writes them
-  if (doc.type === 'feature') starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard: await projectWritingStandard(tx, doc.projectId), starter: 'data_migration' }))
+  if (doc.type === 'feature') {
+    const standard = await projectWritingStandard(tx, doc.projectId)
+    for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+  }
   return !hasOwnText(doc.markdown, starters)
 }
 
@@ -1342,8 +1426,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const managesPolicy = actor.source === 'person' && (role === 'owner' || role === 'admin')
   const open = await openApprovals(tx, specId)
   const openRequests = await readRequests(tx, specId, { open: true })
-  const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; revision: number }>`
-    select id, kind, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null`
+  const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; name: string | null; revision: number }>`
+    select id, kind, name, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by lower(name)`
   // what the Approve dialog shows of each document: its pending suggestions and open comment threads
   const counts = await tx.named('specs.approvals.blocking_counts')<{ documentId: string; suggestions: number; comments: number }>`
     select d.id::text as "documentId",
@@ -1381,6 +1465,16 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
+          ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
+            ? {
+                contracts: docs
+                  .filter((d) => d.kind === 'contract')
+                  .map((d) => {
+                    const own = counts.find((c) => c.documentId === d.id)
+                    return { documentId: d.id, name: d.name ?? '', revision: d.revision, pendingSuggestions: own?.suggestions ?? 0, openComments: own?.comments ?? 0 }
+                  }),
+              }
+            : {}),
           ...(now.stepped
             ? {
                 progress: { count: now.count, required: now.required },
@@ -1542,7 +1636,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: APPROVAL_CALLS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return approvePhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, { revision: body.revision, note: body.note, stepId: body.stepId })
+        return approvePhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, { revision: body.revision, note: body.note, stepId: body.stepId, contracts: body.contracts })
       },
     },
 

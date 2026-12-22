@@ -94,7 +94,7 @@ async function documentsNow(tx: OrgTx, from: FrozenRow, held: readonly string[],
     where d.org_id = ${tx.orgId} and d.project_id = ${from.projectId} and d.deleted_at is null and s.deleted_at is null
       and (d.id in (select id from scope_documents) or d.id = any(${uuidArray(held)}::uuid[])) and (${only ?? null}::uuid is null or d.id = ${only ?? null}::uuid)
     order by d.spec_id is null, s.slug collate "C",
-             array_position(array['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'feature', 'skill'], d.kind),
+             array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract', 'product', 'steering', 'system_design', 'feature', 'skill'], d.kind),
              d.position collate "C" nulls last, d.name collate "C", d.id`
 }
 

@@ -62,6 +62,7 @@
  * Apply changes), chat-only like the other proposal tools, for the planning skills.
  * UX-1 adds `propose_wireframe` (a clickable wireframe of a requirement, stored with the document and suggested as an
  * embed the person accepts), chat-only like the proposal tools, for the Wireframe this requirement skill.
+ * DSI-1 adds `propose_contract` (an API contract for a spec, which the person adds with Create).
  * UX-3 adds the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), which the Design
  * system skill reads accepted wireframes with; coding agents have it too.
  * IMP-10 adds `report_security_finding` (read access: it changes nothing the project sees), the chat's client's alone
@@ -135,6 +136,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_test_cases',
   'propose_work_item_changes',
   'propose_wireframe',
+  'propose_contract',
   'propose_terms',
   'set_workflow_state',
   'file_bug',

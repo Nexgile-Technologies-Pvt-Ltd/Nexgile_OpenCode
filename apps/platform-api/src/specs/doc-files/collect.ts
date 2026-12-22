@@ -89,7 +89,8 @@ export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string,
         s.title as "specTitle", s.slug as "specSlug", s.workflow ->> 'flow' as flow
       from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = ${of.documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
-    if (!d) throw new ApiError('not_found')
+    // DSI-1: an API contract is YAML or JSON for other tools, and is downloaded as the file it is
+    if (!d || d.kind === 'contract') throw new ApiError('not_found')
     const { specTitle, specSlug, flow, ...entry } = d
     if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ?? `${project.key.toLowerCase()}-${entry.kind}` }
     const spec = { id: entry.specId, title: specTitle ?? '', gated: flow !== null && isGatedFlow(flow) }
@@ -317,7 +318,7 @@ async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId:
   return Object.fromEntries(
     rows.flatMap(({ href, id, kind, name, specSlug }) => {
       if (inFile.has(id)) return [[href, `document:${id}`]]
-      if (specSlug) return [[href, `${home}/s/${specSlug}/${kind}`]]
+      if (specSlug) return [[href, `${home}/s/${specSlug}/${kind === 'contract' ? `contract/${id}` : kind}`]]
       return pages[kind] && name ? [[href, `${home}/${pages[kind]}/${encodeURIComponent(name)}`]] : []
     }),
   )

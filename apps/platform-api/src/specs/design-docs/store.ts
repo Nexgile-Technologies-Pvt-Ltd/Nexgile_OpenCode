@@ -7,7 +7,7 @@
  *   as `unchecked` (or `ok` for a document link, `outside_repo` for a path leaving the repository). It runs under an
  *   advisory lock per document and reads the document's text inside it, so the last one to run stores the latest
  *   text's links. When the links are the same as stored (most edits), nothing is written.
- * - When a document's file appears at a path (a system design document made, or its export path changed), the
+ * - When a document's file appears at a path (a system design document or an API contract made, or its path changed), the
  *   project's links to that path become document links to it (`documentAtPath`); when it leaves (deleted, moved),
  *   the links to it become code links again (`documentLeft`). "Linked from" also finds links by path, so a link made
  *   before its target existed is listed too.
@@ -25,6 +25,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState, type RepositoryLinkCheck } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
+import { CONTRACT_FOLDER } from '@nexgile/spec-model/contracts/files'
 import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
@@ -55,6 +56,7 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
     select id, path, "repositoryId" from (
       select d.id, ${documentRepositorySql(tx)} as "repositoryId",
         case
+          when d.kind = 'contract' then ${roots.specsRoot} || '/' || s.slug || '/' || ${CONTRACT_FOLDER} || '/' || d.name
           when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
           when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
           when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'

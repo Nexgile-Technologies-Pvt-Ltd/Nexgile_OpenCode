@@ -27,6 +27,7 @@ import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecks
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { revealRange } from '../editor/reveal'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { knownStandard, loadStandard } from './id-style'
 import { placeFindings, placeLines } from './placement'
@@ -284,10 +285,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       if (!placed || placed.from === null || placed.to === null) return
       range = { from: placed.from, to: placed.to }
     }
-    const from = Math.max(0, Math.min(range.from, state.doc.content.size))
-    const to = Math.max(from, Math.min(range.to, state.doc.content.size))
-    editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))).scrollIntoView())
-    editor.view.focus()
+    revealRange(editor, range)
   }
 
   // one request per finding however often it is pressed; the same press again after a failure keeps its key

@@ -1452,6 +1452,31 @@ export const AUDIT_ACTIONS = {
     description: "A person merged an organisation library skill's newer version into the project's copy (Merge with mine): how many agent suggestions were made, how many passages both had changed (each with an agent comment) and how many differences were not offered.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', library_skill_id: '01a2273d-97a2-7000-9e62-918f72541c93', version: 3, suggestions: 4, conflicts: 1, skipped: 0 },
   },
+  // DSI-1: the API contracts of a spec (ids, sizes and field names; never a file name or its text).
+  'specs.contract.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, from: z.enum(['text', 'repository', 'starter', 'import']), size_bytes: Count }),
+    description: "An API contract (an OpenAPI or AsyncAPI file) was added to a spec: from a file or pasted text, from a connected repository's file, from the small file a new contract starts with, or by an import.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: 'text', size_bytes: 48210 },
+  },
+  'specs.contract.updated': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, fields: z.array(z.enum(['name', 'repository'])).min(1).max(2) }),
+    description: "An API contract's file name changed, or the repository file it is compared with.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', fields: ['repository'] },
+  },
+  'specs.contract.replaced': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, before_version_id: Uuid }),
+    description: "An API contract's whole text was replaced by a file; the text before is a version of the document.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', revision: 7, size_bytes: 48977, before_version_id: '01a2273d-97a2-7000-9e62-918f72541c93' },
+  },
+  'specs.contract.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'An API contract was taken out of its spec (it is purged 30 days later).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.project_document.renamed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
@@ -1667,8 +1692,20 @@ export const AUDIT_ACTIONS = {
   // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
   'specs.phase.approval_added': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsInAll, stepId: ApprovalStepKey.optional() }),
-    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps.",
+    details: z.strictObject({
+      specId: Uuid,
+      phase: SpecPhase,
+      approvalId: Uuid,
+      versionId: Uuid,
+      count: Count,
+      required: ApprovalsInAll,
+      stepId: ApprovalStepKey.optional(),
+      contracts: Count.optional(),
+      breaking_changes: Count.optional(),
+      reasons: Count.optional(),
+    }),
+    description:
+      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps. For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {
@@ -1717,7 +1754,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(12),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
