@@ -535,6 +535,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.gitlab_code`, then `set specs.gitlab_code --enabled true`; the next change to a
   document, or "Check again", checks its links again. The lists of files that were read stay and are used again.
 
+### specs.gitlab_pushes
+
+- **When**: pushes to GitLab repositories (RPO-2.2) go wrong: a webhook or the look every 15 minutes starts index refreshes,
+  link checks or automations that nobody expects or too many of them, or the look loads a GitLab with its calls. Pushes to
+  GitHub repositories are not concerned.
+- **Stops**: what a push to a GitLab repository starts (a refresh of the code index, a new check of the code links,
+  automations with the trigger "Code push"), and the look (`git.pushes.sweep`, `git.pushes.look`, `git.pushes.found`).
+  **Keeps working**: merge requests of the same webhooks (exports, drift checks), the index a workspace refreshes when it
+  starts, "Check again", and automations started by hand or by a schedule.
+- **Command and back on**: `kill specs.gitlab_pushes`, then `set specs.gitlab_pushes --enabled true`. The next look finds
+  what was pushed to the default branches meanwhile and starts it as one push. Pushes to other branches while it was off
+  are not made up for.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes

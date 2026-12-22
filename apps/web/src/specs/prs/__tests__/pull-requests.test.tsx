@@ -152,7 +152,7 @@ describe('the settings section', () => {
   test('the switches, the privacy note next to the comment switch, the last delivery and Re-scan', () => {
     const html = render(<PullRequestSettingsView settings={settings({}, [repo()])} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />)
     const text = textOf(html)
-    for (const words of ['Move items with their pull requests', 'Done when merged', 'Comment on pull requests', 'sends the item keys and titles to GitHub', 'Last delivery 2 minutes ago', 'acme-dev/specs-demo', 'Re-scan']) expect(text).toContain(words)
+    for (const words of ['Move items with their pull requests', 'Done when merged', 'Comment on pull requests', 'puts the item keys and titles into the pull request', 'Last delivery 2 minutes ago', 'acme-dev/specs-demo', 'Re-scan']) expect(text).toContain(words)
     expect(html).toContain('data-pr-setting="moveItems"')
     expect(html.match(/role="switch"/g)).toHaveLength(3)
     expect(html).not.toContain('disabled=""')
@@ -170,6 +170,21 @@ describe('the settings section', () => {
     const html = render(<PullRequestSettingsView settings={settings({ commentOnPr: true }, [repo({ fullName: 'acme-dev/read-only', canComment: false, rescanAvailableAt: '2026-12-03T12:05:00.000Z' })])} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />)
     expect(textOf(html)).toContain('cannot comment on pull requests in acme-dev/read-only')
     expect(html).toMatch(/disabled=""[^>]*data-pr-rescan=""|data-pr-rescan=""[^>]*disabled=""/)
+  })
+
+  test("RPO-2.2, a GitLab repository: its merge requests are not linked to items, and nothing there is said of GitHub", () => {
+    const view = (repositories: ProjectSettings['pullRequests']['repositories']) =>
+      render(<PullRequestSettingsView settings={{ ...settings({ commentOnPr: true }, repositories), pullRequests: { lastDeliveryAt: null, repositories } }} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />)
+    const gitlab = repo({ fullName: 'acme/platform/api', provider: 'gitlab', canComment: false, backfilledAt: null })
+    const alone = view([gitlab])
+    expect(textOf(alone)).toContain('acme/platform/api Merge requests of this repository are not linked to items yet')
+    expect(textOf(alone)).not.toContain('GitHub')
+    expect(alone).not.toContain('data-pr-rescan=""')
+    // beside a GitHub repository, that one keeps its own line, its Re-scan and the last delivery
+    const both = view([gitlab, repo({ provider: 'github', canComment: false })])
+    expect(textOf(both)).toContain('cannot comment on pull requests in acme-dev/specs-demo:')
+    expect(textOf(both)).toContain('No delivery from GitHub in the last 7 days')
+    expect(both.match(/data-pr-rescan=""/g)).toHaveLength(1)
   })
 
   test('no repository and no delivery yet', () => {

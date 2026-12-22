@@ -88,7 +88,6 @@ export function StatusRows({
     <>
       {statuses.map((s) => {
         const usable = !s.removed
-        // RUN-19: a GitLab repository is exported to only
         const importable = mayImport && usable && importsFrom(s.provider)
         return (
           <div key={s.repositoryId} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-repo-row={s.repository}>

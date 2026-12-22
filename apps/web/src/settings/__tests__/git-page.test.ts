@@ -93,10 +93,10 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
     Object.fromEntries(gitlabFunctions({ scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid', ...o }).map(f => [f.key.split('.').at(-1)!, f.scope ? `${f.state} ${f.scope}` : f.state]))
 
   test('each function by the scopes of the token and the webhook, naming the scope that is missing', () => {
-    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', export: 'scope api', drift: 'both api' })
-    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'works' })
-    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'webhook' })
-    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', export: 'scope api', drift: 'scope api' })
+    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', export: 'scope api', drift: 'both api' })
+    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
+    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
+    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', pushes: 'scope read_api', export: 'scope api', drift: 'scope api' })
     // no list of scopes from an old GitLab: nothing is claimed to work
     expect(Object.values(states({ scopes: [] }))).not.toContain('works')
   })
@@ -111,6 +111,8 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
     expect(html).toContain('Needs a token with the scope api')
     expect(html).toContain('Needs the webhook and a token with the scope api')
     expect(html.match(/data-state="works"/g)).toHaveLength(2)
+    // RPO-2.2: a push without the webhook
+    expect(html).toContain('Works within 15 minutes, for the default branch. With the webhook: at once, and for every branch')
     expect(html).not.toContain('{{')
     expect(html).not.toContain('GitHub')
   })

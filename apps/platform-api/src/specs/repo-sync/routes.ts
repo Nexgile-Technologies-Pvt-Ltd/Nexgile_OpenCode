@@ -22,7 +22,7 @@ import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
-import { githubHost, repoSyncHost } from './hosts.ts'
+import { repoSyncHost } from './hosts.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
 import { specRepoStatus } from './status.ts'
@@ -61,14 +61,21 @@ export function exportEnv(deps: AppDeps): ExportEnv {
   }
 }
 
-/** The import's environment: GitHub with `repository_read` tokens (contents and metadata read). */
+/** The import's environment: GitHub with `repository_read` tokens (contents and metadata read), GitLab with the connection's (RPO-2.2). */
 export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): ImportEnv {
   const m = deps.metrics
   return {
     db: deps.db,
     specs: specsContext(deps, ctx),
     approvals: approvalsEnv(deps),
-    host: githubHost(deps, 'repository_read'),
+    host: repoSyncHost(deps, 'repository_read'),
+    assertHost: (org, repo) => {
+      if (repo?.provider !== 'gitlab') {
+        if (!deps.git.app) throw githubNotConfigured()
+      } else if (!deps.flags.isEnabled('specs.gitlab_code', { orgId: org, userId: actorOf(ctx).userId })) {
+        throw new ApiError('feature_disabled', 'Reading the files of GitLab repositories is switched off for now.', { details: { flag: 'specs.gitlab_code' } })
+      }
+    },
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     now: deps.now,
     logger: deps.logger,
@@ -114,12 +121,11 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.imports.create': {
-      // the preview reads GitHub, so the decision has its own transaction and the preview opens its own
+      // the preview reads the Git host, so the decision has its own transaction and the preview opens its own
       authz: { action: 'specs.repo.import', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        if (!deps.git.app) throw githubNotConfigured()
         return previewImport(importEnv(deps, ctx, params.orgId), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
       },
     },
@@ -144,7 +150,6 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        if (!deps.git.app) throw githubNotConfigured()
         return applyImport(importEnv(deps, ctx, params.orgId), { orgId: params.orgId, importId: params.importId, actor: actorOf(ctx), ...(body.resolutions ? { resolutions: body.resolutions } : {}) })
       },
     },

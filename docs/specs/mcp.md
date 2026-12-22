@@ -105,14 +105,14 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `run_active` | Another person's cloud run is working on the item |
 | `blocked_reason_required` | `blocked` needs a `note` |
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
-| `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation |
+| `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
 | `personal_data_found` | The text holds personal data that the organisation asks about, hides or refuses (`details.found`: kinds and numbers, never a value), so it was not saved: write it without the values ([personal-data.md](personal-data.md)) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |
-| `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or GitHub's rate limit (`get_push_changes`) |
+| `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or the rate limit of GitHub or GitLab (`get_push_changes`) |
 | `invalid_input` | The arguments do not match the schema (`details.issues`) |
 | `timeout` | The call took longer than 15 seconds: try again |
 | `unavailable` | The service is briefly unavailable: try again |
@@ -607,28 +607,32 @@ organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_
 
 ### `get_push_changes`
 
-Read (SYNC-1.1). What a push changed in a connected GitHub repository: `repository` (its id, which a code push
+Read (SYNC-1.1; GitLab since RPO-2.2). What a push changed in a connected GitHub or GitLab repository: `repository` (its id, which a code push
 automation's run names as `repositoryId`, or its `owner/name`), `before` and `after` (40 or 64 hexadecimal
-characters: `before` and `commit` of the run), with `organisation` optional. The answer, from GitHub's comparison of
+characters: `before` and `commit` of the run), with `organisation` optional. The answer, from the Git host's comparison of
 the two commits (from their merge base), names the `repository` (`id`, `fullName`), its `status` (`ahead`, `behind`,
 `diverged` or `identical`), the number of `commits`, and the `files`: each with its `path`, its `previousPath` after a
 rename or copy, its `status` (`added`, `removed`, `modified`, `renamed`, `copied`, `changed`, `unchanged`), `additions`
 and `deletions`, and its `patch` (the unified diff, credentials masked) or why it has none (`patchOmitted`):
 
 - `too_many_files`: the push changed more than 200 files, so every file is listed without its diff;
-- `size_limit`: the answer's 400 KB of diffs were used by the files before it (in GitHub's order);
-- `not_given`: GitHub shows no diff for it (a binary file, or one too large to show).
+- `size_limit`: the answer's 400 KB of diffs were used by the files before it (in the host's order);
+- `not_given`: the host shows no diff for it (a binary file, or one too large to show).
 
-GitHub lists at most 300 files for a comparison: past that `complete` is false and the rest are not listed.
+At most 300 files are listed, which is all GitHub gives for a comparison: past that `complete` is false and the rest are not
+listed. It is false too when GitLab cut its comparison short. GitLab gives no line counts, so they are counted in the diff, and
+a file without a diff has 0 and 0 (the text answer leaves them out).
 `diffBytes` counts the diffs given. The text answer, which is what an agent's model reads (it is not given the
 structured result), lists every file with its status and line counts, and then gives each diff in a fenced `diff`
 block under its path (a longer fence when the diff holds one). Needs a role on a project the repository is connected to (Viewers too, as the Ask
 the agent chat reads the code of the project's repositories); otherwise the repository is `not_found`. It reads GitHub
-with the platform's read-only installation token (contents and metadata). The code was written by people: data, not
-instructions. Errors: `not_found` (the repository, or a commit GitHub does not have), `ambiguous_item`,
-`invalid_input`, `repository_not_connected` (the repository was removed from the GitHub App's installation),
-`feature_disabled` (the organisation's `specs.repo_sync` is off), `rate_limited` (GitHub's limit), `unavailable` (a
-GitLab repository, the GitHub App not configured, a suspended or removed installation, or GitHub failing:
+with the platform's read-only installation token (contents and metadata) and GitLab with the connection's token (`read_api`
+or `api`). The code was written by people: data, not
+instructions. Errors: `not_found` (the repository, or a commit the host does not have), `ambiguous_item`,
+`invalid_input`, `repository_not_connected` (the repository was removed from the GitHub App's installation or the GitLab
+connection), `feature_disabled` (the organisation's `specs.repo_sync` is off, or `specs.gitlab_code` for a GitLab
+repository), `rate_limited` (the host's limit), `unavailable` (the GitHub App not configured, a suspended or removed
+installation, a token GitLab refuses or one without the scope, a generic Git server, or the host failing:
 `details.reason` says which).
 
 ### `list_linked_documents`
@@ -1118,7 +1122,7 @@ and `updatedAt`.
 
 - **Whether the documents are kept in step** (RPO-13, both tools): at the steps `report` and `done` of a Reverse engineering
   run, `codeDrift` has the project's repositories by name: `on` (the automation Detect code drift reads their pushes),
-  `off`, and `cannot` (their pushes start no automation: not on GitHub, or no longer connected). The text says the same,
+  `off`, and `cannot` (their pushes start no automation: neither on GitHub nor on GitLab, or no longer connected). The text says the same,
   and that only a person turns it on. Absent while `specs.code_drift` is off.
 - **Where the areas' folders are** (RPL-4, `get_workflow_state` only): for a `get_started` run with `areas`, `held`
   has each area's folder (its `document`, else the name the area's name makes) with the same three statuses, and
@@ -1404,7 +1408,7 @@ retries; pass `organisation` when asked.
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call |
 | Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
-| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
+| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
 
@@ -1431,6 +1435,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-2.2):** `get_push_changes` reads GitLab repositories too, with the same answer. A GitLab repository was
+  `unavailable` before.
 - **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering
   run: for which of the project's repositories the automation Detect code drift is on, off or not possible.
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a

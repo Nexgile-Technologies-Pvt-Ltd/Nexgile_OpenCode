@@ -113,6 +113,7 @@ export function repositoryJson(r: RepositoryView) {
     id: r.id,
     gitRepositoryId: r.gitRepositoryId,
     fullName: r.fullName,
+    provider: r.provider,
     defaultBranch: r.defaultBranch,
     removed: r.removed,
     specsRoot: r.specsRoot,

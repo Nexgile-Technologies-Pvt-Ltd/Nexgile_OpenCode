@@ -141,12 +141,12 @@ describe('a recovery run that ends', () => {
 
   test('the answer that saves the step done is remembered, until a new run starts; from the report on, the tools say on which repositories Detect code drift is on', async () => {
     RE.project = otherProjectId
-    const [installation, api, lab] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const [installation, api, lab, bare] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
     const tag = api.slice(-8)
     await w.t.admin`
       insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
       values (${installation}, ${A}, 'github', ${`rpo13-${tag}`}, 'acme-rpo13', 'organization', 'selected', now(), now())`
-    for (const [id, provider, name] of [[api, 'github', `acme-${tag}/api`], [lab, 'gitlab', `acme-${tag}/lab`]] as const) {
+    for (const [id, provider, name] of [[api, 'github', `acme-${tag}/api`], [lab, 'gitlab', `acme-${tag}/lab`], [bare, 'generic', `acme-${tag}/bare`]] as const) {
       await w.t.admin`
         insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
         values (${id}, ${A}, ${installation}, ${provider}, ${`rpo13-${id}`}, ${name}, 'main', true, 'http://127.0.0.1:4110/x', 'http://127.0.0.1:4110/x.git', now())`
@@ -160,12 +160,12 @@ describe('a recovery run that ends', () => {
       expect(textOf(writing)).not.toContain('Detect code drift')
       expect(await ended()).toBeNull()
 
-      const off = { on: [], off: [`acme-${tag}/api`], cannot: [`acme-${tag}/lab`] }
+      const off = { on: [], off: [`acme-${tag}/api`, `acme-${tag}/lab`], cannot: [`acme-${tag}/bare`] }
       const reporting = await call(c, SET, { ...RE, state: state('report') })
       expect(reporting.structuredContent.codeDrift).toEqual(off)
       const read = await call(c, GET, RE)
       expect(read.structuredContent.codeDrift).toEqual(off)
-      expect(textOf(read)).toContain(`off for acme-${tag}/api; not possible for acme-${tag}/lab (it reads pushes to GitHub repositories that are connected). Say so in the report. Only a person turns it on`)
+      expect(textOf(read)).toContain(`off for acme-${tag}/api, acme-${tag}/lab; not possible for acme-${tag}/bare (it reads pushes to GitHub and GitLab repositories that are connected). Say so in the report. Only a person turns it on`)
       expect(await ended()).toBeNull()
 
       // a person turns it on
@@ -174,9 +174,17 @@ describe('a recovery run that ends', () => {
         values (${Bun.randomUUIDv7()}, ${A}, ${otherProjectId}, 'Detect code drift', true, ${f.people.editor.userId}, now(), ${{ type: 'code_push', repositoryId: api, branches: [] }}::jsonb,
           ${[{ type: 'code_push', repositoryId: api, branches: [] }]}::jsonb, ${{ type: 'agent_prompt', instructions: 'x', tools: {} }}::jsonb, '{}'::jsonb, '{}'::jsonb, 'detect-code-drift', 1)`
       const on = await call(c, GET, RE)
-      expect(on.structuredContent.codeDrift).toEqual({ on: [`acme-${tag}/api`], off: [], cannot: [`acme-${tag}/lab`] })
-      expect(textOf(on)).toContain(`on for acme-${tag}/api; not possible for`)
-      expect(textOf(on)).not.toContain('Only a person turns it on')
+      expect(on.structuredContent.codeDrift).toEqual({ on: [`acme-${tag}/api`], off: [`acme-${tag}/lab`], cannot: [`acme-${tag}/bare`] })
+      expect(textOf(on)).toContain(`on for acme-${tag}/api; off for acme-${tag}/lab; not possible for`)
+      // what GitLab's pushes start switched off (RPO-2.2): it is not possible there, and nothing is left to turn on
+      await setFlag('specs.gitlab_pushes', { enabled: true, denyOrgs: [A] })
+      try {
+        const github = await call(c, GET, RE)
+        expect(github.structuredContent.codeDrift).toEqual({ on: [`acme-${tag}/api`], off: [], cannot: [`acme-${tag}/lab`, `acme-${tag}/bare`] })
+        expect(textOf(github)).not.toContain('Only a person turns it on')
+      } finally {
+        await setFlag('specs.gitlab_pushes', null)
+      }
       // the check switched off for the organisation: nothing is said of it
       await setFlag('specs.code_drift', { enabled: true, denyOrgs: [A] })
       try {

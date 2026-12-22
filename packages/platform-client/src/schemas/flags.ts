@@ -113,6 +113,7 @@ export const FLAG_KEYS = [
   // CIX-5: copied libraries and generated files are not a repository's own code
   'specs.code_rules',
   'specs.gitlab_code',
+  'specs.gitlab_pushes',
   'specs.hosted_model',
   'cloud.uploads',
   'cloud.email',

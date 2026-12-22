@@ -8,7 +8,8 @@ When it stops working, the runbook is [docs/runbooks/specs-pr-sync.md](../runboo
 
 It works for repositories that the organisation's GitHub App installation can read (organisation settings, Git) and
 that are connected to the project (project settings, Repositories). Nexgile reads pull requests with the App's
-installation token, never with a person's GitHub sign-in.
+installation token, never with a person's GitHub sign-in. Merge requests on GitLab are not linked to items yet: the
+settings say so beside a GitLab repository, and offer no re-scan there.
 
 ## How a pull request links to an item
 
@@ -60,7 +61,7 @@ With **Comment on pull requests** on (off by default), Nexgile writes one commen
 its items (`NEX-12 Lock the account after 5 failed sign-ins`, with a link to each item's page) and edits that same
 comment when the links change. Item titles are written as plain text.
 
-The comment sends the items' keys and titles to GitHub, where everyone who can read the repository sees them; the
+The comment puts the items' keys and titles into the pull request, where everyone who can read the repository sees them; the
 settings page says so next to the switch. It needs the GitHub App's "Pull requests: write" permission on the
 installation: without it the settings page names the repositories where no comment can be posted, and nothing is
 posted there.

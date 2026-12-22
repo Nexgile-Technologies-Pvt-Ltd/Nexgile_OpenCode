@@ -1202,6 +1202,16 @@ export const FLAGS = [
     enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
   },
   {
+    key: 'specs.gitlab_pushes',
+    description:
+      'Pushes to GitLab repositories (RPO-2.2): while off, a push starts nothing, whether a webhook reports it or the look every 15 minutes would find it: no refresh of the code index, no new check of the code links, no automation of the kind "code push". Merge requests of the same webhooks, the index a workspace refreshes when it starts, "Check again", and every push to a GitHub repository go on. On again: the next look finds what was pushed to the default branch meanwhile, as one push.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
+  },
+  {
     key: 'specs.hosted_model',
     description:
       "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",

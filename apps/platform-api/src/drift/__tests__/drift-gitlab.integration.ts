@@ -252,7 +252,7 @@ beforeAll(async () => {
     fetchRules: { resolve: net.resolve, fetch: net.fetch },
   }
   app = w.app({ deps: { gitTokens } })
-  registerGitLabWebhookJob(registry, () => gitTokens, () => bus)
+  registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => bus)
 
   env = {
     ...driftEnv(app.deps),

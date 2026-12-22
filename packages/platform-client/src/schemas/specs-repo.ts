@@ -321,7 +321,7 @@ export const SpecRepoStatus = z.strictObject({
   repositoryId: Id,
   /** `owner/name` (a GitLab project's `group/sub/project`). */
   repository: z.string().min(1).max(300),
-  /** RUN-19: the Git host's kind (exports open merge requests on GitLab; imports read GitHub only). */
+  /** RUN-19: the Git host's kind (exports open merge requests on GitLab; imports read both). */
   provider: z.enum(GIT_PROVIDERS),
   defaultBranch: z.string().max(255).nullable(),
   /** The repository left its GitHub installation (or its GitLab connection). */

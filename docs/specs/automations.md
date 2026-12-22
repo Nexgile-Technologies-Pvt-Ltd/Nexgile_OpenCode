@@ -95,6 +95,12 @@ bug.
   only when every trigger the push matches has it ticked.
 - An automation saved before AUTO-3 keeps its one trigger; the API answers it in `trigger` and in `triggers`.
 
+### Pushes to a GitLab repository
+
+With the webhook set up in GitLab, a push to any branch starts the run at once, as on GitHub. Without it, a push to the
+repository's default branch is noticed within 15 minutes, several pushes in that time as one, and pushes to other branches are
+not noticed. The editor says so under **Branches** ([pushes](../cloud/git-hosts.md#pushes)).
+
 ### Pushes that change a linked file
 
 A code push trigger with **Only pushes that change a linked file** (SYNC-1.1, `linkedFilesOnly`) runs its action only
@@ -107,6 +113,9 @@ agent job, cloud task, webhook or agent turn, and no cost. A skipped run counts 
 - The changed files are the ones GitHub's push lists for each commit (a renamed file counts with its old and its new
   path). When the push may not list every file, the action runs as it would without the setting: a new branch, a
   forced push, a push of 20 commits or more, a commit of 3,000 files or more, or more than 5,000 paths.
+- For a GitLab repository they are the ones GitLab's comparison of the commits before and after the push lists, however
+  many commits the push has. A new branch, or a comparison that GitLab cuts short (more than 3,000 files on GitLab.com),
+  runs the action.
 - It is decided when the push arrives, with the links the documents hold then.
 - A push's run names its repository, the commit before the push and its commit (`repositoryId`, `before`, `commit`).
   An agent's run reads the changes with the MCP tool `get_push_changes` and finds the documents that link them with

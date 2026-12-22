@@ -31,6 +31,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { actorOf, OWN_AUDIT, specsContext, traceProject } from '../specs/http.ts'
+import { connectedPushPaths } from '../specs/repo-sync/push-files.ts'
 import { dbMcpStore } from '../mcp/store.ts'
 import { runApprovedCall } from '../mcp/approved-call.ts'
 import { enqueueLookNow } from './actions/queue.ts'
@@ -75,6 +76,7 @@ export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): 
     featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
     flagEnabled: (key, orgId) => deps.flags.isEnabled(key as FlagKey, { orgId }),
     specsLimits: deps.config.specs,
+    pushedPaths: (orgId, push) => connectedPushPaths(deps, orgId, push),
     metrics: {
       runs: deps.metrics.automationRuns,
       skips: deps.metrics.automationSkips,

@@ -16,6 +16,7 @@
 import type { Page } from '@playwright/test'
 import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -92,7 +93,7 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   await page.goto(specsPaths.settings(team.orgSlug, 'PRS', 'pull-requests'))
   const doneOnMerge = page.locator('[data-pr-setting="doneOnMerge"]')
   await expect(doneOnMerge).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('[data-pr-privacy-note]')).toContainText('GitHub')
+  await expect(page.locator('[data-pr-privacy-note]')).toHaveText(en('specs.prs.settings.commentPrivacy'))
   await expect(page.locator(`[data-pr-repository="${repo!.fullName}"]`)).toBeVisible()
   await expectNoSeriousViolations(page)
   await doneOnMerge.click()

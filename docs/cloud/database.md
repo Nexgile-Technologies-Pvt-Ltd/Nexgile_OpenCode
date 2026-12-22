@@ -878,6 +878,9 @@ The base tables:
   names the job that may write for it) and `tracker_items` (a ticket as it was last read, known by the Jira's own id, with a
   digest that keeps an unchanged one from being written again). Rows go with the project and the organisation; the
   connection and the people are set to null. 40,000 tickets take about 40 MB. Expand only.
+- `0205_gitlab_pushes.sql` (RPO-2.2, [git-hosts.md](git-hosts.md#pushes)) adds to `repositories` the head of a GitLab
+  repository's default branch as last heard of (`head_branch`, `head_commit`, `head_source`, `head_checked_at`) and when a
+  webhook last reported a push (`push_reported_at`). All nullable, and null for GitHub's repositories. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

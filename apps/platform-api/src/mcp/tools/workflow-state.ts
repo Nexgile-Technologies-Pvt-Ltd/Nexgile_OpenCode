@@ -40,7 +40,7 @@ import type {
   SpecAgentWorkflow,
   SpecAgentWorkflowRun,
 } from '@nexgile/platform-client/schemas/specs-workflows'
-import { codeDriftState } from '../../automations/code-drift-offer.ts'
+import { codeDriftState, GITLAB_PUSHES_FLAG } from '../../automations/code-drift-offer.ts'
 import { SpecsForbidden, type SpecsActor } from '../../specs/authz.ts'
 import { readWorkflowRun, saveWorkflowRun } from '../../specs/workflow-runs.ts'
 import { agentTurnOf, checkTurnWrite } from '../agent-turn.ts'
@@ -282,7 +282,7 @@ export function codeDriftLine(d: CodeDrift): string | null {
   const said = [
     ...(d.on.length > 0 ? [`on for ${namesText(d.on)}`] : []),
     ...(d.off.length > 0 ? [`off for ${namesText(d.off)}`] : []),
-    ...(d.cannot.length > 0 ? [`not possible for ${namesText(d.cannot)} (it reads pushes to GitHub repositories that are connected)`] : []),
+    ...(d.cannot.length > 0 ? [`not possible for ${namesText(d.cannot)} (it reads pushes to GitHub and GitLab repositories that are connected)`] : []),
   ]
   if (said.length === 0) return null
   return `Detect code drift (an automation that compares each push to the default branch with the documents that link the changed files): ${said.join('; ')}. Say so in the report.${d.off.length > 0 ? ' Only a person turns it on: under Automations, or where the app offers it.' : ''}`
@@ -291,7 +291,8 @@ export function codeDriftLine(d: CodeDrift): string | null {
 /** What `codeDrift` says, for a Reverse engineering run at its report or done; null for any other run. */
 async function codeDriftOf(deps: McpToolDeps, tx: OrgTx, projectId: string, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null): Promise<CodeDrift | null> {
   if (workflow !== 'reverse_engineering' || (run?.state.step !== 'report' && run?.state.step !== 'done')) return null
-  return codeDriftState(tx, deps.app.flags.isEnabled('specs.code_drift', { orgId: tx.orgId }), projectId)
+  const on = (key: 'specs.code_drift' | typeof GITLAB_PUSHES_FLAG) => deps.app.flags.isEnabled(key, { orgId: tx.orgId })
+  return codeDriftState(tx, { check: on('specs.code_drift'), gitlabPushes: on(GITLAB_PUSHES_FLAG) }, projectId)
 }
 
 function answer(found: Found<Project>, workflow: SpecAgentWorkflow, run: SpecAgentWorkflowRun | null, saved: boolean, held: HeldDocuments | null = null, codeDrift: CodeDrift | null = null) {
