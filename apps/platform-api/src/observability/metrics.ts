@@ -450,6 +450,8 @@ export interface HttpMetrics {
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
   knowledgeChunks: Gauge
+  /** LNG-1.3: searches that could ask by meaning, by route and result: `used`, or words alone because the question's vector was `slow` or `unavailable`. */
+  knowledgeSearchMeaning: Counter
   /** LNG-1.2: passages of files that miss vectors for the search by meaning, sampled with the one above. */
   knowledgePassagesWaiting: Gauge
   /** LNG-1.2: passages asked of the embedding model, by result (`stored`, `none`). */
@@ -686,6 +688,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeRecogniseSeconds: registry.histogram('knowledge_recognise_page_seconds', 'Seconds to read one scanned page and store its text (DRD-5).', [], [0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    knowledgeSearchMeaning: registry.counter('knowledge_search_meaning_total', 'Knowledge searches that ask by meaning, by route and result: used, or answered from words alone because the vector of the question was slow (over 300 ms) or unavailable (LNG-1.3).', ['route', 'result']),
     knowledgePassagesWaiting: registry.gauge('knowledge_passages_waiting', 'Passages of knowledge files that wait for a vector of the search by meaning, sampled every minute by the worker (LNG-1.2).'),
     knowledgeEmbedPassages: registry.counter('knowledge_embed_passages_total', 'Passages asked of the embedding model, by result: stored, or none when it gave no vector (LNG-1.2).', ['result']),
     knowledgeEmbedSeconds: registry.histogram('knowledge_embed_seconds', 'Seconds the embedding model took for one passage, on average over a batch (LNG-1.2).', [], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]),

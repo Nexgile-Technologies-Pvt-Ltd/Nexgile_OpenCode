@@ -231,6 +231,10 @@ than 3 s).
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
 (key or id), that project's files and its organisation's own; without it, the organisation's own files, in `organisation` or in each organisation of the person. `query` is 1 to 500
 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`); `limit` is 1 to 20, default 8.
+LNG-1: a question is also searched by what it means, so a hit need not hold its words. `match` says what found it: `words`,
+`meaning` or `both`. One found by meaning may be about something else, so read it before you quote it. A phrase in quotes, an
+excluded word and a code alone are searched by words only, and then, or while the search by meaning is off, there is no
+`match`. Which hits come first: [knowledge.md](knowledge.md#search-by-meaning).
 Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `folderPath`
 (KB-2: the names of the folders the file is in, outermost first, empty when it is in none), `headingPath`
 (the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
@@ -1302,6 +1306,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
   `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files
   is still being read: ask again in some minutes).
+- **2026-12 (LNG-1.3):** `search_knowledge` finds passages by what they mean too. A hit has an optional `match`: `words`,
+  `meaning` or `both`. The description says so, and that a hit found by meaning alone is read before it is quoted.
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.

@@ -196,7 +196,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   ([sources.md](sources.md)); while those are turned off it cites them in the text, as "(Knowledge: rate-limits.pdf,
   Limits > Per minute)". The job records which file versions it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
   below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
-  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
+  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)). A passage found
+  [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
+  same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
   drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
@@ -540,6 +542,29 @@ company for it.
   before the update follow in the background.
 - Nothing has to be set, and a file never fails because of it. Deleting a file, or a version replacing it, removes these
   readings with the text.
+
+**One search.** The search on the Knowledge page, coding agents and the agent's drafts and chats use the same one. It looks
+for the words of your question and for passages that mean the same, and answers with one list:
+
+1. Files linked to the document the agent works on (drafts only).
+2. Passages with a code from the question, such as `ERR-4711` or an invoice number.
+3. The others: a passage high in both lists comes before one that is high in only one of them.
+
+At most two passages of a file are listed. One that no word of your question led to says **Found by its meaning**. It can be
+about something else: a question the files do not answer may still find the passage nearest to it. Only passages you may read
+are looked at, by words and by meaning.
+
+| You type | It is searched |
+| --- | --- |
+| Words or a question | By its words and by its meaning |
+| `"a phrase"` in quotes | By words only, exactly as written |
+| `refund -deposit` | By words only, without passages that have the excluded word |
+| Only codes or numbers, such as `ERR-4711` | By words only |
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Passages about something else, marked **Found by its meaning** | The files may have no answer, and these are the nearest. | Put the words that must be there in quotes. |
+| Nothing is marked, and a question finds only its own words | The file was added a moment ago or is a long one, the service was busy for a moment, or the search by meaning is off on this server. | Ask again in a minute. |
 
 ## Refused and failed files
 

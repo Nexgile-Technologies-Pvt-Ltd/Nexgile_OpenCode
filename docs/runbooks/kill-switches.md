@@ -824,9 +824,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: computing the vectors of the search by meaning (LNG-1) takes too much: the job `knowledge.embed` keeps the
   processor or the memory of a worker busy, or its table grows faster than the database's disk allows. To make it
-  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`.
-- **What people see**: no message. New files and those from before get no vectors. **Keeps working**: uploads, and the
-  search by words, in which a new file is found as before; the vectors that are there stay.
+  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`. Also when the search of Knowledge is slow because
+  of it, or finds passages that mislead people or agents.
+- **What people see**: no message. The search of Knowledge, `search_knowledge` and the agent's passages are found by words
+  alone, exactly as before LNG-1, and no hit says **Found by its meaning**. New files and those from before get no vectors.
+  **Keeps working**: uploads, and the search by words, in which a new file is found as before; the vectors that are there
+  stay, and are used again when the switch is back on.
 - **Command and back on**: `kill specs.knowledge_meaning`, then `set specs.knowledge_meaning --enabled true`. A run that
   is going on stops before its next 16 passages; when it is back on, the job goes on with the files added meanwhile,
   newest first. Runbook: [specs-knowledge.md](specs-knowledge.md#vectors-for-the-search-by-meaning).

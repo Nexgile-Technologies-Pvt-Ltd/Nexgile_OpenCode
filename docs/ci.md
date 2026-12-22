@@ -17,7 +17,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 10 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 10 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS; `search-score` nightly and by hand (LNG-1) |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
@@ -147,6 +147,11 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   `npx playwright@<version in package.json> merge-reports --reporter html,json`
   and, when a test failed (or no shard produced a report), uploads the HTML
   report as `playwright-report-<os>` (14 days).
+- **`search-score`** (nightly on `main` and by hand, 20 minutes; LNG-1) asks 60 made-up questions over 20 made-up
+  files with the real model and pgvector, prints how many find their passage first and among the first five into the
+  job summary, and fails below 85 % or when meaning adds less than 20 points
+  (`bun scripts/knowledge-search-eval.ts --check`). The model is downloaded once by revision and checksum and kept in
+  the cache.
 - **`perf-report`** (one per OS, 10 minutes, `actions: read`; runs unless the
   run was cancelled or the e2e shards never started): the trend table of
   [`docs/quality.md`](quality.md#trend-report). It finds the newest `main` run

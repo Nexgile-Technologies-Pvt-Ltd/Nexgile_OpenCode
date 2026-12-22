@@ -335,6 +335,14 @@ describe('the parts of the page', () => {
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
   })
 
+  test('LNG-1: only a hit that no word of the question led to says that it was found by its meaning', () => {
+    const hit = (fileId: string, match?: KnowledgeHit['match']): KnowledgeHit => ({ fileId, name: `${fileId}.md`, version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'A passage', score: 0.1, ...(match ? { match } : {}) })
+    const labels = (hits: KnowledgeHit[]) => textOf(render(<SearchHits hits={hits} query="refund" />)).split('Found by its meaning').length - 1
+    expect(labels([hit('a', 'meaning')])).toBe(1)
+    expect(labels([hit('a', 'both'), hit('b', 'words'), hit('c')])).toBe(0)
+    expect(labels([hit('a', 'meaning'), hit('b', 'words'), hit('c', 'meaning')])).toBe(2)
+  })
+
   test('DRD-1: a file without text says so to a Viewer, in words with an icon and with its name for a screen reader; other files say nothing', () => {
     const scan = render(<FileRow {...rowProps({ canManage: false, file: file({ name: `scan${SCRIPT}.pdf`, readingReport: [{ code: 'no_text', count: 1, places: [] }] }) })} />)
     expect(textOf(scan)).toContain('No text was found in this file. It may be a scan.')

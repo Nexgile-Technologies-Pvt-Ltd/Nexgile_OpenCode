@@ -3399,6 +3399,20 @@ anyone else gets 404, signed out 401.
   - It is off without the extension pgvector, without a model, or with the kill switch `specs.knowledge_meaning` off;
     Knowledge is then searched by words. Tests: `embed/__tests__/`; `worker.test.ts` runs the real model when it is there.
     `scripts/knowledge-embed-bench.ts [passages]` measures time and memory.
+- **Search by meaning** (LNG-1.3, `src/knowledge/meaning.ts`, `retrieve.ts`). `knowledgeRetrieverOf(deps, route)`
+  is the one search of the REST route, `search_knowledge` and the agent's passages. While PostgreSQL looks for the words, the
+  model reads the question; `knowledge_search_meaning` then gives the 50 nearest passages with at least 0.81 similarity
+  (`LEAST_SIMILARITY`), by the same scopes, and `mergeHits` makes one list: linked files, then passages with a code of the
+  question, then by reciprocal rank in both lists, at most two a file.
+  - Each hit has `match` (`words`, `meaning`, `both`). It is absent when only the words were asked: the kill switch
+    `specs.knowledge_meaning` off, no model, no pgvector, a phrase in quotes, an excluded word, or a question of codes only.
+    The answer is then exactly the one of before.
+  - A question waits at most 300 ms for its vector (`QUESTION_MS`), then the words answer; the late vector is kept for the
+    next time (the last 200 questions). `knowledge_search_meaning_total{route,result}` counts `used`, `slow`, `unavailable`.
+  - Tests: `__tests__/meaning.test.ts`, `__tests__/knowledge-meaning.integration.ts` (rights, a small organisation beside a large
+    one, slow and missing model), with a stand-in model that knows a few synonyms (`test/helpers/pretend-meaning.ts`).
+    `bun scripts/knowledge-search-eval.ts --check` asks 60 test questions with the real model, each night in CI;
+    `scripts/knowledge-bench.ts --meaning` measures the time over 200,000 passages.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),

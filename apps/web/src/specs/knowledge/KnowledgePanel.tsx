@@ -424,6 +424,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <span className="break-all font-medium">{h.name}</span>
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
+            {h.match === 'meaning' && <span className="text-label-xs text-foreground/60" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
           {h.folderPath.length > 0 && (
             <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-folder="">

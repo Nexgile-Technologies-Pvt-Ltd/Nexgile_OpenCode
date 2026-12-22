@@ -126,9 +126,11 @@ describe('pgvector at startup (LNG-1.1)', () => {
       tasks.push(task)
       return fn({ sql: async () => (row instanceof Error ? Promise.reject(row) : [row]) })
     }) as unknown as Db['system']
-    await reportVectorSupport({ ...fakeDb(), system }, { info: log('info'), warn: log('warn') })
+    const can = await reportVectorSupport({ ...fakeDb(), system }, { info: log('info'), warn: log('warn') })
     expect(tasks).toEqual(['migrations'])
     expect(lines).toHaveLength(1)
+    // what the service goes by: only a database that says so can search by meaning
+    expect(can).toBe(lines[0]!.fields.event === 'vector_ready')
     return lines[0]!
   }
 

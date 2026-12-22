@@ -91,7 +91,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Waiting and dead jobs: `sum by (kind) (jobs_queue_depth{kind=~"knowledge\\..+"})` and
   `sum by (kind) (increase(jobs_dead_total{kind=~"knowledge\\..+"}[1h]))`.
 - Search: `histogram_quantile(0.95, sum by (le, route) (rate(knowledge_search_seconds_bucket[10m])))`, and the size
-  of the index, `max(knowledge_chunks)`.
+  of the index, `max(knowledge_chunks)`. Whether questions are answered by meaning too:
+  `sum by (route, result) (increase(knowledge_search_meaning_total[1h]))` (`used`; `slow`: the question's vector took more
+  than 300 ms; `unavailable`: the model did not answer. After the last two the answer came from the words alone).
 - Vectors: passages that wait, `max(knowledge_passages_waiting)`; computed,
   `sum by (result) (increase(knowledge_embed_passages_total[1h]))` (`stored`; `none`: the model gave no vector); seconds a
   passage, `histogram_quantile(0.5, sum by (le) (rate(knowledge_embed_seconds_bucket[1h])))`.
@@ -283,6 +285,16 @@ one for questions.
   them once more.
 - The machine is slow since the update: files from before are being filled in. Lower `KNOWLEDGE_EMBED_FILL_PERCENT` (5 leaves
   95 % of the time free), or `kill specs.knowledge_meaning` for the working day.
+- `knowledge_search_meaning_total` has many `slow`: the processor is busy, and questions wait for it. A question takes about
+  25 ms alone and up to 125 ms beside passages and conversions. Lower `KNOWLEDGE_EMBED_FILL_PERCENT`, or give the machine
+  more processor. Many `unavailable`: see `knowledge.embed_unavailable` above. People get answers either way.
+- People say the search finds things that have nothing to do with their question: a question without an answer finds what is
+  nearest to it. The least similarity is `LEAST_SIMILARITY` in `apps/platform-api/src/knowledge/meaning.ts`; before you change it,
+  run `bun scripts/knowledge-search-eval.ts --check` (it prints how many of its 60 questions find their passage, and how many of
+  20 without an answer find nothing). `kill specs.knowledge_meaning` gives an organisation the search by words alone.
+- The database's log has `knowledge_search_meaning: …` as a warning: that search answered from the words. In an organisation with
+  more than 10,000 passages it needs the index `knowledge_chunk_vectors_near_384`; without it, or while it is not valid, nothing is
+  found by meaning. The next run of the migrations builds it ([database.md](../cloud/database.md#search-by-meaning)).
 - How far is it, as an organisation: `select count(*) filter (where vectors_model is null) as waiting, count(*) from
   knowledge_files where status = 'ready';`.
 

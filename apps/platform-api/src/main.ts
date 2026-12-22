@@ -256,11 +256,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const metrics = options.deps?.metrics ?? createHttpMetrics()
   const ownDb = !options.deps?.db
   const db = options.deps?.db ?? (await openDatabase(config, logger, metrics))
+  /** LNG-1: the database can search by meaning. */
+  let vectors = false
   try {
     if (options.migrationCheck !== false) {
       const { unknown } = await checkStartupMigrations(db)
       if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
-      await reportVectorSupport(db, logger)
+      vectors = await reportVectorSupport(db, logger)
     }
   } catch (err) {
     if (ownDb) await db.close()
@@ -305,6 +307,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
+  if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
   // check does not stop startup (the client's routes answer unknown_client until it is there).
   if (config.roles.has('api')) {

@@ -798,6 +798,10 @@ export const KnowledgeOriginFields = {
   sourceState: z.enum(['current', 'withdrawn']).optional(),
 } as const
 
+/** LNG-1.3: what found a passage: the words of the question, what it means, or both. */
+export const KNOWLEDGE_MATCHES = ['words', 'meaning', 'both'] as const
+export type KnowledgeMatch = (typeof KNOWLEDGE_MATCHES)[number]
+
 export const KnowledgeHit = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
@@ -809,7 +813,10 @@ export const KnowledgeHit = z.strictObject({
   headingPath: z.array(z.string().max(1000)).max(50),
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
+  /** Higher is better, within one answer only. */
   score: z.number().min(0),
+  /** LNG-1.3: absent while the search by meaning is off. A hit by meaning alone need not hold a word of the question. */
+  match: z.enum(KNOWLEDGE_MATCHES).optional(),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
   ...KnowledgeOriginFields,

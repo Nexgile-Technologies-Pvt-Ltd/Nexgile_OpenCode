@@ -14154,6 +14154,14 @@
                             "type": "number",
                             "minimum": 0
                           },
+                          "match": {
+                            "type": "string",
+                            "enum": [
+                              "words",
+                              "meaning",
+                              "both"
+                            ]
+                          },
                           "readingReport": {
                             "minItems": 1,
                             "maxItems": 30,

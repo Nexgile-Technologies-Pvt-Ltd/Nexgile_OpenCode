@@ -922,13 +922,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_meaning',
     description:
-      'Search Knowledge by meaning (LNG-1): while off, no vectors are computed for its passages, by the job knowledge.embed. The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
+      'Search Knowledge by meaning (LNG-1): while off, the search finds words alone, for people, agents and MCP clients, and no vectors are computed for its passages (the job knowledge.embed). The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: [] },
-    enforcedIn: 'knowledge/embed/fill.ts (the job knowledge.embed)',
+    enforcedIn: 'knowledge/retrieve.ts (the search) and knowledge/embed/fill.ts (the job knowledge.embed)',
   },
   {
     key: 'specs.tests',

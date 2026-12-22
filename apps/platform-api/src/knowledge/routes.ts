@@ -67,7 +67,7 @@ import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBr
 import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { pictureHandlers } from './pictures/routes.ts'
-import { createPgKnowledgeRetriever } from './retrieve.ts'
+import { knowledgeRetrieverOf } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { knowledgeFilePassages } from './text.ts'
 import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
@@ -143,7 +143,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
     },
   })
-  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) })
+  const retriever = knowledgeRetrieverOf(deps, 'rest')
   const checkSpecs = specsCheckOf(deps)
   // SPC-10's brief names the files linked to an item ("Reference files").
   registerKnowledgeBriefSection()
