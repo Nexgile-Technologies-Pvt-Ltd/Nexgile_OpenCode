@@ -78,14 +78,25 @@ export interface KnowledgeConnector {
  * reason, and the run goes on.
  */
 export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file'] as const
-/** About the source: the run cannot go on. `unavailable` is tried again before the run gives up. */
-export const SOURCE_ERRORS = ['unauthorized', 'unavailable'] as const
+/**
+ * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or
+ * 503): the source asks for time, and no request goes to it before then. `marker_expired` (410): the listing cannot go
+ * on from the marker it was given, so everything is listed once more.
+ */
+export const SOURCE_ERRORS = ['unauthorized', 'unavailable', 'throttled', 'marker_expired'] as const
 export type ConnectorErrorCode = (typeof ITEM_ERRORS)[number] | (typeof SOURCE_ERRORS)[number]
 
 export class ConnectorError extends Error {
-  constructor(readonly code: ConnectorErrorCode) {
+  /** Of `throttled`: the answer's `Retry-After` as it came (seconds or a date), or null when it had none. */
+  readonly retryAfter: string | null
+
+  constructor(
+    readonly code: ConnectorErrorCode,
+    opts: { retryAfter?: string | null } = {},
+  ) {
     super(`knowledge connector: ${code}`)
     this.name = 'ConnectorError'
+    this.retryAfter = opts.retryAfter ?? null
   }
 }
 

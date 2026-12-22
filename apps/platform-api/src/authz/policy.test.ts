@@ -63,6 +63,7 @@ const MATRIX: Record<Action, string> = {
   'specs.repo.import': 'R R R R',
   'knowledge.read': 'R R R R',
   'knowledge.manage': 'R R R R',
+  'knowledge.decide': 'R R R R',
   'feedback.read': 'R R R R',
   'feedback.triage': 'R R R R',
   'feedback.submit': 'R R R R',

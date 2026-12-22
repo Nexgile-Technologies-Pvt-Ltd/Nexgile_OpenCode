@@ -445,6 +445,11 @@ export function projectHistoryPath(orgSlug: string, key: string, documentId?: st
   return `${projectPath(orgSlug, key)}/history${documentId ? `?documentId=${enc(documentId)}` : ''}`
 }
 
+/** The organisation's own knowledge files, a page of its settings (SAG-02). */
+export function orgKnowledgePath(orgSlug: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/settings/knowledge`
+}
+
 /** The project's knowledge files (SAG-02). */
 export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`

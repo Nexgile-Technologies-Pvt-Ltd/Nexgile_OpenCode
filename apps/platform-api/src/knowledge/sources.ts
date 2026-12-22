@@ -29,6 +29,7 @@ import {
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
   KNOWLEDGE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCES_PER_PLACE,
+  type KnowledgeNotCopied,
   type KnowledgeSeenResult,
   type KnowledgeSource,
   type KnowledgeSyncRun,
@@ -87,6 +88,12 @@ interface SourceRow {
   everyMinutes: number
   nextAt: Date | null
   syncedAt: Date | null
+  waitUntil: Date | null
+  failedRuns: number
+  notCopied: number
+  withdrawalId: string | null
+  withdrawalAskedAt: Date | null
+  askedCount: number
   run: SyncRunRow | null
 }
 
@@ -120,6 +127,10 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
           everyMinutes: Number(r.everyMinutes),
           nextAt: r.nextAt ? iso(r.nextAt) : null,
           syncedAt: r.syncedAt ? iso(r.syncedAt) : null,
+          waitUntil: r.waitUntil ? iso(r.waitUntil) : null,
+          failedRuns: Number(r.failedRuns),
+          notCopied: Number(r.notCopied),
+          withdrawal: r.withdrawalId ? { id: r.withdrawalId, files: Number(r.askedCount), of: Number(r.fileCount) - Number(r.withdrawnCount), askedAt: iso(r.withdrawalAskedAt!) } : null,
           run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
         },
   createdBy: r.createdBy,
@@ -134,10 +145,12 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount",
-      s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt", last.run
+      s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
+      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
+      (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and i.state in ('failed', 'left_out')) as "notCopied", last.run
     from knowledge_sources s
       cross join lateral (
-        select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn
+        select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked
         from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
       ) n
       left join lateral (
@@ -161,6 +174,25 @@ export async function getSource(tx: OrgTx, sourceId: string): Promise<KnowledgeS
   return sourceJson(await requireSource(tx, sourceId))
 }
 
+const NOT_COPIED_CURSOR = /^([a-z][a-z0-9_]{0,59}):([0-9a-f]{32})$/
+
+/** SRC-5 step 8: the originals of a connected source that failed or were left out, by reason. */
+export async function listNotCopied(tx: OrgTx, sourceId: string, q: { limit: number; cursor?: string }): Promise<{ items: KnowledgeNotCopied[]; nextCursor: string | null }> {
+  const after = q.cursor === undefined ? null : NOT_COPIED_CURSOR.exec(q.cursor)
+  if (q.cursor !== undefined && !after) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  const rows = await tx.named('knowledge.sources.not_copied')<{ externalId: string; item: { name?: string; folders?: string[]; url?: string | null }; state: string; reason: string; digest: string }>`
+    select external_id as "externalId", item, state, error_code as reason, md5(external_id) as digest from knowledge_sync_items
+    where org_id = ${tx.orgId} and source_id = ${sourceId} and state in ('failed', 'left_out')
+      and (${after?.[1] ?? null}::text is null or (error_code, md5(external_id)) > (${after?.[1] ?? ''}, ${after?.[2] ?? ''}))
+    order by error_code, md5(external_id) limit ${q.limit + 1}`
+  const page = rows.slice(0, q.limit)
+  const last = page[page.length - 1]
+  return {
+    items: page.map((r) => ({ externalId: r.externalId, name: r.item.name ?? '-', folderPath: r.item.folders ?? [], url: r.item.url ?? null, state: r.state, reason: r.reason })),
+    nextCursor: rows.length > q.limit && last ? `${last.reason}:${last.digest}` : null,
+  }
+}
+
 async function requireSource(tx: OrgTx, sourceId: string): Promise<SourceRow> {
   const [row] = await readSources(tx, { id: sourceId })
   if (!row) throw new ApiError('not_found')
@@ -180,6 +212,8 @@ type SourceVerb =
   | 'specs.knowledge.source_sync_asked'
   | 'specs.knowledge.source_sync_set'
   | 'specs.knowledge.source_synced'
+  | 'specs.knowledge.source_withdrawal_asked'
+  | 'specs.knowledge.source_withdrawal_answered'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
 export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
@@ -253,7 +287,7 @@ export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   const source = await requireSource(tx, sourceId)
   requireApiSource(source.kind)
   await tx.named('knowledge.sources.let_go')`
-    update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = null where source_id = ${sourceId} and org_id = ${tx.orgId}`
+    update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = null, source_missing = null where source_id = ${sourceId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files: Number(source.fileCount) })
 }

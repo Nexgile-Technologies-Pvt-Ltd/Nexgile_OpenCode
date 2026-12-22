@@ -81,6 +81,14 @@ export function canManageKnowledge(scope: { projectRole: SpecsRole | null } | { 
 
 export type StatusTone = 'neutral' | 'busy' | 'good' | 'bad'
 
+/** How a status badge of each tone looks. */
+export const TONES: Record<StatusTone, string> = {
+  neutral: 'border-border text-foreground/70',
+  busy: 'border-accent/40 text-foreground',
+  good: 'border-success/40 text-success',
+  bad: 'border-destructive/40 text-destructive',
+}
+
 /** The words of a file's status and how it looks. */
 export function statusWords(status: KnowledgeFile['status']): { key: string; tone: StatusTone } {
   switch (status) {

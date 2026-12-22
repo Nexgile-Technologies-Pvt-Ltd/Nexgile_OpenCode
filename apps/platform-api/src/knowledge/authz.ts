@@ -11,6 +11,8 @@
  *   does not have, answers null (404);
  * - one link (`knowledge_link`, the link's id, step 8): the rule of its file (the right on its target is the route's
  *   own check);
+ * - `knowledge.decide` (SRC-5: whether many files of a source may be marked as withdrawn) for the project's Owners and
+ *   Admins, and for an organisation source the organisation's;
  * - one folder (`knowledge_folder`, the folder's id, KB-2) or one source (`knowledge_source`, SRC-1): the rule of where
  *   it lives, as a file.
  *
@@ -27,7 +29,7 @@ import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
 
-export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
+export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
 export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
 
 export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
@@ -39,6 +41,7 @@ export const KNOWLEDGE_SOURCE_RESOURCE = 'knowledge_source'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+const PROJECT_DECIDERS: readonly SpecsRole[] = ['owner', 'admin']
 const ORG_MANAGERS: readonly OrgRole[] = ['owner', 'admin']
 
 /**
@@ -68,10 +71,11 @@ export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null } | { kin
 export function knowledgeActionsIn(scope: KnowledgeScope): Set<KnowledgeAction> | null {
   if (scope.kind === 'project') {
     if (!scope.role) return null
+    if (PROJECT_DECIDERS.includes(scope.role)) return new Set<KnowledgeAction>(KNOWLEDGE_ACTION_NAMES)
     return new Set<KnowledgeAction>(PROJECT_MANAGERS.includes(scope.role) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
   }
   if (!scope.orgRole) return null
-  return new Set<KnowledgeAction>(ORG_MANAGERS.includes(scope.orgRole) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
+  return new Set<KnowledgeAction>(ORG_MANAGERS.includes(scope.orgRole) ? KNOWLEDGE_ACTION_NAMES : ['knowledge.read'])
 }
 
 async function orgRoleOf(tx: OrgTx, caller: Caller): Promise<OrgRole | null> {

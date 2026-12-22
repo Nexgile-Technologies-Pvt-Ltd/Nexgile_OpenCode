@@ -91,6 +91,13 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId: Bun.randomUUIDv7(), projectKey: 'NEX', findingId } as never, 'org-1')).toEqual({ type: 'spec_security_finding', id: findingId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.knowledge_source.')) {
+        // SRC-5: the source itself; who must answer is asked for with the right to answer
+        const sourceId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ sourceId, sourceName: 'Policies', projectId: null, projectKey: null } as never, 'org-1')).toEqual({ type: 'knowledge_source', id: sourceId, orgId: 'org-1' })
+        expect(spec.resource.action).toBe(type.endsWith('.withdrawal') ? 'knowledge.decide' : 'knowledge.read')
+        continue
+      }
       if (type.startsWith('specs.theme_case.')) {
         // SCP-8: the project of the theme
         const projectId = Bun.randomUUIDv7()

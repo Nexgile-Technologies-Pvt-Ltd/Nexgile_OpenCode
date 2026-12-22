@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { alertFiles, checkAlerts, headingAnchor, promRuleFiles, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
+import { alertFiles, checkAlerts, headingAnchor, ISSUE_ID, promRuleFiles, readAlertFile, RUNBOOK_SECTIONS, runbookProblems } from '../../infra/observability/check-alerts.ts'
 import { readRunbooks } from '../runbooks/runbooks.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -168,6 +168,11 @@ describe('the checker, on fixtures', () => {
     const problems = checkAlerts([bad, empty, odd], root).map((p) => `${p.file}: ${p.problem}`)
     expect(problems[0]).toStartWith('bad.yaml: not YAML')
     expect(problems.slice(1)).toEqual(['empty.yaml: no rule groups', 'odd.yaml: group g1 has no rules', 'odd.yaml: a rule of group g2 is neither a recording nor an alerting rule'])
+  })
+
+  test('an owner is an issue id: two digits in the first plan, as many as it needs in the later ones', () => {
+    for (const id of ['PLT-01', 'OPS-16', 'SRC-5', 'SRC-19', 'DRD-1']) expect([id, ISSUE_ID.test(id)]).toEqual([id, true])
+    for (const id of ['PLT-1', 'OPS-160', 'SRC-05', 'SRC-0', 'SRC-190', 'SRC', 'src-5', 'SRC-5.2', 'someone']) expect([id, ISSUE_ID.test(id)]).toEqual([id, false])
   })
 
   test('runbookProblems and headingAnchor', () => {

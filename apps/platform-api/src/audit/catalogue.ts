@@ -2875,6 +2875,19 @@ export const AUDIT_ACTIONS = {
       'SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', run: 'changes', added: 3, changed: 1, updated: 0, withdrawn: 2, left_out: 0, failed: 0 },
   },
+  'specs.knowledge.source_withdrawal_asked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), files: Count, of: Count }),
+    description:
+      'SRC-5: a sync found so many files of a connected source gone (more than 20 % and at least 50) that it stopped before marking them as withdrawn and asks an Admin: `files` of the source\'s `of` files wait for the answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 412, of: 1204 },
+  },
+  'specs.knowledge.source_withdrawal_answered': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), answer: z.enum(['withdraw', 'keep']), files: Count }),
+    description: 'SRC-5: an Admin answered a sync that asked before a mass withdrawal: `files` files were marked as withdrawn, or kept as they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'keep', files: 412 },
+  },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),

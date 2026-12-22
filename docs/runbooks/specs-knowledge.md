@@ -180,12 +180,7 @@ converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versi
   [kill-switches.md](kill-switches.md#specsknowledge_folders)). Folders keep showing and files can still be taken out
   of them; nothing else about the files changes. A folder that will not delete holds files or folders (409
   `folder_not_empty` with their counts): the person moves them out first.
-- **Copying from a connected system misbehaves** (SRC-5: it loads the database, the converter or a customer's system):
-  turn `specs.knowledge_sync` off ([kill-switches.md](kill-switches.md#specsknowledge_sync)). Syncs stop within one page
-  or one file and go on where they were when it is back on. One organisation's syncs, as the organisation: `select
-  source_id, kind, state, error_code, listed, added, changed, withdrawn, left_out, failed, started_at, finished_at,
-  next_step_at from knowledge_sync_runs order by started_at desc limit 20`; why originals were not taken: `select
-  error_code, state, count(*) from knowledge_sync_items group by 1, 2`. Never copy `item`, `external_id` or a marker.
+- **Copying from a connected system misbehaves** (SRC-5): [knowledge-sync.md](knowledge-sync.md).
 - **Knowledge misbehaves everywhere** (wrong files in search, a converter that endangers the service): turn the kill
   switch off, `bun run admin flags kill specs.knowledge …`. Uploads, notes and Retry answer 403 `feature_disabled`, and
   files waiting for conversion stay Processing (the job looks again every 10 minutes). Reading, search, download and

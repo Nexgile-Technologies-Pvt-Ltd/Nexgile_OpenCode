@@ -64,7 +64,8 @@ import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { knowledgeFilePassages } from './text.ts'
-import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
+import { answerWithdrawal } from './sync-withdrawal.ts'
+import { completeVersion, createSource, deleteSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
 
@@ -594,6 +595,39 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock())
         if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id })
+        return { source }
+      },
+    },
+
+    // SRC-5: the originals without a copy, and Try the failed ones again
+    'specs.knowledge.sources.notCopied': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return listNotCopied(orgScope(ctx).tx, params.sourceId, query)
+      },
+    },
+
+    'specs.knowledge.sources.retry': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params }) {
+        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock(), { failed: true })
+        if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id, failed: true })
+        return { source }
+      },
+    },
+
+    // SRC-5: an Admin says whether many files that are gone at the source are withdrawn here
+    'specs.knowledge.sources.withdrawal': {
+      authz: { action: 'knowledge.decide', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        const { source, files } = await answerWithdrawal(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body)
+        ctx.log.info('Knowledge withdrawal answered', { event: 'knowledge.withdrawal_answered', source_id: params.sourceId, project_id: source.projectId, answer: body.answer, files })
         return { source }
       },
     },
