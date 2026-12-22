@@ -3,7 +3,7 @@
  * main at abc1234" (or how many documents changed here since), "Export PR #12 open" with its link, "Repository changed
  * since last sync" with **Import**, and **Export** and **Import** for the people allowed (`repo.export`: Editors and
  * above; `repo.import`: Admins and Owners). **Download spec** (a zip of the spec's files at their repository paths) is
- * there for everyone who reads the spec, with or without a repository.
+ * there for everyone who reads the spec, with or without a repository, and so is SGN-3's **Download as Word**.
  *
  * It reads `specs.repoStatus.get` (the database only, never GitHub) when it opens, when the page's SPC-02 project
  * event stream says something changed (`refreshKey`; an export or import records its activity there), and after its
@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecRepoStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WordFileButton } from '../doc-files'
 import { projectAllows } from '../permissions'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
@@ -173,9 +174,10 @@ export function RepoSyncStatus({
         onImport={(repositoryId, importId) => setDialog({ kind: 'import', repositoryId, importId })}
       />
       {failed && !statuses && <p className="text-foreground/70" data-repo-status-failed="">{t('specs.repo.status.unavailable')}</p>}
-      <p>
+      <div className="flex flex-wrap items-center gap-3">
         <a href={specArchivePath(orgId, spec.id)} download className="underline underline-offset-2" data-download-spec="">{t('specs.repo.download.spec')}</a>
-      </p>
+        <WordFileButton orgId={orgId} target={{ of: 'spec', specId: spec.id, projectId: project.id }} className="h-7 px-2" />
+      </div>
       {dialog?.kind === 'export' && (
         <ExportDialog
           client={client}

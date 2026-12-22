@@ -54,6 +54,12 @@
       "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
     },
     {
+      "package": "libraries compiled into tesseract.js-core",
+      "licence": "BSD-2-Clause AND IJG AND MIT AND libpng-2.0 AND libtiff AND BSD-3-Clause AND Zlib",
+      "reason": "Leptonica and the picture formats inside Tesseract's WebAssembly build, which reads scanned pages in the cloud images (DRD-5, docs/adr/0022-text-recognition.md). IJG, libpng-2.0 and libtiff are permissive and ask only that their notices stay with the binary, which the list does; they are not in \"allow\" yet.",
+      "approvedBy": ""
+    },
+    {
       "package": "elkjs",
       "licence": "EPL-2.0",
       "reason": "Diagram layout for Mermaid (beautiful-mermaid), shipped unmodified with its licence; EPL-2.0 is file-level copyleft and its source is public.",

@@ -609,6 +609,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
   organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
+### specs.document_files
+
+- **When**: Word files (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
+  hold what they should not, or an uploaded template does.
+- **What people see**: **Download as Word** and the upload of a Word template answer "This feature is turned off for
+  now."; a file that was waiting is shown as failed. **Keeps working**: downloading a file that is made (until its seven
+  days are over), taking the Word template away, and the Markdown and repository downloads.
+- **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
+  organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
@@ -745,6 +755,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   everything is there when the switch is back on.
 - **Command and back on**: `kill specs.search_languages`, then `set specs.search_languages --enabled true`. The job goes
   on where it stopped within a minute. Runbook: [specs-search-slow.md](specs-search-slow.md).
+
+### specs.knowledge_meaning
+
+- **When**: computing the vectors of the search by meaning (LNG-1) takes too much: the job `knowledge.embed` keeps the
+  processor or the memory of a worker busy, or its table grows faster than the database's disk allows. To make it
+  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`.
+- **What people see**: no message. New files and those from before get no vectors. **Keeps working**: uploads, and the
+  search by words, in which a new file is found as before; the vectors that are there stay.
+- **Command and back on**: `kill specs.knowledge_meaning`, then `set specs.knowledge_meaning --enabled true`. A run that
+  is going on stops before its next 16 passages; when it is back on, the job goes on with the files added meanwhile,
+  newest first. Runbook: [specs-knowledge.md](specs-knowledge.md#vectors-for-the-search-by-meaning).
 
 ### specs.knowledge_folders
 
@@ -898,10 +919,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   release shows what it should not, or the routes endanger the service or the database.
 - **What people see**: the project's **Releases** page is hidden and every release route
   (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
-  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
-  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
-  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
-  switch.
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read,
+  compared, downloaded or deleted, and `read_spec_document` of the MCP server refuses its argument `release` (a coding
+  agent still reads every document as it is now). **Keeps working**: everything else in Specs, the version history of
+  each document included. What frozen releases hold stays held while it is off: `specs.versions.prune` and
+  `specs.purge` read the releases' rows, not the switch.
 - **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
   `set specs.releases --enabled true`; every release comes back as it was. Guide:
   [../specs/releases.md](../specs/releases.md).

@@ -1,0 +1,143 @@
+/**
+ * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
+ * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
+ */
+import type { RequirementSource, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
+import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
+import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** The documents whose places can have sources: every text of a spec or a project, not a skill or a knowledge note (a source itself). */
+export const SOURCED_KINDS: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'design', 'tasks', 'feature', 'system_design', 'product', 'steering'])
+
+/** Where each source is, by its id: the ID its place has now and the place's words. */
+export type SourcePlaces = ReadonlyMap<string, RememberedAnchor>
+
+const asStored = (source: RequirementSource): RememberedAnchor => ({ anchor: source.anchor, text: source.anchorText, gone: source.anchorGone })
+
+/**
+ * The places after the text changed from `before` (null: the first text) to `after`, by the rule the server stores them
+ * with (`followRememberedAnchors`), so a mark never moves to a neighbour for the second until the text is stored.
+ */
+export function followPlaces(sources: readonly RequirementSource[], places: SourcePlaces, before: readonly SourceAnchor[] | null, after: readonly SourceAnchor[]): SourcePlaces {
+  const moved = followRememberedAnchors(
+    sources.map((s) => places.get(s.id) ?? asStored(s)),
+    before ?? [],
+    after,
+  )
+  return new Map(sources.map((s, i) => [s.id, moved[i]!]))
+}
+
+/**
+ * The places once the server's list was read again. What the server says holds when the text on the screen has those
+ * very words; else (it stored an older text than this one) a source stays where it was followed to.
+ */
+export function placesOfList(sources: readonly RequirementSource[], places: SourcePlaces, anchors: readonly SourceAnchor[]): SourcePlaces {
+  const out = new Map<string, RememberedAnchor>()
+  for (const s of sources) {
+    const known = places.get(s.id)
+    const found = findSourceAnchor(s.anchor, s.anchorText, anchors)
+    if (!s.anchorGone && found?.text === s.anchorText) out.set(s.id, { anchor: found.id, text: found.text, gone: false })
+    else if (known) out.set(s.id, known)
+    else out.set(s.id, followRememberedAnchors([asStored(s)], [], anchors)[0]!)
+  }
+  return out
+}
+
+/** The places as the server stored them: a version's, whose text does not change. */
+export const placesAsStored = (sources: readonly RequirementSource[]): SourcePlaces => new Map(sources.map((s) => [s.id, { ...asStored(s), gone: false }]))
+
+/** Whether the server's list names every place as the screen has it; if not, it is worth reading again once the text is stored. */
+export function placesStored(sources: readonly RequirementSource[], places: SourcePlaces): boolean {
+  return sources.every((s) => {
+    const p = places.get(s.id)
+    return !p || (p.gone === s.anchorGone && (p.gone || (p.anchor === s.anchor && p.text === s.anchorText)))
+  })
+}
+
+/** The sources of one place, as the panel and the marks show them. */
+export interface SourceGroup {
+  anchor: string
+  /** The place in the text; null when the text is not read (yet). */
+  place: SourceAnchor | null
+  sources: RequirementSource[]
+}
+
+/** The sources by place, in the order of the text; those whose place is gone from it are left out until it comes back. */
+export function groupSources(sources: readonly RequirementSource[], places: SourcePlaces | null, anchors: readonly SourceAnchor[]): SourceGroup[] {
+  const order = new Map(anchors.map((a, i) => [a.id, i]))
+  const groups = new Map<string, SourceGroup>()
+  for (const s of sources) {
+    const at = places?.get(s.id) ?? asStored(s)
+    if (at.gone) continue
+    const index = order.get(at.anchor)
+    const group = groups.get(at.anchor)
+    if (group) group.sources.push(s)
+    else groups.set(at.anchor, { anchor: at.anchor, place: index === undefined ? null : anchors[index]!, sources: [s] })
+  }
+  return [...groups.values()].sort((a, b) => (order.get(a.anchor) ?? Infinity) - (order.get(b.anchor) ?? Infinity) || compareAnchorIds(a.anchor, b.anchor))
+}
+
+/** "Criterion 1.2", "Requirement 3", "“Payment rules”"; one of several with the same number says which one it is. */
+export function placeName(anchor: Pick<SourceAnchor, 'id' | 'kind' | 'text' | 'repeated'>, t: Translate): string {
+  if (anchor.kind === 'heading') return t('specs.sources.place.heading', { text: anchor.text || anchor.id.slice(1) })
+  const { id, nth } = writtenAnchorId(anchor.id)
+  const name = t(anchor.kind === 'criterion' ? 'specs.sources.place.criterion' : 'specs.sources.place.requirement', { id })
+  return anchor.repeated ? t('specs.sources.place.nth', { place: name, n: nth }) : name
+}
+
+/** The name of a group: its place's; what its ID says when the text (yet) has no such place. */
+export function groupName(group: SourceGroup, t: Translate): string {
+  if (group.place) return placeName(group.place, t)
+  return placeName({ id: group.anchor, kind: kindOfAnchorId(group.anchor), text: '', ...(writtenAnchorId(group.anchor).nth > 1 ? { repeated: true as const } : {}) }, t)
+}
+
+export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
+  knowledge: 'specs.sources.kind.knowledge',
+  attachment: 'specs.sources.kind.attachment',
+  web: 'specs.sources.kind.web',
+  work_item: 'specs.sources.kind.workItem',
+  comment: 'specs.sources.kind.comment',
+  statement: 'specs.sources.kind.statement',
+}
+
+const PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
+  anchor_not_found: 'specs.sources.errors.anchorNotFound',
+  anchor_repeated: 'specs.sources.errors.anchorRepeated',
+  anchor_unchanged: 'specs.sources.errors.refused',
+  not_found: 'specs.sources.errors.notFound',
+  no_text: 'specs.sources.errors.noText',
+  version_not_kept: 'specs.sources.errors.versionNotKept',
+  quote_not_found: 'specs.sources.errors.quoteNotFound',
+  quote_too_short: 'specs.sources.errors.quoteTooShort',
+  quote_too_long: 'specs.sources.errors.quoteTooLong',
+  quote_missing: 'specs.sources.errors.quoteMissing',
+  already_there: 'specs.sources.errors.alreadyThere',
+}
+
+/** The words for a source that could not be added, read or taken away. */
+export function sourceProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'source_refused') {
+    const problem = detailString(error, 'problem')
+    return { key: problem && Object.hasOwn(PROBLEM_KEYS, problem) ? PROBLEM_KEYS[problem as RequirementSourceProblem] : 'specs.sources.errors.refused' }
+  }
+  if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
+  if (code === 'limit_reached') return { key: 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
+  if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }
+  return specsProblem(error)
+}
+
+/** Whether a refusal means that these sources are not for this person (or not now): nothing is shown, not an error. */
+export function refusesSources(error: unknown): boolean {
+  const status = statusOf(error)
+  return codeOf(error) === 'feature_disabled' || status === 403 || status === 404
+}
+
+/** A long text's start, on one line, for a list or a menu. */
+export function shortened(text: string, max: number): string {
+  const line = Array.from(text.replace(/\s+/g, ' ').trim())
+  return line.length > max ? `${line.slice(0, max - 1).join('')}…` : line.join('')
+}

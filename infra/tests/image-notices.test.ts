@@ -44,7 +44,7 @@ describe('the Dockerfile of each image', () => {
 
   test('.dockerignore keeps the notices, the collector and the Debian listing in the build context', () => {
     const ignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8').split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'))
-    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json']) {
+    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json', 'scripts/licenses/binaries.json', 'scripts/licenses/texts/ours.txt']) {
       expect({ file, ignored: ignore.some(pattern => pattern === file || pattern === `/${file}` || file.startsWith(pattern.replace(/^\//, '').replace(/\/$/, '') + '/')) }).toEqual({ file, ignored: false })
     }
     // infra/ is ignored as a whole; the listing is let back in
@@ -59,7 +59,8 @@ describe('the Dockerfile rules on fixtures', () => {
     'RUN bun install --production',
     'FROM deps AS notices',
     'COPY LICENSE NOTICE TRADEMARK.md /app/',
-    'COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json /app/scripts/licenses/',
+    'COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/',
+    'COPY scripts/licenses/texts/ /app/scripts/licenses/texts/',
     overrides.collect ?? 'RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out /licenses',
     'FROM oven/bun:1.3.10-slim@sha256:' + 'a'.repeat(64),
     'RUN apt-get update && apt-get upgrade -y',
@@ -74,10 +75,10 @@ describe('the Dockerfile rules on fixtures', () => {
   })
 
   test('the collector: the wrong app, no --check, no /licenses', () => {
-    expect(noticeDockerfileProblems(good(), 'apps/cloud-runner')).toEqual(['line 6: the collector does not list apps/cloud-runner (--entry apps/cloud-runner)'])
+    expect(noticeDockerfileProblems(good(), 'apps/cloud-runner')).toEqual(['line 7: the collector does not list apps/cloud-runner (--entry apps/cloud-runner)'])
     expect(noticeDockerfileProblems(good({ collect: 'RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --out /tmp/x' }), 'apps/platform-api')).toEqual([
-      'line 6: the collector runs without --check, so a denied licence would not fail the build',
-      'line 6: the collector does not write to /licenses (--out /licenses)',
+      'line 7: the collector runs without --check, so a denied licence would not fail the build',
+      'line 7: the collector does not write to /licenses (--out /licenses)',
     ])
     expect(noticeDockerfileProblems(good({ collect: 'RUN true' }), 'apps/platform-api')).toEqual(['no stage runs scripts/licenses/collect.ts', `the final stage does not copy /licenses from the collector's stage to ${NOTICE_DIR}/`])
   })
@@ -85,7 +86,7 @@ describe('the Dockerfile rules on fixtures', () => {
   test('the copy, the Debian listing and a package installed after it', () => {
     expect(noticeDockerfileProblems(good({ copy: 'COPY LICENSE /usr/share/doc/nexgile-runner/' }), 'apps/platform-api')).toEqual([`the final stage does not copy /licenses from the collector's stage to ${NOTICE_DIR}/`])
     expect(noticeDockerfileProblems(good({ listing: 'RUN true' }), 'apps/platform-api')).toEqual([`the final stage does not run ${DEBIAN_SCRIPT}`])
-    expect(noticeDockerfileProblems(good({ after: 'RUN apt-get update && apt-get install -y curl' }), 'apps/platform-api')).toEqual(['line 12 installs Debian packages after the listing (line 10), so they would be missing from it'])
+    expect(noticeDockerfileProblems(good({ after: 'RUN apt-get update && apt-get install -y curl' }), 'apps/platform-api')).toEqual(['line 13 installs Debian packages after the listing (line 11), so they would be missing from it'])
     expect(noticeDockerfileProblems(good({ after: 'RUN node cli.js install --with-deps chromium' }), 'apps/platform-api')).toHaveLength(1)
   })
 

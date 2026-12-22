@@ -42,6 +42,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
@@ -177,11 +178,13 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number): 
 
 /**
  * Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in and
- * each read in its language (LNG-2, languages.ts); the file keeps the languages found.
+ * each read in its language (LNG-2, languages.ts); the file keeps the languages found. A passage whose text did not
+ * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others.
  */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
-  await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
   const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
+  const vectors = await vectorsOfSameText(tx, input.fileId, stored)
+  await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
   const ctx = await readingContext(tx, input.fileId)
   const { readings, languages } = readChunks(stored, ctx)
   for (let i = 0; i < input.chunks.length; i += INSERT_BATCH) {
@@ -200,6 +203,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
       cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
+  await keepVectors(tx, input.fileId, vectors)
 }
 
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */

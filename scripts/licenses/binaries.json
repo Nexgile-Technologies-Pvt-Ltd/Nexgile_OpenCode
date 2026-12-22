@@ -22,5 +22,21 @@
     "textFile": ["scripts/licenses/texts/ripgrep-COPYING", "scripts/licenses/texts/ripgrep-UNLICENSE", "scripts/licenses/texts/ripgrep-LICENSE-MIT"],
     "sourceUrl": "https://github.com/BurntSushi/ripgrep/tree/15.0.0",
     "note": "The rg program inside @vscode/ripgrep (bin/), downloaded from https://github.com/microsoft/ripgrep-prebuilt at this version, which builds ripgrep 15.0.0."
+  },
+  {
+    "name": "libraries compiled into tesseract.js-core",
+    "inside": "tesseract.js-core",
+    "licence": "BSD-2-Clause AND IJG AND MIT AND libpng-2.0 AND libtiff AND BSD-3-Clause AND Zlib",
+    "textFile": "scripts/licenses/texts/tesseract-core-libraries.txt",
+    "sourceUrl": "https://github.com/naptha/tesseract.js-core/tree/v7.0.0/third_party",
+    "note": "Leptonica, libjpeg, giflib, libpng, libtiff, libwebp, zlib and OpenLibm, in the WebAssembly build of Tesseract 5.1.0 that reads scanned pages (DRD-5). The package's own licence file covers Tesseract."
+  },
+  {
+    "name": "Tesseract language data (eng, deu, osd)",
+    "inside": "@tesseract.js-data/eng",
+    "licence": "Apache-2.0",
+    "textFile": "scripts/licenses/texts/tessdata-LICENSE",
+    "sourceUrl": "https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE",
+    "note": "What Tesseract learned of English and German, and of which way up a page is. The npm packages @tesseract.js-data/* that carry the files declare MIT for their own code."
   }
 ]

@@ -260,6 +260,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   migration: 'specs',
   // Specs product: SCP epic (the business case of a feedback theme, SCP-8).
   cases: 'specs',
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3).
+  docFiles: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10).
   security: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).

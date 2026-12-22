@@ -156,6 +156,7 @@ export const ERROR_CODES = {
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
   /** The release is frozen: nothing of it changes, and it is not frozen twice. */
   release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
+  release_not_frozen: { status: 409, i18nKey: 'specs.releases.errors.notFrozen' },
   /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
   release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
   /** A signed approval names the release: it cannot be deleted. */
@@ -268,6 +269,7 @@ export const ERROR_CODES = {
   case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
+  word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.

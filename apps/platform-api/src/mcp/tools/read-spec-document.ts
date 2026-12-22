@@ -7,14 +7,22 @@
  * IMP-3: the first page says which rules an open spec changes (`ruleStates`, and in words after the text). The
  * words are other documents' of the project, which whoever reaches this tool's answer may read: a share of one document
  * (EDT-7) does not open it here.
+ *
+ * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
+ * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
+ * release and its moment; a name no release has answers `not_found` with the newest names there are.
  */
-import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import type { OrgTx } from '@nexgile/db'
+import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import type { z } from 'zod'
 import { ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { getDocument } from '../../specs/reads.ts'
+import { releasesActionsOn } from '../../specs/releases/authz.ts'
 import { McpToolFailure } from '../errors.ts'
-import { defineSpecsTool } from './define.ts'
-import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import type { McpOrganisation } from '../store.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, OrgRefused, requireScope } from './lookup.ts'
 
 /** The page of `text` from `offset`, at most `limit` characters, never ending inside a surrogate pair. */
 export function pageOf(text: string, offset: number, limit: number): { markdown: string; offset: number; total: number; truncated: boolean } {
@@ -29,6 +37,110 @@ export function pageOf(text: string, offset: number, limit: number): { markdown:
   return { markdown: text.slice(start, end), offset: start, total, truncated: end < total }
 }
 
+/** Release names an answer lists when the one asked for is not there. */
+const RELEASE_NAMES = 10
+
+interface HeldHit {
+  id: string
+  projectId: string
+  projectKey: string
+  versionId: string
+  kind: string
+  revision: number
+  release: string
+  frozenAt: Date
+}
+
+/**
+ * SCP-4: the document as a frozen release of this name (whatever its case) holds it, in the transaction's organisation:
+ * by its id, or by the spec (its id, or the name it had then or has now) and kind. Only of a project the person has a
+ * role on: a document somebody shared with them opens nothing of the project's releases. Null for none;
+ * `ambiguous_item` when releases of several projects have it.
+ */
+async function findHeldDocument(tx: OrgTx, userId: string, projectId: string | null, input: { document?: string; spec?: string; kind?: string; release: string }): Promise<HeldHit | null> {
+  const rows = await tx.named('mcp.release_document')<HeldHit & { exact: boolean }>`
+    select d.document_id as id, r.project_id as "projectId", p.key as "projectKey", d.version_id as "versionId", d.kind, d.revision::int as revision,
+           r.name as release, r.frozen_at as "frozenAt", (d.document_id = ${input.document ?? null}::uuid or d.spec_slug = ${input.spec ?? null}) is true as exact
+    from spec_releases r
+    join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null
+    join spec_release_documents d on d.org_id = r.org_id and d.release_id = r.id
+    where r.org_id = ${tx.orgId} and r.state = 'frozen' and r.deleted_at is null and lower(r.name) = lower(${input.release})
+      and (${projectId}::uuid is null or r.project_id = ${projectId}::uuid)
+      and (d.document_id = ${input.document ?? null}::uuid
+        or (d.kind = ${input.kind ?? null} and (d.spec_slug = ${input.spec ?? null} or d.spec_id::text = ${input.spec ?? null}
+          or d.spec_id in (select s.id from specs s where s.org_id = r.org_id and s.project_id = r.project_id and s.deleted_at is null and s.slug = ${input.spec ?? null}))))
+    order by exact desc, p.key
+    limit 20`
+  const visible: typeof rows = []
+  for (const r of rows) if (await releasesActionsOn(tx, userId, r.projectId)) visible.push(r)
+  // the name the spec had then comes before another spec's name of today
+  const best = visible.filter((r) => r.exact === visible[0]!.exact)
+  if (best.length > 1) {
+    const keys = [...new Set(best.map((r) => r.projectKey))]
+    throw new McpToolFailure('ambiguous_item', `The release ${input.release} of more than one project (${keys.join(', ')}) holds it: pass project.`, { projects: keys })
+  }
+  return best[0] ?? null
+}
+
+/** The newest frozen releases of the project, or of the projects that have (or had) the document, that the person may read. */
+async function releaseNames(tx: OrgTx, userId: string, projectId: string | null, input: { document?: string; spec?: string }): Promise<string[]> {
+  const rows = await tx.named('mcp.release_names')<{ name: string; projectId: string }>`
+    select r.name, r.project_id as "projectId" from spec_releases r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null
+    where r.org_id = ${tx.orgId} and r.state = 'frozen' and r.deleted_at is null and (${projectId}::uuid is null or r.project_id = ${projectId}::uuid)
+      and (${projectId}::uuid is not null
+        or r.project_id in (select d.project_id from spec_documents d where d.org_id = r.org_id and d.id = ${input.document ?? null}::uuid)
+        or r.project_id in (select s.project_id from specs s where s.org_id = r.org_id and (s.slug = ${input.spec ?? null} or s.id::text = ${input.spec ?? null})))
+    order by r.frozen_at desc, r.id desc limit 100`
+  const names: string[] = []
+  const seen = new Map<string, boolean>()
+  for (const r of rows) {
+    if (!seen.has(r.projectId)) seen.set(r.projectId, (await releasesActionsOn(tx, userId, r.projectId)) !== null)
+    if (seen.get(r.projectId) && names.length < RELEASE_NAMES) names.push(r.name)
+  }
+  return names
+}
+
+type Input = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['input']>
+type Output = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['output']>
+
+function answerOf(about: Omit<Output, 'markdown' | 'offset' | 'total' | 'truncated'>, markdown: string, input: Pick<Input, 'offset' | 'limit'>): { result: Output; text: string } {
+  const page = pageOf(markdown, input.offset ?? 0, input.limit ?? SPECS_MCP_LIMITS.documentPageChars)
+  const next = page.offset + page.markdown.length
+  const text = page.truncated ? `${page.markdown}\n\n_(${page.total - next} more characters: call again with offset ${next}.)_` : page.markdown
+  const from = about.release ? `_(As it was in the release ${JSON.stringify(about.release.name)}, frozen at ${about.release.frozenAt}. The document may read differently now.)_\n\n` : ''
+  return { result: { ...about, ...page }, text: from + (text || '(The document is empty.)') }
+}
+
+/** SCP-4: `read_spec_document` with a release. */
+async function readHeld(deps: McpToolDeps, input: Input & { release: string }, ctx: McpToolContext, orgs: McpOrganisation[], projectId: string | null, what: string): Promise<{ result: Output; text: string }> {
+  const userId = ctx.principal.userId
+  const on = orgs.filter((org) => deps.app.flags.isEnabled('specs.releases', { orgId: org.id, userId }))
+  if (on.length === 0 && orgs.length > 0) throw new McpToolFailure('feature_disabled', 'Releases are turned off for now in this organisation.', { flag: 'specs.releases' })
+  let found
+  try {
+    found = await findOne(deps, ctx, on, 'read_spec_document', `${what} in the release ${input.release}`, (tx) => findHeldDocument(tx, userId, projectId, input))
+  } catch (err) {
+    if (!(err instanceof McpToolFailure) || err.code !== 'not_found' || err instanceof OrgRefused) throw err
+    const names: string[] = []
+    for (const org of on) {
+      try {
+        names.push(...(await inOrg(deps, ctx, org, 'read_spec_document', (tx) => releaseNames(tx, userId, projectId, input))))
+      } catch (refused) {
+        if (!(refused instanceof OrgRefused)) throw refused
+      }
+    }
+    const releases = names.slice(0, RELEASE_NAMES)
+    throw new McpToolFailure('not_found', releases.length > 0 ? `${err.message} The newest releases there are: ${releases.map((n) => JSON.stringify(n)).join(', ')}.` : err.message, { releases })
+  }
+  const { hit, org } = found
+  const markdown = await inOrg(deps, ctx, org, 'read_spec_document', async (tx) => {
+    const [row] = await tx.named('mcp.release_text')<{ markdown: string }>`select markdown from spec_document_versions where org_id = ${tx.orgId} and id = ${hit.versionId}`
+    return row?.markdown
+  })
+  if (markdown === undefined) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
+  return answerOf({ id: hit.id, kind: hit.kind as Output['kind'], revision: Math.max(1, hit.revision), release: { name: hit.release, frozenAt: hit.frozenAt.toISOString() } }, markdown, input)
+}
+
 export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -40,6 +152,8 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     projectId = project.hit.id
   }
   const what = input.document !== undefined ? `The document ${input.document}` : `The ${input.kind} document of the spec ${input.spec}`
+  const { release } = input
+  if (release !== undefined) return readHeld(deps, { ...input, release }, ctx, orgs, projectId, what)
   const found = await findOne(deps, ctx, orgs, 'read_spec_document', what, (tx) =>
     input.document !== undefined
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
@@ -52,9 +166,6 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     return { doc: row, states: told ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, new Date(deps.app.now())) : null }
   })
   if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const page = pageOf(doc.markdown, input.offset ?? 0, input.limit ?? SPECS_MCP_LIMITS.documentPageChars)
-  const result = { id: doc.id, kind: doc.kind, revision: doc.revision, ...page, ...(states ? { ruleStates: states } : {}) }
-  const next = page.offset + page.markdown.length
-  const text = page.truncated ? `${page.markdown}\n\n_(${page.total - next} more characters: call again with offset ${next}.)_` : page.markdown
-  return { result, text: [text || '(The document is empty.)', ...(states ? [ruleStatesText(states)] : [])].join('\n\n') }
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}) }, doc.markdown, input)
+  return { result, text: [text, ...(states ? [ruleStatesText(states)] : [])].join('\n\n') }
 })

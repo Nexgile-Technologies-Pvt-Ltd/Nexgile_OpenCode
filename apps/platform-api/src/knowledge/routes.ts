@@ -30,8 +30,9 @@
  * source (the route gate) and pushes (403 `feature_disabled` from the handler); sources keep showing, and one can still
  * be deleted, as can its files.
  */
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
+import { quotePieces } from '@nexgile/spec-model'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -62,6 +63,7 @@ import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBr
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
+import { knowledgeFilePassages } from './text.ts'
 import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
@@ -341,6 +343,16 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         for (const id of done.purge) await deps.objects.purge(params.orgId, id)
         ctx.log.info('Personal data of a knowledge file decided', { event: 'knowledge.personal_data_decided', file_id: params.fileId, version: body.version, decision: body.decision })
         return { file: done.file }
+      },
+    },
+
+    'specs.knowledge.quotes': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const text = await knowledgeFilePassages(orgScope(ctx).tx, params.fileId)
+        return { version: text?.version ?? null, ...quotePieces(text?.passages ?? [], { query: query.q, limit: KNOWLEDGE_QUOTES_MAX }) }
       },
     },
 

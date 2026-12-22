@@ -5,6 +5,8 @@
  * - an acceptance criterion by its ID (`1.2`, `AC-CHK-003.1`; `E2` in a bug report);
  * - a requirement by its ID (`3`, `REQ-CHK-003`);
  * - any other heading by its slug after a `#` (`#payment-rules`), as GitHub makes it (`-1` after a slug seen before).
+ * An ID that is written twice, as happens until a list with a new criterion is numbered again, names its first place;
+ * the later ones are `1.2~2`, `1.2~3`.
  *
  * The IDs are what is written, and an editor renumbers a list: a criterion put above `1.2` makes it `1.3`, and one
  * dragged under another requirement becomes `2.4`. `followSourceAnchors` compares two texts of a document and says where
@@ -32,8 +34,27 @@ export interface SourceAnchor {
   /** 1-based lines of the text it stands on (the whole requirement for a requirement). */
   line: number;
   endLine: number;
-  /** The text gives this ID to a later place too: the ID alone does not say which one is meant. */
+  /** The text gives this ID to more than one place (each of them says so): the ID alone does not say which one is meant. */
   repeated?: true;
+}
+
+/** The end of the ID of the second, third … place that is written with one ID. */
+const NTH_PLACE = /~(\d{1,6})$/;
+
+/** The ID as the document writes it, and which of the places with this ID it is (from 1). */
+export function writtenAnchorId(id: string): { id: string; nth: number } {
+  const nth = id.startsWith('#') ? null : NTH_PLACE.exec(id);
+  return nth ? { id: id.slice(0, nth.index), nth: Number(nth[1]) } : { id, nth: 1 };
+}
+
+/** The ID that names this place and no other, also the first of several with one number (`1.2~1`). */
+export function exactAnchorId(anchor: Pick<SourceAnchor, 'id' | 'repeated'>): string {
+  return anchor.repeated && !NTH_PLACE.test(anchor.id) ? `${anchor.id}~1` : anchor.id;
+}
+
+/** Whether `written`, which found `anchor`, may as well mean another place with the same number. */
+export function isAmbiguousAnchor(written: string, anchor: Pick<SourceAnchor, 'repeated'>): boolean {
+  return anchor.repeated === true && !NTH_PLACE.test(written.trim());
 }
 
 /** A heading's slug (github-slugger's rule, as `HeadingAnchors` of the editor package makes it), without the `-1` of a repeated one. */
@@ -52,21 +73,21 @@ const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_C
 
 /**
  * Every place of a document a source can be attached to, in the order of the text. `kind` is the document's kind;
- * requirements and bug reports have criteria, every kind has headings. An ID written twice counts once, the first,
- * which is then marked `repeated`.
+ * requirements and bug reports have criteria, every kind has headings. The places that share an ID are all marked
+ * `repeated`; from the second on their number is added to it (`1.2~2`).
  */
 export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] {
   const out: SourceAnchor[] = [];
-  const seen = new Map<string, SourceAnchor>();
+  const seen = new Map<string, { first: SourceAnchor; count: number }>();
   const add = (a: SourceAnchor) => {
-    if (a.id.length > SOURCE_ANCHOR_MAX_CHARS) return;
-    const first = seen.get(a.id);
-    if (first) {
-      first.repeated = true;
-      return;
-    }
-    const anchor = { ...a, text: cut(a.text) };
-    seen.set(a.id, anchor);
+    const same = seen.get(a.id);
+    const id = same ? `${a.id}~${same.count + 1}` : a.id;
+    if (id.length > SOURCE_ANCHOR_MAX_CHARS) return;
+    const anchor: SourceAnchor = { ...a, id, text: cut(a.text), ...(same ? { repeated: true as const } : {}) };
+    if (same) {
+      same.first.repeated = true;
+      same.count++;
+    } else seen.set(a.id, { first: anchor, count: 1 });
     out.push(anchor);
   };
   const requirementLines = new Set<number>();
@@ -103,13 +124,15 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
 
 /**
  * The anchor a person or an agent means by `written`: an ID in any case (`ac-chk-003.1`), `Requirement 3`, a heading's
- * slug with or without its `#`, or a heading's own words. Null when the document has no such place.
+ * slug with or without its `#`, or a heading's own words; `1.2~2` is the second place with the number 1.2, and `1.2~1`
+ * the first one, said so. Null when the document has no such place. A number that is written twice without this end
+ * finds the first (`isAmbiguousAnchor`).
  */
 export function resolveSourceAnchor(written: string, anchors: readonly SourceAnchor[]): SourceAnchor | null {
   const text = written.replace(/\s+/g, ' ').trim();
   if (!text) return null;
   const byId = (id: string) => anchors.find((a) => a.id === id) ?? null;
-  const id = normalizeCriterionId(text.replace(/^(?:criterion|requirement)\s+(?=\S)/i, '').replace(/[.:]$/, ''));
+  const id = normalizeCriterionId(text.replace(/^(?:criterion|requirement)\s+(?=\S)/i, '').replace(/[.:]$/, '').replace(/~1$/, ''));
   const stable = parseStableRequirementId(id);
   const exact = byId(stable ? id.toUpperCase() : id) ?? byId(id.toUpperCase());
   if (exact) return exact;
@@ -122,14 +145,14 @@ export function resolveSourceAnchor(written: string, anchors: readonly SourceAnc
 }
 
 /** The words of a place, for comparing: lower case, without Markdown marks, punctuation kept inside numbers. */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   return text.normalize('NFKC').toLowerCase().match(/\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
 }
 
 const sameWords = (a: string) => wordsOf(a).join(' ');
 
 /** How much two lists of words share, from 0 to 1 (Dice, counting repeated words). */
-function overlap(a: readonly string[], b: readonly string[]): number {
+export function wordOverlap(a: readonly string[], b: readonly string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
   const counts = new Map<string, number>();
   for (const w of a) counts.set(w, (counts.get(w) ?? 0) + 1);
@@ -144,8 +167,8 @@ function overlap(a: readonly string[], b: readonly string[]): number {
   return (2 * shared) / (a.length + b.length);
 }
 
-/** Whether `b` has the ID of `a` only because the ID is now written twice. */
-const doubled = (a: SourceAnchor, b: SourceAnchor) => a.id === b.id && b.repeated === true && a.repeated !== true;
+/** Whether two places have one ID that is written twice in one of the two texts only: the ID is no sign of the same place then. */
+const doubled = (a: SourceAnchor, b: SourceAnchor) => a.id === b.id && (a.repeated === true) !== (b.repeated === true);
 
 /** Two places that share this much of their words are the same one, edited. */
 const SAME_PLACE = 0.5;
@@ -157,8 +180,8 @@ const COMPARED_PAIRS_MAX = 40_000;
  * the same words; the same words under another ID (moved or renumbered); a place that shares half of its words or more
  * (moved and edited at once), the closest first, the same ID before another; then the same ID with other words (written
  * anew). A place of `after` is given to one place of `before` only, so a deleted `1.2` is gone although the old `1.3`
- * now has its number. An ID that `after` has twice and `before` had once is no sign of the same place: a second `1.1`
- * written above the first one does not take what belongs to it.
+ * now has its number. An ID that one of the two texts has twice and the other once is no sign of the same place: a
+ * second `1.1` written above the first one does not take what belongs to it, nor does it when the first one is deleted.
  */
 export function followSourceAnchors(before: readonly SourceAnchor[], after: readonly SourceAnchor[]): Map<string, SourceAnchor | null> {
   const found = new Map<string, SourceAnchor | null>();
@@ -196,9 +219,8 @@ export function followSourceAnchors(before: readonly SourceAnchor[], after: read
       for (const a of lost) {
         const own = wordsOf(a.text);
         free.forEach((b, i) => {
-          if (doubled(a, b)) return;
-          const score = overlap(own, freeWords[i]!);
-          if (score >= SAME_PLACE) pairs.push({ a, b, score: score + (a.id === b.id ? 0.25 : 0) });
+          const score = wordOverlap(own, freeWords[i]!);
+          if (score >= SAME_PLACE) pairs.push({ a, b, score: score + (a.id === b.id && !doubled(a, b) ? 0.25 : 0) });
         });
       }
       pairs.sort((x, y) => y.score - x.score);
@@ -232,7 +254,8 @@ export function findSourceAnchor(id: string, text: string, anchors: readonly Sou
 }
 
 /** The kind an anchor's ID is written as. */
-export function kindOfAnchorId(id: string): SourceAnchorKind {
+export function kindOfAnchorId(anchorId: string): SourceAnchorKind {
+  const { id } = writtenAnchorId(anchorId);
   if (id.startsWith('#')) return 'heading';
   return /^\d+$/.test(id) || parseStableRequirementId(id) ? 'requirement' : 'criterion';
 }
@@ -302,12 +325,12 @@ export function placeAcceptedSource(id: string, text: string, before: readonly S
   const words = wordsOf(text);
   let best: { anchor: SourceAnchor; score: number } | null = null;
   for (const anchor of written) {
-    const score = overlap(words, wordsOf(anchor.text)) + (anchor.id === id ? 0.25 : 0);
+    const score = wordOverlap(words, wordsOf(anchor.text)) + (anchor.id === id ? 0.25 : 0);
     if (!best || score > best.score) best = { anchor, score };
   }
   if (best && best.score > 0) return best.anchor;
   const own = after.find((a) => a.id === id) ?? null;
-  return own && overlap(words, wordsOf(own.text)) >= SAME_PLACE ? own : null;
+  return own && wordOverlap(words, wordsOf(own.text)) >= SAME_PLACE ? own : null;
 }
 
 /**
@@ -391,8 +414,7 @@ export function citedPlaces(markdown: string, kind: string, citation: string, wr
   const found = new Set<SourceAnchor>();
   for (const line of at) {
     const place = anchors.find((a) => a.kind === 'criterion' && a.line <= line && line <= a.endLine) ?? anchors.filter((a) => a.kind !== 'criterion' && a.line <= line).at(-1);
-    // below the first of two places with one ID stands the other one, which has no anchor
-    if (place && !(place.repeated && line > place.endLine)) found.add(place);
+    if (place) found.add(place);
   }
   return [...found];
 }

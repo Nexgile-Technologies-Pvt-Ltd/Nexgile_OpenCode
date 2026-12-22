@@ -50,29 +50,8 @@ export function inDocumentOrder<T extends Pick<SpecCommentThread, 'id' | 'create
   })
 }
 
-/** Who wrote a comment, in words: the person, "Deleted user", or the program acting for them (an automation: by name, and the person it runs as). */
-export function commentAuthor(comment: Pick<SpecComment, 'source' | 'sourceRef' | 'authorName' | 'authorUserId'>, t: Translate): string {
-  const person = comment.authorUserId === null ? t('specs.comments.deletedUser') : (comment.authorName ?? t('specs.comments.someone'))
-  switch (comment.source) {
-    case 'agent':
-      return t('specs.comments.source.agent', { name: person })
-    case 'automation':
-      // SYNC-1.2: the automation by name and the person it runs as, whose access the comment was written with; AUTO-3:
-      // a Test run's comment says so
-      if (comment.sourceRef.testRun === true) {
-        return comment.sourceRef.automationName
-          ? t('specs.comments.source.automationNamedTest', { name: comment.sourceRef.automationName, person })
-          : t('specs.comments.source.automationTest', { person })
-      }
-      return comment.sourceRef.automationName ? t('specs.comments.source.automationNamed', { name: comment.sourceRef.automationName, person }) : t('specs.comments.source.automation', { person })
-    case 'mcp':
-      return comment.sourceRef.clientName ? t('specs.comments.source.mcpNamed', { name: person, client: comment.sourceRef.clientName }) : t('specs.comments.source.mcp', { name: person })
-    case 'api':
-      return comment.sourceRef.tokenName ? t('specs.comments.source.apiNamed', { name: person, token: comment.sourceRef.tokenName }) : t('specs.comments.source.api', { name: person })
-    default:
-      return person
-  }
-}
+/** Who wrote a comment, in words. */
+export { commentAuthor } from '@nexgile/shared/specs/comment-author'
 
 /** The badge a program's comment carries (none for a person). */
 export function commentBadge(comment: Pick<SpecComment, 'source'>): string | null {

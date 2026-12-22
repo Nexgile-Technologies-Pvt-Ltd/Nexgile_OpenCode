@@ -930,13 +930,14 @@ function testRunFixture(
 }
 
 /** SCP-4: a frozen baseline and a planned release of A's project (its spec's documents, its test case and its work item in the record). */
-async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; ids: string[] }> {
+async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; documentId: string; ids: string[] }> {
   const c = await aTestCase(ctx)
   const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
   const env = freezeEnv(ctx.world.deps)
   const frozen = await createFrozenRelease(env, actor, ctx.orgA.id, c.projectId, { name: `A secret baseline ${++n}`, kind: 'baseline', note: 'A secret release note' })
   const planned = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRelease(tx, env, actor, c.projectId, { name: `A secret plan ${++n}`, kind: 'release' }, { freezing: false }), { userId: actor.userId })
-  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, ids: [...c.ids, frozen.id, planned.id, 'A secret baseline', 'A secret plan', 'A secret release note'] }
+  const [held] = (await ctx.world.t.admin`select document_id as id from spec_release_documents where release_id = ${frozen.id} order by document_id limit 1`) as Array<{ id: string }>
+  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, documentId: held!.id, ids: [...c.ids, frozen.id, planned.id, 'A secret baseline', 'A secret plan', 'A secret release note'] }
 }
 
 /** A fixture of a route that names A's release or its project. */
@@ -1335,6 +1336,35 @@ function attachmentFixture(): IsolationFixture {
     setup: async (ctx) => {
       const a = await anAttachment(ctx)
       return { input: { params: { orgId: A(ctx), attachmentId: a.id } }, ids: a.ids, mixed: { params: { orgId: B(ctx), attachmentId: a.id } } }
+    },
+  }
+}
+
+/** SGN-3: a Word file A's owner asked for, with its name (the title of A's document). */
+function documentFileFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const name = `a-secret-file-${++n}.docx`
+      await ctx.world.t.admin`
+        insert into spec_document_files (id, org_id, project_id, document_id, request, status, object_id, file_name, size_bytes, documents, requested_by, expires_at)
+        values (${id}, ${ctx.orgA.id}, ${p.projectId}, ${p.documentIds[0] as string}, ${{ format: 'docx', include: [], timeZone: 'UTC', of: { documentId: p.documentIds[0] } }}::jsonb, 'ready', ${Bun.randomUUIDv7()}, ${name}, 10, 1,
+                ${ctx.members.A.owner.userId}, now() + interval '7 days')`
+      return { input: { params: { orgId: A(ctx), fileId: id } }, ids: [...p.ids, id, name], mixed: { params: { orgId: B(ctx), fileId: id } } }
+    },
+  }
+}
+
+/** SGN-3: A's Word template, by its name. */
+function wordTemplateFixture(input: { query?: Record<string, string> } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const name = `a-secret-template-${++n}.dotx`
+      await ctx.world.t.admin`
+        insert into org_word_templates (org_id, object_id, name, found, updated_by) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${name}, ${{ styles: 1, missingStyles: [], header: false, footer: false, pictures: 0 }}::jsonb, ${ctx.members.A.owner.userId})
+        on conflict (org_id) do update set name = excluded.name`
+      return { input: { params: { orgId: A(ctx) }, ...input }, ids: [name] }
     },
   }
 }
@@ -2699,6 +2729,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.quotes': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
   'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.personalData.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
@@ -2746,6 +2777,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.attachments.info': attachmentFixture(),
   'specs.attachments.html': attachmentFixture(),
   'specs.attachments.delete': attachmentFixture(),
+  // SGN-3: Word files of A's documents and A's template for them; B's members get 404 and no file is asked for
+  'specs.documentFiles.createForDocument': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { format: 'docx' } })),
+  'specs.documentFiles.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { format: 'docx', of: { specId: p.specId } } })),
+  'specs.documentFiles.get': documentFileFixture(),
+  'specs.documentFiles.download': documentFileFixture(),
+  'specs.wordTemplate.get': wordTemplateFixture(),
+  'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
+  'specs.wordTemplate.delete': wordTemplateFixture(),
   'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
@@ -2777,6 +2816,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.releases.update': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1, name: 'Renamed by B' } })),
   'specs.releases.freeze': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1 } })),
   'specs.releases.delete': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, body: { reason: 'Deleted by B' } })),
+  'specs.releases.contents': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId } })),
+  'specs.releases.document': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId, documentId: r.documentId } })),
+  'specs.releases.states': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, query: { section: 'workItems' } })),
+  'specs.releases.compare': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, query: { to: 'current' } })),
+  'specs.releases.compareDocument': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId, documentId: r.documentId }, query: { to: 'current' } })),
+  'specs.releases.export': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId } })),
   // TST-3: A's runs, executions and results; B's members get 404, nothing of A (no name, environment, step or comment), and nothing is made, changed, ended or exported
   'specs.testCases.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), caseId: r.caseId } })),
   'specs.testRuns.list': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, query: { q: 'secret' } })),

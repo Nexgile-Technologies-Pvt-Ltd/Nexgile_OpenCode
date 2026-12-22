@@ -1,0 +1,169 @@
+/**
+ * Every kind of answer of the fake Microsoft and the two fake Confluences has the shape its documentation gives it
+ * (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, GRAPH_ANSWERS, type Documented } from './fakes/documented.ts'
+import { createFakeConfluence } from './fakes/fake-confluence.ts'
+import { createFakeGraph } from './fakes/fake-graph.ts'
+import { shapeProblems } from './fakes/shape.ts'
+import { serveSources, type SourceServer } from './fakes/source-server.ts'
+
+const GRAPH = 'https://graph.microsoft.com/v1.0'
+
+/** Answers that were compared, so that no documented one is forgotten. */
+const compared = new Set<string>()
+function same(group: string, name: string, documented: Documented, answer: unknown): void {
+  compared.add(`${group}.${name}`)
+  expect({ answer: documented.name, page: documented.source, problems: shapeProblems(documented, answer) }).toEqual({ answer: documented.name, page: documented.source, problems: [] })
+}
+
+describe('Microsoft', () => {
+  const graph = createFakeGraph()
+  const site = graph.site('/sites/finance', 'Finance')
+  const library = site.library('Documents')
+  const mia = graph.person('Mia Member', 'mia@fabrikam.test')
+  const rules = graph.group('Rules team', [mia])
+  let server: SourceServer
+  let headers: Record<string, string>
+
+  const show = (name: keyof typeof GRAPH_ANSWERS, answer: unknown) => same('graph', name, GRAPH_ANSWERS[name], answer)
+  const get = async (path: string): Promise<any> => (await server.ask(path.startsWith('https:') ? path : `${GRAPH}${path}`, { headers })).json()
+  const login = (fields: Record<string, string>) =>
+    server.ask(`https://login.microsoftonline.com/${graph.tenantId}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'app-1', scope: 'https://graph.microsoft.com/.default', client_secret: 'made-up-secret', ...fields }) })
+
+  beforeAll(async () => {
+    server = await serveSources([graph])
+    graph.app({ clientId: 'app-1', secret: 'made-up-secret', permissions: ['Sites.Selected', 'GroupMember.Read.All'] })
+    site.grant('app-1', 'fullcontrol')
+    library.addFile('Rules/Refunds.docx', 'one', { by: mia })
+    library.addFile('Rules/Rates.xlsx', 'two', { by: mia })
+    library.permissions('Rules', [{ person: mia, role: 'write' }])
+    library.permissions('Rules/Rates.xlsx', [{ link: 'users', people: [mia], type: 'edit' }])
+    headers = { authorization: `Bearer ${((await (await login({})).json()) as { access_token: string }).access_token}` }
+  })
+  afterAll(() => server.stop())
+
+  test('the token endpoint', async () => {
+    show('token', await (await login({})).json())
+    show('tokenError', await (await login({ scope: 'openid' })).json())
+  })
+
+  test('sites, libraries, folders and files', async () => {
+    show('site', await get(`/sites/${graph.host}:/sites/finance`))
+    show('sitePermissions', await get(`/sites/${site.id}/permissions`))
+    show('drives', await get(`/sites/${site.id}/drives`))
+    show('children', await get(`/drives/${library.id}/items/${library.idOf('Rules')}/children?$top=1`))
+    show('versions', await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}/versions`))
+    show('publication', await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}?$select=id,publication`))
+  })
+
+  test('the list of changes', async () => {
+    const first = await get(`/drives/${library.id}/items/${library.idOf('Rules')}/delta?$top=1`)
+    show('delta', first)
+    const now = await get(`/drives/${library.id}/root/delta?token=latest`)
+    library.addFile('Rules/Old.txt', 'old')
+    library.remove('Rules/Old.txt')
+    // the folder's count of children changed as well, but the item that is gone is what this answer is about
+    show('deltaEnd', await get(now['@odata.deltaLink']))
+  })
+
+  test('permissions and groups', async () => {
+    const inherited = await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}/permissions`)
+    expect(inherited.value).toHaveLength(1)
+    show('permissionPerson', inherited.value[0])
+    show('permissionLink', (await get(`/drives/${library.id}/items/${library.idOf('Rules/Rates.xlsx')}/permissions`)).value[0])
+    show('groupMembers', await get(`/groups/${rules.id}/transitiveMembers`))
+  })
+
+  test('errors', async () => {
+    show('error', await get(`/drives/${library.id}/items/nothing`))
+    server.fail({ path: '/drives/' }, { kind: 'status', status: 429 })
+    show('throttled', await get(`/drives/${library.id}`))
+  })
+})
+
+for (const product of ['cloud', 'datacenter'] as const) {
+  describe(product === 'cloud' ? 'Confluence Cloud' : 'Confluence Data Center', () => {
+    const wiki = createFakeConfluence({ product })
+    const mia = wiki.person('Mia', 'mia@fabrikam.test', { admin: true })
+    const team = wiki.group('Rules team', [mia])
+    const space = wiki.space('RULES', 'Rules', { readers: [{ person: mia }] })
+    const top = space.addPage({ title: 'Rules' })
+    const page = space.addPage({ title: 'Refunds', parent: top, body: '<p>Within 14 days.</p>', labels: ['approved'] })
+    wiki.attach(page, 'rates.pdf', 'rates')
+    const root = product === 'cloud' ? `https://api.atlassian.com/ex/confluence/${wiki.cloudId}/wiki` : wiki.address
+    let server: SourceServer
+    const get = async (path: string): Promise<any> => (await server.ask(`${root}${path}`, { headers: { authorization: 'Bearer made-up-token' } })).json()
+
+    beforeAll(async () => {
+      server = await serveSources([wiki])
+      wiki.token('made-up-token', {
+        account: mia,
+        ...(product === 'cloud'
+          ? { scopes: ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`) }
+          : {}),
+      })
+    })
+    afterAll(() => server.stop())
+
+    if (product === 'cloud') {
+      const show = (name: keyof typeof CLOUD_ANSWERS, answer: unknown) => same('cloud', name, CLOUD_ANSWERS[name], answer)
+
+      test('spaces, pages, attachments and labels', async () => {
+        wiki.space('SALES', 'Sales')
+        show('spaces', await get('/api/v2/spaces?limit=1'))
+        show('pages', await get(`/api/v2/pages?id=${page}&body-format=storage`))
+        show('page', await get(`/api/v2/pages/${page}?body-format=storage&include-labels=true`))
+        show('descendants', await get(`/api/v2/pages/${top}/descendants`))
+        show('attachments', await get(`/api/v2/pages/${page}/attachments`))
+        show('labels', await get('/api/v2/labels'))
+        show('search', await get(`/rest/api/content/search?cql=${encodeURIComponent('type=page')}&limit=1`))
+      })
+
+      test('who may read', async () => {
+        show('restrictionState', await get(`/api/v2/pages/${page}/restriction-state`))
+        wiki.restrict(page, [{ person: mia }, { group: team }])
+        show('pagePermissions', await get(`/api/v2/pages/${page}/permissions`))
+        show('spacePermissions', await get(`/api/v2/spaces/${space.id}/permissions`))
+        show('roleAssignments', await get(`/api/v2/spaces/${space.id}/role-assignments`))
+        show('currentUser', await get('/rest/api/user/current'))
+        show('groupMembers', await get(`/rest/api/group/${team.id}/membersByGroupId`))
+      })
+
+      test('errors', async () => show('errorV2', await get('/api/v2/pages/1')))
+    } else {
+      const show = (name: keyof typeof DATA_CENTER_ANSWERS, answer: unknown) => same('datacenter', name, DATA_CENTER_ANSWERS[name], answer)
+
+      test('spaces, pages and attachments', async () => {
+        wiki.space('SALES', 'Sales')
+        show('spaces', await get('/rest/api/space?limit=1'))
+        show('pages', await get('/rest/api/content?spaceKey=RULES'))
+        show('page', await get(`/rest/api/content/${page}?expand=space,version,ancestors,body.storage`))
+        show('attachments', await get(`/rest/api/content/${page}/child/attachment`))
+      })
+
+      test('who may read', async () => {
+        show('spacePermissions', await get('/rest/api/space/RULES/permissions'))
+        show('currentUser', await get('/rest/api/user/current'))
+        show('groupMembers', await get(`/rest/api/group/${encodeURIComponent('Rules team')}/member`))
+      })
+
+      test('errors', async () => show('error', await get('/rest/api/content/1')))
+    }
+  })
+}
+
+test('no documented answer is left out, and each names its page', () => {
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS } as Record<string, Record<string, Documented>>
+  const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
+  expect(names.filter((n) => !compared.has(n))).toEqual([])
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+})
+
+test('a missing field, another kind of value and an undocumented field are found', () => {
+  const documented: Documented = { name: 'example', source: 'https://example.test', also: { 'value.file': 'https://example.test' }, example: { value: [{ id: 'a', size: 1 }], next: 'b' } }
+  expect(shapeProblems(documented, { value: [{ id: 'x', size: 2, file: { any: true } }], next: 'y' })).toEqual([])
+  expect(shapeProblems(documented, { value: [{ id: 'x', size: '2', other: 1 }] })).toEqual(['value.size: string instead of number', 'value.other: not documented', 'next: missing'])
+  expect(shapeProblems(documented, { value: [], next: 'y' })).toEqual(['value: empty, so nothing was compared'])
+})

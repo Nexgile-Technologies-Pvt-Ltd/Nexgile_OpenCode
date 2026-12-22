@@ -51,8 +51,11 @@ export function CompareView({ client, orgId, documentId, from, to }: CompareView
   return <CompareBody compare={state.compare} onBack={back} />
 }
 
-/** The compare itself (separate so the view tests render it with `react-dom/server`). */
-export function CompareBody({ compare, onBack, initialMode = 'rendered' }: { compare: VersionCompare; onBack(): void; initialMode?: CompareMode }) {
+/**
+ * The compare itself (separate so the view tests render it with `react-dom/server`). `names` and `backLabel` say what
+ * the two sides are and where Back goes when they are not versions of the open document (a release's, SCP-4).
+ */
+export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: { compare: VersionCompare; onBack(): void; initialMode?: CompareMode; names?: { from: string; to: string }; backLabel?: string }) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [mode, setMode] = useState<CompareMode>(initialMode)
@@ -64,6 +67,9 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered' }: { com
   const sideName = (side: VersionCompare['from']) =>
     side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))
 
+  const from = names?.from ?? sideName(compare.from)
+  const to = names?.to ?? sideName(compare.to)
+
   const go = (direction: 1 | -1) => {
     const next = stepChange(current, count, direction)
     if (next < 0) return
@@ -74,14 +80,14 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered' }: { com
   }
 
   return (
-    <section className="flex flex-col gap-3" aria-label={t('specs.versions.compare.label', { from: sideName(compare.from), to: sideName(compare.to) })} data-version-compare-view="" data-compare-mode={mode}>
+    <section className="flex flex-col gap-3" aria-label={t('specs.versions.compare.label', { from, to })} data-version-compare-view="" data-compare-mode={mode}>
       <div className="flex flex-col gap-2 rounded-md border border-accent/40 bg-accent/5 p-3">
         <h2 className="text-label font-medium" data-compare-title="">
-          {t('specs.versions.compare.title', { from: sideName(compare.from), to: sideName(compare.to) })}
+          {t('specs.versions.compare.title', { from, to })}
         </h2>
         <p className="text-label-sm" role="status" data-compare-stats="">{t(stats.key, stats.values)}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <PrimaryButton onClick={onBack} data-version-back="">{t('specs.versions.preview.back')}</PrimaryButton>
+          <PrimaryButton onClick={onBack} data-version-back="">{backLabel ?? t('specs.versions.preview.back')}</PrimaryButton>
           <div role="radiogroup" aria-label={t('specs.versions.compare.viewLabel')} className="flex gap-1">
             {(['rendered', 'lines'] as const).map((m) => (
               <button

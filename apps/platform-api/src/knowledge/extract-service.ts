@@ -13,6 +13,13 @@
  * - `POST /v1/personal-data/hide` with what to hide in `x-nexgile-hide`: 200 with the file without those values, 422
  *   `{ reason }` (`cannot_hide` for a type whose values cannot be hidden); `POST /v1/personal-data/examples`: 200 with
  *   a few values of each kind, partly covered. The other answers are those of `/v1/extract`.
+ * - `POST /v1/recognise` with the pages of a scan in `x-nexgile-pages` (`3,4,9`, at most 50) and a PDF or an image file
+ *   (DRD-5): 200 with one JSON object a line, as soon as a page is read: `{ page, text, confidence }`, or
+ *   `{ page, failed }` for one that cannot be read. 422 `{ reason }` when the file cannot be opened. The pictures of the
+ *   pages are drawn in memory and never leave the service.
+ * - `POST /v1/embed` (LNG-1.2, `embed/service.ts`), with the same token: vectors of passages and questions, from the model
+ *   in KNOWLEDGE_EMBED_MODEL_DIR; 503 without one. Its processes and their queue are its own, so a file being converted
+ *   and passages being computed do not wait for each other.
  * - `GET /healthz`: 200.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
@@ -23,9 +30,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { isPersonalDataKind } from '@nexgile/shared/personal-data'
-import { KNOWLEDGE_ENV } from './config.ts'
-import { CannotHide, ExtractError, HIDE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
-import { isKnowledgeContentType } from './limits.ts'
+import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
+import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
+import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
+import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
+import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
+import { parsePageNumbers, type PageResult } from './recognise/pages.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
 
@@ -43,6 +53,8 @@ export interface ExtractServiceOptions {
   token: string
   maxBytes: number
   extractor: KnowledgeExtractor
+  /** Null: this service has no model, and `/v1/embed` answers 503. */
+  embedder?: KnowledgeEmbedder | null
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
@@ -56,7 +68,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -71,6 +83,29 @@ function hideRequestOf(header: string | null): HideRequest | null {
   return null
 }
 
+/** The pages as lines, written as they come. The first one is waited for, so that a file that cannot be opened is answered 422. */
+async function pageLines(results: AsyncIterable<PageResult>): Promise<Response> {
+  const pages = results[Symbol.asyncIterator]()
+  const first = await pages.next()
+  const encoder = new TextEncoder()
+  const lines = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (first.done) controller.close()
+      else controller.enqueue(encoder.encode(`${JSON.stringify(first.value)}\n`))
+    },
+    async pull(controller) {
+      const { value, done } = await pages.next()
+      if (done) controller.close()
+      else controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`))
+    },
+    // platform-api went away: the page at hand is stopped, the others are not started
+    async cancel() {
+      await pages.return?.()
+    },
+  })
+  return new Response(lines, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+}
+
 /** The service's request handler (tests call it in process; `main` serves it). */
 export function createExtractService(options: ExtractServiceOptions): (req: Request) => Promise<Response> {
   if (options.token.length < 32) throw new Error('KNOWLEDGE_EXTRACT_TOKEN must be at least 32 characters')
@@ -82,6 +117,14 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
     if (!hasToken(req.headers.get('authorization'), options.token)) {
       await req.body?.cancel().catch(() => undefined)
       return json(401, { error: 'unauthenticated' })
+    }
+    if (url.pathname === '/v1/embed') {
+      if (Number(req.headers.get('content-length') ?? '0') > EMBED_MAX_BODY_BYTES) {
+        await req.body?.cancel().catch(() => undefined)
+        return json(413, { error: 'payload_too_large' })
+      }
+      const answer = await answerEmbed(await req.json().catch(() => null), options.embedder ?? null, req.signal)
+      return json(answer.status, answer.body)
     }
     const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
     if (!isKnowledgeContentType(contentType)) {
@@ -102,6 +145,12 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         if (!request) return json(400, { error: 'validation_failed' })
         const hidden = await options.extractor.hide(bytes, contentType, request)
         return new Response(hidden, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+      }
+      if (url.pathname === '/v1/recognise') {
+        const pages = parsePageNumbers(req.headers.get(PAGES_HEADER))
+        if (!pages) return json(400, { error: 'validation_failed' })
+        if (contentType !== 'application/pdf' && !isKnowledgeImageType(contentType)) return json(415, { error: 'unsupported_media_type' })
+        return await pageLines(options.extractor.recognise(bytes, contentType, pages, { signal: req.signal }))
       }
       const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType)
       return json(200, answer)
@@ -125,7 +174,16 @@ const ServiceEnv = z.object({
   KNOWLEDGE_EXTRACT_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_TIMEOUT_MS,
   KNOWLEDGE_EXTRACT_MAX_CHARS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_CHARS,
   KNOWLEDGE_EXTRACT_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
+  KNOWLEDGE_OCR_LANGUAGES: KNOWLEDGE_ENV.KNOWLEDGE_OCR_LANGUAGES,
+  KNOWLEDGE_OCR_LANGUAGE_DIR: KNOWLEDGE_ENV.KNOWLEDGE_OCR_LANGUAGE_DIR,
+  KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
+  KNOWLEDGE_EMBED_MODEL_DIR: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MODEL_DIR,
+  KNOWLEDGE_EMBED_THREADS: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_THREADS,
+  KNOWLEDGE_EMBED_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MAX_RSS_MB,
 })
+
+/** Bun closes a connection on which nothing was sent for this many seconds; a slow page says nothing for longer than its default of 10. */
+const IDLE_SECONDS = 255
 
 async function main(): Promise<void> {
   const forbidden = forbiddenVariables(process.env)
@@ -139,15 +197,25 @@ async function main(): Promise<void> {
     process.exit(78)
   }
   const e = parsed.data
+  const languageDir = e.KNOWLEDGE_OCR_LANGUAGE_DIR?.trim() || null
+  const problems = languageProblems(e.KNOWLEDGE_OCR_LANGUAGES, languageDir)
+  if (problems.length > 0) {
+    process.stderr.write(`extract service: ${problems.join('; ')}\n`)
+    process.exit(78)
+  }
+  const modelDir = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
+  const embedder = modelDir ? processEmbedder({ modelDir, threads: e.KNOWLEDGE_EMBED_THREADS, maxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB }) : null
   const handler = createExtractService({
+    embedder,
     token: e.KNOWLEDGE_EXTRACT_TOKEN,
     maxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
-    extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB }),
+    extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
-  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: e.KNOWLEDGE_FILE_MAX_BYTES + 1024, fetch: handler })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(e.KNOWLEDGE_FILE_MAX_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()
+    void embedder?.close()
     process.exit(0)
   }
   process.on('SIGTERM', stop)

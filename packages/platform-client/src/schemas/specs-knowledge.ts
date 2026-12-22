@@ -14,6 +14,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.get      knowledge.manage (what was found; DSI-6)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples      specs.knowledge.personalData.examples knowledge.manage (partly covered, read from the file)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.decide   knowledge.manage (hide, leave out, keep with a reason, or do not store; 202)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/quotes                      specs.knowledge.quotes              knowledge.read (TRC-1: the sentences a requirement can name as its source)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -732,6 +733,28 @@ export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 export const KnowledgeSearchResult = z.strictObject({ hits: z.array(KnowledgeHit).max(KNOWLEDGE_SEARCH_MAX_HITS) })
 export type KnowledgeSearchResult = z.infer<typeof KnowledgeSearchResult>
 
+/** Sentences one answer of `specs.knowledge.quotes` holds. */
+export const KNOWLEDGE_QUOTES_MAX = 50
+
+export const KnowledgeQuotesQuery = z.strictObject({
+  /** Only sentences that hold every one of these words; the first ones of the file without it. */
+  q: z.string().trim().max(KNOWLEDGE_SEARCH_QUERY_MAX_CHARS).optional(),
+})
+export type KnowledgeQuotesQuery = z.input<typeof KnowledgeQuotesQuery>
+
+/**
+ * TRC-1: the sentences, list items and table rows of a file's text in its order, as a source of a requirement would
+ * quote them, with the headings above each.
+ */
+export const KnowledgeQuotes = z.strictObject({
+  /** The version the text is of; null: the file has no text (yet). */
+  version: z.number().int().min(1).nullable(),
+  items: z.array(z.strictObject({ text: z.string().max(1000), headingPath: z.array(z.string()) })).max(KNOWLEDGE_QUOTES_MAX),
+  /** More sentences hold these words. */
+  more: z.boolean(),
+})
+export type KnowledgeQuotes = z.infer<typeof KnowledgeQuotes>
+
 /** What a knowledge file can be linked to (step 8). */
 export const KNOWLEDGE_LINK_TARGET_TYPES = ['work_item', 'document'] as const
 export type KnowledgeLinkTargetType = (typeof KNOWLEDGE_LINK_TARGET_TYPES)[number]
@@ -931,6 +954,17 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     status: 202,
     idempotency: 'supported',
     auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.quotes': defineRoute({
+    id: 'specs.knowledge.quotes',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/quotes',
+    params: FileParams,
+    query: KnowledgeQuotesQuery,
+    response: KnowledgeQuotes,
+    auth: 'session_or_token',
+    scopes: ['knowledge:read'],
     scope: 'org',
   }),
   'specs.knowledge.update': defineRoute({

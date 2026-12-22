@@ -50,7 +50,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem, type SpecsRole } from '@nexgile/platform-client'
+import { SETTINGS_TABS_BY_ROLE } from '../../src/specs/__tests__/settings-tabs.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
@@ -158,33 +159,9 @@ test.afterAll(async () => {
   if (acmeBefore !== null) expect(await acmeDevProjects(), 'Acme Dev\'s projects after the Specs journeys').toBe(acmeBefore)
 })
 
-/**
- * The settings tabs (`visibleSettingsTabs`): a Commenter and a Viewer read Members, SAG-06's Drift checks, DOC-5's
- * Templates and WI-4's Statuses; an Admin also has General, Repositories, Pull requests, SAG-05's Feedback form, DOC-3's
- * Design categories and #793's Test accounts (shown while Tests, `specs.tests`, is on: its default, as on the stack).
- */
-const READER_TABS = () => [
-  en('specs.project.settings.members'),
-  en('specs.project.settings.driftChecks'),
-  en('specs.project.settings.templates'),
-  en('specs.project.settings.terms'),
-  en('specs.project.settings.statuses'),
-  en('specs.project.settings.securityContacts'),
-]
-const ADMIN_TABS = () => [
-  en('specs.project.settings.general'),
-  en('specs.project.settings.members'),
-  en('specs.project.settings.repositories'),
-  en('specs.project.settings.pullRequests'),
-  en('specs.project.settings.driftChecks'),
-  en('specs.project.settings.feedbackForm'),
-  en('specs.project.settings.templates'),
-  en('specs.project.settings.terms'),
-  en('specs.project.settings.statuses'),
-  en('specs.project.settings.designCategories'),
-  en('specs.project.settings.testAccounts'),
-  en('specs.project.settings.securityContacts'),
-]
+/** The settings page shows the role's tabs, in their order (Test accounts too: `specs.tests` is on, as on the stack). */
+const expectSettingsTabs = (page: Page, role: SpecsRole) =>
+  expect.poll(() => page.locator('[data-settings-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('data-settings-tab')))).toEqual(SETTINGS_TABS_BY_ROLE[role])
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {
   consoleGuard.allow(KEY_CHECK)
@@ -305,7 +282,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(notFoundHeading(commenter.page)).toBeVisible()
   await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'members'))
   await expect(memberRow(commenter.page, editor.userId)).toBeVisible()
-  await expect(commenter.page.locator('[data-settings-tab]')).toHaveText(READER_TABS())
+  await expectSettingsTabs(commenter.page, 'commenter')
   await expect(commenter.page.locator('select[data-member-role]')).toHaveCount(0)
   await expect(commenter.page.getByRole('button', { name: en('specs.members.remove') })).toHaveCount(0)
   await expect(commenter.page.locator('[data-add-member]')).toHaveCount(0)
@@ -335,7 +312,7 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   expect(await viewerRole.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expect(memberRow(admin.page, team.owner.userId).locator('select[data-member-role]')).toHaveCount(0)
   // SPC-12 added Pull requests for whoever manages the project or its repositories
-  await expect(admin.page.locator('[data-settings-tab]')).toHaveText(ADMIN_TABS())
+  await expectSettingsTabs(admin.page, 'admin')
   await expectNoSeriousViolations(admin.page)
 
   // An organisation editor who is the project's Admin manages its members, but has no invite link
@@ -347,7 +324,7 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   // A Viewer: Members and Drift checks, read only; Repositories and General are the not-found page
   await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL'))
   await expect(viewer.page).toHaveURL(`${stack.web}${specsPaths.settings(team.orgSlug, 'RL', 'members')}`)
-  await expect(viewer.page.locator('[data-settings-tab]')).toHaveText(READER_TABS())
+  await expectSettingsTabs(viewer.page, 'viewer')
   await expect(viewer.page.locator('select[data-member-role]')).toHaveCount(0)
   await expect(viewer.page.locator('[data-invite-link]')).toHaveCount(0)
   for (const tab of ['repositories', 'general'] as const) {
@@ -546,7 +523,7 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expect(mine).toHaveValue('editor')
   expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
-  await expect(page.locator('[data-settings-tab]')).toHaveText(ADMIN_TABS())
+  await expectSettingsTabs(page, 'admin')
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
   expect(detail.myRole).toBe('admin')

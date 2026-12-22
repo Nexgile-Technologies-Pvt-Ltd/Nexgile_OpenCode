@@ -28,6 +28,9 @@ import KnowledgePage from './knowledge/KnowledgePage'
 import LibrarySkillPage from './skills-library/LibrarySkillPage'
 import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
+import ReleaseComparePage from './releases/ReleaseComparePage'
+import ReleasePage from './releases/ReleasePage'
+import ReleasesPage from './releases/ReleasesPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -49,6 +52,8 @@ import TestBugPage from './tests/TestBugPage'
 import TestBugsPage from './tests/TestBugsPage'
 import TestRunPage from './tests/TestRunPage'
 import TestRunsPage from './tests/TestRunsPage'
+import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
+import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -73,6 +78,7 @@ export function SpecsArea({ params }: ShellPageProps) {
           <SpecsPage route={route} />
         </div>
         <AgentDrawerHost />
+        <DocumentFileDialogHost place={params['*'] ?? ''} />
       </div>
     </ScrollDialogBodyContext.Provider>
   )
@@ -152,10 +158,18 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
     case 'testBug':
       return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'documentFile':
+      return <DocumentFilePage key={`${route.key}/files/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
     case 'securityFindings':
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
+    case 'releases':
+      return <ReleasesPage key={`${route.key}/releases`} projectKey={route.key} />
+    case 'release':
+      return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
+    case 'releaseCompare':
+      return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
     case 'feedback':
       return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':

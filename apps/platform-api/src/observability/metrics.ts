@@ -444,6 +444,12 @@ export interface HttpMetrics {
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
   knowledgeChunks: Gauge
+  /** LNG-1.2: passages of files that miss vectors for the search by meaning, sampled with the one above. */
+  knowledgePassagesWaiting: Gauge
+  /** LNG-1.2: passages asked of the embedding model, by result (`stored`, `none`). */
+  knowledgeEmbedPassages: Counter
+  /** LNG-1.2: seconds the model took for one passage, on average over a batch. */
+  knowledgeEmbedSeconds: Histogram
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
   /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
@@ -671,6 +677,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    knowledgePassagesWaiting: registry.gauge('knowledge_passages_waiting', 'Passages of knowledge files that wait for a vector of the search by meaning, sampled every minute by the worker (LNG-1.2).'),
+    knowledgeEmbedPassages: registry.counter('knowledge_embed_passages_total', 'Passages asked of the embedding model, by result: stored, or none when it gave no vector (LNG-1.2).', ['result']),
+    knowledgeEmbedSeconds: registry.histogram('knowledge_embed_seconds', 'Seconds the embedding model took for one passage, on average over a batch (LNG-1.2).', [], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]),
     specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),
     specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
     specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),

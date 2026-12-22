@@ -85,6 +85,7 @@ import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sy
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
+import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -134,6 +135,7 @@ import { registerAutomationActionJobs, startAutomationRunWatch } from './automat
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
+import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
@@ -280,6 +282,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // LNG-1.2: the model's processes end with this one, and so does what waits for them
+  if (deps.embedder) deps.lifecycle.onShutdown('knowledge.embedder', () => deps.embedder!.close())
   // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
   if (options.storageCheck !== false) {
     const problems = await storageProblems(deps.objectStore)
@@ -591,6 +595,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
+    // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
+    registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily
@@ -652,6 +658,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service
+    registerEmbedJob(registry, {
+      embedder: deps.embedder,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_meaning', orgId ? { orgId } : undefined),
+      fillPercent: config.knowledge.embedFillPercent,
+      metrics: { passages: metrics.knowledgeEmbedPassages, seconds: metrics.knowledgeEmbedSeconds },
+    })
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {
@@ -663,7 +676,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
     registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
     // SAG-02: knowledge_chunks every minute
-    startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, lifecycle: deps.lifecycle, logger })
+    startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse

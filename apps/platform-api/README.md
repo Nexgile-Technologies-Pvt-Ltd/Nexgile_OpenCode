@@ -412,8 +412,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   in the change that writes the suggestion's marks; the rows wait with the suggestion, and its decision activates or
   deletes them in its transaction (`activateSourcesInTx`, `dropSourcesInTx`). The daily job `specs.sources.from_notes`
   (`src/specs/sources-from-notes.ts`) links the files that notes of older suggestions cite. Prompts ask for sources only
-  where the person may read a knowledge file (`hasReadableKnowledge`). Tests: `requirement-sources.integration.ts`,
-  `suggestion-sources.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`, `test/mcp-agent-writes.integration.ts`.
+  where the person may read a knowledge file (`hasReadableKnowledge`). **Add source** in the app reads the sentences of a
+  file from `GET /knowledge/:fileId/quotes` (`specs.knowledge.quotes`, `knowledge.read`; `quotePieces` of
+  `@nexgile/spec-model`), each of which the server finds again when it is named. A number that the text has twice names
+  its places `1.2`, `1.2~2` (`source-anchors.ts`). Exports, archives and imports carry the sources of a spec as
+  `sources.json` (`repo-sync/sources-file.ts`; no name, headings or quote of a file that not everyone here may read).
+  Tests: `requirement-sources.integration.ts`, `suggestion-sources.integration.ts`,
+  `repo-sync/__tests__/sources-file.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`,
+  `test/mcp-agent-writes.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -2468,13 +2474,25 @@ behind the kill switch `specs.releases`. Migration `0163_specs_releases.sql`; ro
   a kept document (no text, no spec, deleted from the start, named `frozen-<id>`), which the purge takes once no release
   holds it. **A new job that deletes versions or documents must leave out what `spec_release_documents` names**; the
   foreign key makes its transaction fail otherwise.
+- `contents.ts` reads a frozen release: its documents (`heldDocuments`), specs and approvals, one document's text, and the
+  recorded states part by part. `heldPath` is the path a document had, for links and the export. A file of a deleted
+  document is served while a release holds the document (`onlyInRelease` in `attachments.ts`).
+- `compare.ts` compares two releases, or one with the project now (its documents and requirements through
+  `compareRequirements` of `@nexgile/spec-model`, which pairs requirements by ID and, once a document was numbered again, by
+  their words). One document's comparison is the version comparison's own (`VersionCompare`).
+- `export.ts` writes the zip: documents at their repository paths, `CONTENTS.md`, `release.json` and `SHA256SUMS`, with
+  the limits, the secret check and the stream of the repository download (`repo-sync/archive.ts`).
+- `read_spec_document` of the MCP server takes `release` (`mcp/tools/read-spec-document.ts`).
 
-Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.deleted` and `specs.release_policy.changed` (ids,
-counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
+Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.exported`, `.deleted` and
+`specs.release_policy.changed` (ids, counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
 time) and `specs.release.freeze_retried`. Versions written count in `specs_versions_written_total{kind="baseline"}`.
 
 Tests: `releases.integration.ts` (PostgreSQL: 300 documents frozen while five people type, what a release holds after
-everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log).
+everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log),
+`releases-read.integration.ts` (reading after renames, deletes and a purge, comparing two releases of 300 documents, the
+zip's sums, rights), `compare-export.test.ts` (paths, sums and lists), `test/mcp-releases.integration.ts`, and the web
+app's `specs-release.e2e.ts`.
 
 ## Repository sync
 
@@ -2618,6 +2636,50 @@ files byte for byte, a second export on it, the `_dev` merge and its webhook, a 
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+
+## Word files
+
+`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the Word file in a process of its
+own (SGN-3, #1072), behind the kill switch `specs.document_files`.
+People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migration
+`0174_sgn3_document_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
+
+| Route | Id | Right |
+|---|---|---|
+| `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
+| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
+| `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
+| `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
+| `GET /word-template` | `specs.wordTemplate.get` | `org.read` |
+| `PUT /word-template?name=` (the file's bytes), `DELETE /word-template` | `specs.wordTemplate.put`, `.delete` | `org.update` |
+
+- `files.ts` has the rows and the job `specs.document_files.make`. The job reads **as the person who asked**
+  (`collect.ts`: their rights, their pictures, their documents behind links) and writes `job.json`, one JSON file per
+  document and the pictures into a new folder. Then `run-maker.ts` starts `maker.ts` on the folder: a child process with
+  PATH and TMPDIR as its whole environment, killed above its time or memory, one at a time per process (a job without a
+  place comes back after two seconds). What it writes to stderr may quote a document and is dropped.
+- `content.ts` is what the maker gets, for any format. The text of each document becomes `documentTree` of
+  `@nexgile/spec-editor`, and one document is held in memory at a time.
+- `word.ts` makes the file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
+  into the zip as it goes (the library keeps about 75 MB for each megabyte of text). `word-styles.ts` and
+  `word-lists.ts` put our styles and lists beside the template's, `diagrams.ts` draws Mermaid with `beautiful-mermaid`
+  and `@resvg/resvg-wasm` in a worker that can be stopped, `pictures.ts` turns WebP and GIF into PNG and makes large ones
+  smaller.
+- **A new kind of block in the editor** fails the type check in three places until it has its part: `NODE_USE` of
+  `document-tree.ts`, the writer in `word-body.ts`, and the case in `__tests__/word.test.ts`.
+- **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
+  file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
+  back find their paragraphs.
+- `word-template.ts` reads an uploaded template in the same child process and keeps a cleaned copy: styles, lists, the
+  last section's page, the header and footer. `template.ts` stores it (object class `word_template`).
+- `specs.document_files.sweep` deletes rows after seven days; `storage.sweep` deletes the files.
+
+Audit and activity: `specs.document_file.made` (the format, what it is of, what was included and how many documents) and
+`specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
+`.failed`, only for a page's documents.
+
+Tests: `word.test.ts` (a case for every kind of block), `word-template.test.ts`, `maker.test.ts` and
+`files.integration.ts` (PostgreSQL and the memory store: rights, shares, failures, limits, the switch, the log).
 
 ## Attachments
 
@@ -2924,6 +2986,13 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
+  answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
+  (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
+  at 300 dots an inch and Tesseract reads it, both as WebAssembly. A page that takes longer than
+  `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
+  `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
+  stops the start-up.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3160,17 +3229,36 @@ anyone else gets 404, signed out 401.
   Tests: `test/mcp-agent-writes.integration.ts` ("KB-4"), `agent-chat/__tests__/chat.integration.ts`, the skill
   harness's scripted runs (`test/skill-harness/builtin-skills.test.ts`) and, on the local stack with runner
   containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts`.
+- **Vectors** (LNG-1.2, `src/knowledge/embed/`, migrations `0175`, `0176`; [ADR 0021](../../docs/adr/0021-search-by-meaning.md)).
+  `knowledge_chunk_vectors` holds 384 numbers a passage and model, computed on our own servers.
+  - *The model* (`model.ts`): Granite 311M by revision and checksum. `bun run models:fetch` brings it to a developer's
+    machine (347 MB, `infra/.data/models/`); the image holds it. Another model is another `EMBEDDING_MODEL.id`: the job
+    computes every file again and drops the old vectors file by file.
+  - *Where it runs* (`embedder.ts`, `worker.ts`): a process each for passages and for questions, because the runtime
+    computes on the thread that asks: a question would wait for a passage. They get no credentials, answer on lines of
+    JSON, are killed over their memory cap and started again. In `service` mode the extract service has them
+    (`POST /v1/embed`, `service.ts`), beside its converter, with a queue of their own.
+  - *The job* `knowledge.embed` (`fill.ts`, every 15 s, up to 50 s a run, `db.system('knowledge.embed')`): the file that
+    changed last first, 16 passages at a time, held by `vectors_until`. `replaceChunks` keeps the vectors of passages
+    whose text stayed (`keep.ts`), so an edited note is computed for what changed. An empty passage gets none.
+  - It is off without the extension pgvector, without a model, or with the kill switch `specs.knowledge_meaning` off;
+    Knowledge is then searched by words. Tests: `embed/__tests__/`; `worker.test.ts` runs the real model when it is there.
+    `scripts/knowledge-embed-bench.ts [passages]` measures time and memory.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EMBED_MODEL_DIR`,
+  `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
+  `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
+  `knowledge_chunks` and `knowledge_passages_waiting`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
   `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in

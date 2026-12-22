@@ -296,6 +296,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.download` (GET /api/v1/orgs/:orgId/document-files/:fileId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.get` (GET /api/v1/orgs/:orgId/document-files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.drift.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
@@ -373,6 +379,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.quotes` (GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
@@ -426,12 +433,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.releases.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases/check) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.compare` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.compareDocument` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare/:documentId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.contents` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/contents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.delete` (DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.document` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.export` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.freeze` (POST /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.get` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.setPolicy` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/release-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.states` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/states) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.update` (PATCH /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repoStatus.get` (GET /api/v1/orgs/:orgId/specs/:specId/repo-status) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.repositories.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -594,6 +607,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.wordTemplate.delete` (DELETE /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.get` (GET /api/v1/orgs/:orgId/word-template) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.workItemStatuses.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.workItemStatuses.replace` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.workItemStatuses.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -796,6 +813,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.terms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -890,6 +908,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
+| One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
+| One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
 
 ## Notifications and email
 
@@ -920,6 +940,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources of the requirements of one document, waiting ones too | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | Sources of one criterion, requirement or heading | place | 50 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | The words one source quotes | source | 1,000 characters | — | 422 `source_refused` (`details.problem`: `quote_too_long`) | TRC-1 |
+| Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | Rehearsals of a spec that moves data | spec | 100 | — | 422 `limit_reached` (`details.limit`: `rehearsals_per_spec`) | RPL-2 |
@@ -1013,7 +1034,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Converting one knowledge file | file | 1 min (`KNOWLEDGE_EXTRACT_TIMEOUT_MS`) | — | the file ends `failed` / `timeout` (it stays downloadable) | SAG-02 |
 | Text of one knowledge file | file | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
+| Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
+| Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
+| Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
@@ -1058,6 +1082,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |
 | Specs or features the scope of a release names, and its repositories | release | 500 and 20 | — | 400 `validation_failed` | SCP-4 |
+| Documents, requirements and approvals a comparison of two releases lists | answer | 2,000, 2,000 and 2,000 | — | the list ends there (`complete: false`); the counts are whole | SCP-4 |
+| Recorded work items, test cases or open points of a release | answer | 1,000 | — | the rest under `nextPart` | SCP-4 |
 | Test cases (not deleted) | spec project | 5,000 | — | 422 `limit_reached` (`details.limit`: `cases_per_project`) | TST-1 |
 | A test case's title, description and preconditions | test case | 300, 20,000 and 20,000 characters | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
 | A test case's steps (an action and an expected result each) | test case | 50 steps of 4,000 characters each | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
@@ -1144,6 +1170,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
 | One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
+| Word files waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
+| Word files asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| Documents in one Word file | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
+| Pictures in one Word file | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
+| Diagrams drawn in one Word file | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
+| Making one Word file | file | 10 min and 1,024 MB of memory, in a process of its own | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
+| A finished Word file | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
+| Word template | organisation | 1, 10 MiB; its header and footer hold 5 MiB of pictures | — | 413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`) | SGN-3 |
+| Reading a Word template | upload | 20 s and 512 MB of memory, in a process of its own | — | 422 `word_template_refused` (`details.reason`: `unreadable`) | SGN-3 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | One prototype or video of a document (an embed) | attachment | an HTML prototype 5 MiB, an MP4 or WebM video 100 MiB (another file 10 MiB); 200 images, prototypes and videos a document | — | 413 `payload_too_large` (`details.maxBytes`); 422 `limit_reached` (`details.limit`: `images_per_document`) | EDT-3 |
 | A wireframe the chat agent proposes (propose_wireframe) | wireframe | 1 MiB of HTML a version, 20 versions (each counted in the document's 200 files) | — | the tool error `too_large` (HTML) or `limit_reached` (versions, files) | UX-1 |
@@ -1152,6 +1187,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |
 | One import | import | 200 specs, 2,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
 | One file of an import | file | 512 KiB | — | listed as `refused` (`too_large`) and never read | SPC-13 |
+| A spec's `sources.json` in an import | file | 8 MiB | — | listed as `refused` (`too_large`) and never read | TRC-1 |
 | Images added in the repository, one import | import | 200 images and 100 MiB; each at most 10 MiB, 200 a document | — | listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read | SPC-17 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |

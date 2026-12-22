@@ -71,6 +71,7 @@ import { selectRule } from '../feature-rules/selected-rule'
 import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
+import { sourceMarksPlugin } from '../sources/source-marks'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -107,8 +108,8 @@ export interface SpecEditorAttachments {
 
 export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
 
-/** SPC-15's extensions with the page's node views on its own nodes. */
-function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments): AnyExtension[] {
+/** SPC-15's extensions with the page's node views on its own nodes. `frozen`: a document of a release (SCP-4), read only. */
+export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments, frozen = false): AnyExtension[] {
   return specEditorExtensions(kind).map(extension => {
     switch (extension.name) {
       case N.specTaskItem:
@@ -135,7 +136,7 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
         })
       case N.image:
         if (!attachments) return extension
@@ -417,6 +418,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         termMarksPlugin(setup.t),
         // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
         ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
+        sourceMarksPlugin(),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),

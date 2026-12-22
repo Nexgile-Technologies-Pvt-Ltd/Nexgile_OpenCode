@@ -1,0 +1,262 @@
+/**
+ * SGN-3's **Download as Word** on the local stack (a fresh organisation per test, SPC-16's `specsTeam`), where
+ * platform-api makes the files with its own child process and the bucket serves them.
+ *
+ * - A document: nothing is ticked at first, and the file holds the accepted text only; with everything ticked it holds the
+ *   comment, the suggestion as tracked changes, and the tables of approvals and sources. A person the document is shared
+ *   with gets the same file without the choice of approvals, and never another person's file.
+ * - The Specs page with its filter, a spec's Repository line and the Product page; the notification of a page's file and
+ *   the page it leads to; keyboard only, a file that failed and a refusal; 320 px.
+ * - The Word template: a refused file, an upload whose style and header the next file has, what an Editor sees, and the
+ *   built-in look again once it is removed.
+ */
+import { readFileSync } from 'node:fs'
+import type { Download, Page } from '@playwright/test'
+import { strFromU8, unzipSync } from 'fflate'
+import { line, templateFile } from '../../../platform-api/src/doc-files/__tests__/template-fixtures.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+
+const EDITOR = 'editor@wd.test'
+const OUTSIDER = 'outsider@wd.test'
+
+const REQUIREMENTS = '# Requirements Document\n\n## Introduction\n\nThe shop takes cards. Refunds go back to the card.\n\n## Übersicht 概要\n\n| Card | Fee |\n| --- | ---: |\n| Visa | 1 % |\n'
+
+const dialog = (page: Page) => page.locator('[data-settings-dialog="document-file"]')
+const start = (page: Page) => page.locator('[data-document-file-start]')
+const tick = (page: Page, part: string) => page.locator(`[data-document-file-include="${part}"]`)
+const makeRoute = /\/(documents\/[^/]+\/files|document-files)$/
+
+/** What a downloaded Word file says: every part, and the text of the document. */
+function wordFile(path: string) {
+  const parts = unzipSync(readFileSync(path))
+  const xml = (name: string) => (parts[name] ? strFromU8(parts[name]) : '')
+  const words = (markup: string) => markup.replace(/<w:(?:instrText|delText)\b[^>]*>[^<]*<\/w:(?:instrText|delText)>/g, '').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+  const names = Object.keys(parts)
+  const edges = names.filter(name => /header|footer/.test(name)).map(name => words(xml(name))).join('')
+  return { names, xml, text: words(xml('word/document.xml')), comments: words(xml('word/comments.xml')), edges }
+}
+
+async function saved(page: Page, act: () => Promise<void>) {
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await act()
+  const done: Download = await download
+  expect(await done.failure()).toBeNull()
+  return { name: done.suggestedFilename(), ...wordFile((await done.path())!) }
+}
+
+test('a document as a Word file: the accepted text alone, then with comments, suggestions, approvals and sources; the same for a person it is shared with', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: OUTSIDER, orgRole: 'editor' },
+  ])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WD')
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, REQUIREMENTS)
+  const params = { orgId: team.orgId, documentId }
+  const asEditor = clientOf(team, team.people[EDITOR]!)
+  await asEditor.call('specs.comments.createThread', { params, body: { anchor: { type: 'quote', quote: { exact: 'takes cards', prefix: '', suffix: '' } }, body: 'Which cards?' } })
+  await asEditor.call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'Refunds' } }, text: 'Paybacks' } })
+  await clientOf(team).call('specs.shares.put', { params: { ...params, userId: userIdOf(team, OUTSIDER) }, body: { role: 'viewer' } })
+
+  await openDocument(page, team, target, 'requirements')
+  const button = page.locator('[data-document-action="doc-files.word"]')
+  await expect(button).toHaveText(en('specs.docFiles.action'))
+  await button.click()
+  await expect(dialog(page)).toBeVisible()
+  await expect(dialog(page).locator('input[type="checkbox"]')).toHaveCount(4)
+  await expect(dialog(page).locator('input:checked')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  const plain = await saved(page, () => start(page).click())
+  expect(plain.name).toBe('dark-mode-toggle-requirements.docx')
+  for (const words of ['The shop takes cards. Refunds go back to the card.', 'Übersicht 概要', 'Visa', 'Dark mode toggle']) expect(plain.text).toContain(words)
+  expect(plain.names).not.toContain('word/comments.xml')
+  expect(plain.xml('word/document.xml')).not.toMatch(/<w:(?:ins|del) /)
+  expect(plain.text).not.toMatch(/Paybacks|Approvals|Which cards/)
+  // the dialog has the file's name and a link for a second download
+  await expect(dialog(page).locator('[data-document-file="ready"]')).toContainText(plain.name)
+  expect((await saved(page, () => page.locator('[data-document-file-download]').click())).text).toBe(plain.text)
+  await expectNoSeriousViolations(page)
+  await page.locator('[data-document-file-close]').click()
+  await expect(dialog(page)).toHaveCount(0)
+
+  // everything, by keyboard
+  await button.focus()
+  await page.keyboard.press('Enter')
+  for (const part of ['comments', 'suggestions', 'approvals', 'sources']) {
+    await tick(page, part).focus()
+    await page.keyboard.press('Space')
+    await expect(tick(page, part)).toBeChecked()
+  }
+  await expect(dialog(page).locator('[data-document-file-names]')).toBeVisible()
+  const whole = await saved(page, () => page.keyboard.press('Enter'))
+  expect(whole.comments).toContain('Which cards?')
+  const xml = whole.xml('word/document.xml')
+  expect(xml).toMatch(/<w:ins [^>]*w:author="[^"]+"[^>]*>(?:(?!<\/w:ins>).)*Paybacks/)
+  expect(xml).toMatch(/<w:del [^>]*>(?:(?!<\/w:del>).)*Refunds/)
+  expect(whole.text).toContain(en('specs.docFiles.file.approvals.title'))
+  expect(whole.text).toContain(en('specs.docFiles.file.sources.none'))
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+
+  // the person it is shared with: the same document, no choice of approvals, and no way to the owner's file
+  const outsider = team.people[OUTSIDER]!
+  await openShown(outsider.page, team, `/o/${team.orgSlug}/specs/shared/${documentId}`, outsider.page.locator('[data-editor-ready="true"]'))
+  await outsider.page.locator('[data-document-action="doc-files.word"]').click()
+  await expect(tick(outsider.page, 'comments')).toBeVisible()
+  await expect(tick(outsider.page, 'approvals')).toHaveCount(0)
+  const theirs = await saved(outsider.page, () => start(outsider.page).click())
+  expect(theirs.text).toContain('The shop takes cards. Refunds go back to the card.')
+  const mine = await clientOf(team).call('specs.documentFiles.createForDocument', { params, body: { format: 'docx' } })
+  await expect(clientOf(team, outsider).call('specs.documentFiles.get', { params: { orgId: team.orgId, fileId: mine.id } })).rejects.toMatchObject({ status: 404 })
+  await expect(clientOf(team, outsider).call('specs.documentFiles.createForDocument', { params, body: { format: 'docx', include: ['approvals'] } })).rejects.toMatchObject({ status: 403 })
+})
+
+test("the pages: the specs a filter shows, a spec's own file, the Product page's, and the notification that leads to it", async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  // the refusals below are answers the page shows
+  consoleGuard.allow(makeRoute)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Shop', key: 'WP', visibility: 'organisation' })
+  const feature = await createSpec(team, project.id, { name: 'Sign in', type: 'feature' })
+  await seedDocument(team, feature.documents.find(d => d.kind === 'requirements')!.id, '# Requirements Document\n\nMembers sign in with a link.\n')
+  const bug = await createSpec(team, project.id, { name: 'Crash on save', type: 'bugfix' })
+  await seedDocument(team, bug.documents.find(d => d.kind === 'bugfix')!.id, '# Bugfix Requirements Document\n\nSaving a draft crashes.\n')
+  const doc = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'product', name: 'vision', title: 'Vision' } })
+  await seedDocument(team, doc.id, '# Vision\n\nPay anyone.\n')
+
+  const button = page.locator('[data-word-file="page"]')
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'WP'), page.locator('[data-spec-list][data-ready]'))
+  await page.locator('[data-filter="type"]').selectOption('bugfix')
+  await expect(page.locator('[data-spec-row]')).toHaveCount(1)
+  await button.click()
+  await page.locator('[data-document-file-module="specs"]').check()
+  const shown = await saved(page, () => start(page).click())
+  expect(shown.name).toBe('wp-specs.docx')
+  expect(shown.text).toContain('Saving a draft crashes.')
+  expect(shown.text).not.toContain('Members sign in')
+  // its three documents
+  for (const title of ['Crash on save', 'Bugfix Requirements Document', 'Fix Design', 'Implementation Plan']) expect(shown.text).toContain(title)
+  await page.locator('[data-document-file-close]').click()
+  await page.locator('[data-filter="type"]').selectOption('feature')
+  await page.locator('[data-filter="phase"]').selectOption('bugfix')
+  await expect(page.locator('[data-spec-row]')).toHaveCount(0)
+  await expect(button).toBeDisabled()
+
+  // a spec's own file, from its Repository line
+  await openShown(page, team, specsPaths.spec(team.orgSlug, 'WP', feature.slug), page.locator('[data-word-file="spec"]'))
+  await page.locator('[data-word-file="spec"]').click()
+  const own = await saved(page, () => start(page).click())
+  expect(own.name).toBe(`${feature.slug}.docx`)
+  expect(own.text).toContain('Members sign in with a link.')
+  await page.locator('[data-document-file-close]').click()
+
+  // the Product page: a refusal is a sentence, then the file; its notification leads to the file's page
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/product`, page.locator('[data-product-doc]'))
+  await button.click()
+  await page.route(makeRoute, route => route.fulfill({ status: 422, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'limit_reached', message: 'x', requestId: 'req_e2e', details: { limit: 'document_files_unfinished', max: 5 } } }) }), { times: 1 })
+  await start(page).click()
+  await expect(dialog(page).getByRole('alert')).toHaveText(en('specs.docFiles.errors.unfinished', { max: 5 }))
+  const product = await saved(page, () => start(page).click())
+  expect(product.name).toBe('wp-product.docx')
+  expect(product.text).toContain('Pay anyone.')
+  await page.locator('[data-document-file-close]').click()
+
+  const notified = async () => (await clientOf(team).call('me.notifications.list', { query: { limit: 50 } })).items.filter(n => n.type === 'specs.document_file.ready' && (n.payload as Record<string, unknown>).projectId === project.id)
+  await expect.poll(async () => (await notified()).length).toBe(2)
+  const [latest] = await notified()
+  const fileId = String((latest!.payload as Record<string, unknown>).fileId)
+  const filePage = `${specsPaths.project(team.orgSlug, 'WP')}/files/${fileId}`
+  await page.locator('[data-notification-bell]').first().click()
+  await page.locator(`[data-notification-item="${latest!.id}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`/specs/WP/files/${fileId}$`))
+  await expect(page.locator('[data-document-file="ready"]')).toContainText('wp-product.docx')
+  await expectNoSeriousViolations(page)
+  expect((await saved(page, () => page.locator('[data-document-file-download]').click())).text).toBe(product.text)
+
+  // nobody else has the page, and 320 px holds it
+  const editor = team.people[EDITOR]!
+  editor.consoleGuard.allow(/document-files\//)
+  await openShown(editor.page, team, filePage, editor.page.locator('[data-document-file="gone"]'))
+  await expect(editor.page.locator('[data-document-file-download]')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(page.locator('[data-document-file-download]')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+
+  // a file that could not be made says why, and can be asked for again
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/product`, page.locator('[data-product-doc]'))
+  await button.click()
+  await page.route(/\/document-files\/[^/]+$/, async route => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), status: 'failed', failure: 'timeout', fileName: null, sizeBytes: null, finishedAt: new Date().toISOString() } })
+  })
+  await start(page).click()
+  await expect(dialog(page).locator('[data-document-file="failed"]')).toHaveText(en('specs.docFiles.failed.timeout'))
+  await expect(start(page)).toHaveText(en('specs.docFiles.again'))
+  await page.unroute(/\/document-files\/[^/]+$/)
+  await page.setViewportSize({ width: 320, height: 800 })
+  const again = await saved(page, () => start(page).click())
+  expect(again.name).toBe('wp-product.docx')
+  const box = (await dialog(page).boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+})
+
+test("the organisation's Word template: refused, uploaded, used, read by an Editor, and removed", async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(/\/word-template\?/)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, {}, 'WT')
+  await addProjectMember(team, target.project.id, EDITOR, 'editor')
+  await seedDocument(team, target.documents.design!, '# House design\n\nSome text.\n')
+  const settings = `${specsPaths.project(team.orgSlug, 'WT')}/settings/templates`
+  const section = page.locator('[data-word-template-settings]')
+  const input = page.locator('[data-word-template-file]')
+  const make = async () => {
+    await openDocument(page, team, target, 'design')
+    await page.locator('[data-document-action="doc-files.word"]').click()
+    return saved(page, () => start(page).click())
+  }
+
+  await openShown(page, team, settings, page.locator('[data-word-template-settings="ready"]'))
+  await expect(section).toContainText(en('specs.docFiles.template.none'))
+  await expect(section).toContainText('{{title}}')
+  await input.setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') })
+  await expect(section.getByRole('alert')).toHaveText(en('specs.docFiles.template.refused.notWord'))
+  await input.setInputFiles({ name: 'macros.docx', mimeType: 'application/octet-stream', buffer: Buffer.from(templateFile({ parts: { 'word/vbaProject.bin': new Uint8Array(3) } })) })
+  await expect(section.getByRole('alert')).toHaveText(en('specs.docFiles.template.refused.macros'))
+  await expect(section).toContainText(en('specs.docFiles.template.none'))
+
+  await input.setInputFiles({ name: 'House style.dotx', mimeType: '', buffer: Buffer.from(templateFile({ header: line('ACME · {{title}}'), body: line('The text of the last plan') })) })
+  await expect(section).toContainText(en('specs.docFiles.template.saved'))
+  await expect(page.locator('[data-word-template="House style.dotx"]')).toContainText('Quote')
+  await expect(page.locator('[data-word-template-header="true"]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+
+  const styled = await make()
+  expect(styled.xml('word/document.xml')).toContain('<w:pStyle w:val="berschrift1"/>')
+  expect(styled.xml('word/styles.xml')).toContain('AA0000')
+  expect(styled.edges).toContain('ACME · Dark mode toggle: ')
+  expect(styled.text).not.toContain('last plan')
+
+  // an Editor reads which one it is and changes nothing
+  const editor = team.people[EDITOR]!.page
+  await openShown(editor, team, settings, editor.locator('[data-word-template="House style.dotx"]'))
+  await expect(editor.locator('[data-word-template-settings]')).toContainText(en('specs.docFiles.template.readOnly'))
+  await expect(editor.locator('[data-word-template-upload], [data-word-template-remove]')).toHaveCount(0)
+  await expect(clientOf(team, team.people[EDITOR]!).call('specs.wordTemplate.delete', { params: { orgId: team.orgId } })).rejects.toMatchObject({ status: 403 })
+
+  await openShown(page, team, settings, page.locator('[data-word-template="House style.dotx"]'))
+  await page.locator('[data-word-template-remove]').click()
+  await page.locator('[data-word-template-remove-confirm]').click()
+  await expect(section).toContainText(en('specs.docFiles.template.removed'))
+  await expect(section).toContainText(en('specs.docFiles.template.none'))
+  const plain = await make()
+  expect(plain.xml('word/document.xml')).toContain('<w:pStyle w:val="Heading1"/>')
+  expect(plain.edges).not.toContain('ACME')
+})

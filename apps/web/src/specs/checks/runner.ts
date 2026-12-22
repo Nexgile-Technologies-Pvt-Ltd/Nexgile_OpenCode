@@ -21,13 +21,13 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { createIdempotencyKey } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
-import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { placeFindings, placeLines } from './placement'
+import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { collabAnchor } from '../suggestions/suggest-remote'
 import { projectTerms } from '../terms/project-terms'
@@ -206,7 +206,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const doc: ProseMirrorNode = editor.state.doc
     let serialized: { markdown: string; blockLines: number[] }
     try {
-      serialized = serializeSpecDocWithLines(doc)
+      serialized = serializedDoc(doc)
     } catch (error) {
       unavailable(error)
       return
@@ -259,7 +259,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       // a finding without an underline (the server's, or a line no block holds): its line in the document as it is now
       const finding = [...checksStore.get(target.documentId).findings, ...checksStore.get(target.documentId).server.findings].find((f) => f.id === id)
       if (!finding || finding.file !== target.kind) return
-      const placed = placeFindings([finding], { doc: state.doc, ...serializeSpecDocWithLines(state.doc) })[0]
+      const placed = placeFindings([finding], { doc: state.doc, ...serializedDoc(state.doc) })[0]
       if (!placed || placed.from === null || placed.to === null) return
       range = { from: placed.from, to: placed.to }
     }

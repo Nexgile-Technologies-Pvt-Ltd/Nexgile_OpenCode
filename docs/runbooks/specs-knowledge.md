@@ -40,6 +40,9 @@ is off it waits and looks again every 10 minutes (`knowledge.document_index_wait
 its document the first time it is opened (`knowledge.note_document_created`, audit
 `specs.knowledge.note_document_created` with `migrated: true`).
 
+LNG-1.2: a file that is `ready` is found by words at once. Its vectors for the search by meaning follow, from the job
+`knowledge.embed` ([below](#vectors-for-the-search-by-meaning)); a file without them is not an error.
+
 A file ends in one of these states; only the first two are outages:
 
 - `failed` / `timeout`, `too_large` or `convert_error`: the conversion took longer than
@@ -80,6 +83,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `sum by (kind) (increase(jobs_dead_total{kind=~"knowledge\\..+"}[1h]))`.
 - Search: `histogram_quantile(0.95, sum by (le, route) (rate(knowledge_search_seconds_bucket[10m])))`, and the size
   of the index, `max(knowledge_chunks)`.
+- Vectors: passages that wait, `max(knowledge_passages_waiting)`; computed,
+  `sum by (result) (increase(knowledge_embed_passages_total[1h]))` (`stored`; `none`: the model gave no vector); seconds a
+  passage, `histogram_quantile(0.5, sum by (le) (rate(knowledge_embed_seconds_bucket[1h])))`.
 - Logs: Loki `{service_name="nexgile-platform-api"} | event =~ "knowledge\\..*"`. Lines hold ids, counts and reason
   codes, never a file name (names can hold personal data) or its text:
   - `knowledge.ingest_started` (`file_id`, `version`, `content_type`, `attempt`),
@@ -92,6 +98,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     `line` when the secret check refused the new text), `knowledge.reconvert_postponed` (`file_id`, `error`),
     `knowledge.reconvert_waiting` (`switch_off` or `busy`), `knowledge.reconvert_gave_up`; `knowledge.reconverted` for
     each file at level debug;
+  - `knowledge.embedded` (one run of the job: `passages`, `without`, `files`, `ended`), `knowledge.embed_without`
+    (`file_id`, `passages`: the model gave them no vector) and `knowledge.embed_unavailable` (`reason`, once in ten
+    minutes);
   - `knowledge.file_added`, `knowledge.file_deleted`, `knowledge.purge_finished` (`objects`), `knowledge.purge_skipped`;
   - `knowledge.extract_unisolated` (once at start-up: `process` mode outside development and test),
     `knowledge.chunks_count_failed`; the worker's `job_failed` and `job_dead` lines for `knowledge.*` kinds.
@@ -192,12 +201,40 @@ converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versi
   environment holds a database URL, an
   `OBJECT_STORAGE_*` variable or a platform key, copied from platform-api's. Remove them; the service must never hold
   them.
+- The service (or platform-api in `process` mode) refuses to start with `KNOWLEDGE_OCR_LANGUAGES: there is no
+  <code>.traineddata`: a language of scanned pages has no file. Put the file into the folder that
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` names, or take the code out of the list.
 - While the service is down, files wait in Processing and their jobs are retried; the ones that used up their three
   attempts end `convert_error`. Once it answers again, Retry those files: find them with `select id from
   knowledge_files where status = 'failed' and failed_reason = 'convert_error' and updated_at > '<start of the
   outage>'` as each organisation, and send Retry for each.
 - Falling back to `process` mode (`KNOWLEDGE_EXTRACT_MODE=process`) works, but converts files inside platform-api's
   network: only for a short outage, with the security owner's agreement, and switched back once the service runs.
+
+### Vectors for the search by meaning
+
+The job `knowledge.embed` runs on the worker every 15 seconds, for up to 50. It computes the passages of the file that
+changed last and still misses vectors, 16 at a time, and marks the file (`knowledge_files.vectors_model`) when it has all
+of them. Files older than 15 minutes get `KNOWLEDGE_EMBED_FILL_PERCENT` of the time. The model runs in processes of its own,
+at most two beside a service that has it: one for passages, at a low priority and ended a minute after the last one, and
+one for questions.
+
+- `knowledge_passages_waiting` stays above 0 and does not fall: look at the job's lines. `ended: "time"` means it is
+  working and there is more to do: about half a second of two processor cores a passage, twice that at 50 %. No lines at
+  all: is the switch `specs.knowledge_meaning` off, does the start-up line say `knowledge_embed: off` (no model) or
+  `vector_missing` ([database.md](../cloud/database.md#search-by-meaning))?
+- `knowledge.embed_unavailable`, by its `reason`: `too little memory is free to start the model` (under 800 MB: give the
+  machine more memory, or run the model in the extract service), `the model could not be started` or `loaded` (the files in
+  `KNOWLEDGE_EMBED_MODEL_DIR`: `bun run models:fetch <folder>` checks and repairs them), `the extract service answered …` or
+  `did not answer` (is it up, and has it the same token and a model? 503 is no model). The next run tries again by itself;
+  nothing is lost and nothing has to be repeated.
+- `knowledge.embed_without` for many passages: the model's process ends while it computes them. Is it above its memory cap
+  (`KNOWLEDGE_EMBED_MAX_RSS_MB`)? The passages stay found by words; reading the file again (Retry, or a new version) asks for
+  them once more.
+- The machine is slow since the update: files from before are being filled in. Lower `KNOWLEDGE_EMBED_FILL_PERCENT` (5 leaves
+  95 % of the time free), or `kill specs.knowledge_meaning` for the working day.
+- How far is it, as an organisation: `select count(*) filter (where vectors_model is null) as waiting, count(*) from
+  knowledge_files where status = 'ready';`.
 
 ### Reading files again after the converter improved
 

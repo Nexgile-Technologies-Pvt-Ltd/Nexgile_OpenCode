@@ -1,0 +1,82 @@
+/**
+ * TRC-1.3: the marks of sources in the text: decorations that leave the document and its Markdown as they are, follow
+ * every edit, stay when the binding draws the same document again, and name their place for a screen reader.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { EditorState } from '@tiptap/pm/state'
+import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
+import { criterionTestsKey, criterionTestsPlugin, setCriterionAnchors, setCriterionCounts } from '../../tests/criterion-tests'
+import { anchorAt, markElement, placeAnchors, setSourceMarks, sourceMarksKey, sourceMarksPlugin, type SourceMark } from '../source-marks'
+import { A, B, docOf, markdownOf, places, stateOf, text } from './fixtures'
+
+const noop = () => undefined
+const shown = (state: EditorState) =>
+  sourceMarksKey
+    .getState(state)!
+    .decorations.find()
+    .map((d) => [d.spec.sourceAnchor, d.spec.count, state.doc.textBetween(Math.max(0, d.from - 9), d.from, ' ')])
+const placedIn = (state: EditorState) => placeAnchors(places(markdownOf(state)), { doc: state.doc, ...serializeSpecDocWithLines(state.doc) })
+const markAt = (state: EditorState, anchor: string, count = 1): SourceMark => ({ anchor, pos: placedIn(state).find((p) => p.anchor.id === anchor)!.to, count, label: `${count} of ${anchor}` })
+
+describe('marks', () => {
+  const start = stateOf(text([1, A], [2, B]))
+  const marked = start.apply(setSourceMarks(start.tr, [markAt(start, '1.1', 2), markAt(start, '1.2')], noop))
+
+  test('stand after the words of their places, and change neither the document nor its Markdown', () => {
+    expect(shown(marked)).toEqual([['1.1', 2, 'request.'], ['1.2', 1, ' giver.']].map(([a, n, w]) => [a, n, expect.stringContaining(String(w).trim())]))
+    expect(marked.doc.eq(start.doc)).toBe(true)
+    expect(markdownOf(marked)).toBe(text([1, A], [2, B]))
+    expect(marked.doc.textContent).toBe(start.doc.textContent)
+    // not something to undo
+    expect(setSourceMarks(start.tr, [], noop).getMeta('addToHistory')).toBe(false)
+  })
+  test('go with the text while it is typed in, and with a criterion that is deleted', () => {
+    const at = placedIn(marked).find((p) => p.anchor.id === '1.1')!
+    const typed = marked.apply(marked.tr.insertText('Kindly: ', at.from))
+    expect(shown(typed).map((m) => m[2])).toEqual(shown(marked).map((m) => m[2]))
+    const deleted = marked.apply(marked.tr.delete(at.from - 2, at.to + 2))
+    expect(shown(deleted).map((m) => m[0])).toEqual(['1.2'])
+    expect(shown(marked.apply(setSourceMarks(marked.tr, [], noop)))).toEqual([])
+  })
+  test('stay when the same document is drawn again as a whole (the binding does so when the mode changes), as the test counts do', () => {
+    const both = stateOf(text([1, A], [2, B]), [sourceMarksPlugin(), criterionTestsPlugin(noop)])
+    const pos = placedIn(both).find((p) => p.anchor.id === '1.1')!.to
+    let state = both.apply(setSourceMarks(both.tr, [markAt(both, '1.1')], noop))
+    state = state.apply(setCriterionAnchors(state.tr, [{ id: '1.1', pos }], state.doc))
+    state = state.apply(setCriterionCounts(state.tr, { counts: new Map(), text: () => 'No test', label: () => '', href: () => null }))
+    expect(criterionTestsKey.getState(state)!.decorations.find()).toHaveLength(1)
+    const again = state.apply(state.tr.replaceWith(0, state.doc.content.size, docOf(text([1, A], [2, B])).content))
+    expect(again.doc.firstChild).not.toBe(state.doc.firstChild)
+    expect([shown(again).length, criterionTestsKey.getState(again)!.decorations.find().length]).toEqual([1, 1])
+    // another text in its place takes them away until the places are read again
+    const other = state.apply(state.tr.replaceWith(0, state.doc.content.size, docOf(text([1, B])).content))
+    expect(shown(other)).toEqual([])
+  })
+})
+
+describe('the place of the caret', () => {
+  const state = stateOf(text([1, A], [2, B], [2, A]))
+  const placed = placedIn(state)
+  const at = (id: string) => placed.find((p) => p.anchor.id === id)!
+  test('the criterion or heading it is in, else the requirement or heading it is under', () => {
+    expect(placed.map((p) => p.anchor.id)).toEqual(['#requirements-refunds', '#introduction', '1', '#acceptance-criteria', '1.1', '1.2', '1.2~2'])
+    expect(anchorAt(placed, at('1.2').from + 3)?.id).toBe('1.2')
+    expect(anchorAt(placed, at('1.2~2').to)?.id).toBe('1.2~2')
+    expect(anchorAt(placed, at('#introduction').to + 3)?.id).toBe('#introduction')
+    expect(anchorAt(placed.slice(1), 1)).toBeNull()
+  })
+})
+
+test('the button: its count is not the only thing it says, a click keeps the caret and opens its place', () => {
+  const listeners = new Map<string, (event: { preventDefault(): void }) => void>()
+  const element = (tag: string) => ({ tag, attrs: {} as Record<string, string>, children: [] as unknown[], textContent: '', setAttribute(k: string, v: string) { this.attrs[k] = v }, append(...c: unknown[]) { this.children.push(...c) }, appendChild(c: unknown) { this.children.push(c) }, addEventListener: (k: string, f: (event: { preventDefault(): void }) => void) => listeners.set(k, f) })
+  const doc = { createElement: element, createElementNS: (_ns: string, tag: string) => element(tag) } as unknown as Document
+  const opened: string[] = []
+  const button = markElement({ anchor: '1.2', pos: 4, count: 3, label: '3 sources: Criterion 1.2' }, (anchor) => opened.push(anchor), doc) as unknown as ReturnType<typeof element> & { type: string; contentEditable: string }
+  expect([button.tag, button.type, button.contentEditable, button.attrs['aria-label'], button.attrs['data-source-mark']]).toEqual(['button', 'button', 'false', '3 sources: Criterion 1.2', '1.2'])
+  const [icon, count] = button.children as Array<ReturnType<typeof element>>
+  expect([icon!.attrs['aria-hidden'], count!.textContent]).toEqual(['true', '3'])
+  let kept = 0
+  for (const kind of ['mousedown', 'click']) listeners.get(kind)!({ preventDefault: () => kept++ })
+  expect([kept, opened]).toEqual([2, ['1.2']])
+})

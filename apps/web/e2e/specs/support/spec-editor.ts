@@ -49,12 +49,12 @@ export async function editorSpec(team: SpecsTeam, roles: Record<string, SpecsRol
 export const editorContent = (page: Page) => page.locator('[data-spec-editor-content]')
 /**
  * The document's text as the editor shows it, without what the page draws beside the text: TST-1.3's "1 test" or
- * "No test" after an acceptance criterion arrives a moment after the document opens and after each edit, so a test that
- * compares the text before and after a step reads it here.
+ * "No test" after an acceptance criterion, and TRC-1.3's marks of sources, arrive a moment after the document opens and
+ * after each edit, so a test that compares the text before and after a step reads it here.
  */
 export const documentText = (page: Page) => editorContent(page).evaluate((element) => {
   const copy = element.cloneNode(true) as HTMLElement
-  for (const drawn of copy.querySelectorAll('[data-criterion-tests]')) drawn.remove()
+  for (const drawn of copy.querySelectorAll('[data-criterion-tests], [data-source-mark]')) drawn.remove()
   return copy.textContent
 })
 export const collabStatus = (page: Page) => page.locator('[data-collab-status]')

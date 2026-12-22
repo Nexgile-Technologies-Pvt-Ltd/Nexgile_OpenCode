@@ -18,7 +18,8 @@
  *     files the build copies as they are);
  *   - every package that `electron-builder.yml` ships through `files` or `extraResources` (parsed);
  *   - the artifact kit's components (`packages/agent-resources/resources/artifact-kit/manifest.json`);
- *   - downloaded programs (Bun, uv, ripgrep) from `scripts/licenses/binaries.json`, with their licence
+ *   - downloaded programs (Bun, uv, ripgrep), and what a package carries inside without its licence text (the libraries
+ *     compiled into tesseract.js-core), from `scripts/licenses/binaries.json`, with their licence
  *     texts checked in under `scripts/licenses/texts/`, and Electron itself.
  *
  * `--check` applies `scripts/licenses/policy.json` (AGPL, SSPL and unknown licences fail unless the
@@ -419,8 +420,10 @@ export function artifactKitEntries(kitDir: string, root: string): LicenceEntry[]
 
 export interface BinaryProgram {
   name: string
-  /** `<file>#<CONSTANT>`: the file and constant the build downloads the version from */
-  versionFrom: string
+  /** `<file>#<CONSTANT>`: the file and constant the build downloads the version from; for one `inside` a package, that package's version */
+  versionFrom?: string
+  /** The npm package that carries it compiled in or as data, without its licence text: it is listed where the package is, not downloaded */
+  inside?: string
   licence: string
   textFile: string | string[]
   sourceUrl: string
@@ -439,9 +442,20 @@ export function versionFrom(root: string, spec: string): string {
   return version ? version[0] : match[1]!
 }
 
-/** The downloaded programs of binaries.json, each with its checked-in licence texts. */
+const readPrograms = (binariesFile: string) => JSON.parse(readFileSync(binariesFile, 'utf8')) as BinaryProgram[]
+
+/** The programs of binaries.json the desktop build downloads, each with its checked-in licence texts. */
 export function binaryEntries(root: string, binariesFile: string): LicenceEntry[] {
-  const programs = JSON.parse(readFileSync(binariesFile, 'utf8')) as BinaryProgram[]
+  return programEntries(root, readPrograms(binariesFile).filter(program => !program.inside), program => versionFrom(root, program.versionFrom ?? ''))
+}
+
+/** What binaries.json says is inside the packages of a list. */
+export function insideEntries(root: string, binariesFile: string, packages: ReadonlyArray<Pick<LicenceEntry, 'name' | 'version'>>): LicenceEntry[] {
+  const versions = new Map(packages.map(pkg => [pkg.name, pkg.version]))
+  return programEntries(root, readPrograms(binariesFile).filter(program => versions.has(program.inside ?? '')), program => versions.get(program.inside!)!)
+}
+
+function programEntries(root: string, programs: BinaryProgram[], version: (program: BinaryProgram) => string): LicenceEntry[] {
   return programs.map(program => {
     const files = Array.isArray(program.textFile) ? program.textFile : [program.textFile]
     const texts = files.map(file => {
@@ -452,10 +466,10 @@ export function binaryEntries(root: string, binariesFile: string): LicenceEntry[
     })
     return {
       name: program.name,
-      version: versionFrom(root, program.versionFrom),
+      version: version(program),
       licence: program.licence,
       texts,
-      source: 'binary' as const,
+      source: program.inside ? ('resource' as const) : ('binary' as const),
       origin: program.sourceUrl,
       ...(program.note ? { note: program.note } : {}),
     }
@@ -835,7 +849,7 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
   }
   located.push(...artifactKitEntries(artifactKitDir(root), root))
   try {
-    located.push(...binaryEntries(root, binariesFile))
+    located.push(...binaryEntries(root, binariesFile), ...insideEntries(root, binariesFile, located))
   } catch (error) {
     errors.push((error as Error).message)
   }
@@ -924,6 +938,7 @@ export interface CloudCollectOptions {
   check?: boolean
   requireApproved?: boolean
   policyFile?: string
+  binariesFile?: string
   /**
    * apps/web: list the packages of the build's bundle (its metafile) instead of the installed tree. The default is
    * the bundle when writing (what ships) and the tree for a check alone (no build needed; every package the bundle can
@@ -942,7 +957,7 @@ export function collectCloudLicences(options: CloudCollectOptions): CollectResul
   if (!spec) throw new Error(`${options.entry} is not a cloud entry (${Object.keys(CLOUD_ENTRIES).join(', ')})`)
   const policyFile = options.policyFile ?? join(root, 'scripts', 'licenses', 'policy.json')
   const errors: string[] = []
-  const located: Array<LicenceEntry & { dir: string }> = []
+  const located: Array<LicenceEntry & { dir?: string }> = []
   const chains = new Map<string, string[]>()
   let metaFiles: string[] = []
   const fromBundle = Boolean(spec.bundleMeta) && (options.fromBundle ?? Boolean(options.outDir))
@@ -973,6 +988,11 @@ export function collectCloudLicences(options: CloudCollectOptions): CollectResul
         chains.set(pkg.dir, pkg.chain)
       }
     }
+  }
+  try {
+    located.push(...insideEntries(root, options.binariesFile ?? join(root, 'scripts', 'licenses', 'binaries.json'), located))
+  } catch (error) {
+    errors.push((error as Error).message)
   }
   const entries = mergeEntries(located)
   const result: CollectResult & { label: string } = {

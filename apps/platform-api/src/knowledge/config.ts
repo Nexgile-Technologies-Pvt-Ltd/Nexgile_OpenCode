@@ -11,8 +11,14 @@
  *   route), at KNOWLEDGE_EXTRACT_URL with KNOWLEDGE_EXTRACT_TOKEN.
  * Unset, staging and production use `service` when KNOWLEDGE_EXTRACT_URL is set and `process` otherwise (whether
  * production may launch with `process` is an open decision of the issue); development and test use `process`.
+ *
+ * Search by meaning (LNG-1) computes its vectors in the same place: beside platform-api when KNOWLEDGE_EMBED_MODEL_DIR
+ * names the folder of the model (platform-api's image sets it; in development the folder `bun run models:fetch` fills is
+ * taken), or in the extract service. Without either it is off, and Knowledge is searched by words.
  */
 import { z } from 'zod'
+import { devModelDir, hasModelFiles } from './embed/model.ts'
+import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
 
 export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
 export type KnowledgeExtractMode = (typeof KNOWLEDGE_EXTRACT_MODES)[number]
@@ -40,6 +46,12 @@ export interface KnowledgeConfig {
   extractMaxRssMb: number
   /** KNOWLEDGE_INGEST_CONCURRENCY: ingest jobs at a time per platform-api instance. */
   ingestConcurrency: number
+  /** KNOWLEDGE_OCR_LANGUAGES: the languages text recognition reads in scans, as Tesseract's codes (recognise/languages.ts). */
+  ocrLanguages: readonly string[]
+  /** KNOWLEDGE_OCR_LANGUAGE_DIR: a folder with the operator's own language files; null for only those that come with the product. */
+  ocrLanguageDir: string | null
+  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is not read. */
+  ocrPageTimeoutMs: number
   extractMode: KnowledgeExtractMode
   /** KNOWLEDGE_EXTRACT_URL: the extract service (`service` mode). */
   extractUrl: string | null
@@ -47,6 +59,17 @@ export interface KnowledgeConfig {
   extractToken: string | null
   /** Whether `extractMode` was chosen without the variable (for the start-up log). */
   extractModeDefaulted: boolean
+  /** KNOWLEDGE_EMBED_MODEL_DIR: the folder of the embedding model; null: this process computes no vectors itself. */
+  embedModelDir: string | null
+  /** KNOWLEDGE_EMBED_THREADS: threads the model computes with. */
+  embedThreads: number
+  /** KNOWLEDGE_EMBED_MAX_RSS_MB: a process of the model is killed above this resident memory. */
+  embedMaxRssMb: number
+  /**
+   * KNOWLEDGE_EMBED_FILL_PERCENT: the part of the time files from before may take the processor to get their vectors; a
+   * file just uploaded never waits for it. Less for a machine that shares its processor.
+   */
+  embedFillPercent: number
 }
 
 export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
@@ -60,10 +83,17 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   extractMaxChars: 2_000_000,
   extractMaxRssMb: 1024,
   ingestConcurrency: 2,
+  ocrLanguages: BUILT_IN_LANGUAGES,
+  ocrLanguageDir: null,
+  ocrPageTimeoutMs: 30_000,
   extractMode: 'process',
   extractUrl: null,
   extractToken: null,
   extractModeDefaulted: true,
+  embedModelDir: null,
+  embedThreads: 2,
+  embedMaxRssMb: 1536,
+  embedFillPercent: 50,
 }
 
 /** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
@@ -88,13 +118,28 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_EXTRACT_MAX_CHARS: int(1000, 100_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxChars),
   KNOWLEDGE_EXTRACT_MAX_RSS_MB: int(64, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxRssMb),
   KNOWLEDGE_INGEST_CONCURRENCY: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.ingestConcurrency),
+  KNOWLEDGE_OCR_LANGUAGES: z
+    .string()
+    .transform((v) => [...new Set(v.split(',').map((code) => code.trim()))])
+    .pipe(z.array(z.string().regex(LANGUAGE_CODE, 'must be codes of Tesseract such as eng,deu')).min(1).max(10))
+    .default([...DEFAULT_KNOWLEDGE_CONFIG.ocrLanguages]),
+  KNOWLEDGE_OCR_LANGUAGE_DIR: z.string().max(1024).optional(),
+  KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: int(1000, 600_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs),
   KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
   KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
   KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
+  KNOWLEDGE_EMBED_MODEL_DIR: z.string().max(4096).optional(),
+  KNOWLEDGE_EMBED_THREADS: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.embedThreads),
+  KNOWLEDGE_EMBED_MAX_RSS_MB: int(512, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.embedMaxRssMb),
+  KNOWLEDGE_EMBED_FILL_PERCENT: int(1, 100).default(DEFAULT_KNOWLEDGE_CONFIG.embedFillPercent),
 } as const
 
 const KnowledgeEnvSchema = z.object(KNOWLEDGE_ENV)
 export type KnowledgeEnv = z.output<typeof KnowledgeEnvSchema>
+
+/** What is wrong with the languages of text recognition, in words for the operator. */
+export const languageProblems = (languages: readonly string[], dir: string | null): string[] =>
+  missingLanguages(languages, dir).map((code) => `KNOWLEDGE_OCR_LANGUAGES: there is no ${code}.traineddata${dir ? '' : '; put it into a folder and name that in KNOWLEDGE_OCR_LANGUAGE_DIR'} (docs/specs/knowledge.md)`)
 
 /** The settings from the parsed variables; each problem is pushed to `problems` (start-up then stops). */
 export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string[]): KnowledgeConfig {
@@ -117,6 +162,13 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     }
     if (!token || token.length < 32) problems.push('KNOWLEDGE_EXTRACT_TOKEN: must be set to at least 32 characters when KNOWLEDGE_EXTRACT_MODE is service')
   }
+  const languageDir = e.KNOWLEDGE_OCR_LANGUAGE_DIR?.trim() || null
+  // In service mode the languages are the extract service's own business
+  if (mode === 'process') problems.push(...languageProblems(e.KNOWLEDGE_OCR_LANGUAGES, languageDir))
+  // in development the folder that `bun run models:fetch` fills, once it did; an empty variable keeps it off
+  const named = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
+  const modelDir = named || (named === undefined && env === 'development' && hasModelFiles(devModelDir()) ? devModelDir() : null)
+  if (modelDir && mode === 'process' && !hasModelFiles(modelDir)) problems.push('KNOWLEDGE_EMBED_MODEL_DIR: the folder does not hold the embedding model; bring it with `bun run models:fetch <folder>`, or leave the variable out to search by words only')
   return {
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
@@ -128,10 +180,17 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     extractMaxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS,
     extractMaxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
     ingestConcurrency: e.KNOWLEDGE_INGEST_CONCURRENCY,
+    ocrLanguages: e.KNOWLEDGE_OCR_LANGUAGES,
+    ocrLanguageDir: languageDir,
+    ocrPageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
     extractMode: mode,
     extractUrl: url,
     extractToken: token,
     extractModeDefaulted: e.KNOWLEDGE_EXTRACT_MODE === undefined,
+    embedModelDir: modelDir,
+    embedThreads: e.KNOWLEDGE_EMBED_THREADS,
+    embedMaxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB,
+    embedFillPercent: e.KNOWLEDGE_EMBED_FILL_PERCENT,
   }
 }
 

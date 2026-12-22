@@ -120,7 +120,8 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   const tabs = await member.page.locator('[data-side-panel-tab]').evaluateAll(els => els.map(e => e.getAttribute('data-side-panel-tab')))
   expect(tabs).toContain('comments')
   expect(tabs).toContain('suggestions')
-  for (const tab of tabs) expect(['comments', 'suggestions', 'history']).toContain(tab)
+  // TRC-1.3: the sources of its requirements too, each named only to people who may open it
+  for (const tab of tabs) expect(['comments', 'suggestions', 'sources', 'history']).toContain(tab)
   await expect(member.page.locator('[data-document-action="shares.share"]')).toHaveCount(0)
 
   // Comment with Ctrl+Alt+M

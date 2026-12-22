@@ -21,6 +21,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { editMapping } from '../editor/edit-mapping'
 
 /**
  * A criterion of the open document: its id (`2.3`, a bugfix's `E1`) and the end of its text, in the run's document.
@@ -111,14 +112,15 @@ export function criterionDecorations(doc: ProseMirrorNode, anchors: readonly Cri
 function applyCriterionTests(tr: Transaction, value: CriterionTestsState, state: EditorState, navigate: (path: string) => void): CriterionTestsState {
   let next = value
   if (tr.docChanged) {
+    const mapping = editMapping(tr)
     const history = value.history.length >= CRITERION_HISTORY_EDITS ? value.history.slice(value.history.length - CRITERION_HISTORY_EDITS + 1) : value.history.slice()
-    history.push({ before: tr.before, mapping: tr.mapping })
+    history.push({ before: tr.before, mapping })
     const anchors: CriterionAnchor[] = []
     for (const anchor of value.anchors) {
-      const mapped = tr.mapping.mapResult(anchor.pos, 1)
+      const mapped = mapping.mapResult(anchor.pos, 1)
       if (!mapped.deleted) anchors.push({ id: anchor.id, pos: mapped.pos })
     }
-    next = { ...value, anchors, decorations: value.decorations.map(tr.mapping, tr.doc), history }
+    next = { ...value, anchors, decorations: value.decorations.map(mapping, tr.doc), history }
   }
   const meta = tr.getMeta(criterionTestsKey) as CriterionTestsMeta | undefined
   if (!meta) return next

@@ -232,6 +232,8 @@ export function attachmentsOfComments(tx: OrgTx, commentIds: readonly string[]):
 /**
  * `spec_attachment`: its project, null when it is not there or its document (or the document's spec) is deleted. A
  * share of its document counts for a document's or a comment's attachment (EDT-7: the images of a shared document).
+ * A file that a text of a frozen release shows (SCP-4) stays readable for the project's people when its document is
+ * deleted, and after the purge, when it belongs to a kept document (releases/hold.ts).
  */
 export function registerAttachmentResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
   if (registry.get('spec_attachment')) return
@@ -244,13 +246,34 @@ export function registerAttachmentResolver(registry: ResourceGrantRegistry = def
         left join specs s on s.id = d.spec_id and s.org_id = d.org_id
         where a.id = ${id} and a.org_id = ${tx.orgId}`
       const row = rows[0]
-      if (!row || row.gone) return null
+      if (!row) return null
+      if (row.gone) return (await shownInRelease(tx, id)) ? { projectId: row.projectId } : null
       return row.documentId ? { projectId: row.projectId, sharedDocumentId: row.documentId } : { projectId: row.projectId }
     }),
   )
 }
 
 export const attachmentResource = (i: { params: { orgId: string; attachmentId: string } }): ResourceRef => ({ type: 'spec_attachment', id: i.params.attachmentId, orgId: i.params.orgId })
+
+/** Whether a frozen release holds a text that shows this file of a document, by the file's address in it (`attachmentUrl`). */
+async function shownInRelease(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('specs.authz.attachment_held')<{ one: number }>`
+    select 1 as one from spec_attachments a
+    join spec_document_versions v on v.org_id = a.org_id and v.document_id = a.document_id
+    join spec_release_documents h on h.org_id = v.org_id and h.version_id = v.id
+    where a.org_id = ${tx.orgId} and a.id = ${id} and a.target_type = 'document' and strpos(v.markdown, ${attachmentUrl(tx.orgId, id)}) > 0
+    limit 1`
+  return rows.length > 0
+}
+
+/** Whether the file's document is deleted, and a frozen release still shows the file. */
+async function onlyInRelease(tx: OrgTx, a: Pick<AttachmentRow, 'id' | 'targetType' | 'documentId'>): Promise<boolean> {
+  if (a.targetType !== 'document' || !a.documentId) return false
+  const rows = await tx.named('specs.attachments.document_gone')<{ one: number }>`
+    select 1 as one from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = ${a.documentId} and (d.deleted_at is not null or s.deleted_at is not null)`
+  return rows.length > 0 && (await shownInRelease(tx, a.id))
+}
 
 /** Whether the attachment's target is still there: a comment not deleted, a work item not gone (a document: the resolver checked). */
 async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'targetId'>): Promise<boolean> {
@@ -328,8 +351,21 @@ async function visibleAttachment(tx: OrgTx, userId: string, id: string, check: S
   if (a.status !== 'ready' && a.createdBy !== userId) throw new ApiError('not_found')
   if (a.deletedAt && !(opts.readDeletedImage && a.targetType === 'document')) throw new ApiError('not_found')
   if (!(await targetAlive(tx, a))) throw new ApiError('not_found')
-  await checkRead(tx, userId, a, check)
+  // SCP-4: a file of a deleted document that a frozen release shows is the project's, as the release is
+  if (opts.readDeletedImage && (await onlyInRelease(tx, a))) await check(tx, { userId, source: 'person' }, 'document.read', { projectId: a.projectId })
+  else await checkRead(tx, userId, a, check)
   return a
+}
+
+/** SGN-3: a file of a document as `userId` may see it now, for a file made from the document; null when it is not ready or not theirs to see. */
+export async function readableAttachment(tx: OrgTx, userId: string, id: string, check: SpecsCheck): Promise<AttachmentRow | null> {
+  try {
+    const a = await visibleAttachment(tx, userId, id, check, { readDeletedImage: true })
+    return a.status === 'ready' ? a : null
+  } catch (err) {
+    if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'forbidden')) return null
+    throw err
+  }
 }
 
 /** PLT-17's `canRead` for a `spec_attachment` object (`objects.get`, `objects.downloadUrl`): the read rule of its attachment. */
@@ -950,7 +986,7 @@ const refusalError = (a: AttachmentRow): ApiError => {
 }
 
 /** The storage service's public origin, where the read route sends browsers. */
-function storageOrigins(config: AppDeps['config']): string[] {
+export function storageOrigins(config: AppDeps['config']): string[] {
   const out: string[] = []
   for (const value of [config.storage.publicEndpoint, config.storage.endpoint]) {
     if (!value) continue

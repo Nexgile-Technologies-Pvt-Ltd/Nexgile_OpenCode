@@ -764,6 +764,10 @@ The base tables:
   design may break until a day; one request and one approved exception at a time for the same rule and place). Rows go
   with the organisation, file, project and design; people are set to null once they are deleted. `spec_projects` gets
   `standards_kinds`. Expand only.
+- `0174_sgn3_document_files.sql` (SGN-3, [../specs/word-and-pdf.md](../specs/word-and-pdf.md)) adds `spec_document_files`
+  (a Word file someone asked for: what it is made from, how far it is, and the object with the file; deleted after seven
+  days and with its document, spec, project or person) and `org_word_templates` (at most one per organisation: the cleaned
+  file's object and what was found in it), on the tenant convention. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -889,6 +893,23 @@ Only a superuser may create the extension; a managed service lets its admin user
 and no migration tries to. `infra/db/bootstrap-roles.sql` creates it where the server offers a version that is new
 enough, says `search_by_meaning` in its last line, and never fails because of it. So a new environment needs nothing
 more than that file; for a database that is already in use, run it again or run the one statement below.
+
+**What is stored.** `knowledge_chunk_vectors` (migration `0175_knowledge_vectors.sql`) has a row a passage and model:
+384 numbers as `real[]`, a type every server has, so the table exists without the extension too. The index that finds the
+nearest ones needs pgvector's types: `migrate.ts up` makes it after the migrations, on every run in which the extension is
+there and the index is missing or broken (`ensureVectorIndexes` in `packages/db/src/vector.ts`; event
+`vector_index_created`, or `vector_index_failed`, which is a note and fails no deploy). A row and its index entry take about
+4 kB. Deleting a passage deletes its rows.
+
+**Where they are computed.** On the worker, by a model that platform-api's image holds
+(`KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding`), or by the extract service when `KNOWLEDGE_EXTRACT_MODE=service`, which
+then needs the same variable; the image is the same. Nothing leaves the machine. Plan for:
+
+- **memory**: about 700 MB for each process of the model, of which there are at most two in the service that computes, one
+  for passages and one for questions;
+- **time**: about half a second of two processor cores a passage. The files from before are filled in in the background,
+  newest first, in the part of the time that `KNOWLEDGE_EMBED_FILL_PERCENT` allows (50 when it is not set): 10,000 passages
+  take about three hours at 50 %. New files do not wait for them. Lower it on a machine that shares its processor.
 
 ### An own server
 

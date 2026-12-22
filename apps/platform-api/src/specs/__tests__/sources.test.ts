@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -79,6 +79,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_AGENT_CHAT_ROUTES),
       ...Object.keys(SPECS_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_TERM_ROUTES),
+      ...Object.keys(SPECS_DOCUMENT_FILE_ROUTES),
       ...Object.keys(SPECS_SHARE_ROUTES),
       ...Object.keys(SPECS_MIGRATION_ROUTES),
       ...Object.keys(SPECS_APPROVAL_TEMPLATE_ROUTES),
@@ -170,6 +171,10 @@ describe('the specs module sources', () => {
         'specs.document.checks specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document_shared',
         'specs.document.markdown specs.document.read spec_document_shared',
+        'specs.documentFiles.create specs.document.read spec_project',
+        'specs.documentFiles.createForDocument specs.document.read spec_document_shared',
+        'specs.documentFiles.download org.read -',
+        'specs.documentFiles.get org.read -',
       'specs.downloads.combined specs.document.read spec_project',
         'specs.events.stream specs.document.read spec_project_events',
         'specs.exports.create specs.repo.export spec_project',
@@ -363,6 +368,9 @@ describe('the specs module sources', () => {
         'specs.workItems.restore specs.workItem.write spec_work_item',
         'specs.workItems.update specs.workItem.write spec_work_item',
         'specs.workflows.get specs.project.view spec_project',
+        'specs.wordTemplate.delete org.update -',
+        'specs.wordTemplate.get org.read -',
+        'specs.wordTemplate.put org.update -',
         'specs.writingStandard.get specs.document.read spec_project',
         'specs.writingStandard.put specs.project.manage spec_project',
         // WI-3: the context links of a work item, and the project items one can point at

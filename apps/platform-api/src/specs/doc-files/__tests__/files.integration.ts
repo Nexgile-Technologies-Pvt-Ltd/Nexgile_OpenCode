@@ -1,0 +1,525 @@
+/**
+ * SGN-3.1 on PostgreSQL: Word files of documents through the API, their job, and an organisation's template, with
+ * SPC-02's co-editing service for the documents' text. The maker runs as in production: a process of its own.
+ *
+ * - A document's file holds its accepted text, its pictures from storage and links; comments, suggestions, approvals
+ *   and sources only when asked for, with what the person may see at the time the file is made.
+ * - A spec's and a page's file hold their documents in order with a table of contents; a page's person is told.
+ * - Rights: a file and its download are the person's who asked, while they may read what is in it.
+ * - Limits, failures, the kill switch, the sweep, and the audit entries, without a title or a text.
+ * - The template: owners and admins; refused files change nothing; the stored copy has nothing of the upload's text.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { attachmentUrl, DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, type CreateDocumentFileSetBody, type DocumentFilePart, type SpecDocumentFile, type WordTemplateAnswer } from '@nexgile/platform-client'
+import { strFromU8, unzipSync, zipSync } from 'fflate'
+import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { changeFlag } from '../../../flags/store.ts'
+import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { commentsEnv, createThread } from '../../comments.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { rebuildDocumentLinks } from '../../design-docs/store.ts'
+import { createProjectDoc } from '../../project-docs.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { putShare, removeShare } from '../../shares.ts'
+import { MAKE_JOB, makeFile, SWEEP_JOB } from '../files.ts'
+import { documentFilesEnv, registerDocumentFileJobs } from '../routes.ts'
+import { line, picture, PIXEL, templateFile } from '../../../doc-files/__tests__/template-fixtures.ts'
+import { wordFile } from '../../../doc-files/__tests__/word-files.ts'
+
+setDefaultTimeout(60_000)
+
+const DAY = 86_400_000
+let w: OrgsWorld
+let c: TwoOrgContext
+let collab: CollabService
+let queue: JobQueue
+let A = ''
+let sctx: SpecsContext
+const registry = new JobRegistry()
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
+const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
+/** Texts that never reach a log line or an audit entry. */
+const SECRET = 'the falcon lands at noon'
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'dfi')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.admin = c.members.A.admin
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const config = { ...w.config.specsCollab, groupCommitMs: 20, materializeDebounceMs: 30, materializeMaxMs: 200 }
+  collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  queue = createJobQueue(w.t.db)
+  registerDocumentFileJobs(registry, () => documentFilesEnv(w.deps))
+}, 120_000)
+
+afterAll(async () => {
+  await collab?.close()
+  const lines = [...(w?.lines ?? []), ...log.lines].join('\n')
+  expect(lines).not.toContain(SECRET)
+  const entries = await w.t.admin`select details::text as details from audit_events where org_id = ${A} and action like 'specs.document_file%' or action like 'specs.word_template%'`
+  expect(entries.length).toBeGreaterThan(3)
+  expect(JSON.stringify(entries)).not.toMatch(/falcon|Ledger|house\.dotx/)
+  await w?.close()
+}, 60_000)
+
+let n = 0
+async function newProject(): Promise<{ id: string; key: string }> {
+  const i = ++n
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor(), { name: `Ledger ${i}`, key: `DFI${i}`, description: 'SGN-3', visibility: 'private' })
+      await putMember(tx, sctx, actor(), project.id, P.viewer.userId, 'viewer')
+      return { id: project.id, key: project.key }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+async function newSpec(projectId: string, name: string, markdown: Record<string, string>): Promise<{ id: string; docs: Record<string, string> }> {
+  w.clock.now += 60_000
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const { spec, documents } = await createSpec(tx, sctx, actor(), projectId, { name, type: 'feature', flow: 'requirements-first', markdown })
+      return { id: spec.id, docs: Object.fromEntries(documents.map((d) => [d.kind, d.id])) }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+async function until(documentId: string, check: (markdown: string) => boolean): Promise<void> {
+  const end = Date.now() + 5000
+  for (;;) {
+    const [row] = await w.t.admin`select markdown from spec_documents where id = ${documentId}`
+    if (check((row as { markdown: string }).markdown)) return
+    if (Date.now() > end) throw new Error("the document's Markdown did not change")
+    await new Promise((r) => setTimeout(r, 20))
+  }
+}
+
+async function edit(documentId: string, text: string): Promise<void> {
+  await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, text, kind, 'api'))
+  await until(documentId, (m) => m === text)
+}
+
+/** Finds what the document's links lead to, as the job after a change of its text does. */
+const followLinks = (documentId: string) => w.t.db.withOrg(A, (tx) => rebuildDocumentLinks(tx, documentId))
+
+/** A ready picture of the document, in storage. */
+async function aPicture(projectId: string, documentId: string): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const object = await w.deps.objects.putFromServer({ orgId: A, class: 'spec_attachment', fileName: 'pixel.png', contentType: 'image/png', body: PIXEL, createdBy: P.owner.userId })
+  await w.t.admin`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, width, height, created_by, ready_at)
+    values (${id}, ${A}, ${projectId}, 'document', ${documentId}, ${documentId}, 'pixel.png', 'image/png', ${PIXEL.length}, ${'a'.repeat(64)}, ${object.id}, 'ready', 1, 1, ${P.owner.userId}, now())`
+  return attachmentUrl(A, id)
+}
+
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+const ofDocument = (who: Person | null, documentId: string, include: DocumentFilePart[] = [], orgId = A) => w.call(who, 'POST', `${org(orgId)}/documents/${documentId}/files`, { format: 'docx', include, timeZone: 'Europe/Berlin' })
+const ofSet = (who: Person | null, projectId: string, of: CreateDocumentFileSetBody['of'], include: DocumentFilePart[] = [], orgId = A) => w.call(who, 'POST', `${org(orgId)}/spec-projects/${projectId}/document-files`, { format: 'docx', of, include })
+const get = (who: Person | null, fileId: string, orgId = A) => w.call(who, 'GET', `${org(orgId)}/document-files/${fileId}`)
+const download = (who: Person | null, fileId: string, orgId = A) => w.call(who, 'GET', `${org(orgId)}/document-files/${fileId}/download`)
+const fileOf = (answer: Answer): SpecDocumentFile => {
+  expect([answer.status, answer.text.slice(0, 200)]).toEqual([202, expect.any(String)])
+  return answer.body as SpecDocumentFile
+}
+
+/** Runs the waiting jobs of `kind` as the worker does, and answers each one's error. */
+async function runJobs(kind: string): Promise<Array<Error | null>> {
+  await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
+  const out: Array<Error | null> = []
+  for (const job of await queue.claim('dfi-test', [kind], 100, 600)) {
+    const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) }
+    try {
+      await registry.get(kind)!.handler(job.payload, ctx)
+      await queue.complete(job.id, 'dfi-test')
+      out.push(null)
+    } catch (err) {
+      await queue.fail(job.id, 'dfi-test', err)
+      out.push(err as Error)
+    }
+  }
+  return out
+}
+
+/** Makes the file asked for and reads it, as its person downloads it. */
+async function made(who: Person, answer: Answer): Promise<{ file: SpecDocumentFile; word: ReturnType<typeof wordFile> }> {
+  const { id } = fileOf(answer)
+  expect(await runJobs(MAKE_JOB)).toEqual([null])
+  const file = (await get(who, id)).body as SpecDocumentFile
+  expect({ status: file.status, failure: file.failure }).toEqual({ status: 'ready', failure: null })
+  expect((await download(who, id)).status).toBe(302)
+  const [row] = await w.t.admin`select object_id as "objectId" from spec_document_files where id = ${id}`
+  const bytes = new Uint8Array(await new Response(await w.deps.objects.read(A, (row as { objectId: string }).objectId)).arrayBuffer())
+  expect(bytes.length).toBe(file.sizeBytes!)
+  return { file, word: wordFile(bytes) }
+}
+
+describe('a document', () => {
+  test('its accepted text, picture and links; what else it holds only when asked for', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Card payments', { requirements: '# Requirements\n\nStart.\n', design: '# Design\n\nThe ledger.\n' })
+    const documentId = spec.docs.requirements!
+    const picture = await aPicture(project.id, documentId)
+    await edit(documentId, `# Requirements\n\n## Requirement 1: Pay\n\nThe shop takes cards, ${SECRET}.\n\n![A red point](${picture})\n\nSee [the design](design.md) and [the bank](https://bank.example/api).\n`)
+    await followLinks(documentId)
+    const thread = await createThread(commentsEnv(w.deps), { userId: P.editor.userId, source: 'person' }, A, documentId, { anchor: { type: 'quote', quote: { exact: 'takes cards' } }, body: 'Which cards?' })
+    expect((await w.call(P.owner, 'POST', `${org()}/comment-threads/${thread.id}/comments`, { body: 'All of them' })).status).toBe(201)
+    const suggested = await w.call(P.owner, 'POST', `${org()}/documents/${documentId}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'The shop' } }, text: 'The till' })
+    expect(suggested.status).toBe(201)
+
+    const plain = await made(P.viewer, await ofDocument(P.viewer, documentId))
+    expect(plain.file).toMatchObject({ format: 'docx', include: [], fileName: 'card-payments-requirements.docx', documents: 1, picturesLeftOut: 0, projectId: project.id })
+    expect(plain.word.text).toContain(`The shop takes cards, ${SECRET}.`)
+    expect(plain.word.text).not.toContain('till')
+    expect(plain.word.names).toContain('word/media/picture1.png')
+    expect(plain.word.xml('word/document.xml')).toContain('descr="A red point"')
+    expect(plain.word.links).toContain('https://bank.example/api')
+    expect(plain.word.links.some((l) => l.endsWith(`/specs/${project.key}/s/card-payments/design`))).toBe(true)
+    expect(plain.word.names).not.toContain('word/comments.xml')
+
+    const full = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments', 'suggestions', 'approvals', 'sources']))
+    expect(full.word.comments).toEqual([
+      { author: expect.any(String), text: 'Which cards?', parent: null, on: 'takes cards' },
+      { author: expect.any(String), text: 'All of them', parent: 0, on: 'takes cards' },
+    ])
+    expect(full.word.inserted).toEqual(['The till'])
+    expect(full.word.deleted).toEqual(['The shop'])
+    expect(full.word.text).toContain('Nobody has approved this yet.')
+    expect(full.word.text).toContain('No requirement names a source.')
+  })
+
+  test('comments: an answered thread is one thread, words that are gone are kept in the comment, a resolved thread is left out', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Refunds', { requirements: '# Requirements\n\nMoney goes back in three days.\n\nA letter is sent.\n' })
+    const documentId = spec.docs.requirements!
+    const env = commentsEnv(w.deps)
+    const by = { userId: P.owner.userId, source: 'person' as const }
+    await createThread(env, by, A, documentId, { anchor: { type: 'document' }, body: 'About all of it' })
+    await createThread(env, by, A, documentId, { anchor: { type: 'quote', quote: { exact: 'A letter' } }, body: 'On paper?' })
+    const done = await createThread(env, by, A, documentId, { anchor: { type: 'quote', quote: { exact: 'three days' } }, body: 'Done already' })
+    expect((await w.call(P.owner, 'POST', `${org()}/comment-threads/${done.id}/resolve`, {})).status).toBe(200)
+    await edit(documentId, '# Requirements\n\nMoney goes back in three days.\n')
+
+    const { word } = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments']))
+    expect(word.comments.map((x) => x.text)).toEqual(['About all of it', 'On text that is no longer there: “A letter”\nOn paper?'])
+    expect(word.text).toContain('Money goes back in three days.')
+  })
+
+  test('approvals name the step, the person, the date and the version, and one of an earlier text says so', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Receipts', { requirements: '# Requirements\n\nEvery sale has a receipt.\n' })
+    const documentId = spec.docs.requirements!
+    const [doc] = await w.t.admin`select revision::int as revision from spec_documents where id = ${documentId}`
+    const { revision } = doc as { revision: number }
+    expect((await w.call(P.owner, 'POST', `${org()}/specs/${spec.id}/phases/requirements/approve`, { revision })).status).toBe(200)
+    const { word } = await made(P.viewer, await ofDocument(P.viewer, documentId, ['approvals']))
+    const table = word.text.slice(word.text.lastIndexOf('Approvals'))
+    expect(table).toContain('Requirements')
+    expect(table).toContain(String(revision))
+    expect(table).toMatch(/\d{1,2} [A-Z][a-z]+ 20\d\d/)
+    expect(word.text).toContain('Approved')
+    expect(word.text).not.toContain('Not approved yet')
+  })
+
+  test('a picture its person may not see any more, and one on another server, are named and not fetched', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Pictures', { requirements: '# Requirements\n\nStart.\n' })
+    const other = await newProject()
+    const hidden = await newSpec(other.id, 'Hidden', { requirements: '# Requirements\n\nStart.\n' })
+    await w.t.admin`delete from spec_project_members where project_id = ${other.id} and user_id = ${P.viewer.userId}`
+    const address = await aPicture(other.id, hidden.docs.requirements!)
+    await edit(spec.docs.requirements!, `# Requirements\n\n![Hidden plan](${address})\n\n![Far away](https://elsewhere.example/a.png)\n`)
+    const { word } = await made(P.viewer, await ofDocument(P.viewer, spec.docs.requirements!))
+    expect(word.names.filter((name) => name.startsWith('word/media/'))).toEqual([])
+    expect(word.text).toContain('[Picture: Hidden plan]')
+    expect(word.text).toContain('[Picture: Far away]')
+    expect(word.names.filter((name) => name.endsWith('.rels')).map((name) => word.xml(name)).join()).not.toContain('elsewhere.example')
+  })
+})
+
+describe('several documents', () => {
+  test("a spec's file has its documents in order under one table of contents, and links between them stay in the file", async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Ledger export', { requirements: '# Requirements\n\n## Requirement 1: Export\n\nSee [the design](design.md).\n', design: '# Design\n\n## Tables\n\nRows.\n', tasks: '# Tasks\n\n- [ ] 1. Write it\n' })
+    await edit(spec.docs.requirements!, '# Requirements\n\n## Requirement 1: Export\n\nSee [the design](design.md) for the tables.\n')
+    await followLinks(spec.docs.requirements!)
+    const { file, word } = await made(P.viewer, await ofSet(P.viewer, project.id, { specId: spec.id }))
+    expect(file).toMatchObject({ documents: 3, fileName: 'ledger-export.docx' })
+    const at = ['Requirements', 'Requirement 1: Export', 'Design', 'Tables', 'Tasks'].map((title) => word.paragraphs.lastIndexOf(title))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(at).not.toContain(-1)
+    expect(word.paragraphs.some((p) => p.startsWith('Requirement 1: Export') && p !== 'Requirement 1: Export')).toBe(true)
+    expect(word.links.filter((l) => l.includes('/s/ledger-export/'))).toEqual([])
+    expect(word.xml('word/document.xml')).toMatch(/w:anchor="_nxd2"[^>]*>(?:(?!<\/w:hyperlink>).)*the design/)
+    // nobody is told: the person waits on the page
+    expect((await w.t.admin`select count(*)::int as n from notifications where user_id = ${P.viewer.userId} and type like 'specs.document_file%'`)[0]).toEqual({ n: 0 })
+  })
+
+  test("a page's file: the specs the filter shows, or every design document; its person is told when it is ready", async () => {
+    const project = await newProject()
+    const one = await newSpec(project.id, 'Spec one', { requirements: '# Requirements\n\nOne.\n' })
+    await newSpec(project.id, 'Spec two', { requirements: '# Requirements\n\nTwo.\n' })
+    const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor(), project.id, { kind: 'system_design', name: 'overview', title: 'Overview of it all', scope: 'overview' }), { userId: P.owner.userId })
+    await edit(doc.id, '# Overview of it all\n\nBoxes.\n')
+
+    const specs = await made(P.viewer, await ofSet(P.viewer, project.id, { module: 'requirements', specIds: [one.id] }))
+    expect(specs.word.text).toContain('One.')
+    expect(specs.word.text).not.toContain('Two.')
+    const design = await made(P.owner, await ofSet(P.owner, project.id, { module: 'design' }))
+    expect(design.file).toMatchObject({ documents: 1, fileName: `${project.key.toLowerCase()}-design.docx` })
+    expect(design.word.text).toContain('Boxes.')
+    for (const [who, { file }] of [[P.viewer, specs], [P.owner, design]] as const) {
+      expect(await told(who, project.id)).toEqual([{ type: 'specs.document_file.ready', payload: { projectId: project.id, projectKey: project.key, fileId: file.id } }])
+    }
+  })
+})
+
+/** What the person was told about files of the project. */
+const told = async (who: Person, projectId: string) => [
+  ...((await w.t.admin`select type, payload from notifications where user_id = ${who.userId} and type like 'specs.document_file%' and payload ->> 'projectId' = ${projectId} order by created_at`) as { type: string; payload: unknown }[]),
+]
+
+describe('whose a file is', () => {
+  test('the person who asked, while they may read the document; nobody else, an organisation owner included', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Whose', { requirements: '# Requirements\n\nMine.\n' })
+    const documentId = spec.docs.requirements!
+    const { id } = (await made(P.viewer, await ofDocument(P.viewer, documentId))).file
+    for (const who of [P.owner, P.admin, P.editor, P.outsider]) {
+      expect((await get(who, id)).status).toBe(404)
+      expect((await download(who, id)).status).toBe(404)
+    }
+    expect((await get(P.viewer, id, c.orgB.id)).status).toBe(404)
+    expect((await get(null, id)).status).toBe(401)
+    expect((await download(null, id)).status).toBe(401)
+    // no way round it through the object routes
+    const [row] = await w.t.admin`select object_id as "objectId" from spec_document_files where id = ${id}`
+    expect((await w.call(P.viewer, 'GET', `${org()}/objects/${(row as { objectId: string }).objectId}`)).status).toBe(404)
+
+    await w.t.admin`delete from spec_project_members where project_id = ${project.id} and user_id = ${P.viewer.userId}`
+    expect((await get(P.viewer, id)).status).toBe(200)
+    expect((await download(P.viewer, id)).status).toBe(404)
+  })
+
+  test('who may ask: everyone who reads the document, a person it is shared with too, but without its approvals', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Asking', { requirements: '# Requirements\n\nShared.\n' })
+    const documentId = spec.docs.requirements!
+    expect((await ofDocument(P.editor, documentId)).status).toBe(404)
+    expect((await ofSet(P.editor, project.id, { specId: spec.id })).status).toBe(404)
+    expect((await ofDocument(P.outsider, documentId)).status).toBe(404)
+    expect((await ofDocument(null, documentId)).status).toBe(401)
+
+    await w.t.db.withOrg(A, (tx) => putShare(tx, sctx, actor(), documentId, P.editor.userId, 'viewer'), { userId: P.owner.userId })
+    const { file, word } = await made(P.editor, await ofDocument(P.editor, documentId, ['comments']))
+    expect(word.text).toContain('Shared.')
+    expect((await ofDocument(P.editor, documentId, ['approvals'])).status).toBe(403)
+    expect((await ofSet(P.editor, project.id, { specId: spec.id })).status).toBe(404)
+    await w.t.db.withOrg(A, (tx) => removeShare(tx, sctx, actor(), documentId, P.editor.userId), { userId: P.owner.userId })
+    expect((await download(P.editor, file.id)).status).toBe(404)
+  })
+
+  test('a body it does not know is refused, and a spec of another project is not found', async () => {
+    const [one, two] = [await newProject(), await newProject()]
+    const spec = await newSpec(two.id, 'Elsewhere', { requirements: '# Requirements\n\nx\n' })
+    const post = (body: unknown) => w.call(P.owner, 'POST', `${org()}/spec-projects/${one.id}/document-files`, body)
+    expect((await post({ format: 'docx', of: { specId: spec.id } })).status).toBe(404)
+    expect((await post({ format: 'docx', of: { specId: crypto.randomUUID() } })).status).toBe(404)
+    for (const body of [{ format: 'pdf', of: { module: 'design' } }, { format: 'docx' }, { format: 'docx', of: { module: 'design' }, include: ['secrets'] }, { format: 'docx', of: { module: 'design' }, timeZone: 'Mars/Base' }]) {
+      expect((await post(body)).status).toBe(400)
+    }
+  })
+})
+
+describe('when it does not work out', () => {
+  test('a document deleted, or taken from the person, before its turn: the file fails as gone and holds nothing', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Gone', { requirements: '# Requirements\n\nx\n' })
+    const asked = fileOf(await ofSet(P.viewer, project.id, { module: 'specs' }))
+    await w.t.admin`delete from spec_project_members where project_id = ${project.id} and user_id = ${P.viewer.userId}`
+    expect(await runJobs(MAKE_JOB)).toEqual([null])
+    expect((await get(P.viewer, asked.id)).body).toMatchObject({ status: 'failed', failure: 'gone', fileName: null })
+    expect((await download(P.viewer, asked.id)).status).toBe(409)
+    expect(spec.id).toBeString()
+  })
+
+  test('a maker that runs too long, uses too much memory or breaks; the last is tried again', async () => {
+    const project = await newProject()
+    await newSpec(project.id, 'Slow', { requirements: '# Requirements\n\nx\n' })
+    const failing = async (maker: NonNullable<Parameters<typeof makeFile>[0]['maker']>, attempts: number) => {
+      const { id } = fileOf(await ofSet(P.owner, project.id, { module: 'specs' }))
+      const env = { ...documentFilesEnv(w.deps), maker }
+      const errors: unknown[] = []
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        await makeFile(env, A, id, { attempt, maxAttempts: 2, signal: new AbortController().signal, log: log.logger, queue }).catch((err: unknown) => errors.push(err))
+      }
+      const { status, failure } = (await get(P.owner, id)).body as SpecDocumentFile
+      return { status, failure, thrown: errors.length }
+    }
+    expect(await failing({ timeoutMs: 50 }, 1)).toEqual({ status: 'failed', failure: 'timeout', thrown: 0 })
+    if (process.platform === 'linux') expect(await failing({ command: ['bun', '-e', 'globalThis.x = new Uint8Array(3e8).fill(1); setTimeout(() => {}, 20000)'], maxRssMb: 100 }, 1)).toEqual({ status: 'failed', failure: 'too_large', thrown: 0 })
+    expect(await failing({ command: ['bun', '-e', 'process.exit(3)'] }, 1)).toEqual({ status: 'working', failure: null, thrown: 1 })
+    expect(await failing({ command: ['bun', '-e', 'process.exit(3)'] }, 2)).toEqual({ status: 'failed', failure: 'failed', thrown: 1 })
+    await w.t.admin`update jobs set status = 'done' where kind = ${MAKE_JOB} and status = 'queued'`
+    const problems = await told(P.owner, project.id)
+    expect(new Set(problems.map((p) => p.type))).toEqual(new Set(['specs.document_file.failed']))
+    expect(problems.length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('at most five unfinished files for a person at a time; one that never ends counts and shows as failed after an hour', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Many', { requirements: '# Requirements\n\nx\n' })
+    const asked = await Promise.all(Array.from({ length: DOCUMENT_FILE_LIMITS.unfinishedPerPerson + 2 }, () => ofDocument(P.admin, spec.docs.requirements!)))
+    expect(asked.map((a) => a.status).sort()).toEqual([202, 202, 202, 202, 202, 422, 422])
+    expect(asked.find((a) => a.status === 422)!.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'document_files_unfinished', max: 5 } })
+    const first = asked.find((a) => a.status === 202)!.body as SpecDocumentFile
+    w.clock.now += 3_600_001
+    expect((await get(P.admin, first.id)).body).toMatchObject({ status: 'failed', failure: 'failed' })
+    expect((await ofDocument(P.admin, spec.docs.requirements!)).status).toBe(202)
+    // the jobs of all of them run one after the other, and a job that finds no place comes again
+    for (let round = 0; round < 20 && (await waiting()) > 0; round++) await runJobs(MAKE_JOB)
+    expect((await get(P.admin, first.id)).body).toMatchObject({ status: 'ready' })
+  })
+
+  test('while another file is being made, a job gives its place back and comes again', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Queue', { requirements: '# Requirements\n\nx\n' })
+    const [one, two] = [fileOf(await ofDocument(P.owner, spec.docs.requirements!)), fileOf(await ofDocument(P.owner, spec.docs.requirements!))]
+    const env = documentFilesEnv(w.deps)
+    const job = { attempt: 1, maxAttempts: 2, signal: new AbortController().signal, log: log.logger, queue }
+    const before = await waiting()
+    await Promise.all([makeFile(env, A, one.id, job), makeFile(env, A, two.id, job)])
+    expect([(await get(P.owner, one.id)).body.status, (await get(P.owner, two.id)).body.status]).toEqual(['ready', 'queued'])
+    expect(await waiting()).toBe(before + 1)
+    for (let round = 0; round < 5 && (await waiting()) > 0; round++) await runJobs(MAKE_JOB)
+    expect((await get(P.owner, two.id)).body.status).toBe('ready')
+  })
+
+  test('while the switch is off nobody asks for a file, one that waits fails, and a made one is still downloaded', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Switch', { requirements: '# Requirements\n\nx\n' })
+    const documentId = spec.docs.requirements!
+    const { id } = (await made(P.owner, await ofDocument(P.owner, documentId))).file
+    const waits = fileOf(await ofDocument(P.owner, documentId))
+    await switched(false)
+    try {
+      for (const answer of [await ofDocument(P.owner, documentId), await ofSet(P.owner, project.id, { specId: spec.id }), await putTemplate(P.owner, templateFile())]) {
+        expect([answer.status, answer.body.error.code]).toEqual([403, 'feature_disabled'])
+      }
+      expect(await runJobs(MAKE_JOB)).toEqual([null])
+      expect((await get(P.owner, waits.id)).body).toMatchObject({ status: 'failed', failure: 'failed' })
+      expect((await download(P.owner, id)).status).toBe(302)
+      expect((await w.call(P.owner, 'DELETE', `${org()}/word-template`)).status).toBe(204)
+    } finally {
+      await switched(true)
+    }
+  })
+
+  test('after seven days the file is gone, and the sweep deletes its row', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Old', { requirements: '# Requirements\n\nx\n' })
+    const { file } = await made(P.owner, await ofDocument(P.owner, spec.docs.requirements!))
+    expect(Date.parse(file.expiresAt) - Date.parse(file.createdAt)).toBe(DOCUMENT_FILE_LIMITS.keptDays * DAY)
+    await w.t.admin`update spec_document_files set expires_at = ${new Date(w.clock.now)} where id = ${file.id}`
+    const fresh = fileOf(await ofDocument(P.admin, spec.docs.requirements!))
+    expect((await get(P.owner, file.id)).status).toBe(404)
+    await registry.get(SWEEP_JOB)!.handler({}, { db: w.t.db, log: log.logger, now: () => new Date(w.clock.now) } as unknown as JobContext)
+    const left = ((await w.t.admin`select id from spec_document_files where org_id = ${A}`) as { id: string }[]).map((r) => r.id)
+    expect(left).toContain(fresh.id)
+    expect(left).not.toContain(file.id)
+    await runJobs(MAKE_JOB)
+  })
+})
+
+const waiting = async (): Promise<number> => ((await w.t.admin`select count(*)::int as n from jobs where kind = ${MAKE_JOB} and status in ('queued', 'failed')`)[0] as { n: number }).n
+
+const switched = async (on: boolean) => {
+  await changeFlag(w.t.db, 'specs.document_files', () => (on ? { enabled: true } : { enabled: true, denyOrgs: [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SGN-3 test: ${on ? 'on' : 'off'}` })
+  await w.deps.flags.refresh()
+}
+
+/** `w.call` sends JSON; a template is the file itself. */
+async function putTemplate(who: Person | null, file: Uint8Array, query = 'name=house.dotx', contentType = DOCX_CONTENT_TYPE): Promise<{ status: number; body: any }> {
+  const res = await w.fetch(`${BASE}${org()}/word-template?${query}`, { method: 'PUT', headers: { ...(who ? authHeaders(who, new URL(BASE).origin) : { origin: new URL(BASE).origin }), 'content-type': contentType }, body: file })
+  return { status: res.status, body: await res.json() }
+}
+const readTemplateOf = async (who: Person) => ((await w.call(who, 'GET', `${org()}/word-template`)).body as WordTemplateAnswer).template
+
+describe("the organisation's Word template", () => {
+  test('owners and admins change it, every member sees it, and files take its styles, page, header and footer over', async () => {
+    const file = templateFile({
+      header: `${picture('rId1')}${line('{{title}} · {{version}}')}`,
+      footer: line('House of Ledgers, {{project}}', 'Fuzeile'),
+      relationships: [['rId1', 'image', 'media/logo.png']],
+      parts: { 'word/media/logo.png': PIXEL },
+      body: line('Text of the template itself', 'Standard'),
+    })
+    expect(await readTemplateOf(P.viewer)).toBeNull()
+    for (const who of [P.editor, P.viewer]) expect((await putTemplate(who, file)).status).toBe(403)
+    expect((await putTemplate(P.outsider, file)).status).toBe(404)
+    expect((await putTemplate(null, file)).status).toBe(401)
+    const put = await putTemplate(P.admin, file)
+    expect(put.status).toBe(200)
+    expect((put.body as WordTemplateAnswer).template).toMatchObject({ name: 'house.dotx', updatedBy: P.admin.userId, found: { styles: 6, header: true, footer: true, pictures: 1 } })
+    expect(await readTemplateOf(P.viewer)).toEqual((put.body as WordTemplateAnswer).template)
+
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Styled', { requirements: '# Requirements\n\n## Requirement 1: Pay\n\nx\n' })
+    const { word } = await made(P.viewer, await ofDocument(P.viewer, spec.docs.requirements!))
+    expect(word.xml('word/document.xml')).toContain('<w:pStyle w:val="berschrift1"/>')
+    expect(word.xml('word/document.xml')).toContain('w:w="12240"')
+    expect(word.xml('word/styles.xml')).toContain('AA0000')
+    const header = word.names.find((name) => /^word\/[^/]*header[^/]*\.xml$/.test(name) && word.xml(name).includes('Styled'))!
+    expect(word.xml(header)).toMatch(/Styled: Requirements.*Version \d/s)
+    expect(word.names.some((name) => name.startsWith('word/media/template1'))).toBe(true)
+    expect(word.text).not.toContain('Text of the template itself')
+
+    // the stored copy has nothing of the upload's own text, and the one before it goes when it is replaced
+    const stored = async () => (await w.t.admin`select id, state from objects where org_id = ${A} and class = 'word_template' order by created_at`) as unknown as { id: string; state: string }[]
+    const [first] = await stored()
+    const copy = unzipSync(new Uint8Array(await new Response(await w.deps.objects.read(A, first!.id)).arrayBuffer()))
+    expect(strFromU8(copy['word/document.xml']!)).not.toContain('Text of the template')
+    expect((await putTemplate(P.owner, templateFile({ styles: [] }), 'name=plain.docx')).status).toBe(200)
+    expect((await stored()).map((o) => o.state)).toEqual(['deleting', 'ready'])
+    const plain = await made(P.viewer, await ofDocument(P.viewer, spec.docs.requirements!))
+    expect(plain.word.xml('word/styles.xml')).not.toContain('AA0000')
+
+    expect((await w.call(P.editor, 'DELETE', `${org()}/word-template`)).status).toBe(403)
+    expect((await w.call(P.owner, 'DELETE', `${org()}/word-template`)).status).toBe(204)
+    expect(await readTemplateOf(P.viewer)).toBeNull()
+    expect((await stored()).map((o) => o.state)).toEqual(['deleting', 'deleting'])
+    const actions = (await w.t.admin`select action from audit_events where org_id = ${A} and action like 'specs.word_template%' order by occurred_at, id`) as { action: string }[]
+    expect(actions.map((r) => r.action)).toEqual(['specs.word_template.changed', 'specs.word_template.changed', 'specs.word_template.removed'])
+  })
+
+  test('a file that is no Word file, has macros or is damaged is refused with the reason, and changes nothing', async () => {
+    expect((await putTemplate(P.owner, templateFile())).status).toBe(200)
+    const before = await readTemplateOf(P.owner)
+    const refused = async (file: Uint8Array) => {
+      const answer = await putTemplate(P.owner, file, 'name=other.dotx')
+      return [answer.status, answer.body.error?.code, answer.body.error?.details?.reason]
+    }
+    expect(await refused(new TextEncoder().encode('%PDF-1.7'))).toEqual([422, 'word_template_refused', 'not_word'])
+    expect(await refused(zipSync({ 'a.txt': new Uint8Array(3) }))).toEqual([422, 'word_template_refused', 'not_word'])
+    expect(await refused(templateFile({ parts: { 'word/vbaProject.bin': new Uint8Array(9) } }))).toEqual([422, 'word_template_refused', 'macros'])
+    expect(await refused(templateFile({ parts: { 'word/document.xml': new TextEncoder().encode('not XML') } }))).toEqual([422, 'word_template_refused', 'unreadable'])
+    expect((await putTemplate(P.owner, new Uint8Array(4), 'name=a.pdf', 'application/pdf')).status).toBe(415)
+    expect((await putTemplate(P.owner, templateFile(), '')).status).toBe(400)
+    expect(await readTemplateOf(P.owner)).toEqual(before)
+    expect((await w.call(P.owner, 'DELETE', `${org()}/word-template`)).status).toBe(204)
+  })
+})

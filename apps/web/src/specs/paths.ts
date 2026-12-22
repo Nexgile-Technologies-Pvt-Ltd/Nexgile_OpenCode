@@ -51,8 +51,13 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
+ *   '<KEY>/files/<id>'                   a Word file the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
+ *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
+ *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
+ *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
+ *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -134,8 +139,14 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
+  /** SGN-3: a Word file the person asked for. */
+  | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
+  /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
+  | { page: 'releases'; key: string }
+  | { page: 'release'; key: string; releaseId: string; documentId: string | null }
+  | { page: 'releaseCompare'; key: string; releaseId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -268,9 +279,18 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
+  if (second === 'files') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'documentFile', key, fileId: third.toLowerCase() } : NOT_FOUND
   if (second === 'security') {
     if (third === undefined) return { page: 'securityFindings', key }
     return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'releases') {
+    if (third === undefined) return { page: 'releases', key }
+    if (!UUID.test(third)) return NOT_FOUND
+    const releaseId = third.toLowerCase()
+    if (fourth === undefined) return { page: 'release', key, releaseId, documentId: null }
+    if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
+    return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
   }
   if (second === 'feedback') {
     if (third === undefined) return { page: 'feedback', key }
@@ -370,6 +390,16 @@ export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
 }
 
+/** SGN-3: a Word file the person asked for, by its id. */
+export function documentFilePath(orgSlug: string, key: string, fileId: string): string {
+  return `${projectPath(orgSlug, key)}/files/${enc(fileId)}`
+}
+
+/** A made file's id (a UUID, SGN-3). */
+export function isDocumentFileId(value: string): boolean {
+  return UUID.test(value)
+}
+
 /** The project's system design documents (SPC-09). */
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
@@ -448,6 +478,32 @@ export function securityFindingsPath(orgSlug: string, key: string): string {
 /** IMP-10: a security finding, by its id. */
 export function securityFindingPath(orgSlug: string, key: string, findingId: string): string {
   return `${securityFindingsPath(orgSlug, key)}/${enc(findingId)}`
+}
+
+/** The project's releases and baselines (SCP-4). */
+export function releasesPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/releases`
+}
+
+/** What a frozen release's page shows beside its documents (`?view=`). */
+export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points'] as const
+export type ReleaseView = (typeof RELEASE_VIEWS)[number]
+
+/** A frozen release (SCP-4), on one of its views; `item` marks a work item of it (`NEX-12`). */
+export function releasePath(orgSlug: string, key: string, releaseId: string, view: ReleaseView = 'documents', item?: string): string {
+  const query = view === 'documents' ? '' : `?view=${view}${item ? `&item=${enc(item)}` : ''}`
+  return `${releasesPath(orgSlug, key)}/${enc(releaseId)}${query}`
+}
+
+/** A document as a frozen release holds it, at a heading when given (its slug). */
+export function releaseDocumentPath(orgSlug: string, key: string, releaseId: string, documentId: string, heading?: string | null): string {
+  return `${releasesPath(orgSlug, key)}/${enc(releaseId)}/${enc(documentId)}${heading ? `#${enc(heading)}` : ''}`
+}
+
+/** A frozen release against another one, or against the project now (`to` null); one document of both when given. */
+export function releaseComparePath(orgSlug: string, key: string, releaseId: string, to: string | null = null, documentId: string | null = null): string {
+  const query = new URLSearchParams({ ...(to ? { to } : {}), ...(documentId ? { document: documentId } : {}) }).toString()
+  return `${releasesPath(orgSlug, key)}/${enc(releaseId)}/compare${query ? `?${query}` : ''}`
 }
 
 /** Whether `value` can be a security finding's id (a UUID). */

@@ -2,15 +2,22 @@
  * The extract service of SAG-02 step 5 (`KNOWLEDGE_EXTRACT_MODE=service`): both `KnowledgeExtractor`s give the same
  * Markdown and reading report (DRD-1) for each fixture; the bearer token is checked (none or a wrong one: 401, nothing converted); the service
  * answers 415 and 413 before converting; its failures come back as the same reasons; and the service started as its
- * own process refuses an environment with platform credentials and serves with only its own variables.
+ * own process refuses an environment with platform credentials and serves with only its own variables. Scanned pages
+ * (DRD-5) come back one by one, and a page that is damaged, too slow or too large does not cost the others.
+ * LNG-1.2: files are converted within the same limits while the model computes vectors, and neither waits for the other.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { KnowledgeEmbedder } from '../embed/embedder.ts'
+import { serviceEmbedder } from '../embed/service.ts'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
-import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
+import { residentBytes } from '../converter-process.ts'
+import { ExtractError, ExtractUnavailable, PAGES_HEADER, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
+import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
+import { pdfFile } from './pdf-file.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -45,6 +52,53 @@ describe('both extractors give the same Markdown and the same report', () => {
       for (const s of f.expect) expect(b.markdown).toContain(s)
     }, 60_000)
   }
+})
+
+describe('files and vectors at the same time (LNG-1.2)', () => {
+  /** The service with this extractor and a model that answers when it is told to. */
+  function both(extractor: KnowledgeExtractor) {
+    const model = serviceEmbedder({ url: 'http://127.0.0.1:1', token: TOKEN }).model
+    let asked = 0
+    let answer = () => {}
+    const told = new Promise<void>((resolve) => (answer = resolve))
+    const embedder: KnowledgeEmbedder = { model, warm: () => undefined, close: async () => undefined, embed: async (_kind, texts) => ((asked += texts.length), await told, texts.map(() => new Float32Array(384).fill(0.05))) }
+    const s = Bun.serve({ port: 0, fetch: createExtractService({ token: TOKEN, maxBytes: 4 * 1024 * 1024, extractor, embedder }) })
+    const at = { url: `http://127.0.0.1:${s.port}`, token: TOKEN }
+    return { convert: serviceExtractor({ ...at, timeoutMs: 30_000, maxChars: 2_000_000 }), vectors: serviceEmbedder(at), asked: () => asked, answer: () => answer(), stop: () => s.stop(true) }
+  }
+  const pdf = 'application/pdf'
+
+  test('a file is converted while passages are computed, and its time and text limits hold', async () => {
+    const limits = { timeoutMs: 30_000, maxChars: 2_000_000, maxRssMb: 1024 }
+    for (const [options, reason] of [[limits, null], [{ ...limits, timeoutMs: 1 }, 'timeout'], [{ ...limits, maxChars: 100 }, 'too_large']] as const) {
+      const s = both(processExtractor(options))
+      try {
+        const vectors = s.vectors.embed('passage', Array.from({ length: 16 }, (_, i) => `Passage ${i}`))
+        while (s.asked() < 16) await Bun.sleep(5)
+        const got = await s.convert.extract(fixture('rate-limits.pdf'), pdf).then((r) => r.markdown, (err: unknown) => (err as ExtractError).reason)
+        if (reason) expect(got).toBe(reason)
+        else expect(got).toContain('600 requests a minute')
+        s.answer()
+        expect((await vectors).map((v) => v?.length)).toEqual(Array.from({ length: 16 }, () => 384))
+      } finally {
+        await s.stop()
+      }
+    }
+  }, 60_000)
+
+  test('passages are computed while a file is converted', async () => {
+    let done = () => {}
+    const s = both({ ...local, extract: () => new Promise((resolve) => (done = () => resolve({ markdown: 'text', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }))) })
+    try {
+      const file = s.convert.extract(fixture('rate-limits.pdf'), pdf)
+      s.answer()
+      expect(await s.vectors.embed('passage', ['one'])).toHaveLength(1)
+      done()
+      expect((await file).markdown).toBe('text')
+    } finally {
+      await s.stop()
+    }
+  })
 })
 
 describe('the token', () => {
@@ -116,6 +170,104 @@ describe('answers', () => {
   })
 })
 
+describe('scanned pages', () => {
+  const PDF = 'application/pdf'
+  const all = async (results: AsyncIterable<PageResult>) => {
+    const out: PageResult[] = []
+    for await (const r of results) out.push(r)
+    return out
+  }
+  const post = (body: Uint8Array, type: string, pages: string | null, token = TOKEN) =>
+    fetch(`${url}/v1/recognise`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': type, ...(pages === null ? {} : { [PAGES_HEADER]: pages }) }, body })
+  /** A service whose pages are read by the script converters/pages.ts, and its client. */
+  async function withPages<T>(plan: object, limits: { pageTimeoutMs?: number; maxRssMb?: number }, work: (client: KnowledgeExtractor, spawned: number[]) => Promise<T>): Promise<T> {
+    const spawned: number[] = []
+    const extractor = processExtractor({
+      timeoutMs: 1000,
+      maxChars: 1000,
+      maxRssMb: limits.maxRssMb ?? 1024,
+      rssIntervalMs: 50,
+      onSpawn: (pid) => spawned.push(pid),
+      recognise: { pageTimeoutMs: limits.pageTimeoutMs ?? 20_000, command: [process.execPath, join(CONVERTERS, 'pages.ts'), JSON.stringify(plan)] },
+    })
+    const other = Bun.serve({ port: 0, fetch: createExtractService({ token: TOKEN, maxBytes: 1024, extractor }) })
+    try {
+      return await work(serviceExtractor({ url: `http://127.0.0.1:${other.port}`, token: TOKEN, timeoutMs: 1000, maxChars: 1000, pageTimeoutMs: 20_000 }), spawned)
+    } finally {
+      void other.stop(true)
+    }
+  }
+  const good = (page: number): PageResult => ({ page, text: `page ${page}`, confidence: 90 })
+
+  test('one page of a scan: its text and how sure it is; a damaged page fails and the next one is read', async () => {
+    const [page] = await all(remote().recognise(fixture('scan-2-pages.pdf'), PDF, [2]))
+    expect(page).toMatchObject({ page: 2 })
+    expect((page as { text: string }).text).toContain('The monthly fee is 4,200 euros.')
+    expect((page as { confidence: number }).confidence).toBeGreaterThan(80)
+    const file = pdfFile([{ lines: ['Hall 1 is closed'] }, { lines: ['lost'], damaged: true }, { lines: ['Hall 3 is open'] }])
+    expect((await all(remote().recognise(file, PDF, [1, 2, 3]))).map((r) => ('text' in r ? r.text : r.failed))).toEqual(['Hall 1 is closed', 'convert_error', 'Hall 3 is open'])
+  }, 60_000)
+
+  test('each page has the time limit for itself; the page that is too slow fails alone', async () => {
+    await withPages({ sleep: [2] }, { pageTimeoutMs: 1500 }, async (client) => {
+      expect(await all(client.recognise(new Uint8Array(3), PDF, [1, 2, 3]))).toEqual([good(1), { page: 2, failed: 'timeout' }, good(3)])
+    })
+  }, 30_000)
+
+  test.if(process.platform === 'linux')('the page that needs too much memory fails alone, and so does one that crashes the engine', async () => {
+    await withPages({ allocate: [1], crash: [3] }, { maxRssMb: 200 }, async (client) => {
+      expect(await all(client.recognise(new Uint8Array(3), PDF, [1, 2, 3, 4]))).toEqual([{ page: 1, failed: 'too_large' }, good(2), { page: 3, failed: 'convert_error' }, good(4)])
+    })
+  }, 30_000)
+
+  test('more pages than one request takes: asked for in parts, answered in order', async () => {
+    await withPages({}, {}, async (client, spawned) => {
+      const pages = Array.from({ length: 120 }, (_, i) => i + 1)
+      expect((await all(client.recognise(new Uint8Array(3), PDF, pages))).map((r) => r.page)).toEqual(pages)
+      expect(spawned).toHaveLength(3)
+    })
+  }, 30_000)
+
+  test('platform-api going away stops the page at hand', async () => {
+    await withPages({ sleep: [2] }, {}, async (client, spawned) => {
+      for await (const r of client.recognise(new Uint8Array(3), PDF, [1, 2])) {
+        expect(r).toEqual(good(1))
+        break
+      }
+      let gone = false
+      for (let i = 0; i < 100 && !gone; i++) {
+        await Bun.sleep(50)
+        gone = (await residentBytes(spawned[0]!)) === null
+      }
+      expect(gone).toBe(true)
+    })
+  }, 30_000)
+
+  test('without the token 401, without pages 400, for a type without pages 415, for a file that cannot be opened 422', async () => {
+    const pdf = fixture('scan-2-pages.pdf')
+    expect((await post(pdf, PDF, '1', 'w'.repeat(40))).status).toBe(401)
+    for (const pages of [null, '', '0', '1,1', 'all']) expect([pages, (await post(pdf, PDF, pages)).status]).toEqual([pages, 400])
+    expect((await post(fixture('notes.md'), 'text/markdown', '1')).status).toBe(415)
+    const refused = await post(fixture('notes.md'), PDF, '1')
+    expect([refused.status, await refused.json()]).toEqual([422, { reason: 'convert_error' }])
+    const err = await all(remote().recognise(fixture('notes.md'), PDF, [1])).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ExtractError)
+  }, 30_000)
+
+  test('an answer that ends early, or a service of an older release, is ExtractUnavailable: the job goes on later', async () => {
+    const answering = (res: () => Response) => serviceExtractor({ url: 'http://extract.test', token: TOKEN, timeoutMs: 1000, maxChars: 1000, fetch: (async () => res()) as unknown as typeof fetch })
+    const seen: PageResult[] = []
+    const err = await (async () => {
+      for await (const r of answering(() => new Response(`${JSON.stringify(good(1))}\n`)).recognise(new Uint8Array(3), PDF, [1, 2])) seen.push(r)
+    })().catch((e: unknown) => e)
+    expect(seen).toEqual([good(1)])
+    expect(err).toBeInstanceOf(ExtractUnavailable)
+    for (const res of [() => Response.json({ error: 'not_found' }, { status: 404 }), () => new Response('no lines'), () => new Response(null)]) {
+      expect(await all(answering(res).recognise(new Uint8Array(3), PDF, [1])).catch((e: unknown) => e)).toBeInstanceOf(ExtractUnavailable)
+    }
+  })
+})
+
 describe('the service process and its environment', () => {
   test('forbiddenVariables names database URLs, OBJECT_STORAGE_* and platform keys, and nothing of its own', () => {
     expect(forbiddenVariables({ DATABASE_URL: 'x', TEST_DATABASE_URL: 'y', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'z', PLATFORM_MASTER_KEY: 'k', KNOWLEDGE_EXTRACT_TOKEN: TOKEN, PATH: '/bin', EMPTY_DATABASE_URL: '' })).toEqual([
@@ -134,6 +286,12 @@ describe('the service process and its environment', () => {
       expect(stderr).toContain(Object.keys(extra)[0]!)
       expect(stderr).not.toContain(Object.values(extra)[0]!)
     }
+  }, 30_000)
+
+  test('with a language of scanned pages that has no file it refuses to start, naming it', async () => {
+    const child = Bun.spawn([process.execPath, SERVICE], { env: { PATH: process.env.PATH ?? '', KNOWLEDGE_EXTRACT_TOKEN: TOKEN, KNOWLEDGE_OCR_LANGUAGES: 'eng,fra' }, stdout: 'pipe', stderr: 'pipe' })
+    expect(await child.exited).toBe(78)
+    expect(await new Response(child.stderr).text()).toContain('KNOWLEDGE_OCR_LANGUAGES: there is no fra.traineddata')
   }, 30_000)
 
   test('with only its own variables it serves: the ingest side converts a fixture through it', async () => {

@@ -57,12 +57,22 @@ export {
   type StableRequirementId,
 } from './requirement-ids.ts';
 export {
+  compareRequirements,
+  requirementItemsOf,
+  type CriterionChange,
+  type RequirementChange,
+  type RequirementChangeKind,
+  type RequirementItem,
+} from './requirement-changes.ts';
+export {
   SOURCE_ANCHOR_MAX_CHARS,
   SOURCE_ANCHOR_TEXT_MAX_CHARS,
   compareAnchorIds,
+  exactAnchorId,
   findSourceAnchor,
   followRememberedAnchors,
   followSourceAnchors,
+  isAmbiguousAnchor,
   kindOfAnchorId,
   changedPlaces,
   citedPlaces,
@@ -71,6 +81,7 @@ export {
   resolveSourceAnchor,
   sameAnchorWords,
   sourceAnchorsOf,
+  writtenAnchorId,
   type RememberedAnchor,
   type SourceAnchor,
   type SourceAnchorKind,
@@ -86,6 +97,7 @@ export {
   type QuotePassage,
   type QuoteProblem,
 } from './quote-find.ts';
+export { quotePieces, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export {
   BUGFIX_SECTIONS,
   BUGFIX_PROMPT_GUIDE,

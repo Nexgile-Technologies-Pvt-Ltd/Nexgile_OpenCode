@@ -678,6 +678,17 @@ export const FLAGS = [
     enforcedIn: 'specs/approvals.ts (updatePolicyOf: a change that sets steps or phases; remindOpenSteps: the reminders of an organisation)',
   },
   {
+    key: 'specs.document_files',
+    description:
+      "Word files made from documents (SGN-3): while off, nobody asks for one (403 feature_disabled), one that waits fails, and nobody uploads a Word template. A file that is made can still be downloaded until its seven days are over, and an owner or admin can still take the template away.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.documentFiles.createForDocument', 'specs.documentFiles.create', 'specs.wordTemplate.put'] },
+    enforcedIn: 'specs/doc-files/files.ts (makeFile: the job)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
@@ -797,7 +808,7 @@ export const FLAGS = [
   {
     key: 'specs.releases',
     description:
-      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, and every release route (list, read, plan, change, check, freeze, policy, delete) answers 403 feature_disabled. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
+      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, every release route (list, read, plan, change, check, freeze, policy, delete, compare, export) answers 403 feature_disabled, the MCP tool read_spec_document refuses a release name, and the project's Releases tab is hidden. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -812,6 +823,12 @@ export const FLAGS = [
         'specs.releases.update',
         'specs.releases.freeze',
         'specs.releases.delete',
+        'specs.releases.contents',
+        'specs.releases.document',
+        'specs.releases.states',
+        'specs.releases.compare',
+        'specs.releases.compareDocument',
+        'specs.releases.export',
       ],
     },
   },
@@ -825,6 +842,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: [] },
     enforcedIn: 'knowledge/retrieve.ts and specs/search/query.ts (the configurations a question is asked in) and text-search/rebuild.ts (the job search.languages)',
+  },
+  {
+    key: 'specs.knowledge_meaning',
+    description:
+      'Search Knowledge by meaning (LNG-1): while off, no vectors are computed for its passages, by the job knowledge.embed. The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'knowledge/embed/fill.ts (the job knowledge.embed)',
   },
   {
     key: 'specs.tests',

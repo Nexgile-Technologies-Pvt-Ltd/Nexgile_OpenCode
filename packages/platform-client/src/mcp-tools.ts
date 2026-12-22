@@ -40,6 +40,7 @@ import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-doc
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
+import { RELEASE_LIMITS } from './schemas/specs-releases.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
 import { RuleChangeActionSchema } from './schemas/specs-feature-rules.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
@@ -403,6 +404,14 @@ const ReadSpecDocumentInput = z
     spec: SpecRef.optional(),
     kind: SpecDocumentKindSchema.optional(),
     project: ProjectRef.optional().describe('The project of spec, when a spec slug is used'),
+    release: z
+      .string()
+      .trim()
+      .min(1)
+      .max(RELEASE_LIMITS.nameChars)
+      .refine(oneLine, { message: 'must not contain control characters' })
+      .optional()
+      .describe('The name of a frozen release or baseline of the project, such as "June": the document as it was then, also one that was renamed or deleted since. Without it, the document now'),
     offset: z.number().int().min(0).optional().describe('Characters to skip, default 0'),
     limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.documentPageChars).optional().describe('Characters to return, default and at most 100000'),
   })
@@ -1741,6 +1750,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   truncated: z.boolean(),
   /** IMP-3: on the first page, the rules an open spec changes; absent when there is nothing to say. */
   ruleStates: RuleStatesNote.optional(),
+  /** SCP-4: the release the text is from and its moment, when the call named one. */
+  release: z.strictObject({ name: z.string().max(RELEASE_LIMITS.nameChars), frozenAt: Timestamp }).optional(),
 })
 
 const SearchSpecsOutput = z.strictObject({
@@ -2562,7 +2573,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      'The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included. ruleStates, when the answer has it, says which rules a planned spec changes: planned rules are not in the code yet.',
+      'The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included. ruleStates, when the answer has it, says which rules a planned spec changes: planned rules are not in the code yet. With release, the document as it was in that frozen release or baseline.',
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),

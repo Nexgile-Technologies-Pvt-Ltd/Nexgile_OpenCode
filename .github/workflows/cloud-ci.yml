@@ -101,8 +101,14 @@ jobs:
       - name: Type check the platform packages
         run: bun run typecheck:platform
 
+      # SGN-3: a made Word file is opened in LibreOffice (apps/platform-api/src/doc-files/__tests__/word.test.ts)
+      - name: Install LibreOffice Writer
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui > /dev/null
+
       - name: Unit tests
         run: bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client
+        env:
+          OFFICE_TESTS: required
 
   stack:
     runs-on: ubuntu-24.04

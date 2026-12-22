@@ -44,6 +44,8 @@ import {
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   COMBINED_DOWNLOAD_MODULES,
+  DOCUMENT_FILE_FORMATS,
+  DOCUMENT_FILE_PARTS,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
   FEEDBACK_SOURCES,
@@ -1659,6 +1661,26 @@ export const AUDIT_ACTIONS = {
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
+  // SGN-3: Word files of documents. Never a title, a text or a file's name.
+  'specs.document_file.made': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes }),
+    description: "A file was made from a document, a spec or a page's documents for the person who asked for it (the target): its format, what it holds besides the accepted text, and how many documents and bytes.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'docx', include: ['approvals', 'comments'], documents: 3, bytes: 84_213 },
+  },
+  'specs.word_template.changed': {
+    targetType: 'organization',
+    details: z.strictObject({ bytes: Bytes, styles: Count, missing_styles: Count, header: z.boolean(), footer: z.boolean() }),
+    description: "An owner or admin uploaded the organisation's Word template: the size of the upload, how many styles it has and lacks, and whether it has a header and a footer.",
+    sample: { bytes: 48_213, styles: 164, missing_styles: 2, header: true, footer: true },
+  },
+  'specs.word_template.removed': {
+    targetType: 'organization',
+    details: z.strictObject({}),
+    description: "The organisation's Word template was taken away: Word files have the built-in look again.",
+    sample: {},
+  },
+
   // SGN-1: templates of approval policies. Never a name of one, or of a step or a person.
   'specs.approval_default.changed': {
     targetType: 'spec_project',
@@ -1816,6 +1838,12 @@ export const AUDIT_ACTIONS = {
     description:
       "A project owner or admin froze a release: how many documents, specs, feature documents, approvals, work items and test cases it holds, what it warned about (pending suggestions, open points, phases without approval), and how many document versions were written for it.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, specs: 12, features: 8, approvals: 9, workItems: 64, testCases: 30, pendingSuggestions: 0, openPoints: 2, unapprovedPhases: 3, versions_written: 5 },
+  },
+  'specs.release.exported': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, documents: Count, files: Count, bytes: Count }),
+    description: 'Somebody downloaded a frozen release as a zip: how many documents and files it holds and its size.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, files: 51, bytes: 183_204 },
   },
   'specs.release.deleted': {
     targetType: 'release',

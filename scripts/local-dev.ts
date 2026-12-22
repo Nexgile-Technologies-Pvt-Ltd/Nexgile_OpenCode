@@ -5,6 +5,8 @@
  *   dev-oidc          the development sign-in (a page that lists the seeded people, no password)
  *   platform-api      in watch mode, with objects kept in a folder and mail written to files by default
  *   the web app       Vite's dev server and the frames origin
+ *   fake-documents    a made-up Microsoft and two made-up Confluences (`infra/dev/fake-documents.ts`), only with
+ *                     `--local-db`: what comes from them never gets into staging's database
  *
  * The database is staging's own, over the internet (`infra/dev/staging-db.env`; Aryan's decision of 2026-12-18,
  * docs/cloud/fly.md "The database's public address"): what a local API changes, it changes on staging. So this
@@ -19,7 +21,7 @@
  * gives platform-api that address. The server's certificate is checked on every route. With a proxy in the
  * environment it also keeps 127.0.0.1 out of the proxy's reach (NO_PROXY), for itself and for what it starts.
  *
- * What it leaves out is what needs a container or a fake that `cloud:dev` runs: workspaces, GitHub, the AI model,
+ * What it leaves out is what needs a container or another fake that `cloud:dev` runs: workspaces, GitHub, the AI model,
  * S3 and Mailpit.
  *
  *   bun run local:dev [--local-db] [--detach]   start everything; wait for Ctrl+C, or with --detach exit once ready
@@ -539,6 +541,7 @@ interface Endpoints {
   web: number
   frames: number
   oidc: number
+  documents: number
 }
 
 function endpoints(env: Record<string, string>): Endpoints {
@@ -548,6 +551,7 @@ function endpoints(env: Record<string, string>): Endpoints {
     web: port(env, 'NEXGILE_DEV_WEB_PORT'),
     frames: port(env, 'NEXGILE_DEV_FRAMES_PORT'),
     oidc: port(env, 'NEXGILE_DEV_OIDC_PORT'),
+    documents: port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'),
   }
 }
 
@@ -710,10 +714,12 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   const ep = endpoints(stack)
   const tunnelLog = join(paths.logsDir, 'local-db-tunnel.log')
   if (parsed.command === 'status') {
+    const recorded = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as Running) : null
     const checks: Array<[string, string]> = [
       ['development sign-in', local(ep.oidc, '/.well-known/openid-configuration')],
       ['platform-api', local(ep.api, '/healthz')],
       ['web app', local(ep.web, '/')],
+      ...(recorded?.database === 'local' ? [['document systems', local(ep.documents, '/healthz')] as [string, string]] : []),
     ]
     let allUp = true
     for (const [name, url] of checks) {
@@ -721,7 +727,6 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       allUp &&= up
       io.out(`${up ? 'up  ' : 'down'}  ${name.padEnd(20)} ${url}`)
     }
-    const recorded = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as Running) : null
     if (recorded?.tunnel) {
       const up = !(await portFree(recorded.tunnel.port))
       allUp &&= up
@@ -801,6 +806,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ['the web app', ep.web],
     ['the frames origin', ep.frames],
     ['the development sign-in', ep.oidc],
+    ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const] : []),
   ] as const) {
     if (!(await portFree(p))) {
       io.err(`local:dev: port ${p} (${name}) is in use on 127.0.0.1: stop what listens there (bun run local:dev stop, or bun run cloud:down)`)
@@ -897,6 +903,10 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
 
   start('oidc', [BUN, 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ep.oidc), '--users', 'infra/dev/seed/users.json'], paths.repoRoot, {})
   if (!(await waitFor(local(ep.oidc, '/.well-known/openid-configuration'), 30_000))) return fail(`the development sign-in did not answer (see ${join(paths.logsDir, 'local-oidc.log')})`)
+  if (parsed.localDb) {
+    start('documents', [BUN, '--watch', 'infra/dev/fake-documents.ts', '--port', String(ep.documents)], paths.repoRoot, {})
+    if (!(await waitFor(local(ep.documents, '/healthz'), 30_000))) return fail(`the made-up document systems did not answer (see ${join(paths.logsDir, 'local-documents.log')})`)
+  }
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)
   start('web', [BUN, 'run', 'dev'], join(paths.repoRoot, 'apps', 'web'), {
@@ -923,6 +933,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   io.out(`Web app              http://localhost:${ep.web}   (sign in: "Continue with your Nexgile account", then pick a person)`)
   io.out(`platform-api         ${local(ep.api)}   (the web app proxies /api to it)`)
   io.out(`Development sign-in  ${local(ep.oidc)}`)
+  if (parsed.localDb) io.out(`Document systems     ${local(ep.documents, '/_dev')}   (made up: what to enter to connect them)`)
   io.out(`Database             ${databaseLine}`)
   const mailLine = apiEnv.PLATFORM_EMAIL_PROVIDER === 'smtp'
     ? `SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`

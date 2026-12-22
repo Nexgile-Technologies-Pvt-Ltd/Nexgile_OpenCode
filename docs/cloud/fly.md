@@ -89,15 +89,21 @@ A restore into an empty server: run `infra/db/bootstrap-roles.sql`, drop the emp
 [Search by meaning](database.md#search-by-meaning) needs pgvector in the server's image and in the database. The image
 has it since LNG-1. The database gets it once, after the first deploy of that image:
 
-1. Take a dump ([above](#a-dump-and-a-restore)), then deploy the database with the command at the top of
+1. Give the service room first. Its Machine has 2 shared processors and 2 GB, and the model takes about 700 MB for new
+   passages and as much again for questions: `fly scale memory 4096 -a nexgile-staging-api`. A shared processor is slowed
+   down after hours of full work, so let files from before take little of it: `KNOWLEDGE_EMBED_FILL_PERCENT = '5'` in the
+   service's `fly.toml`. Without more memory nothing breaks: the model is not started with less than 800 MB free, and
+   Knowledge is searched by words (`knowledge.embed_unavailable` in the log).
+2. Take a dump ([above](#a-dump-and-a-restore)), then deploy the database with the command at the top of
    `infra/fly/staging/db/Dockerfile`. The Machine restarts, and the service reconnects by itself.
-2. Create the extension as the superuser, inside the Machine:
+3. Create the extension as the superuser, inside the Machine:
 
    ```sh
    fly ssh console -a nexgile-staging-db -C "gosu postgres psql -d nexgile -c 'create extension if not exists vector'"
    ```
 
-3. Deploy the service (its migration task makes the index) and look for `vector_ready` in its log.
+4. Deploy the service (its migration task makes the index) and look for `vector_ready` in its log. Vectors follow in the
+   background (`knowledge.embedded`).
 
 Until then the service logs `vector_missing` at each start, and Knowledge is searched by words.
 

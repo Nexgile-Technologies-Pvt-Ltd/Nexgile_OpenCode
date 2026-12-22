@@ -164,6 +164,9 @@
     "optional": false,
     "counts": false
   },
+  "knowledge_chunk_vectors": {
+    "optional": true
+  },
   "knowledge_chunks": {
     "optional": true
   },
@@ -260,6 +263,9 @@
     "optional": true
   },
   "org_slugs": {
+    "optional": true
+  },
+  "org_word_templates": {
     "optional": true
   },
   "organizations": {
@@ -362,6 +368,9 @@
     "optional": true
   },
   "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_files": {
     "optional": true
   },
   "spec_document_link_checks": {

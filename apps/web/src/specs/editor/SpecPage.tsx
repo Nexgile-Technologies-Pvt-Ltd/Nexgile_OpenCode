@@ -59,10 +59,14 @@ import '../agent'
 import '../comments'
 // SPC-07: the Approvals tab
 import '../approvals'
+// TRC-1.3: the Sources tab and Add source
+import '../sources'
 // SPC-06: the History tab
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
+// SGN-3: Download as Word in the document toolbar
+import '../doc-files'
 // EDT-7: Share in the document toolbar
 import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code

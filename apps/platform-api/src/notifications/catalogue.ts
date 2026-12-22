@@ -122,6 +122,12 @@ export const SpecsStandardExceptionPayload = z.strictObject({
   ruleNumber: z.string().regex(/^[0-9]{1,4}([.][0-9]{1,3}){0,3}$/),
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
+/** SGN-3: a file made from a page's documents (ids and the project's key; never a title). */
+export const SpecsDocumentFilePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  fileId: Id,
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -529,6 +535,22 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsStandardExceptionPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-3: the file of a page's documents that the recipient asked for is made, or could not be. To them alone, while
+  // they may still read the project's documents; no email by default, since they started it themselves.
+  'specs.document_file.ready': {
+    category: 'specs',
+    owner: 'SGN-3',
+    payload: SpecsDocumentFilePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.document_file.failed': {
+    category: 'specs',
+    owner: 'SGN-3',
+    payload: SpecsDocumentFilePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

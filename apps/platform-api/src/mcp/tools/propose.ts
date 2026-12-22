@@ -70,7 +70,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
-import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
+import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
@@ -270,7 +270,7 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     await checkedNamedSources(tx, ctx, place.projectId, named)
     const places = sourceAnchorsOf(input.markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const found = named.map((s) => resolveSourceAnchor(s.anchor, places))
-    const missing = found.flatMap((anchor, index) => (anchor && !anchor.repeated ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
+    const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(named[index]!.anchor, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
     if (missing.length > 0) throw sourcesRefused(named, missing)
     const sources = named.map((s, i) => ({ anchor: found[i]!.id, anchorText: found[i]!.text, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }))
     return { sources, sourceCount: sources.length }

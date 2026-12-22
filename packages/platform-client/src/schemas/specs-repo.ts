@@ -181,7 +181,8 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
 /**
  * Why a file is not imported: over 512 KB (`too_large`, never read), a folder or file name the layout does not allow
  * (`invalid_name`), a symlink or submodule (`not_a_file`), a file the layout does not know (`unknown_file`), text that
- * is not UTF-8 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec whose type in the
+ * is not UTF-8 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a `sources.json` that is
+ * not one (`invalid_sources`, TRC-1; read up to 8 MB), a spec whose type in the
  * repository is not its type here (`type_changed`), or an approved document here that the repository changed
  * (`document_locked`: reopen the phase, then import again). SSK-1: a new skill whose name a skill deleted here in the
  * last 30 days still holds (`name_reserved`: the name is free once the deleted skill is purged).
@@ -200,6 +201,7 @@ export const SPEC_IMPORT_REFUSALS = [
   'unknown_file',
   'invalid_text',
   'invalid_workflow',
+  'invalid_sources',
   'type_changed',
   'document_locked',
   'name_reserved',
@@ -233,11 +235,11 @@ export const SpecImportFile = z.strictObject({
   /** The spec folder (its slug) of a spec's file; null for a steering file. */
   spec: z.string().max(64).nullable(),
   /**
-   * The document kind it holds, `workflow` for a spec's `workflow.json`, `asset` for an image of the spec's `assets/`
+   * The document kind it holds, `workflow` for a spec's `workflow.json`, `sources` for its `sources.json` (TRC-1), `asset` for an image of the spec's `assets/`
    * that a document links to (SPC-17); null for a refused file of no kind.
    */
-  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('asset')]).nullable(),
-  /** The document it is imported into (for an `asset`, the first document that links to it); null for a new document and for `workflow.json`. */
+  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('sources'), z.literal('asset')]).nullable(),
+  /** The document it is imported into (for an `asset`, the first document that links to it); null for a new document, for `workflow.json` and for `sources.json`. */
   documentId: Id.nullable(),
   /** The document's revision the plan was made against. */
   revision: z.number().int().min(0).nullable(),
@@ -247,6 +249,8 @@ export const SpecImportFile = z.strictObject({
   chunks: z.array(SpecImportChunk),
   /** For `workflow.json`: the phases the repository approved that are not approved here (recorded as imported approvals). */
   approvals: z.array(z.enum(SPEC_PHASES)),
+  /** For `sources.json` (TRC-1): how many of its sources are not here yet. */
+  sources: z.number().int().min(0).optional(),
   /**
    * `kind_from_export`: the file's front matter no longer says `kind: system-design` (the desktop's steering editor
    * rewrites it with its own keys), and it stays the system design document it was exported from (SPC-09).

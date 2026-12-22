@@ -38,6 +38,7 @@ import {
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
   KNOWLEDGE_FOLDERS_PER_PLACE,
+  KNOWLEDGE_QUOTES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
@@ -59,6 +60,8 @@ import {
   REHEARSAL_LIMITS,
   RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
+  DOCUMENT_FILE_LIMITS,
+  WORD_TEMPLATE_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
@@ -108,8 +111,13 @@ import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/module
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { DIAGRAM_LIMITS } from '../../apps/platform-api/src/doc-files/diagrams.ts'
+import { PICTURE_LIMITS } from '../../apps/platform-api/src/doc-files/pictures.ts'
+import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts'
+import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
+import { SOURCES_FILE_MAX_BYTES } from '../../apps/platform-api/src/specs/repo-sync/sources-file.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
 
@@ -211,6 +219,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.exports.*', 'SPC-13'],
   ['specs.archives.*', 'SPC-13'],
   ['specs.imports.*', 'SPC-13'],
+  ['specs.documentFiles.*', 'SGN-3'],
+  ['specs.wordTemplate.*', 'SGN-3'],
   ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
@@ -237,6 +247,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
+  ['specs.knowledge.quotes', 'TRC-1'],
   ['specs.knowledge.org.sources.*', 'SRC-1'],
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
@@ -749,6 +760,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Sources of the requirements of one document, waiting ones too', key: 'document', limit: num(REQUIREMENT_SOURCE_LIMITS.perDocument), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'Sources of one criterion, requirement or heading', key: 'place', limit: num(REQUIREMENT_SOURCE_LIMITS.perAnchor), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'The words one source quotes', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.quoteChars)} characters`, window: '—', over: '422 `source_refused` (`details.problem`: `quote_too_long`)', owner: 'TRC-1' },
+      { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
       { what: 'Rehearsals of a spec that moves data', key: 'spec', limit: num(REHEARSAL_LIMITS.perSpec), window: '—', over: reached('rehearsals_per_spec'), owner: 'RPL-2' },
@@ -915,6 +927,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      ...documentFileRows(),
       { what: 'The images, prototypes and videos of one export or archive', key: 'export', limit: `${bytes(ASSET_LIMITS.exportBytes)} in all (each image at most ${bytes(ATTACHMENT_LIMITS.maxBytes)})`, window: '—', over: reached('export_asset_bytes'), owner: 'SPC-17' },
       {
         what: 'One prototype or video of a document (an embed)',
@@ -944,6 +957,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
+      { what: "A spec's `sources.json` in an import", key: 'file', limit: bytes(SOURCES_FILE_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'TRC-1' },
       {
         what: 'Images added in the repository, one import',
         key: 'import',
@@ -1015,6 +1029,25 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
   ]
 }
 
+/** SGN-3's Word files: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
+function documentFileRows(): Limit[] {
+  const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
+  const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
+  return [
+    row('Word files waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
+    row('Word files asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
+    row('Documents in one Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
+    row('Pictures in one Word file', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
+    row('Diagrams drawn in one Word file', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
+    row('Making one Word file', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own`, '—', `${failed('timeout')} or \`too_large\``),
+    row('A finished Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
+    row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
+    row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
+  ]
+}
+
 /** SAG-02's knowledge files: the limits of an upload, of the converter, and of what is kept. */
 function knowledgeRows(c: PlatformConfig): Limit[] {
   const k = c.knowledge
@@ -1029,7 +1062,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Converting one knowledge file', 'file', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', failed('timeout')),
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
+    { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),
+    row('Time that files from before take to get their vectors', 'platform-api instance', `${num(k.embedFillPercent)} %`, 'KNOWLEDGE_EMBED_FILL_PERCENT', '—', 'the rest of the time is left free; a new file does not wait'),
     {
       what: 'Knowledge files read again after the converter improved (`knowledge.reconvert`)',
       key: 'organisation',
@@ -1166,6 +1202,8 @@ function releaseRows(): Limit[] {
     { what: 'Planned releases', key: 'spec project', limit: num(r.plannedPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `planned_releases_per_project`)', owner: 'SCP-4' },
     { what: "A release's name, note and the reason it is deleted for", key: 'release', limit: `${num(r.nameChars)}, ${num(r.noteChars)} and ${num(r.reasonChars)} characters`, window: '—', over: invalid, owner: 'SCP-4' },
     { what: 'Specs or features the scope of a release names, and its repositories', key: 'release', limit: `${num(r.scopeIds)} and ${num(r.repositories)}`, window: '—', over: invalid, owner: 'SCP-4' },
+    { what: 'Documents, requirements and approvals a comparison of two releases lists', key: 'answer', limit: `${num(r.comparedDocuments)}, ${num(r.comparedRequirements)} and ${num(r.comparedDocuments)}`, window: '—', over: 'the list ends there (`complete: false`); the counts are whole', owner: 'SCP-4' },
+    { what: 'Recorded work items, test cases or open points of a release', key: 'answer', limit: num(r.statesPage), window: '—', over: 'the rest under `nextPart`', owner: 'SCP-4' },
   ]
 }
 
