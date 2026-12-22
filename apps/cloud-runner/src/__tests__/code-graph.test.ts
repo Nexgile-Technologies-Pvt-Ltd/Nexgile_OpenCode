@@ -115,6 +115,26 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     expect(getCodeGraphAccess()!.locate(join(thread, 'src'))).toEqual({ root: { path: root.path, label: 'acme-dev/shop' }, view: thread })
   })
 
+  it('answers a question asked above the repositories, as in Specs', async () => {
+    const locate = (repository?: string) => getCodeGraphAccess()!.locate(workspace, repository)
+    expect(locate()).toBeNull()
+    const shop = connect('acme-dev/shop')
+    indexed(shop, 'c1')
+    await until(() => runner.graphs.fileCount() === 10)
+    expect(locate()).toEqual({ root: { path: shop.path, label: 'acme-dev/shop', commit: 'c1' }, view: shop.mountPath })
+    expect(await explore(workspace)).toContain(`Paths are relative to ${shop.mountPath}.`)
+
+    connect('acme-dev/billing', { noWorktree: true })
+    const choose = { choose: ['acme-dev/billing', 'acme-dev/shop'] }
+    expect(locate()).toEqual(choose)
+    expect(locate('acme-dev/other')).toEqual(choose)
+    expect(locate('Acme-Dev/Shop')).toMatchObject({ view: shop.mountPath })
+    expect(locate('shop')).toMatchObject({ view: shop.mountPath })
+    expect(locate('acme-dev/billing')).toBe('preparing')
+    // Inside a repository the folder says which one it is
+    expect(getCodeGraphAccess()!.locate(shop.mountPath, 'acme-dev/billing')).toMatchObject({ view: shop.mountPath })
+  })
+
   it('has no graph for a folder that is not a connected repository, and says so while one is being prepared', async () => {
     connect('acme-dev/shop', { noWorktree: true })
     const other = join(workspace, 'scratch')

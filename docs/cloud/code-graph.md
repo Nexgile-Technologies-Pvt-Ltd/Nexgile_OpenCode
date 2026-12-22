@@ -24,6 +24,12 @@ All of them only read, so they run in every mode, also in Plan. They are offered
 the person has not switched them off, and (in the cloud) `cloud.code_graph` is on; otherwise neither the tools nor the
 part of the prompt about them is there. The built-in skill `code-graph` says when to use which.
 
+Links that are no calls count too: a table or data file has what reads and writes it, a program has the job steps that run
+it, and `nxgraph_callees` of a program, package or step lists everything inside it reads, writes or runs. A table that the
+repository uses but does not declare is found as well. The engine has these links but keeps them out of its lists of
+callers, so the helper process adds them (`dataLinks` in `host.cjs`). A name in another case is found when the code has
+only one spelling of it, and the answer says how it is spelled: SQL, PL/SQL and COBOL do not tell the cases apart.
+
 An answer is always a normal result. When there is no graph yet, or none can be built, it says so in a sentence and names
 the search and read tools instead: an error would teach the model to stop using the tool. The last line of an answer
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
@@ -39,6 +45,10 @@ secrets, are left out of every answer.
 | First build | at the first question | when the repository is first checked out |
 | Update | at a question, when the last comparison is 2 minutes old (and ten times as long as an update takes) | when the default branch moves, while somebody asked within 7 days; otherwise at the next question |
 | Deleted | after 30 days without a question, when the folder is gone, or when switched off | when the repository is disconnected, or when switched off |
+
+In the cloud, a question in Specs works in the workspace's folder, above the repositories. With one repository it is
+answered from that one's graph; with several, the tools take `repository` (`owner/name`), and an answer without it lists
+them. The repository's own `.nexgileignore` holds there too.
 
 Source is always read from the asker's own checkout, so an answer shows a thread's code as it is in that thread. A file
 that differs from the one the graph was built from is marked in the answer. What a thread added is not in the graph until

@@ -260,12 +260,15 @@ export const RunSlashCommandSchema = z.object({
 });
 
 /** The code graph tools: the engine's own names (CodeGraph, packages/code-graph), so prompts and skills read the same everywhere. */
+const codeGraphRepository = z.string().nullable().optional().describe('Only when this chat works in a folder above several repositories: the one to ask about, as owner/name. null otherwise.');
+
 export const CodeGraphExploreSchema = z.object({
   query: z.string().describe('The symbol and file names the question is about, as many as it spans, e.g. "OrderService.place chargeCard payment-gateway.ts". For a flow, name both ends and what lies between. A plain question works too, but names find more.'),
   maxFiles: z.number().nullable().optional().describe('At most this many files with source, 1 to 20. null: as many as fit the project (4 to 8).'),
+  repository: codeGraphRepository,
 });
 
-const codeGraphSymbol = z.string().describe('The name of a function, method or class; Class.method for one of several with that name.');
+const codeGraphSymbol = z.string().describe('The name of a function, method or class (Class.method for one of several with that name), or of a table, data file, program or job step.');
 const codeGraphFile = z.string().nullable().optional().describe('The file that defines it (its path, or the end of it), when several symbols have this name. null: all of them.');
 
 export const CodeGraphRelationsSchema = z.object({
@@ -273,6 +276,7 @@ export const CodeGraphRelationsSchema = z.object({
   file: codeGraphFile,
   limit: z.number().nullable().optional().describe('At most this many, 1 to 100. null: 20.'),
   offset: z.number().nullable().optional().describe('Skip this many first, to see what comes after `limit`. null: none.'),
+  repository: codeGraphRepository,
 });
 
 export const CodeGraphImpactSchema = z.object({
@@ -281,6 +285,7 @@ export const CodeGraphImpactSchema = z.object({
   depth: z.number().nullable().optional().describe('How many steps of dependents to follow, 1 to 5. null: 2.'),
   includeTests: z.boolean().nullable().optional().describe('false leaves out dependents in test files. null: they are listed.'),
   summaryOnly: z.boolean().nullable().optional().describe('true gives only the counts and the risk level. null: the symbols too.'),
+  repository: codeGraphRepository,
 });
 
 export const SecurityScanSchema = z.object({
@@ -1144,11 +1149,11 @@ Give it names (functions, classes, Class.method, files). It returns the current 
 
 It covers code only. For text in comments, configuration, documentation or data, and for code written in this chat, use the search and read tools. It never changes anything.`,
 
-  nxgraph_callers: `List what calls or uses a function, method or class, from the repository's code graph: also through interfaces, callbacks and routes. For how a whole flow works, use nxgraph_explore.`,
+  nxgraph_callers: `List what calls or uses a function, method or class, from the repository's code graph: also through interfaces, callbacks and routes. For a table or data file it lists what reads and writes it, for a program the jobs that run it. For how a whole flow works, use nxgraph_explore.`,
 
-  nxgraph_callees: `List what a function or method calls, from the repository's code graph. For how a whole flow works, use nxgraph_explore.`,
+  nxgraph_callees: `List what a function or method calls, from the repository's code graph, and which tables, data files and programs a program, procedure or job step reads, writes or runs. For how a whole flow works, use nxgraph_explore.`,
 
-  nxgraph_impact: `List what a change to a symbol affects, from the repository's code graph: its direct dependents, theirs, the flows that run through it, the tests that cover it, and how risky the change is. Call it before changing or renaming something that other code uses.`,
+  nxgraph_impact: `List what a change to a symbol affects, from the repository's code graph: its direct dependents, theirs, the flows that run through it, the tests that cover it, and how risky the change is. Call it before changing or renaming something that other code uses, a table included.`,
 
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 

@@ -156,6 +156,25 @@ describe('an answer', () => {
     expect(text).toBe('The code graph did not answer. Use the search and read tools for this.')
   })
 
+  it('follows the repository\'s ignore file for a chat that works above it', async () => {
+    const shop = join(dir, 'acme', 'shop')
+    mkdirSync(shop, { recursive: true })
+    writeFileSync(join(shop, '.nexgileignore'), 'src/pay.ts\n')
+    const above: CodeGraphAccess = { ...access({ state: 'answered', text: EXPLORE, manifest: manifest({ file: 'g3.db' }), updating: false }), locate: () => ({ root: { path: shop }, view: shop }) }
+    const text = await ask(above)
+    expect(text).not.toContain('export function charge()')
+    expect(text).not.toContain('top-secret')
+    expect(text).toContain(`Paths are relative to ${shop}.`)
+  })
+
+  it('asks which repository is meant in a folder above several, and passes the answer on', async () => {
+    const asked: Array<string | undefined> = []
+    const several: CodeGraphAccess = { ...access({ state: 'failed', code: 'memory' }), locate: (_, repository) => { asked.push(repository); return { choose: ['acme/billing', 'acme/shop'] } } }
+    expect(await ask(several)).toBe('This chat\'s folder holds several repositories, each with its own code graph. Ask again with `repository` set to one of them: acme/billing, acme/shop.')
+    await answerCodeGraph(several, { tool: 'nxgraph_callers', args: { symbol: 'x', repository: ' acme/shop ' }, folder: dir, workspaceRootPath: dir })
+    expect(asked).toEqual([undefined, 'acme/shop'])
+  })
+
   it('says what to do without a graph', async () => {
     expect(await ask(access({ state: 'building', progress: { phase: 'parsing', current: 12, total: 90 } }))).toBe('The code graph of this repository is being built: 12 of 90 files read. Use the search and read tools for this. Ask again later in this chat.')
     expect(await ask(access({ state: 'failed', code: 'memory' }))).toContain('Do not ask again in this chat.')
