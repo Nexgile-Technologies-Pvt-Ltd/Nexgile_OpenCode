@@ -273,6 +273,27 @@ for an incident.
   `specs.knowledge` makes it wait too, but it also stops uploads.
 - Starting it twice does no harm: an organisation whose job is queued or running gets no second one.
 
+### A connection to a document system does not work
+
+The connection of an organisation to SharePoint or Confluence (SRC-2) says itself what is wrong: its state and
+`last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
+from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
+lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
+
+- **`credential_expired`, `credential_refused`, `certificate_unknown`**: the customer's administrator makes a new
+  credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
+- **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
+  guides for the administrator say each step.
+- **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
+  Atlassian's status page first, then our own way out of the network.
+- **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.
+  Nothing was called. A Confluence that only the customer's network reaches needs the relay (SRC-10).
+- **Many tries of one organisation** end by themselves at 20 an hour
+  ([limits.md](../cloud/limits.md)).
+- **A removed connection leaves files behind** although the person chose to delete them: the job
+  `knowledge.source_remove` deletes them, 50 in a transaction. `select id, state from knowledge_sources where state =
+  'removing'` lists the sources that are not done; a dead job is run again as below.
+
 ### Dead jobs
 
 - **`knowledge.purge`** (a deleted file whose bytes are still stored): read `last_error`. A store outage resolves

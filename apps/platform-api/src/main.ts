@@ -140,6 +140,7 @@ import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
+import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
@@ -669,6 +670,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
+    // SRC-2: the copies of a removed connection, when the person asked for them to go too
+    registerSourceRemovalJob(registry)
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service

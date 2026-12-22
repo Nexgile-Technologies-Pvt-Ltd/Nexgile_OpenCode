@@ -21,6 +21,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
 | `automations.pause` (Pause all automations of the organisation, and Resume; SAG-04) | ✓ | ✓ | | |
 | `skills.read`, `skills.install` (read the Skills Library, install a skill for yourself or, with access to it, in a cloud workspace; SAG-03, [skills-library.md](../specs/skills-library.md)) | ✓ | ✓ | ✓ | ✓ |

@@ -22,6 +22,7 @@ const MATRIX: Record<Action, string> = {
   'member.role.update': '✓ ✓ · ·',
   'repo.list': '✓ ✓ ✓ ✓',
   'git.installation.manage': '✓ ✓ · ·',
+  'knowledge.connect': '✓ ✓ · ·',
   'secret.org.manage': '✓ ✓ · ·',
   'audit.read': '✓ ✓ · ·',
   'usage.read': '✓ ✓ · ·',

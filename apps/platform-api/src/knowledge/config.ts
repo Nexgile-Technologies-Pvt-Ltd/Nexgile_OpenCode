@@ -70,6 +70,8 @@ export interface KnowledgeConfig {
    * file just uploaded never waits for it. Less for a machine that shares its processor.
    */
   embedFillPercent: number
+  /** KNOWLEDGE_CONNECTIONS_FAKE_URL: development and test only; the made-up document systems (SRC-2, `connections/development.ts`). */
+  connectionsFakeUrl: string | null
 }
 
 export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
@@ -94,6 +96,7 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   embedThreads: 2,
   embedMaxRssMb: 1536,
   embedFillPercent: 50,
+  connectionsFakeUrl: null,
 }
 
 /** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
@@ -132,6 +135,7 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_EMBED_THREADS: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.embedThreads),
   KNOWLEDGE_EMBED_MAX_RSS_MB: int(512, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.embedMaxRssMb),
   KNOWLEDGE_EMBED_FILL_PERCENT: int(1, 100).default(DEFAULT_KNOWLEDGE_CONFIG.embedFillPercent),
+  KNOWLEDGE_CONNECTIONS_FAKE_URL: z.string().max(2048).optional(),
 } as const
 
 const KnowledgeEnvSchema = z.object(KNOWLEDGE_ENV)
@@ -163,6 +167,9 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     if (!token || token.length < 32) problems.push('KNOWLEDGE_EXTRACT_TOKEN: must be set to at least 32 characters when KNOWLEDGE_EXTRACT_MODE is service')
   }
   const languageDir = e.KNOWLEDGE_OCR_LANGUAGE_DIR?.trim() || null
+  const fake = e.KNOWLEDGE_CONNECTIONS_FAKE_URL?.trim() || null
+  if (fake !== null && env !== 'development' && env !== 'test') problems.push(`KNOWLEDGE_CONNECTIONS_FAKE_URL: refused in ${env} (it is for development and tests: the made-up document systems)`)
+  else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push('KNOWLEDGE_CONNECTIONS_FAKE_URL: must be an http address without a path, such as http://127.0.0.1:4140')
   // In service mode the languages are the extract service's own business
   if (mode === 'process') problems.push(...languageProblems(e.KNOWLEDGE_OCR_LANGUAGES, languageDir))
   // in development the folder that `bun run models:fetch` fills, once it did; an empty variable keeps it off
@@ -191,6 +198,7 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     embedThreads: e.KNOWLEDGE_EMBED_THREADS,
     embedMaxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB,
     embedFillPercent: e.KNOWLEDGE_EMBED_FILL_PERCENT,
+    connectionsFakeUrl: fake,
   }
 }
 
