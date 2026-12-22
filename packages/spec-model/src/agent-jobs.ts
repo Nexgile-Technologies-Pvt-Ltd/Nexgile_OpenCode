@@ -65,6 +65,8 @@ export interface SpecAgentKnowledgeSnippet {
   text: string;
   /** KB-1.2: the file's id, shown to a job with the Specs tools so it can read the whole file (`read_knowledge_file`). */
   fileId?: string;
+  /** DRD-1: what was found while the file was read (no text, little text), in plain words: the first line inside its tag. */
+  readingNotes?: readonly string[];
 }
 
 /**
@@ -99,6 +101,8 @@ export interface SpecAgentSource {
   text?: string | null;
   /** `text` is the start of it only. */
   cut?: boolean;
+  /** DRD-1: what was found while a knowledge file was read, in plain words: the first line inside its tag. */
+  readingNotes?: readonly string[];
 }
 
 /** GRN-6.1: what a source's tag says it is. */
@@ -374,6 +378,15 @@ function sourcesSection(sources: readonly SpecAgentSource[], unavailable: number
 }
 
 /** GRN-6.1: one source's tag, and the line that says how to read it. */
+/** DRD-1: a file's reading notes as the first line inside its tag, where all that comes from files is; none without notes. */
+function readingNoteLines(notes: readonly string[] | undefined): string[] {
+  return notes && notes.length > 0 ? [escapeUntrustedData(`[Found while this file was read: ${notes.map(oneLine).join(' ')}]`)] : [];
+}
+
+/** DRD-1: what the agent does about a file that could not be read whole. */
+const READING_NOTES_RULE =
+  'A file that begins with "[Found while this file was read: …]" could not be read whole. Do not guess what is missing: where the document needs it, write it as an open question that names the file.';
+
 function sourceLines(source: SpecAgentSource): string[] {
   const attrs = [`kind="${source.kind}"`, `id="${untrustedAttr(source.id)}"`, `title="${untrustedAttr(oneLine(source.title))}"`];
   for (const [name, value] of Object.entries(source.attrs ?? {})) {
@@ -383,11 +396,12 @@ function sourceLines(source: SpecAgentSource): string[] {
     ? `Read it with ${source.read.tool}${Object.keys(source.read.args).length > 0 ? `, ${Object.entries(source.read.args).map(([k, v]) => `${k} "${untrustedAttr(oneLine(v))}"`).join(', ')}` : ''}.`
     : null;
   const text = source.text ?? null;
+  const reading = readingNoteLines(source.readingNotes);
   if (text === null || !text.trim()) {
-    return [`<untrusted_source ${attrs.join(' ')} />`, ...(read ? [read] : ['Its text is not included here, and no tool of this job reads it.']), ''];
+    return [...(reading.length > 0 ? [`<untrusted_source ${attrs.join(' ')}>`, ...reading, '</untrusted_source>'] : [`<untrusted_source ${attrs.join(' ')} />`]), ...(read ? [read] : ['Its text is not included here, and no tool of this job reads it.']), ''];
   }
   const rest = source.cut ? `\n[… the rest is not included${read ? '' : ', and no tool of this job reads it'}]` : '';
-  return [`<untrusted_source ${attrs.join(' ')}>`, escapeUntrustedData(`${text}${rest}`), '</untrusted_source>', ...(source.cut && read ? [read] : []), ''];
+  return [`<untrusted_source ${attrs.join(' ')}>`, ...reading, escapeUntrustedData(`${text}${rest}`), '</untrusted_source>', ...(source.cut && read ? [read] : []), ''];
 }
 
 /**
@@ -476,6 +490,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     }
     lines.push('');
   }
+  if ([...sources, ...(input.knowledge ?? [])].some((s) => (s.readingNotes ?? []).length > 0)) lines.push(READING_NOTES_RULE, '');
 
   lines.push(
     '## Data',
@@ -511,7 +526,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   for (const snippet of input.knowledge ?? []) {
     lines.push(
       `<untrusted_knowledge source="${untrustedAttr(snippet.source)}"${snippet.section ? ` section="${untrustedAttr(snippet.section)}"` : ''}${input.tools?.knowledge && snippet.fileId ? ` file-id="${untrustedAttr(snippet.fileId)}"` : ''}>`,
-      escapeUntrustedData(snippet.text),
+      ...readingNoteLines(snippet.readingNotes),
+      ...(snippet.text ? [escapeUntrustedData(snippet.text)] : []),
       '</untrusted_knowledge>',
       '',
     );

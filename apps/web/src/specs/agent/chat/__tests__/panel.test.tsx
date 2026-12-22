@@ -639,6 +639,20 @@ describe('AGT-4.3: the box’s chips and files', () => {
     expect(refused).toContain(`aria-label="${en('specs.agent.chat.files.remove', { name: 'brief.pdf' })}"`)
   })
 
+  test('DRD-1: a file without text says so in its chip, before it is sent and after', () => {
+    const readingReport = [{ code: 'no_text' as const, count: 1, places: [] }]
+    const ready = view({ draft: 'Q', files: [fileOf({ status: 'ready', attachmentId: ID(5), readingReport })] }, box)
+    expect(textOf(ready)).toContain('No text was found in this file. It may be a scan.')
+    expect(ready).toContain('<span class="sr-only">brief.pdf: </span>')
+    // it says so and holds nothing back
+    expect(ready).not.toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
+    expect(view({ draft: 'Q', files: [fileOf({ status: 'ready', attachmentId: ID(5) })] }, box)).not.toContain('data-knowledge-reading-note')
+    const attachment = { id: ID(5), name: 'brief.pdf', contentType: 'application/pdf' as const, sizeBytes: 10, width: null, height: null }
+    const sent = (a: typeof attachment & { readingReport?: typeof readingReport }) => view({ messages: [{ ...question, attachments: [a] }] }, box)
+    expect(textOf(sent({ ...attachment, readingReport }))).toContain('No text was found in this file. It may be a scan.')
+    expect(sent(attachment)).not.toContain('data-knowledge-reading-note')
+  })
+
   test('what the box refused is said in its live region', () => {
     const html = view({ notices: [{ key: 'specs.agent.chat.files.refused.tooLarge', values: { name: 'big.pdf', max: 25 } }] }, box)
     expect(html).toMatch(/aria-live="polite" data-chat-notices="">.*big\.pdf.*25 MB/)

@@ -2649,7 +2649,10 @@ anyone else gets 404, signed out 401.
   a count and at most 20 places, never the file's text except a sheet's name. `no_text` is a file without a letter or a
   digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
   a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
-  that gives a file another text or report raises the version by one. The Markdown is checked with `findSecretsInContent` (`refused` with the
+  that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
+  version as `readingReport` in the list, the detail and the search's hits (there only when it has a note); agents read
+  it in plain words as `readingNotes` (`readingNoteTexts`) in the Specs tools and inside a file's tag in the prompts of
+  drafts and chats. The Markdown is checked with `findSecretsInContent` (`refused` with the
   rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.

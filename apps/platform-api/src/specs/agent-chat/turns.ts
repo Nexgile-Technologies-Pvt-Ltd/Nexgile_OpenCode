@@ -57,6 +57,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
@@ -394,7 +395,16 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...refs.references,
         ...files.attachments.map((a): AgentChatPromptReference => ({
           kind: 'attachment',
-          attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text },
+          attachment: {
+            id: a.id,
+            name: a.name,
+            contentType: a.contentType,
+            sizeBytes: a.sizeBytes,
+            width: a.width,
+            height: a.height,
+            text: a.text,
+            ...(a.readingReport.length > 0 ? { readingNotes: readingNoteTexts(a.readingReport) } : {}),
+          },
         })),
       ]
       const attachmentsAvailable = attachmentsOn && all.some((m) => m.attachments.length > 0)

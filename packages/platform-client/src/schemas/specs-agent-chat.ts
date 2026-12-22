@@ -105,7 +105,7 @@ import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
@@ -744,6 +744,8 @@ export const AgentChatAttachment = z.strictObject({
   /** The question that took it (null: none yet). */
   messageId: Id.nullable(),
   createdAt: Timestamp,
+  /** DRD-1: what was found while it was read (no text, little text), as a knowledge file's; empty when there is nothing to say. */
+  readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
 })
 export type AgentChatAttachment = z.infer<typeof AgentChatAttachment>
 
@@ -755,6 +757,8 @@ export const AgentChatMessageAttachment = z.strictObject({
   sizeBytes: z.number().int().min(1),
   width: z.number().int().min(0).nullable(),
   height: z.number().int().min(0).nullable(),
+  /** DRD-1: what was found while it was read; absent when there is nothing to say. */
+  readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
 })
 export type AgentChatMessageAttachment = z.infer<typeof AgentChatMessageAttachment>
 

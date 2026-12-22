@@ -6,10 +6,11 @@
  * over 20 MB refused before any request, and an image's row shows its description as text, with Describe or Edit
  * description for people who may change files. KB-1.3: which rows offer Preview, the preview's address and the words of
  * its refusals, and what it draws: Markdown as elements (never HTML), HTML in a frame with no sandbox token, an image
- * from a blob address with its description as alt text, a PDF loaded only when needed.
+ * from a blob address with its description as alt text, a PDF loaded only when needed. DRD-1: a file whose reading left
+ * something out says so in words with an icon, and its details list each note once with its places.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeVersion } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
@@ -21,6 +22,7 @@ import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentType
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
+import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
 import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -46,6 +48,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     updatedAt: '2026-12-03T11:00:00.000Z',
     documentId: null,
     folderId: null,
+    readingReport: [],
     ...overrides,
   }
 }
@@ -300,6 +303,51 @@ describe('the parts of the page', () => {
     expect(textOf(html)).toContain('Organisation file')
     expect(html).not.toContain('<script>')
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
+  })
+
+  test('DRD-1: a file without text says so to a Viewer, in words with an icon and with its name for a screen reader; other files say nothing', () => {
+    const scan = render(<FileRow {...rowProps({ canManage: false, file: file({ name: `scan${SCRIPT}.pdf`, readingReport: [{ code: 'no_text', count: 1, places: [] }] }) })} />)
+    expect(textOf(scan)).toContain('No text was found in this file. It may be a scan.')
+    expect(scan).toMatch(/data-knowledge-reading-note="no_text"><svg[^>]*aria-hidden="true"/)
+    expect(scan).toMatch(/<span class="sr-only">scan&lt;script&gt;alert\(1\)&lt;\/script&gt;\.pdf: <\/span>No text was found/)
+    expect(scan).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Show what was found in scan&lt;script&gt;/)
+    expect(scan).not.toContain('data-knowledge-reading-list')
+    expect(scan).not.toContain('<script>')
+    expect(render(<FileRow {...rowProps()} />)).not.toContain('data-knowledge-reading')
+    // an answer of an API without the field
+    expect(render(<FileRow {...rowProps({ file: file({ readingReport: undefined as never }) })} />)).not.toContain('data-knowledge-reading')
+  })
+
+  test('DRD-1: the details list each note once with its places, at most 20, and how many more there are', () => {
+    const list = (report: KnowledgeReadingNote[]) => render(<ReadingNoteList id="notes" name="plan.pdf" report={report} />)
+    const several = list([
+      { code: 'no_text', count: 1, places: [] },
+      { code: 'little_text', count: 27, places: Array.from({ length: 20 }, (_, i) => `page ${i + 1}`) },
+    ])
+    expect(several.match(/<li/g)).toHaveLength(2)
+    expect(several).toContain('aria-label="What was found in plan.pdf"')
+    expect(textOf(several)).toContain('page 19, page 20. And 7 more.')
+    expect(textOf(several)).toContain('This PDF has very little text for its number of pages. Some pages may be scans.')
+    expect(several.match(/data-knowledge-reading-places/g)).toHaveLength(1)
+    expect(textOf(list([{ code: 'little_text', count: 2, places: ['page 4', 'Sheet "Rates 2025"'] }]))).toContain('Where: page 4, Sheet "Rates 2025".')
+    expect(textOf(list([{ code: 'little_text', count: 2, places: ['page 4', 'page 5'] }]))).not.toContain('more')
+    // the line under the name counts the others
+    expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
+  })
+
+  test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
+    const report = [{ code: 'constructor', count: 3, places: ['page 2'] }] as unknown as KnowledgeReadingNote[]
+    expect(textOf(render(<ReadingNoteLine name="a.pdf" report={report} />))).toContain('Part of this file could not be read.')
+    const list = textOf(render(<ReadingNoteList id="notes" name="a.pdf" report={report} />))
+    expect(list).toContain('Open the file and check that nothing important is missing')
+    expect(list).toContain('Where: page 2. And 2 more.')
+    for (const code of ['no_text', 'little_text', 'other']) for (const key of Object.values(readingNoteKeys(code))) expect(en(key)).not.toBe(key)
+  })
+
+  test("DRD-1: a search hit shows its file's note", () => {
+    const hit: KnowledgeHit = { fileId: FILE, name: 'plan.pdf', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'One line', score: 0.5, readingReport: [{ code: 'little_text', count: 1, places: [] }] }
+    expect(textOf(render(<SearchHits hits={[hit]} query="line" />))).toContain('very little text for its number of pages')
+    expect(render(<SearchHits hits={[{ ...hit, readingReport: undefined }]} query="line" />)).not.toContain('data-knowledge-reading-note')
   })
 
   test('the project tab and the organisation settings page', () => {

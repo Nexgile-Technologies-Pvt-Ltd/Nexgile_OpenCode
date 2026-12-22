@@ -80,3 +80,18 @@ export function parseReadingReport(value: unknown): KnowledgeReadingNote[] {
 export function parseConverterVersion(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2_147_483_647 ? value : null
 }
+
+/** What each note says to an agent, in plain words: what it must not assume about the file. */
+const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
+  no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
+  little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
+}
+
+/** The report in plain words, one sentence or two a note with its places, for the agent's tools and prompts. */
+export function readingNoteTexts(report: readonly KnowledgeReadingNote[]): string[] {
+  return report.map((n) => {
+    if (n.places.length === 0) return NOTE_WORDS[n.code]
+    const more = n.count - n.places.length
+    return `${NOTE_WORDS[n.code]} (${n.places.join(', ')}${more > 0 ? `, and ${more} more` : ''})`
+  })
+}

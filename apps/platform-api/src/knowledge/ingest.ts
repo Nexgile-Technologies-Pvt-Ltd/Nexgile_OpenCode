@@ -28,7 +28,6 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
-import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
@@ -40,6 +39,7 @@ import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { createPurgeHandler } from './purge.ts'
 import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
+import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
 export const SWITCH_OFF_WAIT_MS = 10 * 60_000
@@ -158,14 +158,6 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
         array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text
       from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows') as r(ordinal int, heading_path jsonb, heading_text text, text text)`
   }
-}
-
-/** DRD-1: keeps what reading the version found, and the converter that read it (in the caller's transaction). */
-export async function storeReadingReport(tx: OrgTx, input: { fileId: string; version: number; report: readonly KnowledgeReadingNote[]; converterVersion: number | null }): Promise<void> {
-  // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
-  await tx.named('knowledge.versions.reading_report')`
-    update knowledge_versions set reading_report = (${{ notes: input.report }}::jsonb) -> 'notes', converter_version = ${input.converterVersion}
-    where file_id = ${input.fileId} and org_id = ${tx.orgId} and version = ${input.version}`
 }
 
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */

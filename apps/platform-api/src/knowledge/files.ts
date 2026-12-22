@@ -30,6 +30,7 @@ import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBre
 import { ownerRefOf } from './object-class.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueuePurge } from './queue.ts'
+import { parseReadingReport } from './reading-report.ts'
 
 export interface KnowledgeActor {
   userId: string
@@ -54,6 +55,8 @@ export interface FileRow {
   description: string | null
   refusedReason: string | null
   failedReason: KnowledgeFile['failedReason']
+  /** DRD-1: the current version's reading report, as it is stored. */
+  readingReport: unknown
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -88,6 +91,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     description: r.description,
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
+    readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
     createdBy: r.createdBy,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
@@ -106,7 +110,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
-      f.document_id as "documentId", f.folder_id as "folderId"
+      f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
@@ -374,7 +378,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
-      f.document_id as "documentId", f.folder_id as "folderId"
+      f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
       and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})

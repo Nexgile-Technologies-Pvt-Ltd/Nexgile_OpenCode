@@ -123,6 +123,8 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
+/** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
+export const KNOWLEDGE_READING_NOTES_MAX = 20
 /** Places one note names; `count` says how many there are in all. */
 export const KNOWLEDGE_READING_PLACES_MAX = 20
 export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200
@@ -248,6 +250,11 @@ export const KnowledgeFile = z.strictObject({
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
   refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0) }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
+  /**
+   * DRD-1: what was found while the current version was read (no text, little text), empty for a file without notes and
+   * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.
+   */
+  readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
   /** null once that person's account is deleted ("Deleted user"). */
   createdBy: Id.nullable(),
   createdAt: Timestamp,
@@ -381,6 +388,8 @@ export const KnowledgeHit = z.strictObject({
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
   score: z.number().min(0),
+  /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
+  readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 

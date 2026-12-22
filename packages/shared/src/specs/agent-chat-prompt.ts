@@ -560,6 +560,8 @@ export interface AgentChatPromptKnowledgeFile {
   name: string;
   /** Its text (cut at `AGENT_CHAT_PROMPT_CONTEXT_CHARS`), or null when it has none yet. */
   text: string | null;
+  /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
+  readingNotes?: readonly string[];
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -1158,6 +1160,11 @@ function testBugAttrs(b: AgentChatPromptTestBug): string[] {
   return attrs;
 }
 
+/** DRD-1: a file's reading notes as the first line inside its tag (a note may name a sheet, which the file's author chose), or null. */
+function readingLine(notes: readonly string[] | undefined): string | null {
+  return notes && notes.length > 0 ? `[Found while this file was read: ${notes.map(oneLine).join(' ')}]` : null;
+}
+
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
   return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
 }
@@ -1216,8 +1223,11 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
       const k = context.file;
       const attrs = knowledgeFileAttrs(k);
       const lines = ['## The knowledge file the person is looking at', ''];
-      if (k.text === null || !k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')} />`, '', 'It has no text to read yet.', '');
-      else lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
+      const reading = readingLine(k.readingNotes);
+      const found = reading ? [escapeUntrustedData(reading)] : [];
+      if (k.text !== null && k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
+      else if (reading) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, '</untrusted_knowledge_file>', '');
+      else lines.push(`<untrusted_knowledge_file ${attrs.join(' ')} />`, '', 'It has no text to read yet.', '');
       lines.push(`Cite it as \`[kb:${k.id}#<section>]\`.`, '');
       return lines;
     }
@@ -1260,6 +1270,8 @@ export interface AgentChatPromptAttachment {
   height: number | null;
   /** Its text as Markdown (null for an image, which the agent looks at with `read_chat_attachment`). */
   text: string | null;
+  /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
+  readingNotes?: readonly string[];
 }
 
 /**
@@ -1366,6 +1378,8 @@ interface ReferenceParts {
   note: string | null;
   /** AGT-4.2: an image, which the agent looks at with `tool` (and is not shown without it). */
   image?: boolean;
+  /** DRD-1: what was found while a file was read, the first line inside its tag. */
+  reading?: string | null;
 }
 
 /** Each reference's tag kind, attributes, text (null: none) and how to cite it; the tool that reads the rest. */
@@ -1396,7 +1410,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null ? 'It has no text to read yet.' : null };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: readingLine(k.readingNotes) };
     }
     case 'member': {
       const m = r.member;
@@ -1407,7 +1421,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
       const cite = `Cite it as \`[file:${a.id}]\`.`;
       if (AGENT_CHAT_IMAGE_TYPES.includes(a.contentType)) return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text: null, cite, tool: 'read_chat_attachment', note: 'An image the person attached.', image: true };
       const text = a.text !== null && a.text.trim() ? a.text : null;
-      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : null };
+      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : null, reading: readingLine(a.readingNotes) };
     }
   }
 }
@@ -1448,14 +1462,14 @@ export function agentChatReferenceLines(
     if (p.note) lines.push(p.note);
     if (p.image) {
       lines.push(`<${tag} ${p.attrs.join(' ')} />`, tool ? `Look at it with ${tool}.` : 'It is not shown to you here: answer from its name, and say that you could not look at it.');
-    } else if (p.text === null) {
-      lines.push(`<${tag} ${p.attrs.join(' ')} />`);
-    } else if (allot[i] === 0) {
-      lines.push(`<${tag} ${p.attrs.join(' ')} />`, `Its text is not included here${tool ? `: read it with ${tool}` : ''}.`);
+    } else if (p.text === null || allot[i] === 0) {
+      if (p.reading) lines.push(`<${tag} ${p.attrs.join(' ')}>`, escapeUntrustedData(p.reading), `</${tag}>`);
+      else lines.push(`<${tag} ${p.attrs.join(' ')} />`);
+      if (p.text !== null) lines.push(`Its text is not included here${tool ? `: read it with ${tool}` : ''}.`);
     } else {
       const text = firstUnits(p.text, allot[i]!);
       const rest = text.length < p.text.length ? `\n[… the rest is not included${tool ? `: read it with ${tool}` : ''}]` : '';
-      lines.push(`<${tag} ${p.attrs.join(' ')}>`, escapeUntrustedData(`${text}${rest}`), `</${tag}>`);
+      lines.push(`<${tag} ${p.attrs.join(' ')}>`, ...(p.reading ? [escapeUntrustedData(p.reading)] : []), escapeUntrustedData(`${text}${rest}`), `</${tag}>`);
     }
     if (p.cite) lines.push(p.cite);
     lines.push('');

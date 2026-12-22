@@ -24,6 +24,7 @@ import type {
 } from '@nexgile/platform-client'
 import { RepositoryNotRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
@@ -198,6 +199,7 @@ export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachme
     if (!v || typeof v !== 'object') continue
     const a = v as Record<string, unknown>
     if (typeof a.id !== 'string' || typeof a.name !== 'string' || typeof a.contentType !== 'string' || typeof a.sizeBytes !== 'number') continue
+    const readingReport = parseReadingReport(a.readingReport)
     out.push({
       id: a.id,
       name: a.name,
@@ -205,6 +207,7 @@ export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachme
       sizeBytes: a.sizeBytes,
       width: typeof a.width === 'number' ? a.width : null,
       height: typeof a.height === 'number' ? a.height : null,
+      ...(readingReport.length > 0 ? { readingReport } : {}),
     })
   }
   return out

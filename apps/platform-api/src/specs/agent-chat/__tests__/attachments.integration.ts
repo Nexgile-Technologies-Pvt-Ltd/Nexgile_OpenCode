@@ -791,6 +791,32 @@ describe('read_chat_attachment through /mcp', () => {
     }
   })
 
+  test('DRD-1: a scan says so in the box, in the sent question, to the tool and in the prompt; a file read whole does not', async () => {
+    extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+    const chatId = await newChat(P.editor)
+    const scan = await upload(P.editor, chatId, file(`scan-${run}.pdf`, 'application/pdf', new Uint8Array(SCAN)))
+    const whole = await upload(P.editor, chatId, file(`whole-${run}.pdf`, 'application/pdf', new Uint8Array(PDF)))
+    const report = [{ code: 'no_text', count: 1, places: [] }]
+    const box = (await api.call(P.editor, 'GET', `${chatPath(chatId)}/attachments`)).body as { attachments: Array<{ id: string; readingReport: unknown }> }
+    expect(Object.fromEntries(box.attachments.map((a) => [a.id, a.readingReport]))).toEqual({ [scan.id]: report, [whole.id]: [] })
+    const s = await sentWith(P.editor, chatId, [scan.id, whole.id])
+    const chat = (await api.call(P.editor, 'GET', chatPath(chatId))).body as { messages: Array<{ id: string; attachments?: Array<{ id: string; readingReport?: unknown }> }> }
+    const sent = chat.messages.flatMap((m) => m.attachments ?? [])
+    expect(sent.find((a) => a.id === scan.id)?.readingReport).toEqual(report)
+    expect(sent.find((a) => a.id === whole.id)).not.toHaveProperty('readingReport')
+    const client = await mcpClient(await agentToken(P.editor))
+    try {
+      const r = await readTool(client, { attachmentId: scan.id })
+      expect(r.isError).toBeUndefined()
+      expect(r.structuredContent?.readingNotes).toEqual(['No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.'])
+      expect((r.content[0] as { text: string }).text).toContain('No text was found in this file.')
+      expect((await readTool(client, { attachmentId: whole.id })).structuredContent).not.toHaveProperty('readingNotes')
+    } finally {
+      await client.close()
+    }
+    await answer(s.messageId)
+  })
+
   test('an image larger than a model is shown is described, not shown', async () => {
     const chatId = await newChat(P.editor)
     const big = await upload(P.editor, chatId, screenshot(9000, 100))

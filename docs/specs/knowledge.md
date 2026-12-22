@@ -204,6 +204,27 @@ the project's `Decision log` note.
   the note `Decision log`, and **Release notes each Friday** the week's done work items at the end of the note
   `Release notes`. Make the note with **New note** first: an automation adds to a note, it cannot propose one.
 
+## What a file says about itself
+
+A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
+warning sign under its name, for everyone who sees the file. **Details** opens the list: each note once, what to do
+about it, and where it applies (at most 20 places, then how many more there are). A search result, and a file attached
+to a chat with the agent, show the same words.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
+| This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
+
+- **The agent is told too.** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer `readingNotes`
+  for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
+  linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
+  question instead of drafting as if the file were not there.
+- **A note never quotes the file**, except the name of a spreadsheet's sheet.
+- **Images have no such notes**: people describe them ([Adding files](#adding-files)).
+- A file converted before December 2026 has no notes until it is converted again.
+
 ## Refused and failed files
 
 | What you see | Why | What to do |

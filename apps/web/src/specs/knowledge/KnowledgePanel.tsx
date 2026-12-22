@@ -10,6 +10,7 @@
  *   more inline: no browser dialog);
  * - an image (KB-1) shows the description its uploader typed, its searchable text with its name; people who may
  *   change files describe it, change it or take it away inline (an empty text takes it away);
+ * - DRD-1: a file whose reading left something out says so under its name (ReadingNotes.tsx), and so does a search hit;
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
  * - KB-3: a note opens in the Specs editor (**Open**, for everyone who reads it), where people write it together; a
@@ -44,6 +45,7 @@ import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
+import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
@@ -227,6 +229,7 @@ export function FileRow(p: FileRowProps) {
           {t(reason.key, reason.values)}
         </p>
       )}
+      <ReadingNotes name={p.file.name} report={p.file.readingReport} />
       {image && !p.describing && p.file.description && (
         <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-description="">
           <span className="font-medium">{t('specs.knowledge.describe.shown')}</span> {p.file.description}
@@ -383,6 +386,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
             </span>
           )}
           <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{h.snippet}</p>
+          <ReadingNoteLine name={h.name} report={h.readingReport} />
         </li>
       ))}
     </ol>
@@ -559,7 +563,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
         const changed = answers.filter((f): f is KnowledgeFile => f !== null)
         const done = changed.filter((f) => f.status !== 'uploading' && f.status !== 'processing')
         setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
-        if (done.length > 0) setAnnouncement(done.map((f) => t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) })).join(' '))
+        // DRD-1: with what reading it left out, which the row shows
+        const readOut = (f: KnowledgeFile) =>
+          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said))].join(' ')
+        if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
       })
     }, KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)

@@ -2,12 +2,14 @@
  * The text of a knowledge file for `read_knowledge_file` (SAG-02 step 7): its chunks of the last converted version put
  * back together as Markdown, each section under its headings (`#` per level of the path), and the overlap the chunker
  * repeats between two pieces of one section left out. It is the text as indexed, not the original file; secrets the
- * ingest check missed are redacted again on the way out.
+ * ingest check missed are redacted again on the way out. DRD-1: with it, what was found while the file was read.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CHUNK_OVERLAP_CHARS, tailOf, unbreakTags } from './chunker.ts'
+import { readingNoteTexts } from './reading-report.ts'
+import { readingReportsOf } from './report-store.ts'
 
 export interface KnowledgeFileText {
   fileId: string
@@ -16,6 +18,8 @@ export interface KnowledgeFileText {
   /** The version the text is of: the last one converted (the current one when none was). */
   version: number
   markdown: string
+  /** DRD-1: the reading report of that version in plain words; empty when there is nothing to say. */
+  readingNotes: string[]
 }
 
 interface ChunkRow {
@@ -65,11 +69,14 @@ export async function knowledgeFileText(tx: OrgTx, fileId: string, section?: str
   const chunks = await tx.named('knowledge.text.chunks')<ChunkRow>`
     select version, heading_path as "headingPath", text from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId} order by ordinal`
   const picked = (section ? chunks.filter((c) => underSection(c.headingPath, section)) : chunks).map((c) => ({ ...c, text: unbreakTags(c.text) }))
+  const version = chunks[0]?.version ?? file.currentVersion
+  const report = (await readingReportsOf(tx, [{ fileId, version }])).get(fileId) ?? []
   return {
     fileId,
     name: file.name,
     status: file.status as KnowledgeFileStatus,
-    version: chunks[0]?.version ?? file.currentVersion,
+    version,
     markdown: redactSecretsInText(chunksToMarkdown(picked)),
+    readingNotes: readingNoteTexts(report),
   }
 }

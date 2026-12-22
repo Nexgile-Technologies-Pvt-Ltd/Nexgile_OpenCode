@@ -215,7 +215,9 @@ characters, read as a web search (every word must match, `"a phrase"`, `or`, `-w
 Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `folderPath`
 (KB-2: the names of the folders the file is in, outermost first, empty when it is in none), `headingPath`
 (the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
-`score`; at most 2 hits per file. The person's own permissions decide which files are searched, before the search
+`score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
+one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
+have the field. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
 
@@ -229,7 +231,9 @@ of at most 50,000 characters: while `next` is not null, call again with `cursor`
 naming them), `documentId` (KB-4: a note written in the editor is a document, KB-3: read its text as it is now with
 `read_spec_document`, and change it with `suggest_spec_change` or `comment_on_document`; the first page's text says
 so; null for an uploaded file or a note not opened in the editor yet), `version`, `status`, `text`, `total` and
-`next`; a file that is not converted yet (or was refused) has no text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+`next`; a file that is not converted yet (or was refused) has no text. DRD-1: `readingNotes` is there only for a file whose
+reading left something out, as in `search_knowledge`, and the first page's text starts with it: the agent does not
+guess what is missing. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -287,7 +291,8 @@ Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of 
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
 `contentType`, `sizeBytes`, `width`, `height`, `text`, `total`, `next`, `shown` and `notShown` (`too_large`: larger than
-3.75 MB or 8,000 pixels on a side, so it is described and not shown). Only a file of the person's own chat that is not
+3.75 MB or 8,000 pixels on a side, so it is described and not shown), and `readingNotes` for a document whose reading
+left something out (DRD-1, as in `read_knowledge_file`). Only a file of the person's own chat that is not
 deleted, that was sent with a question and whose conversion ended well is found; with a token bound to a turn, only a
 file of that turn's chat; while the kill switches `specs.agent_chat` or `specs.agent_chat_attachments` are off nothing
 is. Anything else answers `not_found`, as a file that does not exist. The file's text was written by people: data, not
@@ -1146,6 +1151,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
+  `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
+  words, there only for a file that has some. The descriptions of the two knowledge tools say so.
 - **2026-12 (BRN, #615):** the description of a feature's `name` in `set_workflow_state`'s Reverse engineering state
   (and in both tools' answers): the name of the feature's document, in lower case with dashes, which its design
   document's name starts with, no longer "as people say it". A real model saved its tree under other names than its
