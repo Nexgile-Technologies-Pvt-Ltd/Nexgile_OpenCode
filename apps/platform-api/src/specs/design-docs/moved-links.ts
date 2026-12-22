@@ -24,7 +24,12 @@
  *   project, else the project's creator: the first of them who may still suggest and comment on the document
  *   (`document.suggest`, `document.comment`). With neither, or with `specs.agent_drafting` off for that person,
  *   nothing is written (logged `specs.links.follow_skipped`). Comments are not counted in the person's 30 a minute.
- * - **Once.** A document gets the suggestions of one head commit once (its `agent:links:<commit>` suggestions), and
+ * - **Which repository (RPO-1).** Each repository of a document is followed up on its own (link-check.ts calls once per
+ *   repository): only the links that point into it are looked at, rewritten and commented (`LinkScope`), so a link to
+ *   the same path of another repository stays as it is. A link that names its repository keeps the name
+ *   (`#[[file:owner/name//new/path.ts]]`), and the note or comment about it names the repository too.
+ * - **Once.** A document gets the suggestions of one head commit once (its `agent:links:<commit>` suggestions; for a repository
+ *   its links name, the key ends with the connection too, since a fork can have the same head), and
  *   one comment per deleted path and head commit, so a retried check writes nothing twice.
  *
  * Logs: `specs.links.followed` (the document, a short commit and counts), `specs.links.follow_skipped` (why) and
@@ -35,6 +40,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { COMMENT_LIMITS, SUGGESTION_LIMITS, type CommentAnchorInput } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
+import { repositoryReference, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { ApiError } from '../../http/errors.ts'
 import type { CommitComparison } from '../../modules/git/github/client.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -45,8 +51,8 @@ import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
-import { REFERENCE_PATTERN, resolveLink } from './links.ts'
-import { documentFileOf } from './store.ts'
+import { REFERENCE_PATTERN, resolveLink, type FoundLink } from './links.ts'
+import { documentFileOf, documentRepositoryOf } from './store.ts'
 import type { RepositoryTree } from './tree-cache.ts'
 
 /** Comments one check writes on a document at most (the rest of its deleted paths stay `missing`, uncommented). */
@@ -97,6 +103,25 @@ export function pathChanges(paths: readonly string[], comparison: CommitComparis
     else unknown.push(p)
   }
   return { changes, unknown }
+}
+
+// ── which links (pure) ──────────────────────────────────────────────────────
+
+/** RPO-1: the links of a document that point into one repository. */
+export interface LinkScope {
+  /** Links without a repository do: it is the document's own. */
+  own: boolean
+  /** Links that name one of these do (lower case: its full name, and any older one links still have). */
+  names: ReadonlySet<string>
+}
+
+const OWN_REPOSITORY: LinkScope = { own: true, names: new Set() }
+
+/** The path a link points at in the repository of `scope`, or null for a link to anything else. */
+function pathIn(scope: LinkScope, link: FoundLink, documentPath: string): string | null {
+  const r = resolveLink(link, documentPath, new Map())
+  if (!r) return null
+  return (r.repository === undefined ? scope.own : scope.names.has(r.repository.toLowerCase())) ? r.targetPath : null
 }
 
 // ── the rewrite (pure) ──────────────────────────────────────────────────────
@@ -162,14 +187,14 @@ function movedText(text: string, forms: ReadonlyArray<readonly [string, string]>
   return text
 }
 
-function rewriteBlock(src: string, documentPath: string, moved: ReadonlyMap<string, string>): { text: string; used: string[] } {
+function rewriteBlock(src: string, documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope): { text: string; used: string[] } {
   const used = new Set<string>()
   let code = codeRanges(src)
   let text = src.replace(INLINE_LINK, (whole, bang: string, label: string, space: string, destination: string, title: string, at: number) => {
     if (bang || inCode(code, at)) return whole
     const angle = destination.startsWith('<')
     const href = unescape(angle ? destination.slice(1, -1) : destination)
-    const from = resolveLink({ href: href.trim(), referencePath: null }, documentPath, new Map())?.targetPath
+    const from = pathIn(scope, { href: href.trim(), referencePath: null }, documentPath)
     const to = from ? moved.get(from) : undefined
     if (!from || !to) return whole
     used.add(from)
@@ -187,11 +212,12 @@ function rewriteBlock(src: string, documentPath: string, moved: ReadonlyMap<stri
   code = codeRanges(text)
   text = text.replace(REFERENCE_PATTERN, (whole, kind: string, written: string, at: number) => {
     if (inCode(code, at)) return whole
-    const from = resolveLink({ href: whole, referencePath: written.trim() }, documentPath, new Map())?.targetPath
+    const from = pathIn(scope, { href: whole, referencePath: written.trim() }, documentPath)
     const to = from ? moved.get(from) : undefined
     if (!from || !to) return whole
     used.add(from)
-    return `#[[${kind}:${to}]]`
+    const named = repositoryReferenceOf(written)
+    return named ? repositoryReference(kind as 'file' | 'folder', named.repository, to, named.anchor) : `#[[${kind}:${to}]]`
   })
   return { text, used: [...used] }
 }
@@ -212,15 +238,15 @@ export interface MovedRewrite {
   moves: string[][]
 }
 
-/** The document's Markdown with its links to moved paths (`from` → `to`) rewritten (see the file comment). */
-export function rewriteMovedLinks(markdown: string, kind: SpecDocumentKind, documentPath: string, moved: ReadonlyMap<string, string>): MovedRewrite {
+/** The document's Markdown with its links to moved paths (`from` → `to`) of one repository rewritten (see the file comment). */
+export function rewriteMovedLinks(markdown: string, kind: SpecDocumentKind, documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope = OWN_REPOSITORY): MovedRewrite {
   const out: string[] = []
   const moves: string[][] = []
   for (const block of parseSpecMarkdown(markdown, kind).doc.content ?? []) {
     if (!block.attrs || typeof block.attrs.src !== 'string') continue
     const src = String(block.attrs.src)
     const gap = String(block.attrs.gap ?? '')
-    const r = rewritable(block.type, src) ? rewriteBlock(src, documentPath, moved) : { text: src, used: [] }
+    const r = rewritable(block.type, src) ? rewriteBlock(src, documentPath, moved, scope) : { text: src, used: [] }
     out.push(r.text + gap)
     if (blockKey(src + gap) !== '') moves.push(r.used)
   }
@@ -238,12 +264,12 @@ export interface LinkQuote {
 type JSONNode = ReturnType<typeof parseSpecMarkdown>['doc']
 
 /**
- * The text of the first link or reference to each of `paths`, with up to 32 characters of its block before and after
+ * The text of the first link or reference to each of `paths` of one repository, with up to 32 characters of its block before and after
  * it, as SPC-05 finds a quote in the live document (its text blocks; a line break is `\n`, another inline leaf `￼`).
  */
-export function linkQuotes(markdown: string, kind: SpecDocumentKind, documentPath: string, paths: ReadonlySet<string>): Map<string, LinkQuote> {
+export function linkQuotes(markdown: string, kind: SpecDocumentKind, documentPath: string, paths: ReadonlySet<string>, scope: LinkScope = OWN_REPOSITORY): Map<string, LinkQuote> {
   const out = new Map<string, LinkQuote>()
-  const target = (href: string, referencePath: string | null) => resolveLink({ href, referencePath }, documentPath, new Map())?.targetPath ?? null
+  const target = (href: string, referencePath: string | null) => pathIn(scope, { href, referencePath }, documentPath)
   const inline = (nodes: readonly JSONNode[]) => {
     let full = ''
     const spans: Array<{ start: number; end: number; path: string | null }> = []
@@ -349,6 +375,8 @@ interface DocumentState {
   kind: SpecDocumentKind
   markdown: string
   documentPath: string
+  /** The document's links into the repository followed up. */
+  scope: LinkScope
   person: string | null
   suggested: boolean
   commented: Set<string>
@@ -373,7 +401,10 @@ async function responsiblePerson(tx: OrgTx, check: SpecsCheck, projectId: string
   return null
 }
 
-async function documentState(env: MovedLinksEnv, orgId: string, documentId: string, repositoryId: string, head: string): Promise<DocumentState | null> {
+/** What the follow-up's suggestions and comments name as their source: once per head commit and repository. */
+const sourceRefOf = (head: string, own: boolean, repositoryId: string) => (own ? `links:${head}` : `links:${head}:${repositoryId}`)
+
+async function documentState(env: MovedLinksEnv, orgId: string, documentId: string, repo: ConnectedRepository, head: string): Promise<DocumentState | null> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
@@ -384,13 +415,17 @@ async function documentState(env: MovedLinksEnv, orgId: string, documentId: stri
       if (!doc) return null
       // the path the links were resolved against (rebuildDocumentLinks)
       const documentPath = (await documentFileOf(tx, documentId)) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
-      const person = await responsiblePerson(tx, env.check, doc.projectId, documentId, repositoryId)
+      const own = (await documentRepositoryOf(tx, documentId))?.repositoryId === repo.id
+      const names = await tx.named('specs.links.follow_names')<{ name: string }>`
+        select distinct lower(link_repository) as name from spec_document_links
+        where org_id = ${tx.orgId} and document_id = ${documentId} and link_repository_id = ${repo.id}`
+      const person = await responsiblePerson(tx, env.check, doc.projectId, documentId, repo.id)
       const suggested = await tx.named('specs.links.follow_suggested')`
-        select 1 from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and source = 'agent' and source_key = ${`agent:links:${head}`} limit 1`
+        select 1 from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and source = 'agent' and source_key = ${`agent:${sourceRefOf(head, own, repo.id)}`} limit 1`
       const commented = await tx.named('specs.links.follow_commented')<{ body: string }>`
         select c.body from spec_comments c join spec_comment_threads t on t.org_id = c.org_id and t.id = c.thread_id
         where c.org_id = ${tx.orgId} and t.document_id = ${documentId} and c.source = 'agent' and c.source_ref ->> 'headSha' = ${head}`
-      return { ...doc, documentPath, person, suggested: suggested.length > 0, commented: new Set(commented.map((r) => r.body)) }
+      return { ...doc, documentPath, scope: { own, names: new Set([repo.fullName.toLowerCase(), ...names.map((n) => n.name)]) }, person, suggested: suggested.length > 0, commented: new Set(commented.map((r) => r.body)) }
     },
     { name: 'specs.links.follow_document' },
   )
@@ -398,18 +433,18 @@ async function documentState(env: MovedLinksEnv, orgId: string, documentId: stri
 
 const code = (s: string) => `\`${s.replace(/`/g, '')}\``
 
-function moveNote(moves: readonly PathChange[], branch: string, base: string, head: string): string {
+function moveNote(moves: readonly PathChange[], branch: string, base: string, head: string, repository: string | null): string {
   const lines = moves.filter((m): m is Extract<PathChange, { kind: 'moved' }> => m.kind === 'moved').map((m) => `${code(m.from)} → ${code(m.to)}`)
-  const intro = `Git moved ${lines.length === 1 ? 'a linked path' : 'linked paths'} on ${code(branch)} between ${code(short(base))} and ${code(short(head))}: `
+  const intro = `Git moved ${lines.length === 1 ? 'a linked path' : 'linked paths'}${repository ? ` of ${code(repository)}` : ''} on ${code(branch)} between ${code(short(base))} and ${code(short(head))}: `
   let note = intro + lines.join(', ')
   if (note.length > SUGGESTION_LIMITS.noteChars) note = `${note.slice(0, SUGGESTION_LIMITS.noteChars - 1)}…`
   return note
 }
 
-function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: boolean, branch: string, base: string, head: string): string {
+function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: boolean, branch: string, base: string, head: string, repository: string | null): string {
   const what = change.folder ? 'folder' : 'file'
   const subject = onLink ? 'This link points to' : 'A link of this document points to'
-  return `${subject} the ${what} ${code(change.path)}, which was deleted from ${code(branch)}: it was there at commit ${code(short(base))} and is gone at commit ${code(short(head))}. Link to what replaced it, or remove the link.`
+  return `${subject} the ${what} ${code(change.path)}${repository ? ` of ${code(repository)}` : ''}, which was deleted from ${code(branch)}: it was there at commit ${code(short(base))} and is gone at commit ${code(short(head))}. Link to what replaced it, or remove the link.`
 }
 
 /**
@@ -446,18 +481,21 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
   outcome.deleted = all.length - outcome.moved
   if (all.length === 0) return skip('nothing_known')
 
-  const state = await documentState(env, orgId, documentId, repo.id, head)
+  const state = await documentState(env, orgId, documentId, repo, head)
   if (!state) return skip('document_gone')
   if (!state.person) return skip('no_person')
   if (env.suggestions.flagEnabled && !env.suggestions.flagEnabled('specs.agent_drafting', { orgId, userId: state.person })) return skip('agent_off')
   const branch = repo.defaultBranch ?? 'main'
   const details = { headSha: head }
+  const sourceRef = sourceRefOf(head, state.scope.own, repo.id)
+  // the document's own repository needs no name, as before
+  const named = state.scope.own ? null : repo.fullName
 
   // moved: whole-block suggestions on the live document
   const moved = new Map(all.flatMap((c) => (c.change.kind === 'moved' ? [[c.change.from, c.change.to] as const] : [])))
   if (moved.size > 0 && !state.suggested) {
-    const actor: SuggestionActor = { userId: state.person, source: 'agent', sourceRef: `links:${head}`, sourceDetails: details }
-    const rewrite = rewriteMovedLinks(state.markdown, state.kind, state.documentPath, moved)
+    const actor: SuggestionActor = { userId: state.person, source: 'agent', sourceRef, sourceDetails: details }
+    const rewrite = rewriteMovedLinks(state.markdown, state.kind, state.documentPath, moved, state.scope)
     const plan = planSuggestions({ base: state.markdown, reply: rewrite.markdown, kind: state.kind })
     const own = new Set<string>()
     for (const planned of plan.suggestions) {
@@ -466,7 +504,7 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
       const base = these[0]?.base ?? all[0]!.base
       try {
         const out = await createBlockSuggestion(env.suggestions, actor, orgId, documentId, {
-          note: moveNote(these.map((c) => c.change), branch, base, head),
+          note: moveNote(these.map((c) => c.change), branch, base, head, named),
           place: (doc) => {
             const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
             return at ? { ...at, markdown: planned.markdown } : null
@@ -488,11 +526,11 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
   const deleted = all.filter((c): c is { change: Extract<PathChange, { kind: 'deleted' }>; base: string } => c.change.kind === 'deleted').slice(0, MAX_DELETION_COMMENTS)
   if (deleted.length > 0) {
     const commentsEnv: CommentsEnv = { ...env.comments, rateLimits: undefined }
-    const actor: CommentActor = { userId: state.person, source: 'agent', sourceRef: `links:${head}`, sourceDetails: details }
-    const quotes = linkQuotes(state.markdown, state.kind, state.documentPath, new Set(deleted.map((d) => d.change.path)))
+    const actor: CommentActor = { userId: state.person, source: 'agent', sourceRef, sourceDetails: details }
+    const quotes = linkQuotes(state.markdown, state.kind, state.documentPath, new Set(deleted.map((d) => d.change.path)), state.scope)
     for (const { change, base } of deleted) {
-      const onLink = deletionBody(change, true, branch, base, head)
-      const onDocument = deletionBody(change, false, branch, base, head)
+      const onLink = deletionBody(change, true, branch, base, head, named)
+      const onDocument = deletionBody(change, false, branch, base, head, named)
       if (state.commented.has(onLink) || state.commented.has(onDocument)) continue
       const q = quotes.get(change.path)
       const tries: Array<{ anchor: CommentAnchorInput; body: string }> = []

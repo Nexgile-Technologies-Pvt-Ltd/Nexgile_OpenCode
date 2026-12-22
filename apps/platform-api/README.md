@@ -928,6 +928,17 @@ all under `/api/v1/orgs/:orgId`):
   until a check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
   revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
   document is made, moved or deleted, the links that point at its file become document or code links.
+- **Links that name a repository** (RPO-1, `@nexgile/spec-model/code-reference`, `design-docs/link-repository.ts`):
+  `#[[file:owner/name//src/a.ts#L10-L20]]` points into that repository, by its full name in any letter case (a GitLab
+  project's whole path); every other link points into the document's own repository (a system design document's, else
+  the project's first connected one). The name is stored in `link_repository`, the project's connection to it in
+  `link_repository_id` (null while there is none: the link stays `unchecked` and no request is made). `linkRepositoryOf`,
+  and `linkRepositorySql` inside a query, answer the repository of a link for the checks, the push re-checks, moved
+  files, coverage, the drift checks' uncovered files and `list_linked_documents`, so no link is looked up by its path
+  alone. Connecting a repository resolves the links that name it again and queues their check; disconnecting it makes
+  them `unchecked`; one renamed on its host keeps the links stored with its connection. A link that names a repository
+  is a `document` link only when the document's file is in that repository. In the API a link that names a repository
+  has `repository: { name, id }`; another has no such field.
 - **Mentions** (DOC-4, `design-docs/mentions.ts`): with the links, a revision stores in `spec_document_mentions` (migration
   `0085`) the work items, knowledge files, feedback items and themes its links name through the web app's address
   (`/o/<org>/specs/<KEY>/items/<KEY-n>`, `…/feedback/<FB-n>`, `…/feedback/themes/<THM-n>`, `…/knowledge?file=<id>`, any
@@ -944,7 +955,10 @@ all under `/api/v1/orgs/:orgId`):
   the check route (`…:r:<minute>`) and, to run now, by a push (`…:p:<commit>`, below). The recursive tree is read once per head commit and kept 10 minutes per instance
   (20 trees); a path in it is `ok`, else `missing`, or `unchecked` when GitHub truncated the tree; a line anchor reads
   its file once per blob when at most 1 MB and keeps only the line count. Statuses are written by `href`, with the
-  commit; `spec_document_link_checks` keeps the last success and the last try. A failure keeps the statuses and
+  commit; `spec_document_link_checks` keeps the last success and the last try. RPO-1: links that name other connected
+  repositories are checked in the same job, grouped by repository, so each tree is read once per commit; each has its
+  own last success and last try in `spec_document_link_repository_checks` (`check.others` in the links route), a failed
+  one does not stop the others, and the job tries again when any failure is worth it. A failure keeps the statuses and
   records `github_unavailable` (retried with backoff), `rate_limited` (retried at the reset), `installation_suspended`,
   `installation_removed` or `repository_removed` (not retried) or `no_repository`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
@@ -958,7 +972,7 @@ all under `/api/v1/orgs/:orgId`):
   `specs.links.recheck` job (5 attempts) per project connected to the repository, payload `{ projectId, repositoryId,
   commit }`, dedupe `specs-links-recheck:<projectId>:<repositoryId>:<commit>` (a redelivery or a second delivery of the
   commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
-  that is checked against that connection (not deleted, not of a deleted spec), so statuses follow the push without an
+  into that connection (not deleted, not of a deleted spec), so statuses follow the push without an
   edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
   queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
@@ -977,7 +991,9 @@ all under `/api/v1/orgs/:orgId`):
   `agent` (`sourceRef` `links:<head>`, `headSha`), for the person who connected the repository, else the project's
   creator, the first who still has `document.suggest` and `document.comment`; nothing is written with neither, or with
   `specs.agent_drafting` off for them. Once per document and head commit (`agent:links:<head>` suggestions; one comment
-  per path), so a retried check writes nothing twice. A compare that fails is logged `specs.links.follow_failed` and
+  per path), so a retried check writes nothing twice. RPO-1: only the links into the repository that was read are
+  rewritten or commented; one that names it keeps the name, the note or comment names the repository, and its source
+  is `links:<head>:<connection>`. A compare that fails is logged `specs.links.follow_failed` and
   the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
   a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
@@ -985,8 +1001,8 @@ all under `/api/v1/orgs/:orgId`):
   index takes (`isIndexedPath` of `@nexgile/shared/codebase-index/file-rules`, at most 512 KB, no submodule) in the
   link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
   connection's specs and steering folders and the export paths of system design documents bound to it. A file is
-  covered when a code link of a live document (not deleted, not in a deleted spec) resolving into that repository
-  (`documentRepositoryOf`'s rule) names it or a folder above it. The answer has the counts, the documents that cover at
+  covered when a code link of a live document (not deleted, not in a deleted spec) into that repository
+  (`linkRepositorySql`) names it or a folder above it. The answer has the counts, the documents that cover at
   least one file, the code links into it, two levels of folders (at most 500 rows, top-level ones first) and the
   uncovered folders by name (top-level ones with nothing covered, and empty second-level ones of a top-level one that
   has some; at most 200). A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one

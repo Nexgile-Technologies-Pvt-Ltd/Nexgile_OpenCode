@@ -1,0 +1,579 @@
+/**
+ * RPO-1 on PostgreSQL and OPS-01's fake GitHub: code links that name the repository their path is in
+ * (`#[[file:owner/name//path]]`), in a project connected to several repositories.
+ *
+ * - The same path in two repositories: each link has its own status, target document, backlink, linked document,
+ *   coverage and drift cover, so no query finds a link by its path alone.
+ * - A document with links into five repositories reads each repository's tree once per commit.
+ * - A repository GitHub cannot read is recorded beside the others' results, and the job tries again.
+ * - A repository the project is not connected to: `unchecked`, no request; connected later it is checked, disconnected
+ *   again the link stays readable; one renamed on GitHub keeps its links.
+ * - Rows from before the migration keep their status, and a new revision with the same links does not check them again.
+ * - A push to the second repository that moves or deletes a linked file: a suggestion with the new path and the same
+ *   repository, a comment that names it; the same path of the first repository is left alone.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { BacklinkList, CodeCoverage, DocumentLinkList, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
+import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
+import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { githubConfigOf } from '../../../../test/helpers/github.ts'
+import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { coverageLinksOf, isCovered } from '../../../drift/uncovered.ts'
+import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
+import { startCollab, type CollabService } from '../../collab/index.ts'
+import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { startDesignDocs } from '../index.ts'
+import { LINK_CHECK_JOB, registerLinkCheckJobs } from '../jobs.ts'
+import { sharedTrees, type LinkCheckEnv } from '../link-check.ts'
+import { allCodeLinks, anyDocumentLinks, documentsWithCodeLinksByRepository, linksCovering } from '../linking.ts'
+import { documentsLinkingInto, runLinkRecheck } from '../push-rechecks.ts'
+import { followMissingLinks } from '../moved-links.ts'
+import { linkCheckEnv, movedLinksEnv } from '../routes.ts'
+
+setDefaultTimeout(60_000)
+
+const NAMES = ['web', 'api', 'mobile', 'infra', 'docs', 'late'] as const
+type Name = (typeof NAMES)[number]
+const full = (name: Name) => `octo-org/${name}`
+const PERMISSIONS = { contents: 'write', metadata: 'read', pull_requests: 'write' }
+
+let gh: FakeGitHub
+let w: OrgsWorld
+let queue: JobQueue
+let stopLinks: () => void
+let sctx: SpecsContext
+let collab: CollabService
+let A = ''
+const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
+const git = {} as Record<Name, string>
+const registry = new JobRegistry()
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+const org = () => `/api/v1/orgs/${A}`
+
+const checkEnv = (): LinkCheckEnv => ({ ...linkCheckEnv(w.deps), logger: log.logger, follow: (input) => followMissingLinks({ ...movedLinksEnv(w.deps), logger: log.logger }, input) })
+
+/** Runs the queued jobs of a kind now; the error of each that failed, or null. */
+async function run(kind: string): Promise<Array<Error | null>> {
+  await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
+  const def = registry.get(kind)!
+  const out: Array<Error | null> = []
+  for (const job of await queue.claim('link-repositories-test', [kind], 100, 60)) {
+    const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() }
+    try {
+      await def.handler(job.payload, ctx)
+      await queue.complete(job.id, 'link-repositories-test')
+      out.push(null)
+    } catch (err) {
+      await queue.fail(job.id, 'link-repositories-test', err)
+      out.push(err as Error)
+    }
+  }
+  return out
+}
+
+const runChecks = async () => expect((await run(LINK_CHECK_JOB)).filter(Boolean)).toEqual([])
+
+/** A commit of `files` (null deletes) on main of a repository of the fake. */
+async function pushFiles(name: Name, files: Record<string, string | null>): Promise<string> {
+  const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
+  const t = await fetch(`${gh.apiUrl}/app/installations/42/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } })
+  const token = ((await t.json()) as { token: string }).token
+  const api = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${gh.apiUrl}/repos/${full(name)}${path}`, { method, headers: { authorization: `token ${token}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    expect(res.status).toBeLessThan(300)
+    return (await res.json()) as { sha: string; commit: { sha: string; commit: { tree: { sha: string } } } }
+  }
+  const head = await api('GET', '/branches/main')
+  const tree = await api('POST', '/git/trees', {
+    base_tree: head.commit.commit.tree.sha,
+    tree: Object.entries(files).map(([path, content]) => (content === null ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content })),
+  })
+  const commit = await api('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [head.commit.sha] })
+  await api('PATCH', '/git/refs/heads/main', { sha: commit.sha })
+  return commit.sha
+}
+
+const requestsTo = (pattern: RegExp) => gh.requests.filter((r) => pattern.test(r.path)).length
+const treeReads = (name: Name) => requestsTo(new RegExp(`/repos/octo-org/${name}/git/trees/`))
+
+beforeAll(async () => {
+  const fixtures = testFixtures()
+  fixtures.repositories = NAMES.map((name, i) => ({ fullName: full(name), id: 51_000 + i, private: true, defaultBranch: 'main' }))
+  fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: NAMES.map(full), users: ['octo-owner'] }]
+  gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  const c = await twoOrgs(w, 'lrep')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.outsider = c.members.B.owner
+  for (const who of ['editor', 'viewer'] as const) {
+    P[who] = await w.signIn(`lrep-${who}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  queue = createJobQueue(w.t.db)
+  registerLinkCheckJobs(registry, { env: checkEnv, enabled: () => true })
+  stopLinks = startDesignDocs({ db: w.t.db, logger: log.logger, now: () => w.clock.now })
+  const collabConfig = { ...w.deps.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 }
+  collab = await startCollab({ db: w.t.db, config: collabConfig, logger: log.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
+  const now = new Date()
+  const installation = Bun.randomUUIDv7()
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', ${PERMISSIONS}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  for (const [i, name] of NAMES.entries()) {
+    git[name] = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${git[name]}, ${A}, ${installation}, 'github', ${String(51_000 + i)}, ${full(name)}, 'main', true, ${`${gh.webUrl}/${full(name)}`}, ${`${gh.webUrl}/${full(name)}.git`}, ${now})`
+  }
+  // the same path in web and mobile, another in each
+  for (const name of NAMES) await pushFiles(name, { [`src/${name}.ts`]: `export const ${name} = 1\n`.repeat(30), 'README.md': `# ${name}\n` })
+  for (const name of ['web', 'mobile'] as const) await pushFiles(name, { 'src/orders.ts': `// orders of ${name}\n`.repeat(30) })
+}, 120_000)
+
+afterAll(async () => {
+  stopLinks?.()
+  await collab?.close()
+  // no path, repository path or file text is ever in a log line
+  const lines = log.lines.join('\n')
+  for (const word of ['src/orders.ts', 'orders of', '#[[']) expect(lines).not.toContain(word)
+  await w?.close()
+  await gh?.stop()
+}, 60_000)
+
+beforeEach(() => {
+  gh.clearFaults()
+  sharedTrees.clear()
+  w.clock.now += 3_601_000
+})
+
+let n = 0
+interface Made {
+  projectId: string
+  /** The project's connections by repository. */
+  at: Partial<Record<Name, string>>
+}
+
+const connect = async (projectId: string, name: Name): Promise<string> => {
+  w.clock.now += 61_000
+  const res = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/repositories`, { gitRepositoryId: git[name] })
+  expect(res.status).toBe(201)
+  return res.body.id
+}
+
+/** A project of A connected to `names`, in that order, through the route. */
+async function aProject(names: readonly Name[]): Promise<Made> {
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const projectId = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, owner, { name: 'Repositories', key: `RP${++n}`, description: 'RPO-1', visibility: 'private' })
+      await putMember(tx, sctx, owner, project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, owner, project.id, P.viewer.userId, 'viewer')
+      return project.id
+    },
+    { userId: P.owner.userId },
+  )
+  const at: Made['at'] = {}
+  for (const name of names) at[name] = await connect(projectId, name)
+  return { projectId, at }
+}
+
+/** Writes a document's Markdown as the co-editing service does, then runs the handlers of a new revision (a minute later: one check a minute). */
+async function write(documentId: string, markdown: string): Promise<void> {
+  w.clock.now += 61_000
+  const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId, markdown, actorUserId: P.editor.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), { userId: P.editor.userId })
+  if (out.status !== 'changed') throw new Error(`not written: ${out.status}`)
+  await runMaterializedHandlers(out.event, log.logger)
+}
+
+async function aDesign(projectId: string, markdown: string | null, body: Record<string, unknown> = {}): Promise<string> {
+  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', name: `design-${++n}`, title: `Design ${n}`, scope: 'service', ...body })
+  expect(res.status).toBe(201)
+  if (markdown !== null) await write(res.body.id, markdown)
+  return res.body.id
+}
+
+const links = async (documentId: string, who: Person = P.viewer) => {
+  const out = await w.call(who, 'GET', `${org()}/documents/${documentId}/links`)
+  expect(out.status).toBe(200)
+  return DocumentLinkList.parse(out.body)
+}
+const statusesOf = (l: DocumentLinkList) => Object.fromEntries(l.items.map((i) => [i.href, i.status]))
+const inTx = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg(A, fn)
+
+describe('links into several repositories', () => {
+  test('one file in each of three repositories: three ok links, each with its repository; the same path in two of them is told apart', async () => {
+    const m = await aProject(['web', 'api', 'mobile'])
+    const id = await aDesign(m.projectId, [
+      '# Pay by card',
+      '',
+      'The page [orders](../../src/orders.ts), the API #[[file:octo-org/api//src/api.ts#L2-L4]], the app #[[file:Octo-Org/Mobile//src/orders.ts]].',
+      // the same path is in web and mobile, not in api
+      'Not there: #[[file:octo-org/api//src/orders.ts]]; past the end: #[[file:octo-org/api//src/api.ts#L900]]; outside: #[[file:octo-org/api//../web/x.ts]].',
+      'A folder: #[[folder:octo-org/mobile//src]]; by its own name: #[[file:octo-org/web//src/web.ts]].',
+      '',
+    ].join('\n'))
+    expect(new Set(Object.values(statusesOf(await links(id))))).toEqual(new Set(['unchecked', 'outside_repo']))
+    await runChecks()
+    const after = await links(id)
+    expect(statusesOf(after)).toEqual({
+      '../../src/orders.ts': 'ok',
+      '#[[file:octo-org/api//src/api.ts#L2-L4]]': 'ok',
+      '#[[file:Octo-Org/Mobile//src/orders.ts]]': 'ok',
+      '#[[file:octo-org/api//src/orders.ts]]': 'missing',
+      '#[[file:octo-org/api//src/api.ts#L900]]': 'missing',
+      '#[[file:octo-org/api//../web/x.ts]]': 'outside_repo',
+      '#[[folder:octo-org/mobile//src]]': 'ok',
+      '#[[file:octo-org/web//src/web.ts]]': 'ok',
+    })
+    // a link that names a repository says which, and the project's connection; one without says nothing, as before
+    expect(after.items.map((l) => l.repository)).toEqual([
+      undefined,
+      { name: 'octo-org/api', id: m.at.api! },
+      { name: 'Octo-Org/Mobile', id: m.at.mobile! },
+      { name: 'octo-org/api', id: m.at.api! },
+      { name: 'octo-org/api', id: m.at.api! },
+      { name: 'octo-org/api', id: m.at.api! },
+      { name: 'octo-org/mobile', id: m.at.mobile! },
+      { name: 'octo-org/web', id: m.at.web! },
+    ])
+    expect(after.items[1]).toMatchObject({ targetPath: 'src/api.ts', lineFrom: 2, lineTo: 4 })
+    // the check of the document's own repository, and the others beside it by name
+    expect(after.check).toMatchObject({ repositoryId: m.at.web, error: null, nextCheckAt: null })
+    expect(after.check.others!.map((o) => [o.repositoryId, o.fullName, o.error])).toEqual([
+      [m.at.api!, 'octo-org/api', null],
+      [m.at.mobile!, 'octo-org/mobile', null],
+    ])
+    expect(new Set([after.check.commitSha, ...after.check.others!.map((o) => o.commitSha)]).size).toBe(3)
+
+    // each link's commit is its own repository's
+    const commitOf = (href: string) => after.items.find((l) => l.href === href)!.checkedCommitSha
+    expect(commitOf('#[[file:octo-org/api//src/api.ts#L2-L4]]')).toBe(after.check.others![0]!.commitSha)
+    expect(commitOf('#[[file:octo-org/web//src/web.ts]]')).toBe(after.check.commitSha)
+
+    // a link into the API gone from the text: its repository's check is forgotten with the next check
+    await write(id, '# Pay by card\n\nThe app #[[file:octo-org/mobile//src/orders.ts]].\n')
+    await runChecks()
+    const less = await links(id)
+    expect(less.check.others!.map((o) => o.fullName)).toEqual(['octo-org/mobile'])
+    // nothing points into its own repository any more: it was not read, and no error is shown for it
+    expect(less.check).toMatchObject({ repositoryId: m.at.web, commitSha: null, error: null })
+    expect(less.check.checkedAt).not.toBeNull()
+  })
+
+  test('links into five repositories: one tree read for each repository and commit, however many links and documents', async () => {
+    const m = await aProject(['web', 'api', 'mobile', 'infra', 'docs'])
+    const others = ['api', 'mobile', 'infra', 'docs'] as const
+    const text = (title: string) =>
+      [`# ${title}`, '', 'Own: [a](../../src/web.ts) [b](../../README.md).', ...others.map((name) => `${name}: #[[file:octo-org/${name}//src/${name}.ts]] #[[file:octo-org/${name}//README.md]] #[[folder:octo-org/${name}//src]]`), ''].join('\n\n')
+    const one = await aDesign(m.projectId, text('One'))
+    const two = await aDesign(m.projectId, text('Two'))
+    const before = Object.fromEntries(NAMES.map((name) => [name, treeReads(name)]))
+    await runChecks()
+    for (const id of [one, two]) {
+      const out = await links(id)
+      expect(out.items).toHaveLength(14)
+      expect(new Set(out.items.map((l) => l.status))).toEqual(new Set(['ok']))
+    }
+    for (const name of ['web', ...others] as const) expect([name, treeReads(name) - before[name]!]).toEqual([name, 1])
+    expect(treeReads('late') - before.late!).toBe(0)
+    expect(log.entries().filter((e) => e.event === 'specs.links.checked' && e.document_id === one)).toEqual([expect.objectContaining({ ok: 14, repositories: 5, failed: 0 })])
+    // a new commit of one repository: only its tree is read again
+    await pushFiles('api', { 'src/new.ts': 'x\n' })
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: 'f'.repeat(40) }, new Date(), log.logger)).toBe(2)
+    await runChecks()
+    for (const name of ['web', ...others] as const) expect([name, treeReads(name) - before[name]!]).toEqual([name, name === 'api' ? 2 : 1])
+  })
+
+  test("a repository GitHub cannot read is recorded beside the others' results; the job tries again and then all are read", async () => {
+    const m = await aProject(['web', 'api', 'mobile'])
+    const text = '# Three\n\n[own](../../src/web.ts) #[[file:octo-org/api//src/api.ts]] #[[file:octo-org/mobile//src/mobile.ts]]\n'
+    const id = await aDesign(m.projectId, text)
+    gh.fault({ path: /\/repos\/octo-org\/api\/(branches|git\/trees)\//, status: 500, body: { message: 'Server Error' } })
+    const [err] = await run(LINK_CHECK_JOB)
+    expect(err).toBeInstanceOf(Error)
+    const failed = await links(id)
+    expect(statusesOf(failed)).toEqual({ '../../src/web.ts': 'ok', '#[[file:octo-org/api//src/api.ts]]': 'unchecked', '#[[file:octo-org/mobile//src/mobile.ts]]': 'ok' })
+    expect(failed.check).toMatchObject({ error: null, repositoryId: m.at.web })
+    expect(failed.check.commitSha).not.toBeNull()
+    expect(failed.check.nextCheckAt).not.toBeNull()
+    expect(failed.check.others!.map((o) => [o.fullName, o.error, o.checkedAt === null, o.commitSha === null])).toEqual([
+      ['octo-org/api', 'github_unavailable', true, true],
+      ['octo-org/mobile', null, false, false],
+    ])
+    const [row] = (await w.t.admin`select github_status as status from spec_document_link_repository_checks where document_id = ${id} and repository_id = ${m.at.api!}`) as Array<{ status: number }>
+    expect(row!.status).toBe(500)
+
+    gh.clearFaults()
+    await runChecks()
+    const good = await links(id)
+    expect(new Set(Object.values(statusesOf(good)))).toEqual(new Set(['ok']))
+    expect(good.check.others!.map((o) => o.error)).toEqual([null, null])
+    expect(good.check.nextCheckAt).toBeNull()
+
+    // the document's own repository fails: its links keep their status, the others are read, and the last good check stays
+    gh.fault({ path: /\/repos\/octo-org\/web\/(branches|git\/trees)\//, status: 500, body: { message: 'Server Error' } })
+    sharedTrees.clear()
+    expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
+    expect((await run(LINK_CHECK_JOB))[0]).toBeInstanceOf(Error)
+    const own = await links(id)
+    expect(new Set(Object.values(statusesOf(own)))).toEqual(new Set(['ok']))
+    expect(own.check).toMatchObject({ error: 'github_unavailable', commitSha: good.check.commitSha, checkedAt: good.check.checkedAt })
+    expect(own.check.others!.map((o) => o.error)).toEqual([null, null])
+    gh.clearFaults()
+    await runChecks()
+  })
+
+  test('a suspended installation or a repository gone from GitHub stops nothing else', async () => {
+    const m = await aProject(['web', 'late'])
+    const id = await aDesign(m.projectId, '# Two\n\n[own](../../src/web.ts) #[[file:octo-org/late//src/late.ts]]\n')
+    await w.t.admin`update repositories set removed_at = now() where id = ${git.late}`
+    try {
+      const calls = requestsTo(/octo-org\/late\//)
+      await runChecks()
+      expect(requestsTo(/octo-org\/late\//)).toBe(calls)
+      const out = await links(id)
+      expect(statusesOf(out)).toEqual({ '../../src/web.ts': 'ok', '#[[file:octo-org/late//src/late.ts]]': 'unchecked' })
+      expect(out.check.others!.map((o) => o.error)).toEqual(['repository_removed'])
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${git.late}`
+    }
+  })
+})
+
+describe('a repository that is not connected to the project', () => {
+  const href = '#[[file:octo-org/late//src/late.ts]]'
+
+  test('unchecked with no request; connected, it is checked; disconnected, the link stays with its name; connected again, checked again', async () => {
+    const m = await aProject(['web'])
+    const id = await aDesign(m.projectId, `# Late\n\n[own](../../src/web.ts) ${href} #[[file:nobody/nowhere//a.ts]]\n`)
+    const calls = requestsTo(/octo-org\/late\/|nobody/)
+    await runChecks()
+    const before = await links(id)
+    expect(statusesOf(before)).toEqual({ '../../src/web.ts': 'ok', [href]: 'unchecked', '#[[file:nobody/nowhere//a.ts]]': 'unchecked' })
+    expect(before.items[1]).toMatchObject({ kind: 'code', repository: { name: 'octo-org/late', id: null }, targetPath: 'src/late.ts', checkedCommitSha: null })
+    expect(Object.keys(before.check)).not.toContain('others')
+    expect(requestsTo(/octo-org\/late\/|nobody/)).toBe(calls)
+
+    // connected through the route: the document is checked again with no edit
+    const connection = await connect(m.projectId, 'late')
+    expect((await links(id)).check.nextCheckAt).not.toBeNull()
+    await runChecks()
+    const connected = await links(id)
+    expect(connected.items[1]).toMatchObject({ status: 'ok', repository: { name: 'octo-org/late', id: connection } })
+    expect(connected.items[0]).toMatchObject({ status: 'ok', checkedCommitSha: before.items[0]!.checkedCommitSha })
+    expect(connected.items[2]).toMatchObject({ status: 'unchecked', repository: { name: 'nobody/nowhere', id: null } })
+
+    // disconnected: readable, not checked, and its result forgotten; the document's own link is untouched
+    expect((await w.call(P.owner, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${connection}`)).status).toBe(204)
+    const left = await links(id)
+    expect(left.items[1]).toMatchObject({ href, status: 'unchecked', targetPath: 'src/late.ts', repository: { name: 'octo-org/late', id: null }, checkedCommitSha: null, checkedAt: null })
+    expect(left.items[0]!.status).toBe('ok')
+    expect(Object.keys(left.check)).not.toContain('others')
+
+    const again = await connect(m.projectId, 'late')
+    await runChecks()
+    expect((await links(id)).items[1]).toMatchObject({ status: 'ok', repository: { name: 'octo-org/late', id: again } })
+  })
+
+  test('disconnecting a repository of another project, or an unknown one, is 404 and changes no link', async () => {
+    const m = await aProject(['web', 'late'])
+    const other = await aProject(['web'])
+    const id = await aDesign(m.projectId, `# Late\n\n${href}\n`)
+    await runChecks()
+    expect((await w.call(P.owner, 'DELETE', `${org()}/spec-projects/${other.projectId}/repositories/${m.at.late}`)).status).toBe(404)
+    expect((await links(id)).items[0]).toMatchObject({ status: 'ok', repository: { id: m.at.late! } })
+    // a Viewer may not disconnect, another organisation finds nothing
+    expect((await w.call(P.viewer, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${m.at.late}`)).status).toBe(403)
+    expect((await w.call(P.outsider, 'GET', `${org()}/documents/${id}/links`)).status).toBe(404)
+  })
+
+  test('a repository renamed on GitHub keeps the links that name it the old way, also after an edit; its new name works too', async () => {
+    const m = await aProject(['web', 'late'])
+    const id = await aDesign(m.projectId, `# Late\n\n${href}\n`)
+    await runChecks()
+    await w.t.admin`update repositories set full_name = 'octo-org/later' where id = ${git.late}`
+    try {
+      await write(id, `# Late\n\nEdited. ${href} #[[file:octo-org/later//README.md]] #[[file:octo-org/late//README.md]]\n`)
+      const out = await links(id)
+      expect(out.items.map((l) => [l.href, l.repository!.id, l.status])).toEqual([
+        [href, m.at.late!, 'ok'],
+        ['#[[file:octo-org/later//README.md]]', m.at.late!, 'unchecked'],
+        ['#[[file:octo-org/late//README.md]]', m.at.late!, 'unchecked'],
+      ])
+    } finally {
+      await w.t.admin`update repositories set full_name = ${full('late')} where id = ${git.late}`
+    }
+    await runChecks()
+  })
+})
+
+describe('no link is found by its path alone', () => {
+  test('the documents that link a file, the push re-checks, coverage and the uncovered list, with the same path in two repositories', async () => {
+    const m = await aProject(['web', 'api', 'mobile'])
+    const web = await aDesign(m.projectId, '# Web\n\n[orders](../../src/orders.ts)\n')
+    const mobile = await aDesign(m.projectId, '# Mobile\n\n#[[file:octo-org/mobile//src/orders.ts]]\n')
+    const own = await aDesign(m.projectId, '# Mobile, its own repository\n\n[orders](../../src/orders.ts) #[[folder:octo-org/web//src]]\n', { repositoryId: m.at.mobile })
+    const gone = await aDesign(m.projectId, '# Not connected\n\n#[[file:octo-org/late//src/orders.ts]]\n')
+    await runChecks()
+    const covering = (repositoryId: string | null) => inTx(async (tx) => (await linksCovering(tx, { projectId: m.projectId, repositoryId, paths: ['src/orders.ts'] })).map((l) => [l.documentId, l.repository ?? null, l.target]))
+    const byDocument = (rows: unknown[][]) => rows.map((r) => r.join(' ')).sort()
+    expect(byDocument(await covering(m.at.web!))).toEqual(byDocument([[web, null, 'src/orders.ts'], [own, 'octo-org/web', 'src']]))
+    expect(byDocument(await covering(m.at.mobile!))).toEqual(byDocument([[mobile, 'octo-org/mobile', 'src/orders.ts'], [own, null, 'src/orders.ts']]))
+    expect(await covering(m.at.api!)).toEqual([])
+    expect(await covering(null)).toHaveLength(5)
+    expect(await inTx((tx) => anyDocumentLinks(tx, { projectId: m.projectId, repositoryId: m.at.api!, paths: ['src/orders.ts'] }))).toBe(false)
+    expect((await inTx((tx) => allCodeLinks(tx, { projectId: m.projectId, repositoryId: m.at.mobile!, limit: 100 }))).map((l) => l.documentId).sort()).toEqual([mobile, own].sort())
+    // a document with links into two repositories counts in the run of each
+    const counts = await inTx((tx) => documentsWithCodeLinksByRepository(tx, { projectId: m.projectId, kinds: ['system_design'] }))
+    expect(counts).toEqual([
+      { repositoryId: git.web, documents: 2 },
+      { repositoryId: git.mobile, documents: 2 },
+    ])
+
+    // a push to each repository checks the documents that link into it
+    const into = async (name: Name) => (await inTx((tx) => documentsLinkingInto(tx, m.projectId, m.at[name]!))).sort()
+    expect(await into('web')).toEqual([web, own].sort())
+    expect(await into('mobile')).toEqual([mobile, own].sort())
+    expect(await into('api')).toEqual([])
+
+    // coverage: each repository's files by the links into it; a link into one not connected covers nothing
+    const read = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/code-coverage`)
+    const coverage = CodeCoverage.parse(read.body)
+    // README.md, src/<name>.ts and, in web and mobile, src/orders.ts
+    expect(coverage.repositories.map((r) => [r.fullName, r.files, r.covered, r.links, r.documents, r.uncovered])).toEqual([
+      ['octo-org/web', 3, 2, 2, 2, []],
+      ['octo-org/api', 3, 0, 0, 0, ['src']],
+      ['octo-org/mobile', 3, 1, 2, 2, []],
+    ])
+    expect(coverage.totals).toEqual({ files: 9, covered: 3, documents: 3 })
+    // the drift check's list of changed files no document covers reads the same links
+    const targets = async (name: Name) => [...(await inTx((tx) => coverageLinksOf(tx, m.projectId, git[name])))!.targets].sort()
+    expect(await targets('web')).toEqual(['src', 'src/orders.ts'])
+    expect(await targets('mobile')).toEqual(['src/orders.ts'])
+    expect(isCovered('src/orders.ts', new Set(await targets('api')))).toBe(false)
+    expect((await links(gone)).items[0]!.status).toBe('unchecked')
+  })
+
+  test("a document's file: a link that names a repository points at the document only when its file is in that repository", async () => {
+    const m = await aProject(['web', 'mobile'])
+    const path = `docs/orders-${++n}.md`
+    const from = await aDesign(m.projectId, `# From\n\n[short](../../${path}) #[[file:octo-org/web//${path}]] #[[file:octo-org/mobile//${path}]]\n`)
+    const kinds = async () => (await links(from)).items.map((l) => [l.kind, l.targetDocumentId])
+    expect(await kinds()).toEqual([['code', null], ['code', null], ['code', null]])
+
+    // the document arrives in mobile: the link that names mobile, and the short one as before; not the one that names web
+    const inMobile = await aDesign(m.projectId, null, { repositoryId: m.at.mobile, exportPath: path })
+    expect(await kinds()).toEqual([['document', inMobile], ['code', null], ['document', inMobile]])
+    const backlinks = async (id: string) => BacklinkList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${id}/backlinks`)).body).items.flatMap((b) => b.links.map((l) => l.href)).sort()
+    expect(await backlinks(inMobile)).toEqual([`#[[file:octo-org/mobile//${path}]]`, `../../${path}`].sort())
+
+    // another document with the same path in web, the linking document's own repository: the short link is meant for it
+    const inWeb = await aDesign(m.projectId, null, { repositoryId: m.at.web, exportPath: path })
+    expect(await kinds()).toEqual([['document', inWeb], ['document', inWeb], ['document', inMobile]])
+    // and read again from the text it says the same
+    await write(from, `# From\n\nEdited. [short](../../${path}) #[[file:octo-org/web//${path}]] #[[file:octo-org/mobile//${path}]] \n\n[more](../../src/web.ts)\n`)
+    expect((await kinds()).slice(0, 3)).toEqual([['document', inWeb], ['document', inWeb], ['document', inMobile]])
+    expect(await backlinks(inWeb)).toEqual([`#[[file:octo-org/web//${path}]]`, `../../${path}`].sort())
+    expect(await backlinks(inMobile)).toEqual([`#[[file:octo-org/mobile//${path}]]`])
+
+    // the one in web is deleted: its links are code links again, the other's stays
+    expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${inWeb}`)).status).toBeLessThan(300)
+    expect((await kinds()).slice(0, 3)).toEqual([['code', null], ['code', null], ['document', inMobile]])
+
+    // disconnecting mobile: the link that names it is a link to nothing the project knows
+    expect((await w.call(P.owner, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${m.at.mobile}`)).status).toBe(204)
+    expect((await links(from)).items[2]).toMatchObject({ kind: 'code', targetDocumentId: null, status: 'unchecked', repository: { id: null } })
+    await runChecks()
+  })
+})
+
+describe('links stored before the migration', () => {
+  test('keep their status without a new check: the columns are null, a revision with the same links writes and queues nothing', async () => {
+    const m = await aProject(['web', 'api'])
+    const id = await aDesign(m.projectId, '# Old\n\n[a](../../src/web.ts) #[[file:src/nope.ts]]\n')
+    await runChecks()
+    const rows = () => w.t.admin`select id, href, status, checked_commit_sha, checked_at, link_repository, link_repository_id from spec_document_links where document_id = ${id} order by position`
+    const before = await rows()
+    expect(before.map((r: Record<string, unknown>) => [r.status, r.link_repository, r.link_repository_id])).toEqual([['ok', null, null], ['missing', null, null]])
+    const calls = gh.requests.length
+    await write(id, '# Old\n\nAnother word. [a](../../src/web.ts) #[[file:src/nope.ts]]\n')
+    expect(await rows()).toEqual(before)
+    const [queued] = (await w.t.admin`select count(*)::int as n from jobs where kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${id} and status = 'queued'`) as Array<{ n: number }>
+    expect(queued!.n).toBe(0)
+    expect(gh.requests.length).toBe(calls)
+  })
+
+  test('a reference that already had two slashes was stored as one long path: the next revision reads its repository', async () => {
+    const m = await aProject(['web', 'api'])
+    const text = '# Old\n\n#[[file:octo-org/api//src/api.ts]]\n'
+    const id = await aDesign(m.projectId, text)
+    // as the release before stored it
+    await w.t.admin`update spec_document_links set link_repository = null, link_repository_id = null, target_path = 'octo-org/api/src/api.ts', status = 'missing' where document_id = ${id}`
+    await write(id, `${text}\nAnother word.\n`)
+    expect((await links(id)).items[0]).toMatchObject({ targetPath: 'src/api.ts', repository: { name: 'octo-org/api', id: m.at.api! }, status: 'unchecked' })
+    await runChecks()
+    expect((await links(id)).items[0]!.status).toBe('ok')
+  })
+})
+
+describe('a push to the second repository', () => {
+  const text = (name: string) => Array.from({ length: 30 }, (_, i) => `export const ${name}${i} = ${i}\n`).join('')
+  const suggestionsOf = async (id: string) => SuggestionList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${id}/suggestions`)).body).items
+  const threadsOf = async (id: string) => SpecCommentThreadList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${id}/comment-threads`)).body).items
+
+  test('moves a linked file: a suggestion with the new path and the same repository; the same path of the first repository stays', async () => {
+    const m = await aProject(['web', 'api'])
+    const id36 = Date.now().toString(36)
+    const file = `src/pay-${id36}.ts`
+    const old = `src/old-${id36}.ts`
+    await pushFiles('web', { [file]: text('web'), [old]: text('oldweb') })
+    const c0 = await pushFiles('api', { [file]: text('api'), [old]: text('oldapi') })
+    const id = await aDesign(m.projectId, [
+      '# Pay', '', `The page: [pay](../../${file}).`, '', `The API: #[[file:octo-org/api//${file}#L2-L4]].`, '', `Old here: #[[file:${old}]].`, '', `Old there: #[[file:octo-org/api//${old}]].`, '',
+    ].join('\n'))
+    await runChecks()
+    expect(new Set(Object.values(statusesOf(await links(id))))).toEqual(new Set(['ok']))
+
+    const c1 = await pushFiles('api', { [file]: null, [`src/sales/${file.slice(4)}`]: text('api'), [old]: null })
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.api!, commit: c1 }, new Date(), log.logger)).toBe(1)
+    await runChecks()
+    expect(statusesOf(await links(id))).toEqual({ [`../../${file}`]: 'ok', [`#[[file:octo-org/api//${file}#L2-L4]]`]: 'missing', [`#[[file:${old}]]`]: 'ok', [`#[[file:octo-org/api//${old}]]`]: 'missing' })
+    const suggestions = await suggestionsOf(id)
+    expect(suggestions.map((s) => s.afterText)).toEqual([`The API: #[[file:octo-org/api//src/sales/${file.slice(4)}#L2-L4]].`])
+    expect(suggestions[0]).toMatchObject({ source: 'agent', sourceRef: { headSha: c1 }, status: 'pending' })
+    expect(suggestions[0]!.note).toBe(`Git moved a linked path of \`octo-org/api\` on \`main\` between \`${c0.slice(0, 7)}\` and \`${c1.slice(0, 7)}\`: \`${file}\` → \`src/sales/${file.slice(4)}\``)
+    // the deleted one: a comment on the link into that repository
+    const threads = await threadsOf(id)
+    expect(threads).toHaveLength(1)
+    expect(threads[0]!.anchor).toMatchObject({ type: 'range', quote: { exact: `#[[file:octo-org/api//${old}]]` } })
+    expect(threads[0]!.comments[0]!.body).toStartWith(`This link points to the file \`${old}\` of \`octo-org/api\`, which was deleted from \`main\``)
+
+    // accepted, the link is found in the same repository
+    w.clock.now += 61_000
+    expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${suggestions[0]!.id}/accept`, {})).status).toBe(200)
+    const next = `#[[file:octo-org/api//src/sales/${file.slice(4)}#L2-L4]]`
+    const end = Date.now() + 8000
+    while (!Object.keys(statusesOf(await links(id))).includes(next)) {
+      if (Date.now() > end) throw new Error('timed out waiting for the accepted link')
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    await runChecks()
+    expect(statusesOf(await links(id))[next]).toBe('ok')
+
+    // checked again at the same commits: nothing twice
+    await w.t.admin`update spec_document_links set status = 'ok', checked_commit_sha = ${c0} where document_id = ${id} and link_repository is not null and status = 'missing'`
+    expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
+    await runChecks()
+    expect(await threadsOf(id)).toHaveLength(1)
+  })
+})

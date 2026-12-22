@@ -674,6 +674,17 @@ The base tables:
   one per person and phase, is dropped after it: the release before counts by the spec row's lock, not by the index),
   `spec_phase_reopens_thread` and `specs_approval_reminders` (the specs whose policy has a reminder) concurrently, each
   dropped concurrently first.
+- `0156_specs_link_repositories.sql` (RPO-1, [../specs/design-documents.md](../specs/design-documents.md#links)) adds to
+  `spec_document_links` the repository a link names (`link_repository`, as written) and the project's connection to it
+  (`link_repository_id`, set to null when it is disconnected; never set without a name, a check added `not valid` and
+  validated); both are null for a link into the document's own repository, as in every row from before. The tenant
+  table `spec_document_link_repository_checks` keeps the last check per document and named repository, beside
+  `spec_document_link_checks` for the document's own. Expand only.
+- `0157_specs_link_repositories_indexes.sql` (RPO-1, no transaction) builds `spec_document_links_target_repository_idx`
+  on `(org_id, project_id, target_path, link_repository_id) where target_path is not null` concurrently, which takes the
+  place of 0070's `spec_document_links_target_path_idx` (dropped concurrently; the new one has the same leading
+  columns), and `spec_document_links_repository_idx` on `(org_id, link_repository_id) where link_repository_id is not
+  null`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

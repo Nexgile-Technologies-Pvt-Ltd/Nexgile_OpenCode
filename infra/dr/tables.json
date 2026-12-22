@@ -325,6 +325,9 @@
   "spec_document_link_checks": {
     "optional": true
   },
+  "spec_document_link_repository_checks": {
+    "optional": true
+  },
   "spec_document_links": {
     "optional": true
   },

@@ -5840,7 +5840,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "repository": {
-          "description": "Only the documents whose code links point into this repository (its id or owner/name); without it, the links of every document of the project",
+          "description": "Only the code links that point into this repository (its id or owner/name), and their documents; without it, the links of every document of the project",
           "maxLength": 200,
           "minLength": 1,
           "type": "string",
@@ -5938,6 +5938,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       },
                       "maxItems": 20,
                       "type": "array",
+                    },
+                    "repository": {
+                      "maxLength": 512,
+                      "type": "string",
                     },
                     "status": {
                       "enum": [

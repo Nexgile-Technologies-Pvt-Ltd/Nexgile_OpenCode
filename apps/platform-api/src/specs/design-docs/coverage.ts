@@ -9,9 +9,9 @@
  * documents are not code: files under the connection's specs and steering folders and the export path of each system
  * design document are not counted.
  *
- * A file is covered when a code link of a live document (not deleted, not in a deleted spec) whose links resolve into
- * that repository (a system design document's own repository, else the project's first: `documentRepositoryOf`)
- * names the file itself or a folder above it. Line anchors cover the whole file; a link to a path that is not on the
+ * A file is covered when a code link of a live document (not deleted, not in a deleted spec) that points into that
+ * repository (RPO-1, link-repository.ts: the one the link names, else a system design document's own repository or the
+ * project's first) names the file itself or a folder above it. Line anchors cover the whole file; a link to a path that is not on the
  * branch covers nothing. Nothing is read but the tree: never a file's text.
  *
  * Folders are summarised to two levels with their counts, and the uncovered ones are named: each top-level folder with
@@ -30,6 +30,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
+import { linkRepositorySql } from './link-repository.ts'
 import type { RepositoryTree, TreeCache, TreeFile } from './tree-cache.ts'
 
 // ── the counts (pure) ───────────────────────────────────────────────────────
@@ -196,7 +197,7 @@ export interface ProjectLinks {
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
-/** The project's connected repositories, the first connected first (the one a document's links resolve into by default). */
+/** The project's connected repositories, the first connected first (the one a document's links point into by default). */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ConnectedRepository[]> {
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
@@ -213,7 +214,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
 }
 
 /**
- * The project's connected repositories, the code links of its live documents with the connection each resolves into,
+ * The project's connected repositories, the code links of its live documents with the connection each points into,
  * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
  */
 export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
@@ -222,8 +223,7 @@ export async function readProject(tx: OrgTx, projectId: string): Promise<Project
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
   const first = repositories[0]!.id
   const links = await tx.named('specs.design_docs.coverage.links')<CoverageLink & { repositoryId: string | null }>`
-    select l.document_id as "documentId", l.target_path as "targetPath",
-           coalesce(case when d.kind = 'system_design' then d.repository_id end, ${first}::uuid) as "repositoryId"
+    select l.document_id as "documentId", l.target_path as "targetPath", ${linkRepositorySql(tx)} as "repositoryId"
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id

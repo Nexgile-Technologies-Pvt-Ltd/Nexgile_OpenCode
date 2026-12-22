@@ -42,7 +42,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SpecTypeSchema, SpecWorkflow } from './specs.ts'
-import { DOCUMENT_LINK_STATUSES, DESIGN_DOC_LIMITS } from './specs-design-docs.ts'
+import { DOCUMENT_LINK_STATUSES, DESIGN_DOC_LIMITS, LinkRepository } from './specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS } from './specs-project-docs.ts'
 import { THEME_STATUSES } from './specs-feedback.ts'
 import { TEST_CASE_STATUSES } from './specs-tests.ts'
@@ -250,6 +250,8 @@ export const FeatureConnected = z.strictObject({
       z.strictObject({
         id: Id,
         href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+        /** RPO-1: the repository the link names; absent for a link into the feature's own repository. */
+        repository: LinkRepository.optional(),
         targetPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
         lineFrom: z.number().int().min(1).nullable(),
         lineTo: z.number().int().min(1).nullable(),

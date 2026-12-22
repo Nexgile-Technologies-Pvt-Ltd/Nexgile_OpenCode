@@ -31,7 +31,9 @@
  * A link is a plain relative Markdown link, as it works in the repository and on GitHub: relative to the document's
  * own file there (a system design document's export path; `<specs_root>/<slug>/<kind>.md` for a spec's documents;
  * `<steering_root>/<name>.md` for product and steering documents), with an optional line anchor `#L10` or `#L10-L20`.
- * `#[[file:path]]` and `#[[folder:path]]` references are relative to the repository root. A link to another document's
+ * `#[[file:path]]` and `#[[folder:path]]` references are relative to the repository root. A reference can name another
+ * connected repository (RPO-1): `#[[file:owner/name//src/orders.ts#L10-L20]]`, two slashes between the repository's full
+ * name and the path; every other link points into the document's own repository. A link to another document's
  * file is a `document` link; any other path a `code` link; a link with a scheme (`https:`, `mailto:`, …) is `external`
  * and is never fetched. Its `href` is stored as written: one that `isSafeHref` refuses (`javascript:`, `data:`) is
  * shown as text, never as a link.
@@ -74,11 +76,15 @@ export type DocumentLinkKind = z.infer<typeof DocumentLinkKindSchema>
 /**
  * `ok`: the path is on the default branch (a line anchor within the file); `missing`: it is not (or the anchor is past
  * the last line); `outside_repo`: it leaves the repository root (never sent to GitHub); `unchecked`: not checked yet,
- * not checkable (an outside address, a link past the 500 checked) or not visible in a truncated tree.
+ * not checkable (an outside address, a link past the 500 checked, or into a repository that is not connected to the
+ * project) or not visible in a truncated tree.
  */
 export const DOCUMENT_LINK_STATUSES = ['ok', 'missing', 'outside_repo', 'unchecked'] as const
 export const DocumentLinkStatusSchema = z.enum(DOCUMENT_LINK_STATUSES)
 export type DocumentLinkStatus = z.infer<typeof DocumentLinkStatusSchema>
+
+/** Characters of a repository's full name (`owner/name`, a GitLab project's path), as `repositories.full_name` stores it. */
+const REPOSITORY_NAME_CHARS = 512
 
 /** Limits of the links (the limits catalogue lists them). */
 export const DESIGN_DOC_LIMITS = {
@@ -96,11 +102,20 @@ export const DESIGN_DOC_LIMITS = {
   backlinks: 500,
 } as const
 
+/**
+ * RPO-1: the repository a link names, as written, and the project's connection to it. `id` is null while the project is
+ * not connected to that repository: the link is `unchecked` then, whatever its path.
+ */
+export const LinkRepository = z.strictObject({ name: z.string().min(3).max(REPOSITORY_NAME_CHARS), id: Id.nullable() })
+export type LinkRepository = z.infer<typeof LinkRepository>
+
 export const DocumentLink = z.strictObject({
   id: Id,
   kind: DocumentLinkKindSchema,
   /** The link as written in the document. */
   href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+  /** The repository the link names; absent for a link into the document's own repository (`repositoryId` of the list). */
+  repository: LinkRepository.optional(),
   /** The repository path it points at; null for an outside address or a path leaving the repository. */
   targetPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
   /** The document whose file that path is (a `document` link). */
@@ -118,12 +133,26 @@ export type DocumentLink = z.infer<typeof DocumentLink>
 export const LINK_CHECK_ERRORS = ['github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed', 'no_repository'] as const
 export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
 
+/** RPO-1: the last check of a document's links into one repository they name. */
+export const RepositoryLinkCheck = z.strictObject({
+  /** The project's connection, and the repository's full name on its host now. */
+  repositoryId: Id,
+  fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
+  checkedAt: Timestamp.nullable(),
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  attemptedAt: Timestamp.nullable(),
+  error: LinkCheckErrorSchema.nullable(),
+})
+export type RepositoryLinkCheck = z.infer<typeof RepositoryLinkCheck>
+
 /** The last check of a document's links against its repository's default branch. */
 export const LinkCheckState = z.strictObject({
   repositoryId: Id.nullable(),
-  /** When the last check succeeded, and the commit it read. */
+  /** When the last check succeeded, and the commit it read (null when no link points into the document's own repository). */
   checkedAt: Timestamp.nullable(),
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** RPO-1: the checks against the other repositories the document's links name; absent when they name none. */
+  others: z.array(RepositoryLinkCheck).max(DESIGN_DOC_LIMITS.linksStored).optional(),
   /** When a check was last tried. */
   attemptedAt: Timestamp.nullable(),
   /** When the next check runs: one queued after a change (the end of its minute), by "Check again", or a retry. */

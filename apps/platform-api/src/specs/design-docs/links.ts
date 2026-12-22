@@ -17,9 +17,13 @@
  * - a path that climbs above the repository root (or a reference to an absolute or `~/` path) is `outside_repo`, and
  *   no repository call is ever made for it;
  * - a path that is another document's file is a `document` link (`ok`: the document is here), any other a `code` link
- *   (`unchecked` until SPC-09's link check reads the repository).
+ *   (`unchecked` until SPC-09's link check reads the repository);
+ * - RPO-1: a reference can name the repository its path is in, `#[[file:owner/name//src/a.ts#L10-L20]]`
+ *   (`@nexgile/spec-model/code-reference`). Its path starts at that repository's root and may carry a line anchor.
+ *   Every other link points into the document's own repository (link-repository.ts).
  */
 import { DESIGN_DOC_LIMITS, DESIGN_EXPORT_PATH_CHARS, type DocumentLinkKind, type DocumentLinkStatus } from '@nexgile/platform-client'
+import { linesOf, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseInline } from '@nexgile/spec-editor/inline'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
@@ -114,6 +118,8 @@ export function linksOfMarkdown(markdown: string, kind: SpecDocumentKind): Found
 export interface ResolvedLink {
   href: string
   kind: DocumentLinkKind
+  /** RPO-1: the repository the link names, as written; absent for a link into the document's own repository. */
+  repository?: string
   targetPath: string | null
   targetDocumentId: string | null
   lineFrom: number | null
@@ -146,21 +152,39 @@ function decode(path: string): string {
   }
 }
 
-const outside = (href: string): ResolvedLink => ({ href, kind: 'code', targetPath: null, targetDocumentId: null, lineFrom: null, lineTo: null, status: 'outside_repo' })
+const outside = (href: string, repository?: string): ResolvedLink => ({
+  href,
+  kind: 'code',
+  ...(repository === undefined ? {} : { repository }),
+  targetPath: null,
+  targetDocumentId: null,
+  lineFrom: null,
+  lineTo: null,
+  status: 'outside_repo',
+})
+
+/** RPO-1: the key of a file of a named repository in `resolveLink`'s `documents` (a host's names ignore letter case). */
+export const repositoryFileKey = (repository: string, path: string): string => `${repository.toLowerCase()}//${path}`
 
 /**
  * Resolves a link of the document whose file is `documentPath` (see the file comment); `documents` maps each file of
- * the project's documents to the document's id. Null for a link to nothing else (`#heading`, the repository root).
+ * the project's documents to the document's id: by its path for a link into the document's own repository, by
+ * `repositoryFileKey` for one that names a repository. Null for a link to nothing else (`#heading`, the repository
+ * root).
  */
 export function resolveLink(link: FoundLink, documentPath: string, documents: ReadonlyMap<string, string>): ResolvedLink | null {
   const { href } = link
   let segments: string[] | null
   let lineFrom: number | null = null
   let lineTo: number | null = null
+  let repository: string | undefined
   if (link.referencePath !== null) {
-    const p = link.referencePath
-    if (p.startsWith('/') || p.startsWith('~') || /^[A-Za-z]:[\\/]/.test(p) || p.includes('\\')) return outside(href)
+    const named = repositoryReferenceOf(link.referencePath)
+    repository = named?.repository
+    const p = named ? named.path : link.referencePath
+    if (p.startsWith('/') || p.startsWith('~') || /^[A-Za-z]:[\\/]/.test(p) || p.includes('\\')) return outside(href, repository)
     segments = normalize([], p.split('/'))
+    if (named) ({ lineFrom, lineTo } = named)
   } else {
     if (SCHEME.test(href) || href.startsWith('//')) return { href, kind: 'external', targetPath: null, targetDocumentId: null, lineFrom: null, lineTo: null, status: 'unchecked' }
     const hash = href.indexOf('#')
@@ -174,23 +198,18 @@ export function resolveLink(link: FoundLink, documentPath: string, documents: Re
     const base = path.startsWith('/') ? [] : documentPath.split('/').slice(0, -1)
     segments = normalize(base, path.split('/'))
     const lines = LINE_ANCHOR.exec(fragment)
-    if (lines) {
-      const a = Number(lines[1])
-      const b = lines[2] === undefined ? null : Number(lines[2])
-      if (a >= 1 && (b === null || b >= 1)) {
-        lineFrom = b === null ? a : Math.min(a, b)
-        lineTo = b === null ? null : Math.max(a, b)
-      }
-    }
+    const read = lines ? linesOf(lines[1]!, lines[2]) : null
+    if (read) ({ lineFrom, lineTo } = read)
   }
-  if (segments === null) return outside(href)
+  if (segments === null) return outside(href, repository)
   if (segments.length === 0) return null
   const targetPath = segments.join('/')
   if (targetPath.length > DESIGN_EXPORT_PATH_CHARS) return null
-  const documentId = documents.get(targetPath) ?? null
+  const documentId = documents.get(repository === undefined ? targetPath : repositoryFileKey(repository, targetPath)) ?? null
   return {
     href,
     kind: documentId ? 'document' : 'code',
+    ...(repository === undefined ? {} : { repository }),
     targetPath,
     targetDocumentId: documentId,
     lineFrom,
@@ -199,12 +218,27 @@ export function resolveLink(link: FoundLink, documentPath: string, documents: Re
   }
 }
 
-/** The paths the links point at in the repository (what the document map must answer for). */
+/** The paths the links point at in the document's own repository (what the document map must answer for). */
 export function candidatePaths(links: readonly FoundLink[], documentPath: string): string[] {
   const out = new Set<string>()
   for (const l of links) {
     const r = resolveLink(l, documentPath, new Map())
-    if (r?.targetPath) out.add(r.targetPath)
+    if (r?.targetPath && r.repository === undefined) out.add(r.targetPath)
   }
   return [...out]
+}
+
+/** RPO-1: the repositories the links name, each as first written, with the paths they point at there. */
+export function namedTargets(links: readonly FoundLink[]): Array<{ repository: string; paths: string[] }> {
+  const out = new Map<string, { repository: string; paths: string[] }>()
+  for (const l of links) {
+    if (l.referencePath === null) continue
+    const r = resolveLink(l, '', new Map())
+    if (!r || r.repository === undefined || r.targetPath === null) continue
+    const key = r.repository.toLowerCase()
+    const known = out.get(key)
+    if (!known) out.set(key, { repository: r.repository, paths: [r.targetPath] })
+    else if (!known.paths.includes(r.targetPath)) known.paths.push(r.targetPath)
+  }
+  return [...out.values()]
 }

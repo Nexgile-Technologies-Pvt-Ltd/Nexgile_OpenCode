@@ -506,11 +506,13 @@ GitLab repository, the GitHub App not configured, a suspended or removed install
 Read (SYNC-1.1). The documents of a `project` (key or id) whose code links point at the given `paths` (1 to 500
 repository paths from its root, such as those `get_push_changes` lists), or at folders the paths are in, from the links
 the documents hold now ([design documents](design-documents.md)): `src/api` covers `src/api/limits.ts` and
-`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only documents whose links
-point into that repository count: a system design document's own repository, else the project's first connected one.
+`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only links that point
+into that repository count: the repository a link names (`#[[file:owner/name//path]]`,
+[design documents](design-documents.md#links)), else a system design document's own or the project's first connected one.
 Only links to code count: not links to other documents, outside addresses or paths outside the repository; deleted
 documents and documents of a deleted spec do not count. Each document has `id`, `kind`, `title`, `spec` (null for a
-project document), `url` and its `links` that matched: the `target` path, `match` (`file`, or `folder` when given
+project document), `url` and its `links` that matched: the `target` path, the `repository` when
+the link names one (left out for a link into the document's own repository), `match` (`file`, or `folder` when given
 paths are inside it), `lines` (a line anchor), the `status` of the link's last check, the given `paths` it covers (at
 most 20) and `pathCount`. `unlinkedPaths` lists the given paths no listed document links; `truncated` says more than
 200 documents link them. Needs a role on the project, and lists only documents the person may read. It reads the
@@ -1151,6 +1153,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-1):** `list_linked_documents` gives each link that names a repository its `repository`, and with the
+  argument `repository` answers only the links into it, whichever repository is the document's own.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.

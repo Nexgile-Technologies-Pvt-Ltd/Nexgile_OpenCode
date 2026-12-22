@@ -1010,7 +1010,7 @@ const ListLinkedDocumentsInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef,
   repository: RepositoryRef.optional().describe(
-    "Only the documents whose code links point into this repository (its id or owner/name); without it, the links of every document of the project",
+    "Only the code links that point into this repository (its id or owner/name), and their documents; without it, the links of every document of the project",
   ),
   paths: z
     .array(RepoPath)
@@ -2126,6 +2126,8 @@ const ListLinkedDocumentsOutput = z.strictObject({
             z.strictObject({
               /** The repository path the link points at, from its root. */
               target: z.string().max(DESIGN_EXPORT_PATH_CHARS),
+              /** RPO-1: the repository the link names (`owner/name`); absent for a link into the document's own repository. */
+              repository: z.string().max(512).optional(),
               /** `file`: a given path is the target; `folder`: given paths are inside it; `link`: listed without paths (SYNC-1.2). */
               match: z.enum(['file', 'folder', 'link']),
               /** A line anchor of the link (`#L10-L20`). */
