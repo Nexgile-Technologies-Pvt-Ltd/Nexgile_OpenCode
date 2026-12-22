@@ -92,6 +92,10 @@ describe('adding a contract', () => {
       expect(await textOf(made.id)).toBe(text)
     }
     const list = await contractsOf(specId)
+    // a download has the contract's own file name and its bytes, also of a version
+    const windows = list.items.find((c) => c.name === 'windows.yaml')!
+    const file = await x.call(x.owner, 'GET', `/documents/${windows.id}/markdown?download=1`)
+    expect([file.headers.get('content-disposition'), file.text]).toEqual(['attachment; filename="windows.yaml"', texts['windows.yaml']])
     expect(list.items.map((c) => [c.name, c.format])).toEqual([
       ['emoji.json', 'openapi'],
       ['empty.yaml', null],

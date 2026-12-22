@@ -11,6 +11,8 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { approveContracts, missingReasons, reasonAsks, type ContractComparisonState, type Reasons } from '../contracts-model'
 import { ContractsToApprove } from '../ContractsToApprove'
 import { approvalProblem, historyOf, stepsOf } from '../model'
+import { draftOf, policyOfDraft } from '../policy-draft'
+import { PolicyFields } from '../PolicyFields'
 import { contractsReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -148,6 +150,17 @@ describe('the policy, the history and the refusals', () => {
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY }} />))).not.toContain(words)
     expect(policyChanges({ ...DEFAULT_APPROVAL_POLICY }, { ...DEFAULT_APPROVAL_POLICY, requireBreakingChangeReasons: true })).toEqual({ requireBreakingChangeReasons: true })
     expect(policyChanges({ ...DEFAULT_APPROVAL_POLICY }, { ...DEFAULT_APPROVAL_POLICY })).toEqual({})
+  })
+
+  test('the form keeps the rule, and shows it only where it can matter', () => {
+    const asks = { ...DEFAULT_APPROVAL_POLICY, requireBreakingChangeReasons: true }
+    expect(policyOfDraft(draftOf(asks))).toEqual(asks)
+    expect(policyOfDraft(draftOf({ ...DEFAULT_APPROVAL_POLICY }))).not.toHaveProperty('requireBreakingChangeReasons')
+    expect(policyChanges(asks, policyOfDraft({ ...draftOf(asks), requireBreakingChangeReasons: false }))).toEqual({ requireBreakingChangeReasons: false })
+    const fields = (contracts: boolean) => render(<PolicyFields draft={draftOf(asks)} onChange={() => undefined} candidates={[]} phases={['requirements', 'design', 'tasks']} short={[]} stepsAllowed peopleHint="" contracts={contracts} />)
+    expect(fields(true)).toContain('data-policy-block="breaking-changes"')
+    expect(textOf(fields(true))).toContain(en('specs.contracts.approval.policy'))
+    expect(fields(false)).not.toContain('breaking-changes')
   })
 
   test('an approval lists its contracts with the reasons and the changes each is for', () => {

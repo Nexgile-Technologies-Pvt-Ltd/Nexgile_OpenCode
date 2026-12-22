@@ -5,12 +5,12 @@
  * of the file are text, never markup.
  */
 import { describe, expect, test } from 'bun:test'
-import type { ContractComparisonResult } from '@nexgile/platform-client'
+import type { ContractComparisonResult, SpecContract } from '@nexgile/platform-client'
 import type { ContractOutline, ContractRouteDetails } from '@nexgile/spec-model/contracts/view'
 import { compareContracts } from '@nexgile/spec-model/contracts/compare'
 import { ASYNCAPI_PAIRS, OPENAPI_PAIRS } from '../../../../../../packages/spec-model/src/contracts/__tests__/pairs'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { Comparison, firstBase } from '../ContractChanges'
+import { Comparison, ContractChanges, firstBase } from '../ContractChanges'
 import { ContractReading, ContractRouteBody, ROUTES_SHOWN, type OutlineState } from '../ContractReading'
 import { runContractTask } from '../contract-tasks'
 import { changePlace, changeText } from '../model'
@@ -57,6 +57,7 @@ operations:
   onCreated: { action: send, channel: { $ref: "#/channels/created" } }
 `
 const PATH = 'orders/api/orders.yaml'
+const AT = '2026-12-22T10:00:00.000Z'
 const texts = (text: string) => ({ path: PATH, text, others: [] })
 const ready = (text: string): OutlineState => ({ status: 'ready', texts: texts(text), outline: (runContractTask({ task: 'outline', ...texts(text) }) as { outline: ContractOutline }).outline })
 const client: ContractClient = { run: async (task) => runContractTask(task) as never, dispose() {} }
@@ -136,6 +137,20 @@ describe('the comparison', () => {
     expect(html).toMatch(/data-contract-line="\d+"/)
     // without the text beside it (the approval), no line to go to
     expect(render(<Comparison result={result} />)).not.toContain('data-contract-line=')
+  })
+
+  test('the releases that hold the contract are offered as a base, and the outcome names the one compared with', () => {
+    const contract = { id: 'd', specId: 's', projectId: 'p', name: 'orders.yaml', format: 'openapi', revision: 4, sizeBytes: 1, lock: 'none', repository: null, approved: null, createdAt: AT, updatedAt: AT, releases: [{ id: 'r1', name: 'June <b>2</b>', at: AT }] } as unknown as SpecContract
+    const never = { call: () => new Promise(() => undefined) } as never
+    const html = render(<ContractChanges client={never} orgId="o" contract={contract} onShowLine={noop} onChooseFile={null} />)
+    expect(html).toContain(`<optgroup label="${en('specs.contracts.compare.releases')}">`)
+    expect(html).toContain('value="release:r1"')
+    expect(html).not.toContain('<b>2</b>')
+    expect(render(<ContractChanges client={never} orgId="o" contract={{ ...contract, releases: [] }} onShowLine={noop} onChooseFile={null} />)).not.toContain(en('specs.contracts.compare.releases'))
+    const base = { kind: 'release', versionId: 'v', versionKind: 'baseline', versionName: null, revision: 3, at: AT, release: { id: 'r1', name: 'June 2' }, repository: null } as const
+    const said = textOf(render(<Comparison result={comparison(API, API, { base })} />))
+    expect(said).toContain('Compared with the release "June 2", frozen on ')
+    expect(said).not.toContain('Compared with the version of')
   })
 
   test('the same text: nothing changed; a comparison that reached its limit says so', () => {
