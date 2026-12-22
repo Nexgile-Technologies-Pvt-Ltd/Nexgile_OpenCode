@@ -352,6 +352,12 @@ let piSession: AgentSession | null = null;
 // Forces Craft's system prompt onto piSession (see system-prompt-override.ts);
 // recreated together with the session.
 let piSessionPromptOverride: SystemPromptOverride | null = null;
+/**
+ * The session being made, which every message that needs one shares. Messages are handled
+ * concurrently: a new chat's set_auto_compaction and its first prompt each made a session, and
+ * the system prompt could be put on the one that did not answer.
+ */
+let sessionStarting: Promise<AgentSession> | null = null;
 // A stop must also cancel a manual compact still waiting for auto-compaction.
 let compactionEpoch = 0;
 /**
@@ -696,8 +702,28 @@ function getSessionSandbox(): SessionSandbox {
   return sessionSandbox;
 }
 
-async function ensureSession(): Promise<AgentSession> {
-  if (piSession) return piSession;
+function ensureSession(): Promise<AgentSession> {
+  if (piSession) return Promise.resolve(piSession);
+  if (!sessionStarting) {
+    const starting = createMainSession().finally(() => {
+      if (sessionStarting === starting) sessionStarting = null;
+    });
+    sessionStarting = starting;
+  }
+  return sessionStarting;
+}
+
+/**
+ * Wait for the session being made, so that a change meant for it is not lost. Callers check
+ * `sessionStarting` first: without one they go on in the same tick, in the messages' order.
+ */
+async function waitForSessionStart(): Promise<void> {
+  // A failed start is reported to the message that asked for the session
+  await sessionStarting?.catch(() => undefined);
+}
+
+/** Make the chat's session. Only ensureSession calls this. */
+async function createMainSession(): Promise<AgentSession> {
   if (!initConfig) throw new Error('Cannot create session: init not received');
 
   const cwd = resolvedCwd();
@@ -755,6 +781,8 @@ async function ensureSession(): Promise<AgentSession> {
     // The Coding Agent's to-do list (Claude has TodoWrite); every mode keeps it
     createUpdateTodoListTool(),
   ];
+  // Tools registered from here on are not in this session: they set the flag again
+  toolsChanged = false;
   const proxyTools = buildProxyTools();
   const disabled = new Set(disabledToolNames);
   const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
@@ -901,7 +929,6 @@ async function ensureSession(): Promise<AgentSession> {
   piSession = session;
   piSessionPromptOverride = systemPromptOverride;
 
-  toolsChanged = false;
   debugLog(`Created Pi session: ${session.sessionId} (${wrappedAll.length} tools)`);
 
   // Notify main process of session ID
@@ -1697,6 +1724,8 @@ function toPiAuth(piAuth: NonNullable<InitMessage['piAuth']>): NonNullable<InitM
 async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promise<void> {
   // A re-init invalidates every utility query created under the old credentials.
   ephemeralQueries.cancelAll(new EphemeralQueryCancelledError('Pi server reinitialized'));
+  // A session still being made has the old config: let it finish, so it is disposed below
+  if (sessionStarting) await waitForSessionStart();
 
   // Clean up any existing session from a previous init
   if (piSession) {
@@ -1768,6 +1797,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
 
   try {
     await pendingModelChange;
+    if (sessionStarting) await waitForSessionStart();
 
     // If proxy tools changed since last session creation, dispose and recreate.
     // This avoids calling _buildRuntime() for dynamic tool updates — instead
@@ -1857,9 +1887,9 @@ function handleRegisterTools(msg: Extract<InboundMessage, { type: 'register_tool
   disabledToolNames = nextDisabled;
   debugLog(`Registered ${msg.tools.length} proxy tools${changed ? '' : ' (unchanged)'}: ${msg.tools.map(t => t.name).join(', ')}`);
 
-  // If session exists, mark for recreation on next prompt.
+  // If session exists or is being made, mark for recreation on next prompt.
   // Don't dispose mid-generation — the flag is checked in handlePrompt().
-  if (piSession && changed) {
+  if ((piSession || sessionStarting) && changed) {
     toolsChanged = true;
     debugLog('Proxy tools changed — session will be recreated on next prompt');
   }
@@ -2070,6 +2100,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
     if (!initConfig) {
       throw new Error('Runtime config update received before init');
     }
+    if (sessionStarting) await waitForSessionStart();
 
     initConfig = {
       ...initConfig,
@@ -2135,6 +2166,7 @@ let pendingModelChange: Promise<void> = Promise.resolve();
 
 async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }>): Promise<void> {
   debugLog(`[set_model] Received: ${msg.model}`);
+  if (sessionStarting) await waitForSessionStart();
   if (!piSession || !piModelRegistry) {
     // No session yet (or it is being recreated): the next one is created with this model.
     if (initConfig) initConfig.model = msg.model;
@@ -2172,6 +2204,7 @@ async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }
 
 async function handleSetThinkingLevel(msg: Extract<InboundMessage, { type: 'set_thinking_level' }>): Promise<void> {
   debugLog(`[set_thinking_level] Received: ${msg.level}`);
+  if (sessionStarting) await waitForSessionStart();
 
   if (!piSession) {
     debugLog('[set_thinking_level] No active session, ignoring');

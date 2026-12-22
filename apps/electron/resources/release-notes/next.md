@@ -76,6 +76,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
 - Source control: the diff of a new file that is not in the last commit no longer shows that commit's message and changes as the file's earlier text (seen with Git 2.55, and with older Git for some names that hold `[`, `*` or `?`).
 - A message sent right after **Stop**, while the agent was waiting on a tool (such as handing the browser to you), gets its answer. Before, the chat could end with no reply.
+- A new chat on any provider other than Claude always starts with the app's own instructions. Its first message could go out without them, when the chat started its session twice at the same moment.
 - A chat's **Session files** list keeps its files while the chat is being saved, instead of emptying with "Failed to get session files".
 - Several scripts or agents writing a page's data at the same moment, when the page has no data yet, all get their writes in. One of them could fail with "database is locked".
 - Words written to a thread while it is being resolved wait until its old worktree is removed, so the reopened thread's agent starts.
