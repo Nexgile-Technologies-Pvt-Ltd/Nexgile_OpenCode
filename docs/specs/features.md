@@ -51,6 +51,9 @@ which lists the specs that change the feature, newest link first. Each one shows
 The tab reads the list again when something in the project changes, and every 15 seconds while an update is queued or
 running. Viewers and Commenters see the tab as everyone else does; it changes nothing.
 
+The **Rules** tab says which rules hold today, which will change and which are gone:
+[Live, planned or retired](#live-planned-or-retired).
+
 ## Everything connected to a feature
 
 A feature's page has a **Connected** tab beside Changes: one place for what is spread over other pages. It lists, in
@@ -132,6 +135,73 @@ still recorded, so the spec shows as finished with its date either way.
 | Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
 | The agent job could not start. | Anything else. | Update by hand. |
 
+## Live, planned or retired
+
+Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
+(table rows, code, quotes, pictures and lines of guidance in italics are not). While specs are in work, a
+feature document says what holds today, and some of its rules are about to change. A rule keeps today's words until the
+spec that changes it is finished and a person accepted the feature's update, and it says that it will change.
+
+### Which criterion changes which rule
+
+A spec's requirements document (a bugfix spec's bug analysis) has a **Rule changes** tab in its side bar. Under **Link a
+criterion to a rule**, Editors and above pick an acceptance criterion, a rule of a feature the spec changes, and what the
+criterion does to it:
+
+- **Changes it**: the same rule gets other words or another value;
+- **Replaces it**: another rule takes its place;
+- **Removes it**: nothing takes its place. A reason is needed.
+
+When the agent drafts or refines the requirements of a spec that names features, it reads their rules and proposes such
+links. They are listed as **Proposed by the agent** and count for nothing until someone presses **Accept**; **Dismiss**
+takes one away. A link stays with its criterion when the document is renumbered or reworded. When the criterion is
+deleted, the link says that it is no longer in the document, and it decides nothing once the spec is finished.
+
+Linking is optional. A project that links nothing sees no marks, and its features are updated as described
+[above](#when-a-spec-is-finished).
+
+### What a feature shows
+
+- In the text, a rule that an open spec changes has a mark at the end of its line, such as "Will change with Raise the
+  card limit". The mark is not part of the text: it is in no export, version or copy. Press it to see the
+  new wording in the Rules tab; **Show in the text** there goes back to the line.
+- The **Rules** tab lists every rule. A rule in the text says since when it is live and through which spec, when a spec
+  gave it its words. A rule that will change shows today's words, then each open spec with the wording of its criterion.
+  **Retired rules** are those that left the text with a finished spec, each with its date, its reason, that spec and
+  the rule in its place.
+- **Show** at the top filters the list: **All rules**, **What is live today** (the rules as they hold now, without
+  anything that is only planned), **Changing** and **Retired**.
+
+### Where a spec stands
+
+Nobody sets a state. It is worked out from the spec each time it is read:
+
+| State | When | What the features show |
+|---|---|---|
+| Planned | No work item of the spec has started. | The mark, and the new wording as planned |
+| In work | A work item is in progress, in review or done, and the spec is not finished. A spec that was finished and opened again is in work. | The mark, and the new wording as in work |
+| Finished | The spec is [finished](#when-a-spec-is-finished). | Until a person accepts the feature's update: "Changed by …, not updated here yet". After it: the new words, live since the day the spec was finished |
+| Canceled | Every work item of the spec is Canceled, or the spec was deleted. | Nothing: the rule is live as before. A restored spec has its marks back |
+
+- When people linked criteria to rules, the finished spec's update changes only those rules and adds the new ones: a line
+  of the two sections that nobody linked keeps its words, whatever the agent answered.
+- A rejected suggestion leaves today's words and the mark. Someone who writes the new words by hand later makes them live
+  just the same.
+- Two specs can change one rule. Both are shown; the first to finish gives the rule its words, and the other still
+  changes it.
+- Reopening a finished spec takes its dates back: its rules are in work again.
+- A line that someone deletes by hand is gone without a mark. When it comes back within 30 days (an undo, a restored
+  version), it is the same rule.
+
+### What agents are told
+
+The agent in the chat and coding agents get the state with the text. `read_spec_document` answers a feature document with
+`ruleStates`: the rules that will change, with today's words and the planned ones; and a document of a spec that is not
+finished says which of its criteria are only planned. `search_specs` marks a result of such a spec (`specState`), and a
+work item's brief lists the rules its spec changes. Asked for today's limit, an agent answers the one that holds today.
+
+The kill switch `specs.rule_states` turns all of this off; the links are kept.
+
 ## In a repository
 
 The repository export ([repository.md](repository.md)) writes each feature to `.nexgile/features/<name>.md`, the
@@ -212,10 +282,11 @@ reserved for 30 days.
 
 | | Owner, Admin | Editor | Commenter | Viewer |
 |---|---|---|---|---|
-| See the Features tab, a feature and its Changes and Connected tabs | yes | yes | yes | yes |
+| See the Features tab, a feature and its Changes, Connected and Rules tabs, and a spec's Rule changes | yes | yes | yes | yes |
 | Comment and suggest on a feature | yes | yes | yes | |
 | Edit a feature, accept its suggestions | yes | yes | | |
 | New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
+| Link a criterion to a rule, change or remove a link, accept or dismiss a proposed one | yes | yes | | |
 | Rename a feature; move it in the feature tree | yes | yes | | |
 | Delete a feature | yes | | | |
 
@@ -234,5 +305,8 @@ the project's features.
 | Levels of the feature tree | 5 |
 | Specs listed under a feature in the tree | 50 (with the whole number) |
 | Specs listed in a feature's Changes tab | 1,000 |
+| Rules read from a feature | 2,000 lines, 4,000 characters of each |
+| Criteria of one spec linked to rules | 200 |
+| Retired rules listed in the Rules tab | 500, newest first |
 | Rows of each group of the Connected tab | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
 | Items of each group in the Connected graph | 12 (then how many more) |

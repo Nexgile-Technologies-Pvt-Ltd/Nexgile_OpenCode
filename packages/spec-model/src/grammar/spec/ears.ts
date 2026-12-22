@@ -1,5 +1,7 @@
 import type { SpecCriterionKind } from "./schema.ts"
 import { plainText } from "./lines.ts"
+import { EARS_LANGUAGES, type SpecLanguage, type TranslatedLanguage } from "../../ears-languages.ts"
+import { readTranslatedEars, type EarsProblem } from "../../ears-translated.ts"
 
 /**
  * EARS checks for one criterion (Mavin et al., "Easy Approach to Requirements
@@ -15,10 +17,14 @@ import { plainText } from "./lines.ts"
  * Bugfix items follow Kiro's forms: Current `WHEN … THEN THE SYSTEM <wrong
  * behaviour>` (no SHALL: it describes the defect), Expected `… SHALL …`,
  * Unchanged `… SHALL CONTINUE TO …`.
+ *
+ * LNG-3: a German or French criterion is read by `ears-translated.ts`, which the other linter
+ * (`lintEarsRequirements`) uses too, and its findings have the same codes. There a comma is enough
+ * before the main clause, so EARS003 (IF without THEN) is English only.
  */
 
 export interface EarsFinding {
-	code: "EARS001" | "EARS002" | "EARS003" | "EARS004" | "EARS005" | "EARS006"
+	code: "EARS001" | "EARS002" | "EARS003" | "EARS004" | "EARS005" | "EARS006" | "EARS007"
 	message: string
 }
 
@@ -77,8 +83,61 @@ function wordsOf(text: string): Word[] {
 
 const CONDITIONS = new Set(["while", "when", "if"])
 
-/** EARS findings for one criterion's text. */
-export function lintEars(raw: string, kind: SpecCriterionKind): EarsFinding[] {
+/** What the reader found in a German or French criterion, with its code. */
+function translatedFinding(problem: EarsProblem, language: TranslatedLanguage): EarsFinding {
+	const { keywords, patterns } = EARS_LANGUAGES[language]
+	const shall = keywords.shall[0]!
+	const form = patterns.event.template
+	switch (problem.kind) {
+		case "no_shall":
+			return { code: "EARS001", message: `No ${shall}: write the requirement as ${form}.` }
+		case "negation":
+			return {
+				code: "EARS001",
+				message: `"${problem.word}" does not say what the system has to do: write ${shall} or ${keywords.shallNot}.`,
+			}
+		case "two_shalls":
+			return {
+				code: "EARS002",
+				message: `${problem.count} times ${shall} in one criterion: split it so each criterion states one response.`,
+			}
+		case "order":
+			return { code: "EARS004", message: `The form is ${form}, but ${problem.detail}.` }
+	}
+}
+
+function lintTranslatedEars(raw: string, kind: SpecCriterionKind, language: TranslatedLanguage): EarsFinding[] {
+	const findings: EarsFinding[] = []
+	const { keywords, checks } = EARS_LANGUAGES[language]
+	// a current behaviour describes the defect, so it has no SHALL
+	const reading = kind === "current" ? null : readTranslatedEars(raw, language)
+	if (reading?.problem) findings.push(translatedFinding(reading.problem, language))
+	const text = plainText(raw)
+	const vague = Object.values(checks.vague ?? {}).flatMap((words) => words.exec(text)?.[0] ?? [])
+	if (vague.length) {
+		findings.push({
+			code: "EARS005",
+			message: `Vague ${vague.length === 1 ? "term" : "terms"}: ${vague.join(", ")}. Say what can be measured or checked instead.`,
+		})
+	}
+	if (kind === "unchanged" && reading?.statement && !CONTINUES[language].test(text)) {
+		findings.push({
+			code: "EARS006",
+			message: `Unchanged behaviour should say ${keywords.continues}, so it reads as behaviour the fix must keep.`,
+		})
+	}
+	return findings
+}
+
+/** How a German or French criterion says that something goes on as it is. */
+const CONTINUES: Record<TranslatedLanguage, RegExp> = {
+	de: /(?<!\p{L})weiter(?:hin)?(?!\p{L})/iu,
+	fr: /(?<!\p{L})continu(?:er|e)(?!\p{L})/iu,
+}
+
+/** EARS findings for one criterion's text, in the language it is written in. */
+export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLanguage = "en"): EarsFinding[] {
+	if (language !== "en") return lintTranslatedEars(raw, kind, language)
 	const findings: EarsFinding[] = []
 	const text = plainText(raw)
 	const words = wordsOf(text)

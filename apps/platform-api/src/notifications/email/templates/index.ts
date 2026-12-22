@@ -294,6 +294,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
+  'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -303,6 +305,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
   'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
   'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
+  'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
+  'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
+  'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -366,6 +371,24 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
   }
 }
 
+/** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
+export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** SCP-8: a business case that came back on its date, or whose value to look at after the release. Never a word of the case. */
+function themeCaseEmail(kind: 'returned' | 'value_check', data: NotificationPayload<'specs.theme_case.returned'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey }
+  const subject: Msg = { key: `${P}.specs.theme_case.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_case.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.theme_case.action` }, href: `${feedbackThemePath(ctx, data)}#case` },
+    reason: reason(ctx),
+  }
+}
+
 /** The page of a test case (TST-1): `/o/:orgSlug/specs/:projectKey/tests/cases/:number`. */
 export function testCasePath(ctx: RenderContext, data: { projectKey: string; caseKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/cases/${enc(data.caseKey.replace(/^TC-/, ''))}`
@@ -421,6 +444,21 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
   }
 }
 
+
+/** DSI-2: the rule's number, the project's key and the last day; the reason and the rule's words are on the page. */
+function standardExceptionEmail(kind: 'exception_requested' | 'exception_approved' | 'exception_rejected' | 'exception_ending', data: NotificationPayload<'specs.standards.exception_requested'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, ruleNumber: data.ruleNumber, until: data.until }
+  const subject: Msg = { key: `${P}.specs.standards.${kind}.subject`, params }
+  // the rule's owner decides on the organisation's page: they may have no role on the project
+  const page = kind === 'exception_requested' ? `${orgPath(ctx)}/specs/standards` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/standards`
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.standards.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.standards.action` }, href: page },
+    reason: reason(ctx),
+  }
+}
 
 /** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
 function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {

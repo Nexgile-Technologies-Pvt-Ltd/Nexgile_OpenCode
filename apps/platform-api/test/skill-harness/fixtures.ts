@@ -236,6 +236,13 @@ export interface FixtureFeedbackItem {
   quote: string | null
 }
 
+/** RPO-1: another repository connected to a project: its files as the fake GitHub serves its folder. */
+export interface FixtureRepository {
+  id: string
+  fullName: string
+  files: string[]
+}
+
 export interface SkillFixture {
   /** The folder's name (`brownfield-hello`). */
   folder: string
@@ -274,6 +281,8 @@ export interface SkillFixture {
   pushes: FixturePush[]
   /** SYNC-3: the versions of the system design documents that have an earlier text (`versions/`), oldest first. */
   versions: FixtureVersion[]
+  /** RPO-1: the repositories connected after `repository`; none in a fixture as loaded (`withRepositories`). */
+  otherRepositories?: FixtureRepository[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
   repositoryOverlay: Record<string, string>
   /** FB-3: the feedback themes and items (`feedback/feedback.json`). */
@@ -617,6 +626,21 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     themes,
     feedback,
   }
+}
+
+/** RPO-1: `fixture` with more repositories connected after its own, each a folder of `infra/dev/fixtures/`. */
+export function withRepositories(fixture: SkillFixture, folders: readonly string[]): SkillFixture {
+  const others = folders.map((f) => ({ id: fixtureId(fixture.folder, 'repository', f), fullName: `${FIXTURE_REPOSITORY_OWNER}/${f}`, files: filesOf(join(SKILL_FIXTURES_DIR, '..', f)) }))
+  const empty = others.find((r) => r.files.length === 0)
+  if (empty) throw new Error(`${empty.fullName}: no such fixture repository`)
+  return { ...fixture, otherRepositories: [...(fixture.otherRepositories ?? []), ...others] }
+}
+
+/** The files a run's links may point at: the first repository's by their path, and every one's behind its name (RPO-1). */
+export function linkableFilesOf(fixture: SkillFixture): string[] {
+  const others = fixture.otherRepositories ?? []
+  if (others.length === 0) return fixture.repositoryFiles
+  return [...fixture.repositoryFiles, ...fixture.repositoryFiles.map((f) => `${fixture.repository}//${f}`), ...others.flatMap((r) => r.files.map((f) => `${r.fullName}//${f}`))]
 }
 
 /** The files under `root` as a repository holds them: paths from the root with `/`, a `.fixture` suffix dropped, sorted. */

@@ -4,7 +4,8 @@
  * object's `owner_ref` is `knowledge_file:<fileId>`.
  *
  * - `canRead`: `knowledge.read` on the file (its project's or the organisation's rule, src/knowledge/authz.ts), on
- *   the route's own transaction; anyone else gets PLT-17's 404.
+ *   the route's own transaction; anyone else gets PLT-17's 404. DSI-6: nobody reads a version that waits for a
+ *   decision about its personal data, or one that nobody looked at yet.
  * - `onReady` (in `storage.verify`'s transaction that makes the object `ready`): when the object is the file's
  *   current version and the file is `uploading`, the file becomes `processing` and `knowledge.ingest` is enqueued.
  *   An older version that becomes ready late changes nothing (it stays downloadable).
@@ -19,16 +20,11 @@ import type { ObjectClassSpec, ObjectRow } from '../modules/storage/classes.ts'
 import { KNOWLEDGE_FILE_RESOURCE, knowledgeResolvers } from './authz.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from './config.ts'
 import { KNOWLEDGE_CONTENT_TYPES } from './limits.ts'
+import { fileIdOfOwnerRef } from './object-ref.ts'
+import { versionIsOpen } from './personal-data/store.ts'
 import { enqueueIngest } from './queue.ts'
 
-const OWNER_REF = /^knowledge_file:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
-
-export const ownerRefOf = (fileId: string) => `knowledge_file:${fileId}`
-
-/** The file id of a `knowledge_file:<id>` owner reference, or null. */
-export function fileIdOfOwnerRef(ownerRef: string | null | undefined): string | null {
-  return OWNER_REF.exec(ownerRef ?? '')?.[1] ?? null
-}
+export { fileIdOfOwnerRef, ownerRefOf } from './object-ref.ts'
 
 const FILE_RESOLVER = knowledgeResolvers().find((r) => r.type === KNOWLEDGE_FILE_RESOURCE)!
 
@@ -38,7 +34,12 @@ export async function canReadKnowledgeObject(ctx: Pick<RequestContext, 'principa
   const tx = ctx.org?.tx
   if (!fileId || !tx || !object.orgId || object.orgId !== tx.orgId) return false
   const actions = await FILE_RESOLVER.resolve(tx, ctx.principal, { type: KNOWLEDGE_FILE_RESOURCE, id: fileId, orgId: tx.orgId })
-  return actions?.has('knowledge.read') ?? false
+  if (!actions?.has('knowledge.read')) return false
+  const [v] = await tx.named('knowledge.object_open')<{ state: string | null; version: number; currentVersion: number; fileStatus: string; contentType: string }>`
+    select v.personal_data as state, v.version, v.content_type as "contentType", f.current_version as "currentVersion", f.status as "fileStatus"
+    from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
+    where v.object_id = ${object.id} and v.org_id = ${tx.orgId}`
+  return v !== undefined && versionIsOpen(tx.orgId, v)
 }
 
 interface VersionState {
@@ -65,7 +66,8 @@ export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): P
   await tx.named('knowledge.processing')`
     update knowledge_files set status = 'processing', failed_reason = null, refused_reason = null, updated_at = now()
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
-  await enqueueIngest(tx, { orgId: object.orgId!, fileId: v.fileId, version: v.version })
+  // the object's id: a version that was not stored after all (DSI-6) gives its number to the next upload
+  await enqueueIngest(tx, { orgId: object.orgId!, fileId: v.fileId, version: v.version, suffix: object.id })
 }
 
 /** `onRejected`: the current version's upload was refused by PLT-17's checks. */

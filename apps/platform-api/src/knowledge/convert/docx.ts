@@ -9,22 +9,28 @@
  * - **Open tracked changes** keep both texts, marked (`docx-changes.ts`), counted in `open_changes`.
  * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
  * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
+ * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
+ * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
- * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. Pictures are not unpacked; a picture's
- * description stays in the text.
+ * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. A picture's description stays in the text,
+ * with a mark that says that nobody read the picture itself (`docx-pictures.ts`).
  */
 import { strToU8, zipSync } from 'fflate'
 import mammoth from 'mammoth'
 import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
+import { readArrows } from './docx-drawings.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
+import { renameSkipped, showSkipped } from './docx-skipped.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
-import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { markPictures } from './docx-pictures.ts'
+import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
+import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { Pictures, type Converted } from './pictures.ts'
 import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
-import { attribute, child, children, descendants, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
+import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
 const struckHere = (properties: XmlElement | null): boolean | null => {
   const [one, two] = [onOff(child(properties, 'strike')), onOff(child(properties, 'dstrike'))]
@@ -102,11 +108,6 @@ function dropDeadLinks(document: XmlDocument, related: readonly Relationship[]):
   }
 }
 
-/** Word writes a drawing twice, for newer and older readers; mammoth reads the older one (`mc:Fallback`), so the other goes. */
-function dropNewerCopies(document: XmlDocument): void {
-  for (const el of descendants(document)) if (el.localName === 'AlternateContent' && child(el, 'Fallback')) for (const choice of children(el)) if (choice.localName === 'Choice') remove(choice)
-}
-
 class WordFile {
   readonly #related: Relationship[]
   readonly main: string
@@ -130,14 +131,24 @@ class WordFile {
 }
 
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
-export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string; notes: KnowledgeReadingNote[] }> {
+export async function convertDocx(bytes: Uint8Array): Promise<Converted> {
   const file = new WordFile(openPackage(bytes))
   const styles = strikingStyles(file.readKind('styles'))
-  const comments = new Comments(file.readKind('comments'), file.readKind('commentsExtended'))
+  /** What stands beside the file's own text: its comments, and what the arrows of its drawings say. */
+  const beside: string[] = []
+  const pictures = new Pictures()
+  const comments = new Comments(file.readKind('comments'), file.readKind('commentsExtended'), beside)
   const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
   const prepare = (path: string): XmlDocument => {
     const document = file.read(path)
-    dropNewerCopies(document)
+    const arrows = readArrows(document)
+    showSkipped(document)
+    for (const { paragraph, text } of arrows) {
+      // the words of the boxes follow their paragraph, the arrows follow them
+      const last = allOf(paragraph, 'txbxContent').at(-1)
+      const place = (last && allOf(last, 'p').at(-1)) ?? paragraph
+      place.appendChild(textRun(paragraph, commentMark(beside.push(text) - 1)))
+    }
     const { changes, gone } = markChanges(document)
     found.open_changes += changes
     found.struck_text += markStruck(document, styles, gone)
@@ -158,7 +169,9 @@ export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string
 
   for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
     const document = prepare(path)
+    markPictures(document, { pictures, related: file.related(path), part: (name, max) => readPart(bytes, name, max), beside: (text) => commentMark(beside.push(text) - 1) })
     dropDeadLinks(document, file.related(path))
+    renameSkipped(document)
     fillSkippedColumns(document)
     comments.mark(document)
     file.parts[path] = strToU8(writeXml(document))
@@ -168,9 +181,8 @@ export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string
     { includeEmbeddedStyleMap: false, externalFileAccess: false, convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
   )
   const markdown = [...top, htmlToMarkdown(html), ...comments.rest()].filter((part) => part !== '').join('\n\n')
-  found.comments = comments.texts.length
-  return {
-    markdown: renderMarks(markdown, comments.texts),
-    notes: Object.entries(found).flatMap(([code, count]) => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : [])),
-  }
+  found.comments = comments.count
+  const placed = pictures.place(renderMarks(markdown, beside))
+  const notes = Object.entries(found).flatMap(([code, count]): KnowledgeReadingNote[] => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : []))
+  return { ...placed, notes: [...notes, ...placed.notes] }
 }

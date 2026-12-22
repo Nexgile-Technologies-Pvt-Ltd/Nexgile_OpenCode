@@ -45,6 +45,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.phase.step_reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.step_reminder.title' },
   { type: 'specs.phase.sent_back', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.sent_back.title' },
   { type: 'specs.phase.approval_outdated', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.approval_outdated.title' },
+  { type: 'specs.theme_case.returned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.returned.title' },
+  { type: 'specs.theme_case.value_check', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.value_check.title' },
   { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },
   { type: 'specs.work_item.unassigned', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.unassigned.title' },
   { type: 'specs.work_item.blocked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.blocked.title' },
@@ -54,6 +56,9 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.test_bug.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_bug.assigned.title' },
   { type: 'specs.security_finding.reported', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.security_finding.reported.title' },
   { type: 'specs.security_finding.shared', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.security_finding.shared.title' },
+  { type: 'specs.standards.exception_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_requested.title' },
+  { type: 'specs.standards.exception_decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_decided.title' },
+  { type: 'specs.standards.exception_ending', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_ending.title' },
   { type: 'automations.run_as_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.run_as_requested.title' },
   { type: 'automations.paused', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.paused.title' },
 ]

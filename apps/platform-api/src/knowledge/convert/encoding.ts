@@ -20,6 +20,12 @@ export interface DecodedText {
   guessed: string | null
 }
 
+/** What writing the text back into its file needs (DSI-6). */
+export interface EncodedText extends DecodedText {
+  /** The encoding it was read in, as `TextDecoder` takes it. */
+  encoding: string
+}
+
 /** Bytes that chardet gets to see; it reads a longer file no better, only slower. */
 const SAMPLE_BYTES = 262_144
 
@@ -60,7 +66,7 @@ function mostlyUtf8(bytes: Uint8Array): string | null {
 }
 
 /** UTF-16 without a byte order mark: in text with any Latin letter, digit or line end, every second byte is often 0. */
-function utf16(bytes: Uint8Array): DecodedText | null {
+function utf16(bytes: Uint8Array): EncodedText | null {
   const zeros = [0, 0]
   const sample = bytes.subarray(0, 65_536)
   sample.forEach((byte, i) => byte === 0 && zeros[i % 2]!++)
@@ -68,7 +74,7 @@ function utf16(bytes: Uint8Array): DecodedText | null {
   if (high + low < 2 || Math.min(high, low) * 20 > Math.max(high, low)) return null
   const encoding = high > low ? 'utf-16be' : 'utf-16le'
   const text = strictly(bytes.subarray(0, bytes.length - (bytes.length % 2)), encoding)
-  return text === null ? null : { text, guessed: encoding.toUpperCase() }
+  return text === null ? null : { text, guessed: encoding.toUpperCase(), encoding }
 }
 
 /** The encodings a guess can end in, by chardet's names, with the name a person knows. */
@@ -167,7 +173,7 @@ function centralEuropean(bytes: Uint8Array, name: string, language: string | und
   return name
 }
 
-function guess(file: Uint8Array): DecodedText {
+function guess(file: Uint8Array): EncodedText {
   // of a long file the part from the first letter that is not plain Latin
   const first = file.length > SAMPLE_BYTES ? file.findIndex((b) => b >= 0x80) : 0
   const bytes = file.subarray(first, first + SAMPLE_BYTES)
@@ -182,9 +188,9 @@ function guess(file: Uint8Array): DecodedText {
   }
   for (const name of names) {
     const text = strictly(file, name)
-    if (text !== null && (!EAST_ASIAN.has(name) || hasOwnWords(text.slice(0, SAMPLE_BYTES * 2), 0.5))) return { text, guessed: name }
+    if (text !== null && (!EAST_ASIAN.has(name) || hasOwnWords(text.slice(0, SAMPLE_BYTES * 2), 0.5))) return { text, guessed: name, encoding: name }
   }
-  return { text: new TextDecoder('windows-1252').decode(file), guessed: 'Windows-1252' }
+  return { text: new TextDecoder('windows-1252').decode(file), guessed: 'Windows-1252', encoding: 'windows-1252' }
 }
 
 /** The encoding a web page names in its first bytes, which are read as Latin letters for that. */
@@ -201,31 +207,39 @@ function declaredEncoding(bytes: Uint8Array): string | null {
 /** Whether many characters are control characters, which text has none of but tabs, line ends and a few separators. */
 const isBinary = (text: string): boolean => countOf(text, (code) => code < 0x09 || code === 0x0b || (code > 0x0d && code < 0x1b) || code === 0x7f) > Math.max(3, text.length / 50)
 
-function decoded(bytes: Uint8Array, isPage: boolean): DecodedText {
+function decoded(bytes: Uint8Array, isPage: boolean): EncodedText {
   const mark = [
     { encoding: 'utf-8', bytes: [0xef, 0xbb, 0xbf] },
     { encoding: 'utf-16le', bytes: [0xff, 0xfe] },
     { encoding: 'utf-16be', bytes: [0xfe, 0xff] },
   ].find((m) => m.bytes.every((b, i) => bytes[i] === b))
-  if (mark) return { text: new TextDecoder(mark.encoding as Encoding).decode(bytes), guessed: null }
+  if (mark) return { text: new TextDecoder(mark.encoding as Encoding).decode(bytes), guessed: null, encoding: mark.encoding }
 
   const declared = isPage ? declaredEncoding(bytes) : null
   const inJis = declared === 'iso-2022-jp' ? strictly(bytes, declared) : null
-  if (inJis !== null) return { text: inJis, guessed: null }
+  if (inJis !== null) return { text: inJis, guessed: null, encoding: declared! }
   const text = utf8(bytes)
   const wide = text === null || text.includes('\0') ? utf16(bytes) : null
   if (wide) return wide
-  if (text !== null) return { text, guessed: null }
+  if (text !== null) return { text, guessed: null, encoding: 'utf-8' }
   const page = declared && declared !== 'utf-8' ? strictly(bytes, declared) : null
-  if (page !== null) return { text: page, guessed: null }
+  if (page !== null) return { text: page, guessed: null, encoding: declared! }
   const almost = mostlyUtf8(bytes)
-  return almost === null ? guess(bytes) : { text: almost, guessed: 'UTF-8' }
+  return almost === null ? guess(bytes) : { text: almost, guessed: 'UTF-8', encoding: 'utf-8' }
 }
 
+/** The file's text with its encoding, its line ends as they are. `isPage`: a web page, which may name its encoding. */
+export function decodeEncoded(bytes: Uint8Array, { isPage = false }: { isPage?: boolean } = {}): EncodedText {
+  const read = decoded(bytes, isPage)
+  if (isBinary(read.text)) throw new Error('the file is not text')
+  return read
+}
+
+/** Old Macs end a line with a carriage return alone. */
+export const withLineFeeds = (text: string): string => (text.includes('\n') ? text : text.replaceAll('\r', '\n'))
+
 /** The file's text. `isPage`: a web page, which may name its encoding. */
-export function decodeText(bytes: Uint8Array, { isPage = false }: { isPage?: boolean } = {}): DecodedText {
-  const { text, guessed } = decoded(bytes, isPage)
-  if (isBinary(text)) throw new Error('the file is not text')
-  // old Macs end a line with a carriage return alone
-  return { text: text.includes('\n') ? text : text.replaceAll('\r', '\n'), guessed }
+export function decodeText(bytes: Uint8Array, options: { isPage?: boolean } = {}): DecodedText {
+  const { text, guessed } = decodeEncoded(bytes, options)
+  return { text: withLineFeeds(text), guessed }
 }

@@ -47,7 +47,7 @@ once so that they are not reviewed again.
 
 | Service | Image | Licence |
 |---|---|---|
-| PostgreSQL 16 | `postgres:16` | PostgreSQL License |
+| PostgreSQL 16 with pgvector | `pgvector/pgvector` (the official `postgres:16-trixie` with the extension) | PostgreSQL License, both |
 | S3-compatible object storage | SeaweedFS 4.55 (`chrislusf/seaweedfs`) | Apache-2.0, per its repository's `LICENSE` (`docs/cloud/local-stack.md`) |
 | Mail catcher | Mailpit v1.34.0 (`axllent/mailpit`) | MIT, per the `LICENSE` of https://github.com/axllent/mailpit |
 | Telemetry backend | `grafana/otel-lgtm` 0.41.2 | Apache-2.0 for the image's own repository; it bundles Grafana, Loki and Tempo (AGPL-3.0) with Prometheus and the OpenTelemetry Collector (Apache-2.0). Local only: if a self-hosted AGPL component is ever run for customers, ask counsel first. |

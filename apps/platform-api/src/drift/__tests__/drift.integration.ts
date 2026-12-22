@@ -46,6 +46,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { COMMENT_MARKER } from '../summary.ts'
 import { DRIFT_FINISHED_SUBSCRIBER } from '../drift-check-kind.ts'
+import { sharedTrees } from '../../specs/design-docs/link-check.ts'
 import { driftEnv, type DriftEnv } from '../env.ts'
 import { CHECK_NAME, GITHUB_WRITE_JOB } from '../github-writes.ts'
 import { registerDriftJobs, startDrift } from '../index.ts'
@@ -1071,6 +1072,42 @@ describe('the agent job and its verdict (M2)', () => {
       expect(log.lines.some((l) => l.includes('"event":"drift.uncovered_unread"') && !l.includes('src/'))).toBe(true)
     } finally {
       await w.t.admin`delete from spec_document_links where id = ${link}`
+    }
+  })
+
+  test("CIX-5: a library the pull request copies in, generated files and a folder the project left out are not listed; a shop's own vendor folder is", async () => {
+    const [k1, k2] = lockout.keys as [string, string]
+    answer({ [k1]: 'matches', [k2]: 'matches' })
+    await w.t.admin`update spec_project_repositories set code_folders = '[{"folder":"legacy","choice":"leave_out"}]' where org_id = ${A} and project_id = ${project.nex}`
+    try {
+      const files = {
+        'vendor/modules.txt': '# x\n',
+        ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`vendor/lib/f${i}.go`, 'package lib\n'])),
+        'dist/app.js': 'a\n',
+        'src/orders.pb.go': 'package orders\n',
+        'legacy/old.ts': 'export {}\n',
+        'src/vendor/own.ts': 'export {}\n',
+      }
+      const n = await open(REPO.alpha, `${k1} ${k2} A copied library`, { head: 'cix5-vendor' })
+      await dev(REPO.alpha, `/${n}/push`, { files })
+      await deliver()
+      await agentRuns()
+      expect((await agentJob((await rowsOf(REPO.alpha, n)).at(-1)!.jobId!)).result.verdict.uncovered).toEqual({ paths: ['src/vendor/own.ts'], total: 1, truncated: false })
+
+      // the default branch cannot be read: the changed files themselves still show the copied library
+      sharedTrees.clear()
+      const off = gh.fault({ method: 'GET', path: new RegExp(`/repos/${REPO.alpha}/(branches|git/trees)/`), status: 502, body: { message: 'Bad gateway' } })
+      try {
+        await dev(REPO.alpha, `/${n}/push`, { files: { 'src/vendor/more.ts': 'export {}\n' } })
+        await deliver()
+        await agentRuns()
+      } finally {
+        off()
+      }
+      expect((await agentJob((await rowsOf(REPO.alpha, n)).at(-1)!.jobId!)).result.verdict.uncovered).toEqual({ paths: ['src/vendor/more.ts', 'src/vendor/own.ts'], total: 2, truncated: false })
+      expect(log.lines.some((l) => l.includes('"event":"drift.branch_unread"') && !l.includes('vendor'))).toBe(true)
+    } finally {
+      await w.t.admin`update spec_project_repositories set code_folders = '[]' where org_id = ${A} and project_id = ${project.nex}`
     }
   })
 

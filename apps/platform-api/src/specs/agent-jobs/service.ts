@@ -77,10 +77,10 @@ export interface AgentJobsEnv {
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
    * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
-   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`.
+   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources` and IMP-3 `specs.rule_states`.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -251,6 +251,11 @@ export interface AgentJobBuildContext {
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
    */
   terms?: (about: { specId?: string | null; texts: readonly string[] }) => Promise<Term[]>
+  /**
+   * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
+   * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.
+   */
+  ruleStates?: { at: Date } | null
 }
 
 /**

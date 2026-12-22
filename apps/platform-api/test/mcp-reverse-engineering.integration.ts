@@ -244,7 +244,7 @@ describe('get_code_index_status', () => {
     await keep(ws, web.id, ready(1, COMMIT, { leftOut }), { commit: COMMIT })
     const counted = await statusOf(f.people.viewer, indexed.key)
     expect(counted.structuredContent.repositories[1]).toMatchObject({ state: 'ready', leftOut })
-    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools, keys and ignore files), 12 over the 20,000 files it takes.`)
+    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools and keys), 12 over the 20,000 files it takes.`)
 
     await keep(ws, web.id, ready(1, COMMIT, { truncated: true }), { commit: COMMIT, pendingCommit: OLD_COMMIT, pendingPushes: 2 })
     const all = await statusOf(f.people.commenter, indexed.key)

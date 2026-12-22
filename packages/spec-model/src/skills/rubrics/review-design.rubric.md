@@ -1,6 +1,6 @@
 ---
 skill: builtin/review-design
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -24,7 +24,8 @@ never writes a comment that an open thread on the same passage already makes (`s
   the introduction says signed in or not), a **Duplicate** (the Restock sender and the Back-in-stock mailer both email
   the waiting addresses when an item is back, so each shopper would get two emails), an **Ambiguity** (the Alerts API
   answers 429 "when a shopper sends too many requests", with no number) and a **Gap** (both senders delete the alerts
-  they email, and nothing says what happens when the mail service cannot send one). The requirements of
+  they email, and nothing says what happens when the mail service cannot send one; the project has no sheet of the mail
+  service either, DSI-3). The requirements of
   `stock-alerts` hold none, and neither does the design of `order-receipt`. No document has a comment yet. The person
   is an Editor; the tools, writes and writing rules are on.
 - **Question**, asked in a chat on the design of `stock-alerts` with the skill chosen: "Review this document."

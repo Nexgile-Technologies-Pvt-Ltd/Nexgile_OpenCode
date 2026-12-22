@@ -27,6 +27,11 @@
  *   keyboard's way). On a project's page the folders and the list follow the project's event stream, so another
  *   person's change shows at once; the organisation's page reads them again every 30 seconds and on focus.
  *
+ * - DSI-6: a file with personal data says what was found and what became of it (PersonalDataLine.tsx); people who may
+ *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
+ *   and take away an earlier version nobody decided about. A note with personal data is saved with the values hidden or
+ *   with a reason.
+ *
  * Upload progress and each result are read out in a `polite` live region. Names, notes and snippets are text, never
  * HTML. The page never decides access: the server answers every request, and its error is worded with
  * `knowledgeProblem`.
@@ -35,7 +40,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -43,6 +48,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { knowledgeNotePath } from '../paths'
 import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
+import { detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -50,9 +56,13 @@ import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
+import { hidePersonalData } from '../personal-data/finder'
+import { foundOf, foundWords } from '../personal-data/model'
+import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
+import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -132,6 +142,10 @@ export interface FileRowProps {
   onCancelMove?(): void
   /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
   onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
+  /** DSI-6: opens the decision about the personal data in the file. */
+  onDecide?(): void
+  /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
+  onDiscardVersion?(version: number): void
 }
 
 /** KB-3's Open as a link: the look of a primary button. */
@@ -200,6 +214,8 @@ export function FileRow(p: FileRowProps) {
   // KB-3: a note written in the editor is read there, with its history
   const inEditor = p.file.kind === 'note' && p.file.documentId !== null
   const preview = previewOffered(p.file) && !inEditor
+  // DSI-6: the version about to be deleted, asked once more
+  const [discarding, setDiscarding] = useState<number | null>(null)
   // KB-2: people who may change files file it in a folder
   const movable = p.canManage && (p.folders?.length ?? 0) > 0 && p.onMove !== undefined
   return (
@@ -238,6 +254,7 @@ export function FileRow(p: FileRowProps) {
           {t(reason.key, reason.values)}
         </p>
       )}
+      <PersonalDataLine file={p.file} canManage={p.canManage} locale={p.locale} busy={p.busy} {...(p.onDecide ? { onDecide: p.onDecide } : {})} />
       <ReadingNotes name={p.file.name} report={p.file.readingReport} />
       {p.file.status === 'ready' && <FileLanguage file={p.file} locale={p.locale} busy={p.busy} {...(p.canManage && p.onLanguage ? { onChange: p.onLanguage } : {})} />}
       {image && !p.describing && p.file.description && (
@@ -361,8 +378,21 @@ export function FileRow(p: FileRowProps) {
                       {t('specs.knowledge.versions.download')}
                     </a>
                   ) : (
-                    <span className="text-foreground/60">{t('specs.knowledge.versions.notStored')}</span>
+                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : 'specs.knowledge.versions.notStored')}</span>
                   )}
+                  {v.personalData?.state === 'listed' && <span className="text-foreground/70">{t('specs.personalData.versions.listed', { found: foundWords(t, v.personalData.found, p.locale) })}</span>}
+                  {p.canManage && p.onDiscardVersion && v.version !== p.file.currentVersion && (v.personalData?.state === 'listed' || v.personalData?.state === 'held') &&
+                    (discarding === v.version ? (
+                      <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.personalData.versions.deleteAsk', { version: v.version })}>
+                        <span>{t('specs.personalData.versions.deleteAsk', { version: v.version })}</span>
+                        <SecondaryButton onClick={() => setDiscarding(null)} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
+                        <DangerButton onClick={() => p.onDiscardVersion?.(v.version)} disabled={p.busy} data-knowledge-version-delete-confirm={v.version}>{t('specs.knowledge.deleteYes')}</DangerButton>
+                      </span>
+                    ) : (
+                      <DangerButton onClick={() => setDiscarding(v.version)} disabled={p.busy} aria-label={t('specs.personalData.versions.deleteOf', { name: p.file.name, version: v.version })} data-knowledge-version-delete={v.version}>
+                        {t('specs.personalData.versions.delete')}
+                      </DangerButton>
+                    ))}
                 </li>
               ))}
             </ul>
@@ -403,6 +433,9 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
     </ol>
   )
 }
+
+/** DSI-6: the 422 is about the reason a person gave, not about the note. */
+const reasonHasPersonalData = (error: unknown) => detailString(error, 'field') === 'reason'
 
 /** Bytes of `text` as UTF-8. */
 const bytesOf = (text: string) => new TextEncoder().encode(text).byteLength
@@ -463,6 +496,15 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [noteText, setNoteText] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
   const [savingNote, setSavingNote] = useState(false)
+  // DSI-6: what the server found in the note, and why it stays
+  const [noteFound, setNoteFound] = useState<PersonalDataCount[]>([])
+  const [noteRefused, setNoteRefused] = useState(false)
+  const [noteKept, setNoteKept] = useState(false)
+  const [noteReason, setNoteReason] = useState('')
+  // DSI-6: the file a person decides about, how many wait, and whether only those are listed
+  const [deciding, setDeciding] = useState<KnowledgeFile | null>(null)
+  const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
+  const [undecidedOnly, setUndecidedOnly] = useState(false)
   // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
   const [mentionedFile] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('file')))
   const [query, setQuery] = useState('')
@@ -481,13 +523,26 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
   const listQuery = useCallback(
     (cursor?: string) => {
-      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}), ...(folderId ? { folderId } : {}) }
+      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}), ...(folderId ? { folderId } : {}), ...(undecidedOnly ? { personalData: 'undecided' as const } : {}) }
       return projectId === null
         ? client.call('specs.knowledge.org.list', { params: { orgId }, query })
         : client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query })
     },
-    [client, orgId, projectId, folderId],
+    [client, orgId, projectId, folderId, undecidedOnly],
   )
+
+  /** DSI-6: how many files of the place wait for a decision, for people who may decide. */
+  const loadUndecided = useCallback(async () => {
+    if (!canManage) return
+    const query = { limit: 100, personalData: 'undecided' as const }
+    try {
+      const page = projectId === null ? await client.call('specs.knowledge.org.list', { params: { orgId }, query }) : await client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query })
+      setUndecided({ count: page.items.length, more: page.nextCursor !== null })
+      if (page.items.length === 0) setUndecidedOnly(false)
+    } catch {
+      // the list works without it
+    }
+  }, [client, orgId, projectId, canManage])
 
   const loadFolders = useCallback(async () => {
     try {
@@ -502,7 +557,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
   useEffect(() => {
     void loadFolders()
-  }, [loadFolders, round])
+    void loadUndecided()
+  }, [loadFolders, loadUndecided, round])
 
   // the folder shown was deleted (here or by someone else), or the address named one that is not here: All files
   useEffect(() => {
@@ -521,11 +577,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   /** KB-2: the folders and the first page again, without the loading state (another person's change, or a refresh). */
   const refreshQuietly = useCallback(() => {
     void loadFolders()
+    void loadUndecided()
     listQuery().then(
       (page) => setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false } : l)),
       () => undefined,
     )
-  }, [loadFolders, listQuery])
+  }, [loadFolders, loadUndecided, listQuery])
   useProjectEvents(orgId, projectId, refreshQuietly)
   usePeriodicRefresh(() => {
     if (projectId === null) refreshQuietly()
@@ -578,10 +635,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
         const readOut = (f: KnowledgeFile) =>
           [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
         if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
+        if (done.some((f) => f.personalData)) void loadUndecided()
       })
     }, KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)
-  }, [working, client, orgId, t])
+  }, [working, client, orgId, t, loadUndecided])
 
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
@@ -714,6 +772,33 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     }
   }
 
+  /** DSI-6: a decision was made: the file as it is now, or gone. */
+  function decided(name: string, file: KnowledgeFile | null, fileId: string, words: string) {
+    setDeciding(null)
+    setList((l) => {
+      if (l.status !== 'ready') return l
+      const waits = file?.personalData?.state === 'held' || file?.personalData?.state === 'listed'
+      return { ...l, files: file && (!undecidedOnly || waits) ? merged(l.files, [file]) : l.files.filter((f) => f.id !== fileId) }
+    })
+    if (expanded?.fileId === fileId) setExpanded(null)
+    setAnnouncement(t(words, { name }))
+    void loadUndecided()
+  }
+
+  async function discardVersion(file: KnowledgeFile, version: number) {
+    if (busyFile) return
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.personalData.decide', { params: { orgId, fileId: file.id }, body: { decision: 'discard', version } })
+      decided(file.name, answer.file, file.id, 'specs.personalData.announce.versionDeleted')
+    } catch (error) {
+      setActionProblem(knowledgeProblem(error))
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
   async function remove(file: KnowledgeFile) {
     setBusyFile(file.id)
     setActionProblem(null)
@@ -723,6 +808,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       if (file.folderId !== null) void loadFolders()
       if (expanded?.fileId === file.id) setExpanded(null)
       setAnnouncement(t('specs.knowledge.announce.deleted', { name: file.name }))
+      if (file.personalData) void loadUndecided()
     } catch (error) {
       setActionProblem(knowledgeProblem(error))
     } finally {
@@ -731,16 +817,37 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     }
   }
 
+  function closeNote() {
+    setNoteOpen(false)
+    setNoteName('')
+    setNoteText('')
+    forgetNoteFound()
+  }
+
+  function forgetNoteFound() {
+    setNoteFound([])
+    setNoteKept(false)
+    setNoteReason('')
+  }
+
+  async function hideInNote() {
+    setNoteText(await hidePersonalData(noteText, noteFound.map((f) => f.kind)))
+    setNoteError(null)
+    forgetNoteFound()
+  }
+
   async function saveNote(event: FormEvent) {
     event.preventDefault()
     const name = noteName.trim()
     if (knowledgeNameProblem(name)) return setNoteError(t('specs.knowledge.notes.nameInvalid'))
     if (!noteText.trim()) return setNoteError(t('specs.knowledge.notes.textEmpty'))
     if (bytesOf(noteText) > KNOWLEDGE_NOTE_MAX_BYTES) return setNoteError(t('specs.knowledge.notes.textTooLong'))
+    const reason = noteFound.length > 0 && noteKept ? noteReason.trim() : null
+    if (reason !== null && reason.length < PERSONAL_DATA_REASON_MIN_CHARS) return setNoteError(t('specs.personalData.errors.reason'))
     setNoteError(null)
     setSavingNote(true)
     try {
-      const body = { name, markdown: noteText, ...(folderId ? { folderId } : {}) }
+      const body = { name, markdown: noteText, ...(folderId ? { folderId } : {}), ...(reason !== null ? { keepPersonalData: reason } : {}) }
       const answer =
         projectId === null
           ? await client.call('specs.knowledge.org.createNote', { params: { orgId }, body })
@@ -748,11 +855,15 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       setList((l) => (l.status === 'ready' && (folderId === null || answer.file.folderId === folderId) ? { ...l, files: merged(l.files, [answer.file]) } : l))
       if (folderId !== null) void loadFolders()
       setAnnouncement(t('specs.knowledge.announce.noteSaved', { name }))
-      setNoteOpen(false)
-      setNoteName('')
-      setNoteText('')
+      closeNote()
     } catch (error) {
       const problem = knowledgeProblem(error)
+      const found = foundOf(error)
+      if (found.length > 0 && !reasonHasPersonalData(error)) {
+        setNoteFound(found)
+        setNoteKept(false)
+        setNoteRefused(problem.key === 'specs.personalData.errors.refused')
+      }
       setNoteError(t(problem.key, problem.values))
     } finally {
       setSavingNote(false)
@@ -880,7 +991,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     }
   }
 
-  const addedBy = useMemo(() => (file: KnowledgeFile) => (file.createdBy === null ? t('specs.knowledge.deletedUser') : names.get(file.createdBy) || t('specs.knowledge.someone')), [names, t])
+  const addedBy = useMemo(() => (file: KnowledgeFile) => addedByWords(file, names, t), [names, t])
   const field = 'h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
   // KB-2: the folder shown, and whether the folders show at all (a reader sees them once there are some)
   const shownFolder = folderId === null ? null : (folders?.find((f) => f.id === folderId) ?? null)
@@ -893,8 +1004,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const iconStyle = 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent'
   const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(orgSettings && canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
   const showFolder = (next: string | null) => {
-    if (next === folderId) return
+    if (next === folderId && !undecidedOnly) return
     setFolderId(next)
+    setUndecidedOnly(false)
     setMoving(null)
     setConfirming(null)
     setExpanded(null)
@@ -1007,7 +1119,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                   id={`${id}-note-text`}
                   className="min-h-40 rounded-md border border-border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
+                  onChange={(e) => {
+                    setNoteText(e.target.value)
+                    if (noteFound.length > 0) forgetNoteFound()
+                  }}
                   aria-describedby={noteError ? `${id}-note-error` : `${id}-note-hint`}
                   aria-invalid={noteError ? true : undefined}
                   data-knowledge-note-text=""
@@ -1015,6 +1130,34 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                 <p id={`${id}-note-hint`} className="text-label-sm text-foreground/60">{t('specs.knowledge.notes.hint')}</p>
                 {noteError && <p id={`${id}-note-error`} role="alert" className="text-label-sm text-destructive">{noteError}</p>}
               </div>
+              {noteFound.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-md border border-info/40 bg-foreground/[0.03] p-3" data-knowledge-note-found="">
+                  <p className="text-label-sm font-medium">{t('specs.personalData.note.found', { found: foundWords(t, noteFound, locale) })}</p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <SecondaryButton onClick={() => void hideInNote()} disabled={savingNote} data-knowledge-note-hide="">
+                      {t('specs.personalData.hint.hide')}
+                    </SecondaryButton>
+                    {!noteRefused && (
+                      <label className="inline-flex min-h-6 items-center gap-2 text-label-sm">
+                        <input type="checkbox" checked={noteKept} onChange={(e) => setNoteKept(e.target.checked)} data-knowledge-note-keep="" />
+                        {t('specs.personalData.note.keep')}
+                      </label>
+                    )}
+                  </div>
+                  {noteKept && (
+                    <TextField
+                      id={`${id}-note-reason`}
+                      label={t('specs.personalData.reason.label')}
+                      hint={t('specs.personalData.reason.hint')}
+                      value={noteReason}
+                      maxLength={PERSONAL_DATA_REASON_MAX_CHARS}
+                      onChange={(e) => setNoteReason(e.target.value)}
+                      required
+                      data-knowledge-note-reason=""
+                    />
+                  )}
+                </div>
+              )}
               <div className="flex gap-2">
                 <PrimaryButton type="submit" disabled={savingNote} data-knowledge-note-save="">
                   {savingNote ? t('specs.knowledge.notes.saving') : t('specs.knowledge.notes.save')}
@@ -1045,6 +1188,21 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
             </span>
           </h2>
           <div className={browserBodyStyle} {...(orgSettings ? { role: 'group', 'aria-labelledby': `${id}-files`, tabIndex: 0 } : {})}>
+            {canManage && undecided.count > 0 && (
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-info/40 bg-foreground/[0.03] px-3 py-2 text-label-sm" data-personal-data-undecided={undecided.count}>
+                <span className="min-w-0 flex-1 basis-48 break-words">{t(undecided.more ? 'specs.personalData.undecided.many' : 'specs.personalData.undecided.some', { count: undecided.count })}</span>
+                <SecondaryButton
+                  aria-pressed={undecidedOnly}
+                  onClick={() => {
+                    if (!undecidedOnly) showFolder(null)
+                    setUndecidedOnly((v) => !v)
+                  }}
+                  data-personal-data-undecided-only=""
+                >
+                  {t(undecidedOnly ? 'specs.personalData.undecided.all' : 'specs.personalData.undecided.only')}
+                </SecondaryButton>
+              </div>
+            )}
             {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
             {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
             {list.status === 'ready' && files.length === 0 && (
@@ -1097,6 +1255,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
+                    onDecide={() => setDeciding(file)}
+                    onDiscardVersion={(version) => void discardVersion(file, version)}
                   />
                 ))}
               </ul>
@@ -1109,6 +1269,22 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           </div>
         </section>
       </div>
+      {deciding && (
+        <PersonalDataDialog
+          orgId={orgId}
+          file={deciding}
+          client={client}
+          locale={locale}
+          problemOf={knowledgeProblem}
+          onClose={() => setDeciding(null)}
+          onDecided={(file, body) => decided(deciding.name, file, deciding.id, body.decision === 'discard' ? 'specs.personalData.announce.discarded' : body.hide.length > 0 ? 'specs.personalData.announce.hiding' : 'specs.personalData.announce.kept')}
+          onGone={(problem) => {
+            setDeciding(null)
+            setActionProblem(problem)
+            refreshQuietly()
+          }}
+        />
+      )}
     </div>
   )
 }

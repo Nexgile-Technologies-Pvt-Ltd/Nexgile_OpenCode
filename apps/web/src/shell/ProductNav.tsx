@@ -50,7 +50,7 @@ export function ProductLinks({ slug, current, specsOn }: { slug: string; current
   const products: { area: ProductArea; label: string }[] = [{ area: 'agents', label: t('web.shell.products.agents') }]
   if (specsOn) products.push({ area: 'specs', label: t('web.shell.products.specs') })
   return (
-    <nav aria-label={t('web.shell.products.label')} className="shrink-0 rounded-lg border border-border bg-sunken p-0.5" data-product-nav="">
+    <nav aria-label={t('web.shell.products.label')} className="product-nav shrink-0 rounded-lg border border-border bg-sunken p-0.5" data-product-nav="">
       <ul className="flex items-center gap-0.5">
         {products.map(({ area, label }) => {
           const href = `/o/${encodeURIComponent(slug)}/${area}`

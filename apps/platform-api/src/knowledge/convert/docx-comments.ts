@@ -28,11 +28,14 @@ export const plainText = (node: XmlElement): string =>
 
 export class Comments {
   readonly #byId = new Map<string, Comment>()
-  /** What the marks in the text stand for, by their index. */
-  readonly texts: string[] = []
   readonly #placed = new Set<Comment>()
 
-  constructor(comments: XmlDocument | null, extended: XmlDocument | null) {
+  /** `texts` holds what the marks in the text stand for, by their index. */
+  constructor(
+    comments: XmlDocument | null,
+    extended: XmlDocument | null,
+    readonly texts: string[],
+  ) {
     if (!comments) return
     const byParagraph = new Map<string, Comment>()
     for (const el of children(comments.documentElement).filter((c) => isWord(c, 'comment'))) {
@@ -70,13 +73,17 @@ export class Comments {
     return marks
   }
 
+  /** How many stand in the text, without their replies. */
+  get count(): number {
+    return this.#placed.size
+  }
+
   #place(comment: Comment, put: (mark: string) => void): void {
     if (this.#placed.has(comment)) return
     this.#placed.add(comment)
-    const n = this.texts.length + 1
+    const n = this.#placed.size
     const replies = comment.replies.map((reply) => ` [Reply to comment ${n}: ${reply.text}]`).join('')
-    this.texts.push(`[Comment ${n}: ${comment.text}]${replies}${comment.resolved ? ' (resolved)' : ''}`)
-    put(commentMark(n - 1))
+    put(commentMark(this.texts.push(`[Comment ${n}: ${comment.text}]${replies}${comment.resolved ? ' (resolved)' : ''}`) - 1))
   }
 }
 

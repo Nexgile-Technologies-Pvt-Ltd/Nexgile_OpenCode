@@ -30,8 +30,9 @@ export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
 export const BLOCK_KIND_KEYS: Record<DesignBlockKind, string> = {
   component: 'specs.designDocs.blocks.kind.component',
   model: 'specs.designDocs.blocks.kind.model',
+  integration: 'specs.designDocs.blocks.kind.integration',
 }
-/** DOC-3: the sentence of each error a component or model block can have (`blockErrorText`). */
+/** DOC-3: the sentence of each error a design block can have (`blockErrorText`). */
 export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   yaml: 'specs.designDocs.blocks.error.yaml',
   empty: 'specs.designDocs.blocks.error.empty',
@@ -48,6 +49,11 @@ export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   fieldTwice: 'specs.designDocs.blocks.error.fieldTwice',
   alias: 'specs.designDocs.blocks.error.alias',
   tooLarge: 'specs.designDocs.blocks.error.tooLarge',
+  findingNotMapping: 'specs.designDocs.blocks.error.findingNotMapping',
+  findingIncomplete: 'specs.designDocs.blocks.error.findingIncomplete',
+  findingDate: 'specs.designDocs.blocks.error.findingDate',
+  contactPrivate: 'specs.designDocs.blocks.error.contactPrivate',
+  secret: 'specs.designDocs.blocks.error.secret',
 }
 /** What the Links tab says for a link that is not to code (a code link shows its status). */
 export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {
@@ -102,12 +108,19 @@ export function shortSha(sha: string | null): string {
 
 /**
  * What a link shows next to it in the editor: `ok` a file mark; `missing` "New file" inside a feature design's
- * "Modules and Files" section (a file the design adds), else "Not on main at <commit>"; nothing for the rest.
+ * "Modules and Files" section (a file the design adds), else "Not on main at <commit>"; "Not connected to this
+ * project" for a link into a repository the project does not connect; nothing for the rest.
  */
-export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notOnMain'; sha: string } | null
+export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConnected' } | { kind: 'notOnMain'; sha: string } | null
 
-export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha'>, inModulesAndFiles: boolean): LinkBadge {
+/** RPO-1: a link that names a repository the project does not connect: nothing checks it, and it says so. */
+export function notConnected(link: Pick<DocumentLink, 'repository' | 'status'>): boolean {
+  return link.repository !== undefined && link.repository.id === null && link.status === 'unchecked'
+}
+
+export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>, inModulesAndFiles: boolean): LinkBadge {
   if (link.kind !== 'code') return null
+  if (notConnected(link)) return { kind: 'notConnected' }
   if (link.status === 'ok') return { kind: 'ok' }
   if (link.status !== 'missing') return null
   return inModulesAndFiles ? { kind: 'newFile' } : { kind: 'notOnMain', sha: shortSha(link.checkedCommitSha) }
@@ -140,8 +153,11 @@ export function designLevelOf(present: readonly string[]): 'high-level' | 'low-l
   return lowOnly.every(h => have.has(norm(h))) ? 'low-level' : 'high-level'
 }
 
+/** A check's result, of the document's own repository or (RPO-1) of another one its links name. */
+export type CheckResult = Pick<DocumentLinkList['check'], 'checkedAt' | 'commitSha' | 'error'>
+
 /** The check's state as one sentence key of `specs.designDocs.check.*` and its values, for the Links tab. */
-export function checkSentence(check: DocumentLinkList['check']): { key: string; values?: Record<string, string> } {
+export function checkSentence(check: CheckResult & { paused?: boolean }): { key: string; values?: Record<string, string> } {
   if (check.paused) return { key: 'specs.designDocs.check.paused' }
   switch (check.error) {
     case 'installation_suspended':
@@ -156,6 +172,8 @@ export function checkSentence(check: DocumentLinkList['check']): { key: string; 
     case 'github_unavailable':
       return { key: 'specs.designDocs.check.failed' }
     default:
-      return check.checkedAt ? { key: 'specs.designDocs.check.checked', values: { sha: shortSha(check.commitSha) } } : { key: 'specs.designDocs.check.never' }
+      if (!check.checkedAt) return { key: 'specs.designDocs.check.never' }
+      // RPO-1: no link points into the document's own repository, so no commit of it was read
+      return check.commitSha ? { key: 'specs.designDocs.check.checked', values: { sha: shortSha(check.commitSha) } } : { key: 'specs.designDocs.check.checkedOthers' }
   }
 }

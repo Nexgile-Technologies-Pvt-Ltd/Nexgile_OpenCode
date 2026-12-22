@@ -21,6 +21,15 @@
  * PATCH  /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.update    specs.project.manage
  * DELETE /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.delete    specs.project.manage
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage       specs.designDocs.coverage        specs.project.view
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/links/elsewhere     specs.designDocs.elsewhere       specs.document.suggest
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage/left-out
+ *                                                                        specs.designDocs.coverageLeftOut specs.project.view
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules
+ *                                                                        specs.codeRules.get          specs.project.view
+ * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules
+ *                                                                        specs.codeRules.set          specs.repositories.manage
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen
+ *                                                                        specs.codeRules.noteSeen     specs.repositories.manage
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -59,6 +68,13 @@
  * reasons, and `project_document`), counted by extension or folder, and `coverageLeftOut` names the files of one row, at
  * most 200. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
  * without counts; the panel of the Design page and the agent's `get_code_coverage` tool give the same answer.
+ *
+ * Code rules (CIX-5): copied libraries and generated files that someone committed are not the repository's own code
+ * (`@nexgile/shared/codebase-index/repository-rules`: folder names with a sign, file names, first lines,
+ * `.gitattributes`, `.nexgileignore`). `codeRules.get` lists the folders those rules or the project's choices speak of;
+ * `codeRules.set` makes a choice for one folder (`count` or `leave_out`; null goes back to the rules). The coverage,
+ * the drift lists and the code index of the project's workspace follow it. Off with the `specs.code_rules` kill switch
+ * (the list answers `enabled: false`, a choice 403 `feature_disabled`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -210,8 +226,17 @@ export const DesignDocumentSummary = z.strictObject({
 })
 export type DesignDocumentSummary = z.infer<typeof DesignDocumentSummary>
 
+/**
+ * RPO-1: the links of the project's documents that are missing in the document's own repository, while the project has
+ * another one connected that may hold them (`specs.designDocs.elsewhere` looks).
+ */
+export const MissingHere = z.strictObject({ links: z.number().int().min(1), documents: z.number().int().min(1) })
+export type MissingHere = z.infer<typeof MissingHere>
+
 export const DesignDocumentList = z.strictObject({
   items: z.array(DesignDocumentSummary).max(1000),
+  /** Absent when there is nothing to look up in another repository. */
+  missingHere: MissingHere.optional(),
 })
 export type DesignDocumentList = z.infer<typeof DesignDocumentList>
 
@@ -346,6 +371,11 @@ export const RepositoryCoverage = z.strictObject({
   rootFiles: CoverageCounts.nullable(),
   /** Its other files, each with one reason (submodules and symbolic links are no files); null with an error. */
   leftOut: CoverageLeftOut.nullable(),
+  /**
+   * How much of it was counted before copied libraries and generated files were left out: whole folders, and all files.
+   * Null when nothing was, or the note about it was put away (`specs.codeRules.noteSeen`).
+   */
+  newlyLeftOut: z.strictObject({ folders: FileCount, files: FileCount }).nullable(),
   /** The live documents whose code links cover at least one of its files; null with an error. */
   documents: FileCount.nullable(),
   /** The code links of the project's live documents into this repository (whatever they point at). */
@@ -390,11 +420,103 @@ export const CoverageLeftOutFiles = z.strictObject({
 })
 export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
 
+/** Limits of `specs.designDocs.elsewhere`. */
+export const ELSEWHERE_LIMITS = {
+  /** Documents that get suggestions in one request; `more` says that there are others. */
+  documents: 25,
+  /** Requests a minute per person. */
+  requestsPerMinute: 6,
+  /** Characters of a suggestion's note. */
+  noteChars: 1000,
+} as const
+
+const LinkCount = z.number().int().min(0)
+
+/** RPO-1: what the project's missing links came to in its other repositories: the ones found in one are suggestions now. */
+export const LinksElsewhere = z.strictObject({
+  suggestions: LinkCount,
+  /** Documents that got a suggestion. */
+  documents: LinkCount,
+  /** Paths (counted for each document) found in one other repository, in several (nothing is suggested), and in none. */
+  found: LinkCount,
+  several: LinkCount,
+  nowhere: LinkCount,
+  /** Documents left alone, since their suggestions of an earlier request wait for a review. */
+  waiting: LinkCount,
+  /** Links were found for more documents than one request writes to: ask again. */
+  more: z.boolean(),
+  /** The connected repositories that could not be read. */
+  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), error: CodeCoverageErrorSchema })).max(CODE_COVERAGE_LIMITS.repositories),
+})
+export type LinksElsewhere = z.infer<typeof LinksElsewhere>
+
 /**
  * The whole percentage of `covered` in `files`, rounded down, so 100 only when every file is covered; 0 without files.
  * The panel, the agent's tool and its report show this one.
  */
 export const coveredPercent = (covered: number, files: number): number => (files <= 0 ? 0 : Math.floor((covered * 100) / files))
+
+// ---- which folders are the repository's own code (CIX-5) ----
+
+export const CODE_RULE_LIMITS = {
+  /** Folder choices of one connected repository. */
+  choices: 100,
+  /** Characters of a folder's path. */
+  folderChars: 1000,
+  /** Folders in one answer: the ones with a choice first, then the ones with the most files. */
+  folders: 200,
+  requestsPerMinute: 30,
+} as const
+
+/** What decided about a folder's files (`repository-rules.ts`' `RULE_CAUSES`, without `type`; a test compares both). */
+export const CODE_RULE_CAUSES = ['always', 'ignore_file', 'setting', 'attributes', 'folder', 'file_name', 'header'] as const
+export type CodeRuleCause = (typeof CODE_RULE_CAUSES)[number]
+/** What shows that a folder is copied or generated (`FOLDER_SIGNS`; a test compares both). */
+export const CODE_RULE_SIGNS = ['name', 'library_list', 'libraries', 'minified', 'built'] as const
+export const CODE_RULE_CHOICES = ['count', 'leave_out'] as const
+export type CodeRuleChoice = (typeof CODE_RULE_CHOICES)[number]
+
+export const CodeRuleFolder = z.strictObject({
+  /** From the repository's root; '' for the files at the root itself. */
+  path: z.string().max(4096),
+  /** Why its files are left out; null when a choice counts them. */
+  reason: z.enum(LEFT_OUT_REASONS).nullable(),
+  cause: z.enum(CODE_RULE_CAUSES),
+  /** For `folder`: what shows it. */
+  sign: z.enum(CODE_RULE_SIGNS).nullable(),
+  /** The files left out here for this cause; for a counted folder, all its files. */
+  files: FileCount,
+  /** Those of them that are text files the code index would take. */
+  code: FileCount,
+  /** Only some of the folder's files, not all of them. */
+  partial: z.boolean(),
+  /** The project's choice for this very folder. */
+  choice: z.enum(CODE_RULE_CHOICES).nullable(),
+})
+export type CodeRuleFolder = z.infer<typeof CodeRuleFolder>
+
+export const CodeRules = z.strictObject({
+  repositoryId: Id,
+  /** False while `specs.code_rules` is off for the organisation: nothing here holds. */
+  enabled: z.boolean(),
+  /** The default branch commit the folders were read at; null with an error. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  folders: z.array(CodeRuleFolder).max(CODE_RULE_LIMITS.folders),
+  foldersTruncated: z.boolean(),
+  /** GitHub listed only part of the repository's files. */
+  truncated: z.boolean(),
+  /** Why the folders could not be read; the ones with a choice are listed all the same, without counts. */
+  error: CodeCoverageErrorSchema.nullable(),
+})
+export type CodeRules = z.infer<typeof CodeRules>
+
+export const SetCodeRuleBody = z.strictObject({
+  /** The folder from the repository's root, with `/`. */
+  folder: z.string().min(1).max(CODE_RULE_LIMITS.folderChars),
+  /** Null: no choice, so the rules decide. */
+  choice: z.enum(CODE_RULE_CHOICES).nullable(),
+})
+export type SetCodeRuleBody = z.infer<typeof SetCodeRuleBody>
 
 // ---- mentions (DOC-4) ----
 
@@ -504,15 +626,39 @@ export const DESIGN_REGISTRY_LIMITS = {
   definitions: 50,
   /** Design categories of a project. */
   categoriesPerProject: 50,
+  /** Components named under "Used by" of one block. */
+  usedBy: 20,
 } as const
 
-export const DESIGN_BLOCK_KINDS = ['component', 'model'] as const
+export const DESIGN_BLOCK_KINDS = ['component', 'model', 'integration'] as const
 export const DesignBlockKindSchema = z.enum(DESIGN_BLOCK_KINDS)
 export type DesignBlockKindName = z.infer<typeof DesignBlockKindSchema>
 
-/** A component's or model's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
+/** A block's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
 export const DESIGN_BLOCK_NAME_PATTERN = /^\p{L}[\p{L}\p{N}_.-]{0,63}$/u
 export const DesignBlockName = z.string().regex(DESIGN_BLOCK_NAME_PATTERN)
+
+/**
+ * DSI-3: what the sheet of an outside system should answer, by its keys (`@nexgile/spec-model/design-blocks`
+ * `INTEGRATION_QUESTIONS`; a test keeps them equal).
+ */
+export const INTEGRATION_QUESTIONS = [
+  'purpose',
+  'owner',
+  'contact',
+  'contract',
+  'sign_in',
+  'test_system',
+  'test_data',
+  'limits',
+  'personal_data',
+  'when_slow',
+  'when_wrong',
+  'when_down',
+  'costs',
+  'contract_end',
+] as const
+export type IntegrationQuestion = (typeof INTEGRATION_QUESTIONS)[number]
 
 /** A block of the registry: its name and kind, and the document and place that define it. */
 export const DesignComponentEntry = z.strictObject({
@@ -530,11 +676,17 @@ export const DesignComponentEntry = z.strictObject({
   line: z.number().int().min(1),
   /** Another block of the project has the same name (in any case): a warning on both. */
   duplicate: z.boolean(),
+  /** DSI-3: the components whose `depends_on` names it, by name (the first {@link DESIGN_REGISTRY_LIMITS}.usedBy). */
+  usedBy: z.array(DesignBlockName).max(DESIGN_REGISTRY_LIMITS.usedBy),
+  /** DSI-3: what an integration's sheet does not answer yet; empty for the other kinds. */
+  missing: z.array(z.enum(INTEGRATION_QUESTIONS)).max(INTEGRATION_QUESTIONS.length),
 })
 export type DesignComponentEntry = z.infer<typeof DesignComponentEntry>
 
 export const DesignComponentList = z.strictObject({
   items: z.array(DesignComponentEntry).max(DESIGN_REGISTRY_LIMITS.entries),
+  /** DSI-3: whether the sheets of outside systems are listed (`specs.integration_sheets`; off: none is in `items`). */
+  integrations: z.boolean(),
 })
 export type DesignComponentList = z.infer<typeof DesignComponentList>
 
@@ -544,6 +696,25 @@ const BlockText = z.string().max(2000)
 export const DesignBlockDetails = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('component'), responsibility: BlockText.nullable(), interfaces: z.array(BlockText).max(100), dependsOn: z.array(BlockText).max(100), owner: BlockText.nullable() }),
   z.strictObject({ kind: z.literal('model'), fields: z.array(z.strictObject({ name: BlockText, type: BlockText, note: BlockText.nullable() })).max(200) }),
+  // DSI-3
+  z.strictObject({
+    kind: z.literal('integration'),
+    purpose: BlockText.nullable(),
+    owner: BlockText.nullable(),
+    contact: BlockText.nullable(),
+    contract: BlockText.nullable(),
+    signIn: BlockText.nullable(),
+    testSystem: BlockText.nullable(),
+    testData: BlockText.nullable(),
+    limits: z.array(BlockText).max(100),
+    personalData: z.array(BlockText).max(100),
+    whenSlow: BlockText.nullable(),
+    whenWrong: BlockText.nullable(),
+    whenDown: BlockText.nullable(),
+    costs: BlockText.nullable(),
+    contractEnd: BlockText.nullable(),
+    found: z.array(z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), note: BlockText })).max(100),
+  }),
 ])
 export type DesignBlockDetails = z.infer<typeof DesignBlockDetails>
 
@@ -757,6 +928,45 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     params: ProjectParams,
     query: CoverageLeftOutQuery,
     response: CoverageLeftOutFiles,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.elsewhere': defineRoute({
+    id: 'specs.designDocs.elsewhere',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/links/elsewhere',
+    params: ProjectParams,
+    response: LinksElsewhere,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.codeRules.get': defineRoute({
+    id: 'specs.codeRules.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules',
+    params: RepositoryParams,
+    response: CodeRules,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeRules.set': defineRoute({
+    id: 'specs.codeRules.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules',
+    params: RepositoryParams,
+    body: SetCodeRuleBody,
+    response: CodeRules,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeRules.noteSeen': defineRoute({
+    id: 'specs.codeRules.noteSeen',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen',
+    params: RepositoryParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

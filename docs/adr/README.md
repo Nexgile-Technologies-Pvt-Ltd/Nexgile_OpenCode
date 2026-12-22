@@ -26,3 +26,4 @@ The decisions D1 to D12 come from the platform plan (`docs/platform-restructure-
 | 0018 | [A hosted default model for the Specs agent](0018-hosted-default-model.md) | D18 | Accepted | 2026-12-19 | Aryan (owner), decision of 2026-12-18 recorded in ACC-5 |
 | 0019 | [Our CodeGraph engine inside Nexgile Code](0019-code-graph-engine.md) | D19 | Proposed | 2026-12-22 | Dubey |
 | 0020 | [No model looks for names in running text](0020-personal-data-names.md) | D20 | Accepted | 2026-12-22 | dev209, in DSI-6.1 |
+| 0021 | [Search by meaning: Granite 311M on our own servers, in pgvector](0021-search-by-meaning.md) | D21 | Accepted | 2026-12-22 | the owner in #850 (our own servers, a small open model, no migration that stops without pgvector); dev111 for the model, in LNG-1.1 |

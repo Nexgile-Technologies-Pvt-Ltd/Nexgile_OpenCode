@@ -10,6 +10,7 @@
 
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
+import { CREDENTIAL_CODE_RULES } from './credential-rules.ts';
 import { scanText } from './scanner.ts';
 import { SCAN_SEVERITIES, type ScanSeverity } from './types.ts';
 
@@ -50,10 +51,7 @@ export interface CodeScanOptions {
 }
 
 export const CODE_RULES: readonly CodeRule[] = [
-  { id: 'secret.aws-access-key', severity: 'critical', message: 'AWS access key in the code', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
-  { id: 'secret.private-key', severity: 'critical', message: 'Private key in the code', pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/ },
-  { id: 'secret.api-token', severity: 'high', message: 'API token in the code', pattern: /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}|[sr]k_live_[0-9A-Za-z]{20,}|gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b/ },
-  { id: 'secret.hardcoded-password', severity: 'medium', message: 'Hard-coded password or secret', pattern: /\b(?:password|passwd|pwd|secret|api_?key|access_?token|auth_?token)\s*[:=]\s*['"][^'"\s$<{]{6,}['"]/i },
+  ...CREDENTIAL_CODE_RULES,
   { id: 'code.shell-injection', severity: 'high', message: 'Shell command built from variables (command injection)', pattern: /\b(?:exec|execSync|spawnSync|spawn)\s*\(\s*`[^`]*\$\{|\bshell\s*=\s*True\b|\bos\.system\s*\(|\bos\.popen\s*\(/, codeOnly: true },
   { id: 'code.sql-concatenation', severity: 'high', message: 'SQL built by string concatenation or interpolation (SQL injection)', pattern: /\b(?:SELECT\s[^\n]{0,80}?\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^\n]{0,120}?(?:\$\{|["'`]\s*\+\s*[A-Za-z_]|\{[A-Za-z_]\w*\}|%s["']\s*%)/, codeOnly: true },
   { id: 'code.eval', severity: 'medium', message: 'Dynamic code execution (eval / new Function)', pattern: /(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(/, codeOnly: true },

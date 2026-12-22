@@ -5,7 +5,8 @@
  * instances) and claims up to PLATFORM_JOBS_CONCURRENCY (default 8) running jobs in total, with a lock of
  * PLATFORM_JOBS_LOCK_SECONDS (default 300) that a heartbeat extends while the handler runs. A worker that dies leaves
  * its jobs `running`; another claims them when the lock passes. At shutdown it stops claiming and waits for the
- * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS).
+ * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
+ * (registry.ts) are claimed after the others and never hold more than those places.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
  * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
@@ -18,7 +19,7 @@ import type { JobsConfig } from '../config.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import { MetricsRegistry, type Counter, type Gauge } from '../observability/metrics.ts'
-import { defaultJobRegistry, RetryJobAt, type JobRegistry } from './registry.ts'
+import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from './registry.ts'
 
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 /** Longest pause between polls while the database is failing. */
@@ -69,8 +70,16 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const queue: JobQueue = createJobQueue(db)
   for (const [kind, def] of registry.entries()) if (def.schedule) queue.schedule({ kind, everySeconds: def.schedule.everySeconds, payload: def.schedule.payload })
   const lastScheduled = new Map<string, string>()
+  const shared = new Map<JobPlaces, string[]>()
+  const unshared: string[] = []
+  for (const [kind, def] of registry.entries()) {
+    if (def.places) shared.set(def.places, [...(shared.get(def.places) ?? []), kind])
+    else unshared.push(kind)
+  }
 
   const running = new Map<string, Promise<void>>()
+  /** Jobs running now in each kind of shared places. */
+  const taken = new Map<JobPlaces, number>()
   let stopping = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let ticking = false
@@ -101,11 +110,13 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     let next = pollMs
     try {
       await enqueueDue()
-      const free = concurrency - running.size
-      if (free > 0 && !stopping) {
-        const jobs = await queue.claim(workerId, registry.names, free, lockSeconds)
-        for (const job of jobs) startJob(job)
+      const claim = async (kinds: string[], places: number) => {
+        const free = Math.min(places, concurrency - running.size)
+        if (kinds.length === 0 || free <= 0 || stopping) return
+        for (const job of await queue.claim(workerId, kinds, free, lockSeconds)) startJob(job)
       }
+      await claim(unshared, concurrency)
+      for (const [places, kinds] of shared) await claim(kinds, places.most(concurrency) - (taken.get(places) ?? 0))
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
     } catch (err) {
@@ -125,6 +136,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     const def = registry.get(job.kind)
     const log = logger.child({ job_id: job.id, kind: job.kind })
     metrics.claimed.inc({ kind: job.kind })
+    const places = def?.places
+    if (places) taken.set(places, (taken.get(places) ?? 0) + 1)
     const lost = new AbortController()
     const heartbeat = setInterval(
       () => {
@@ -170,6 +183,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       } finally {
         clearInterval(heartbeat)
         running.delete(job.id)
+        if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
         if (!stopping) schedulePoll(Math.min(pollMs, 50))
       }

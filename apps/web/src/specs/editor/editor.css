@@ -647,6 +647,11 @@
 .spec-editor .spec-design-block-body th, .spec-editor .spec-design-block-body td { border: 0; padding: 0.125rem 0.75rem 0.125rem 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block-body th { font-weight: 500; }
 .spec-editor .spec-design-block-errors { margin: 0.375rem 0 0; padding-left: 1rem; list-style: disc; font-size: 0.8125rem; color: var(--destructive-text); }
+.spec-editor .spec-design-block-body dd a, .spec-editor .spec-design-block-used-by a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.spec-editor .spec-design-block-body dd a:focus-visible, .spec-editor .spec-design-block-used-by a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.spec-editor .spec-design-block-used-by { margin: 0.375rem 0 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.spec-editor .spec-design-block-open { margin: 0.5rem 0 0; font-weight: 500; }
+.spec-editor .spec-design-block-questions { margin: 0.125rem 0 0; padding-left: 1rem; list-style: disc; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block .spec-design-block-source { margin: 0; }
 @media (max-width: 30rem) {
   .spec-editor .spec-design-block-body dl { grid-template-columns: minmax(0, 1fr); }
@@ -674,7 +679,8 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .spec-editor .spec-link-badge-notOnMain { color: var(--destructive-text); }
-.spec-editor .spec-link-badge-newFile {
+.spec-editor .spec-link-badge-newFile,
+.spec-editor .spec-link-badge-notConnected {
   border-radius: 0.25rem;
   padding: 0 0.25rem;
   background: var(--foreground-5, transparent);
@@ -821,6 +827,35 @@
 .spec-editor a.spec-criterion-tests:hover,
 .spec-editor a.spec-criterion-tests:focus-visible { text-decoration: underline; }
 .spec-editor .spec-criterion-tests-none { color: var(--foreground-70, inherit); }
+
+/**
+ * IMP-3: "Will change with <spec>" after a rule of a feature that an open spec changes: a button that opens the new
+ * wording in the Rules tab. It may wrap: a spec's title is longer than a narrow page.
+ */
+.spec-editor .spec-rule-mark {
+  display: inline;
+  margin-left: 0.375rem;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0.0625rem 0.375rem;
+  background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: baseline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.spec-editor .spec-rule-mark:hover { text-decoration: underline; }
+.spec-editor .spec-rule-mark:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 1px;
+}
 
 /* EDT-2: the suggestion the review bar shows ("2 / 9"), marked even while the focus is in the bar: one tinted run with
    a line under it across its deleted and inserted parts (a transparent outline shows in forced-colours mode) */

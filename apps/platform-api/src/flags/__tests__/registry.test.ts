@@ -71,11 +71,19 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      // IMP-3: the rules of a feature and what a spec's criteria do to them
+      'specs.featureRules.list': 'specs.rule_states',
+      'specs.ruleChanges.list': 'specs.rule_states',
+      'specs.ruleChanges.create': 'specs.rule_states',
+      'specs.ruleChanges.update': 'specs.rule_states',
+      'specs.ruleChanges.delete': 'specs.rule_states',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.sources.update': 'specs.knowledge_sources',
       'specs.knowledge.sources.seen': 'specs.knowledge_sources',
+      // SRC-5: Sync now (the schedule and the jobs of a run check the flag themselves)
+      'specs.knowledge.sources.sync': 'specs.knowledge_sync',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -98,6 +106,8 @@ describe('the registry', () => {
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
       'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
+      // RPO-1: looking up missing links in the project's other repositories
+      'specs.designDocs.elsewhere': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
       ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
       'specs.testCases.list': 'specs.tests',
@@ -160,9 +170,24 @@ describe('the registry', () => {
       'specs.terms.update': 'specs.terms',
       'specs.terms.delete': 'specs.terms',
       'specs.terms.meanings': 'specs.terms',
+      'specs.standards.settings': 'specs.company_standards',
+      'specs.standards.add': 'specs.company_standards',
+      'specs.standards.update': 'specs.company_standards',
+      'specs.standards.updateRule': 'specs.company_standards',
+      'specs.standards.check': 'specs.company_standards',
+      'specs.standards.setKinds': 'specs.company_standards',
+      'specs.standards.ask': 'specs.company_standards',
+      'specs.standards.decide': 'specs.company_standards',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
+      // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
+      'specs.themeCases.save': 'specs.theme_cases',
+      'specs.themeCases.remove': 'specs.theme_cases',
+      'specs.themeCases.decide': 'specs.theme_cases',
+      'specs.themeCases.result': 'specs.theme_cases',
+      // CIX-5: a folder choice; reading the folders goes on
+      'specs.codeRules.set': 'specs.code_rules',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

@@ -8,6 +8,7 @@
 import { numberFormat } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
+import { personalDataErrorKey } from '../personal-data/model'
 import type { SpecDocumentContext } from '../editor/registries'
 
 /** The side panel tab of the job panel. */
@@ -199,6 +200,9 @@ export function agentProblem(error: unknown): AgentProblem {
   const code = codeOf(error)
   const status = statusOf(error)
   if (code && (CREATE_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CREATE_CODES)[number]].i18nKey }
+  // DSI-6: personal data in a question or in a change the agent proposed
+  const personalData = personalDataErrorKey(error)
+  if (personalData) return { key: personalData }
   // ACC-2: no AI connection the agent can use, for a job and for Ask the agent's question alike
   if (code === 'agent_not_ready') {
     const reason = detailString(error, 'reason')

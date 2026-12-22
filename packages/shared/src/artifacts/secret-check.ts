@@ -22,54 +22,17 @@
  * NEVER THE VALUE. A finding names its rule and where it is (line, edit, data key path), never
  * the matched text: in the refusal, in the logs and in the result the agent reads.
  *
- * Node-only (the code scan's rule list lives in a Node module). Model-facing messages: English.
+ * The shapes themselves are in `secret-patterns.ts`, which a browser can run. Node-only (it reads the artifact store and
+ * decodes embedded data). Model-facing messages: English.
  */
 
-import { CODE_RULES } from '../security-scan/code-scan.ts';
 import { createLogger } from '../utils/debug.ts';
+import { ARTIFACT_SECRET_RULES, credentialsInText, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO } from './secret-patterns.ts';
 import { ArtifactStoreError, readArtifactVersion } from './store.ts';
 
+export { ARTIFACT_SECRET_RULES, type ArtifactSecretRule } from './secret-patterns.ts';
+
 const log = createLogger('artifact-secrets');
-
-/** A credential shape: its id (for logs), what it is (for people and agents), and how it looks. */
-export interface ArtifactSecretRule {
-  id: string;
-  label: string;
-  pattern: RegExp;
-}
-
-/** How the code scan's credential rules read in a refusal. */
-const CODE_SCAN_LABELS: Readonly<Record<string, string>> = {
-  'secret.aws-access-key': 'an AWS access key',
-  'secret.private-key': 'a private key block',
-  'secret.api-token': 'an API token',
-};
-
-/** Shapes added for artifacts (CodingAgent `artifactSecretCheck.ts` and `core/secrets`). */
-const ARTIFACT_ONLY_RULES: readonly ArtifactSecretRule[] = [
-  { id: 'secret.jwt', label: 'a JSON Web Token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/ },
-  // A token after "Bearer": long, and holding a digit, so "Bearer token" in prose is not one
-  { id: 'secret.bearer-token', label: 'a bearer token', pattern: /\bBearer\s+(?=[A-Za-z0-9._~+/-]*\d)[A-Za-z0-9._~+/-]{20,}=*/ },
-  // sk-test-…, sk-live-…, sk-svcacct-…: the key part holds a digit and a capital, so a CSS class
-  // of the same shape (sk-circle-bounce-delay) is not taken for a key
-  { id: 'secret.sk-key', label: 'an API secret key', pattern: /\bsk-[a-z]{2,12}-(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}/ },
-  { id: 'secret.stripe-key', label: 'a Stripe secret key', pattern: /\b[rs]k_(?:test|live)_[A-Za-z0-9]{16,}/ },
-  { id: 'secret.github-fine-grained', label: 'a GitHub token', pattern: /\bgithub_pat_[A-Za-z0-9_]{40,}/ },
-  { id: 'secret.slack-webhook', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/ },
-];
-
-/** Every rule an artifact is checked against, the code scan's first. */
-export const ARTIFACT_SECRET_RULES: readonly ArtifactSecretRule[] = [
-  ...CODE_RULES
-    .filter(rule => rule.id.startsWith('secret.') && rule.id !== 'secret.hardcoded-password')
-    .map(rule => ({ id: rule.id, label: CODE_SCAN_LABELS[rule.id] ?? rule.message.toLowerCase(), pattern: rule.pattern })),
-  ...ARTIFACT_ONLY_RULES,
-];
-
-/** `scheme://user:password@host`: a credential when the password is not a placeholder. */
-const URL_USERINFO = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:([^\s@/'"<>]{1,128})@[^\s/'"<>]/gi;
-const PLACEHOLDER_PASSWORD = /^(?:password|passwd|pass|pwd|secret|changeme|example|test|user|username|x+|\*+|\.+|-+|_+)$|^[<{[$%].*|.*[>}\]]$/i;
-const URL_CREDENTIAL = { id: 'secret.url-credentials', label: 'a password in a connection string or URL' } as const;
 
 /** Where in an artifact write a secret is. */
 export type ArtifactSecretPlace =
@@ -97,27 +60,9 @@ const MAX_EMBEDDED = 200;
 const MAX_EMBEDDED_BYTES = 32 * 1024 * 1024;
 const EMBEDDED_DATA = /data:[a-z0-9.+-]*\/?[a-z0-9.+-]*(?:;[a-z0-9.=_+-]+)*;base64,([A-Za-z0-9+/]+={0,2})/gi;
 
-function lineAt(text: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
-  return line;
-}
-
 /** Each rule once per text, at its first line. */
 function findIn(text: string, place: ArtifactSecretPlace, withLines: boolean): ArtifactSecretFinding[] {
-  const found: ArtifactSecretFinding[] = [];
-  for (const rule of ARTIFACT_SECRET_RULES) {
-    const match = rule.pattern.exec(text);
-    if (match) found.push({ rule: rule.id, label: rule.label, place, ...(withLines ? { line: lineAt(text, match.index) } : {}) });
-  }
-  for (const match of text.matchAll(URL_USERINFO)) {
-    const password = match[1] ?? '';
-    if (!PLACEHOLDER_PASSWORD.test(password)) {
-      found.push({ rule: URL_CREDENTIAL.id, label: URL_CREDENTIAL.label, place, ...(withLines ? { line: lineAt(text, match.index) } : {}) });
-      break;
-    }
-  }
-  return found;
+  return credentialsInText(text).map(({ rule, label, line }) => ({ rule, label, place, ...(withLines ? { line } : {}) }));
 }
 
 /** What the `data:` URIs in `text` hold, decoded (Latin-1 keeps every byte of an image as one character). */

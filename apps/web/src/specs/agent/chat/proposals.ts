@@ -96,6 +96,7 @@ export function themeChanges(change: Extract<FeedbackProposal['change'], { tool:
   if (change.type !== undefined) out.push(change.type ? t('specs.agent.chat.proposal.feedback.typeTo', { type: t(THEME_TYPE_KEYS[change.type]) }) : t('specs.agent.chat.proposal.feedback.typeNone'))
   if (change.priority !== undefined) out.push(t('specs.agent.chat.proposal.feedback.priorityTo', { priority: t(PRIORITY_KEYS[change.priority]) }))
   if (change.status !== undefined) out.push(t('specs.agent.chat.proposal.feedback.statusTo', { status: t(THEME_STATUS_KEYS[change.status]) }))
+  if (change.case !== undefined) out.push(t('specs.agent.chat.proposal.feedback.caseDraft'))
   return out
 }
 

@@ -65,6 +65,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { enforceText } from '../knowledge/personal-data/texts.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -547,8 +548,8 @@ async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnch
 
 /**
  * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
- * `checkCommentRate`): the limit of the document, the mentions, the thread with its first comment, its event and its
- * notifications.
+ * `checkCommentRate`): the organisation's rules for personal data (DSI-6), the limit of the document, the mentions, the
+ * thread with its first comment, its event and its notifications.
  */
 export async function insertThread(
   env: CommentsEnv,
@@ -558,9 +559,10 @@ export async function insertThread(
   input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; unlessSame?: { block: string | null } },
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
-  const { anchor, body, mentions } = input
+  const { anchor, mentions } = input
   const doc = await readDocument(tx, documentId)
   if (!doc) throw new ApiError('not_found')
+  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
   await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
   if (input.unlessSame) {
@@ -688,13 +690,14 @@ async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActo
 /** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
 export async function replyToThread(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, input: { body: string; reopen?: boolean | undefined }): Promise<ThreadView> {
   const ids = { thread_id: threadId }
-  const body = input.body.trim()
-  const mentions = checkBody(env, body, ids)
+  const written = input.body.trim()
+  const mentions = checkBody(env, written, ids)
   await checkCommentRate(env, actor)
   const view = await env.db.withOrg(
     orgId,
     async (tx) => {
       const t = await lockThread(tx, threadId)
+      const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
       if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
       const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
       if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
@@ -742,12 +745,13 @@ async function lockComment(tx: OrgTx, id: string): Promise<{ comment: CommentRow
 /** The author changes their comment within 7 days; only the people it newly mentions are told. */
 export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: string, commentId: string, input: { body: string }): Promise<CommentRow> {
   const ids = { comment_id: commentId }
-  const body = input.body.trim()
-  const mentions = checkBody(env, body, ids)
+  const written = input.body.trim()
+  const mentions = checkBody(env, written, ids)
   return env.db.withOrg(
     orgId,
     async (tx) => {
       const { comment, thread } = await lockComment(tx, commentId)
+      const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
       if (comment.deletedAt) throw new ApiError('not_found')
       if (comment.authorUserId !== actor.userId) throw new ApiError('forbidden')
       if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
@@ -809,6 +813,22 @@ export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, org
   )
 }
 
+/** One more comment on a locked thread that says why the platform changes it; left out when the thread is full. */
+async function addNote(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, thread: ThreadRow & { specId: string | null }, note: string): Promise<void> {
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${thread.id}`
+  if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) return
+  const body = note.slice(0, COMMENT_LIMITS.bodyChars)
+  const commentId = Bun.randomUUIDv7()
+  await tx.named('specs.comments.insert')`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+    values (${commentId}, ${tx.orgId}, ${thread.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray([])}::uuid[], ${new Date(env.now())})`
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.replied', { thread, specId: thread.specId, comment: { id: commentId, source: actor.source, body, mentions: [] } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+}
+
 /**
  * SYNC-4: a suggestion that answers this thread was accepted (suggestions.ts, in the transaction that accepted it): the
  * thread gets `note` as a comment of the person who accepted it, naming the suggestion, and is resolved by them; its
@@ -829,21 +849,31 @@ export async function resolveAnsweredThread(
   const t = await readThread(tx, input.threadId)
   if (!t) return false
   const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
-  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id}`
-  if ((count[0]?.n ?? 0) < COMMENT_LIMITS.commentsPerThread) {
-    const body = input.note.slice(0, COMMENT_LIMITS.bodyChars)
-    const commentId = Bun.randomUUIDv7()
-    await tx.named('specs.comments.insert')`
-      insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-      values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray([])}::uuid[], ${new Date(env.now())})`
-    await recordSpecsEvent(tx, env.events, {
-      ...commentEvent('specs.comment.replied', { thread, specId: thread.specId, comment: { id: commentId, source: actor.source, body, mentions: [] } }),
-      ...eventActor(actor),
-      meta: actor.meta,
-    })
-  }
+  await addNote(env, tx, actor, thread, input.note)
   await setStatus(env, tx, actor, thread, 'resolved')
   if (t.createdBy) await notify(env, tx, actor, thread, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
+  return true
+}
+
+/**
+ * DSI-2: the opposite of `resolveAnsweredThread`: what a thread was resolved for no longer holds (the exception that
+ * covered a broken rule ended), so it is open again, with `note` as a comment that says so. False, and nothing written,
+ * when the thread is gone, on another document or open already.
+ */
+export async function reopenAnsweredThread(
+  env: Pick<CommentsEnv, 'events' | 'now'>,
+  tx: OrgTx,
+  actor: CommentActor,
+  input: { threadId: string; documentId: string; note: string },
+): Promise<boolean> {
+  const locked = await tx.named('specs.comments.lock_reopened')<{ id: string }>`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved' for update`
+  if (!locked[0]) return false
+  const t = await readThread(tx, input.threadId)
+  if (!t) return false
+  const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
+  await setStatus(env, tx, actor, thread, 'open')
+  await addNote(env, tx, actor, thread, input.note)
   return true
 }
 

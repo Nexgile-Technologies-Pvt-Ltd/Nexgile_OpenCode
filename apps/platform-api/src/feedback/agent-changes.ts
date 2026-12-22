@@ -12,6 +12,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { checkThemeFields, type AgentChatFeedbackChange, type UpdateThemeBody } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { applyCaseDraft } from './cases.ts'
 import { addQuote, auditLink, createTheme, triageItem, updateTheme, type FeedbackActor, type FeedbackEnv } from './service.ts'
 import { insertLink, moveThemeContents, projectOfTarget, readItem, readTheme, type ThemeRow } from './store.ts'
 
@@ -33,7 +34,7 @@ export interface FeedbackChangeDone {
 /** Makes `change` in the project as `actor`. The caller checked that `actor` may triage feedback in the project. */
 export async function applyFeedbackChange(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: AgentChatFeedbackChange, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
   if (change.tool === 'triage_feedback') return triage(tx, env, actor, projectId, change, opts)
-  if (change.tool === 'update_feedback_theme') return update(tx, env, actor, projectId, change)
+  if (change.tool === 'update_feedback_theme') return update(tx, env, actor, projectId, change, opts)
   const done = await mergeThemes(
     tx,
     env,
@@ -94,7 +95,7 @@ async function triage(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, project
   return { theme: { id: theme.id, number: theme.number, title: theme.title }, themeCreated, quoted, linked, fields: [], moved: { items: 0, quotes: 0 } }
 }
 
-async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: Extract<AgentChatFeedbackChange, { tool: 'update_feedback_theme' }>): Promise<FeedbackChangeDone> {
+async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: Extract<AgentChatFeedbackChange, { tool: 'update_feedback_theme' }>, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
   const before = await liveTheme(tx, projectId, change.theme.id, themeKeyOf(change.theme.number), { forUpdate: true })
   const body: UpdateThemeBody = {
     ...(change.brief !== undefined ? { brief: change.brief } : {}),
@@ -105,6 +106,10 @@ async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, project
   }
   const after = await updateTheme(tx, env, actor, before.id, body)
   const fields: string[] = []
+  if (change.case !== undefined) {
+    await applyCaseDraft(tx, env, actor, after, change.case, opts.stale ? (change.caseSeen ?? null) : undefined)
+    fields.push('case')
+  }
   if (after.brief !== before.brief) fields.push('brief')
   if (after.featureId !== before.featureId) fields.push('feature')
   if (after.type !== before.type) fields.push('type')

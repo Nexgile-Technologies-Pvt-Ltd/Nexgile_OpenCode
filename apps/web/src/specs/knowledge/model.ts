@@ -10,6 +10,7 @@
 import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { personalDataErrorKey } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the page reads the list again while a file is uploading or being converted. */
@@ -28,6 +29,8 @@ const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
+  drawio: 'application/vnd.jgraph.mxfile',
   csv: 'text/csv',
   md: 'text/markdown',
   markdown: 'text/markdown',
@@ -80,6 +83,8 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
       return { key: 'specs.knowledge.status.uploading', tone: 'busy' }
     case 'processing':
       return { key: 'specs.knowledge.status.processing', tone: 'busy' }
+    case 'held':
+      return { key: 'specs.knowledge.status.held', tone: 'busy' }
     case 'ready':
       return { key: 'specs.knowledge.status.ready', tone: 'good' }
     case 'refused':
@@ -89,9 +94,10 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
   }
 }
 
-/** Why a file was refused or failed (null for any other status). The rule and line, never the matched value. */
+/** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
+    if (file.refused?.rule === 'personal_data') return null
     return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
   }
   if (file.status !== 'failed') return null
@@ -145,12 +151,19 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   too_large: 'specs.knowledge.errors.noteTooLarge',
   changed: 'specs.knowledge.errors.noteChanged',
   note_is_document: 'specs.knowledge.errors.noteIsDocument',
+  // SRC-1: an upload under the name of a file its source replaces
   file_has_source: 'specs.knowledge.errors.fileHasSource',
+  // DSI-6: a file whose personal data waits for a decision, or that somebody else decided about
+  held: 'specs.personalData.errors.held',
+  nothing_to_decide: 'specs.personalData.errors.decided',
+  cannot_hide: 'specs.personalData.errors.cannotHide',
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
 export function knowledgeProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
+  const personalData = personalDataErrorKey(error)
+  if (personalData) return { key: personalData }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     // KB-2: 500 folders a place
@@ -176,4 +189,10 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     if (reason && Object.hasOwn(CONFLICT_REASONS, reason)) return { key: CONFLICT_REASONS[reason]! }
   }
   return specsProblem(error)
+}
+
+/** Who added a file: a person's name, or the connected source that copied it (SRC-5), which is nobody's file. */
+export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source'>, names: ReadonlyMap<string, string>, t: (key: string) => string): string {
+  if (file.createdBy !== null) return names.get(file.createdBy) || t('specs.knowledge.someone')
+  return file.source && file.source.kind !== 'api' ? file.source.name : t('specs.knowledge.deletedUser')
 }

@@ -1,0 +1,758 @@
+/**
+ * The rules of the feature documents, and which spec changes which of them (IMP-3, migration 0165). A rule is a line
+ * of a feature's **Requirements** or **Behaviour and rules** (`@nexgile/spec-model/feature-rules`); it has a row, so
+ * that it stays the same rule while its words change. A criterion of a spec says which rule it changes, replaces or
+ * removes (`spec_rule_changes`).
+ *
+ * - **Reading the rules** (`syncFeatureRules`): after each new revision of a feature document
+ *   (`onDocumentMaterialized('features.rules')`) and before any answer about its rules when the rows are behind the
+ *   text (`spec_documents.rules_revision`), under the document's row lock. The lines are matched to the rows by stable
+ *   id, by words and by likeness (`matchFeatureRules`).
+ * - **Where a change stands** is worked out when it is read (`specRuleState`: workflow and work items), never stored.
+ *   A deleted spec, and one whose work items were all canceled, leaves no mark on the feature.
+ * - **Landing**: once a spec is finished, its change of a rule counts as live when the feature's text has it, that is,
+ *   after a person accepted the update's suggestion or wrote it: the row gets `live_since` (when the spec was
+ *   finished) and the spec, or, when its line is gone, `retired_at` with the reason and the spec. A finished spec
+ *   whose change is not in the text yet keeps its mark (`finished`). When the feature update found nothing to change
+ *   (`landUnchanged`), the words that are there are the new ones. A spec opened again takes its landings back
+ *   (`reopenRuleChanges`): its rules are in work again.
+ * - **A link follows its criterion**: when the spec's document is renumbered or reworded, the link stays with the
+ *   sentence it was made on (`followRuleChangesInTx` in `rule-change-rows.ts`, in the transaction of the new text), and
+ *   never moves to a neighbour that took the number. A criterion that is gone leaves its link without words.
+ * - Links are written by people (`specs.document.edit`) or proposed by the drafting agent (`proposeRuleChanges`), and
+ *   a proposal counts for nothing until a person accepts it. Each change is recorded with `recordSpecsEvent`
+ *   (`specs.rule_change.*`: ids and codes, never a rule's words).
+ * - The kill switch `specs.rule_states` gates the routes; the callers of the other functions check it.
+ */
+import type { Db, OrgTx, SpecRow } from '@nexgile/db'
+import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
+import { isTouchUp, matchFeatureRules, parseFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleSection, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { Logger } from '../observability/logger.ts'
+import { criteriaTextOf } from '../testing/store.ts'
+import { eventActor, recordSpecsEvent } from './activity.ts'
+import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
+import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { criterionWords } from './rule-change-rows.ts'
+import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { uuidArray } from './work-items/rules.ts'
+
+export const FEATURE_RULES_FLAG = 'specs.rule_states'
+export const FEATURE_RULES_HANDLER = 'features.rules'
+
+/** How long the row of a line deleted by hand is kept, so that an undo or a restored version finds the same rule. */
+export const GONE_RULE_DAYS = 30
+
+// ── rows ────────────────────────────────────────────────────────────────────
+
+export interface FeatureRuleRow {
+  id: string
+  ref: string | null
+  text: string
+  section: FeatureRuleSection
+  heading: string | null
+  position: number
+  liveSince: Date | null
+  liveSpecId: string | null
+  goneAt: Date | null
+  retiredAt: Date | null
+  retiredReason: string | null
+  retiredSpecId: string | null
+  replacedBy: string | null
+}
+
+export async function ruleRows(tx: OrgTx, documentId: string): Promise<FeatureRuleRow[]> {
+  return tx.named('specs.feature_rules.rows')<FeatureRuleRow>`
+    select id, ref, text, section, heading, position, live_since as "liveSince", live_spec_id as "liveSpecId", gone_at as "goneAt",
+           retired_at as "retiredAt", retired_reason as "retiredReason", retired_spec_id as "retiredSpecId", replaced_by as "replacedBy"
+    from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId}
+    order by (gone_at is not null), position, id`
+}
+
+interface LinkRow {
+  id: string
+  ruleId: string
+  specId: string
+  slug: string
+  title: string
+  criterionId: string
+  /** The spec's document has no such criterion any more: another one may have its number. */
+  criterionGone: boolean
+  action: RuleChangeAction
+  reason: string | null
+  status: 'proposed' | 'active'
+  landedAt: Date | null
+  source: SpecRuleChange['source']
+  createdBy: string | null
+  createdAt: Date
+  workflow: FinishWorkflow
+  statuses: FinishItemStatus[]
+  finishedAt: Date | null
+  finishCount: number
+  deleted: boolean
+}
+
+/** A link with where its spec stands now. */
+export interface RuleLink extends LinkRow {
+  state: SpecRuleState
+}
+
+const LINK_COLUMNS = (tx: OrgTx) => tx.fragment`
+  c.id, c.rule_id as "ruleId", c.spec_id as "specId", s.slug, s.title, c.criterion_id as "criterionId", c.criterion_gone_at is not null as "criterionGone", c.action, c.reason, c.status, c.landed_at as "landedAt",
+  c.source, c.created_by as "createdBy", c.created_at as "createdAt", s.workflow, s.finished_at as "finishedAt", s.finish_count as "finishCount",
+  s.deleted_at is not null as deleted,
+  coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses`
+
+const stateOf = (r: Pick<LinkRow, 'workflow' | 'statuses' | 'deleted' | 'finishCount'>): SpecRuleState =>
+  specRuleState({ workflow: r.workflow, items: r.statuses.map((status) => ({ status })), deleted: r.deleted, finishCount: r.finishCount })
+
+/** The accepted links to a document's rules, oldest first, each with where its spec stands. */
+export async function linksOfDocument(tx: OrgTx, documentId: string): Promise<RuleLink[]> {
+  const rows = await tx.named('specs.feature_rules.links')<LinkRow>`
+    select ${LINK_COLUMNS(tx)}
+    from spec_rule_changes c
+    join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.document_id = ${documentId}
+    join specs s on s.org_id = c.org_id and s.id = c.spec_id
+    where c.org_id = ${tx.orgId} and c.status = 'active'
+    order by c.created_at, c.id`
+  return rows.map((r) => ({ ...r, state: stateOf(r) }))
+}
+
+/** A finished spec's change that the feature's text does not have yet. Without its criterion the spec decided nothing. */
+const isWaiting = (l: RuleLink) => l.state === 'finished' && l.landedAt === null && !l.criterionGone
+/** A change that marks its rule: planned, in work, or finished and not in the text yet. */
+export const isOpenChange = (l: RuleLink) => l.state === 'planned' || l.state === 'in_work' || isWaiting(l)
+
+/** The words of the links' criteria now, by spec and criterion. */
+export async function wordingsOf(tx: OrgTx, links: readonly Pick<RuleLink, 'specId'>[]): Promise<(link: LinkedCriterion) => string | null> {
+  const texts = await criteriaTextOf(tx, [...new Set(links.map((l) => l.specId))])
+  return (link) => wordsOf(texts.get(link.specId), link)
+}
+
+type LinkedCriterion = Pick<RuleLink, 'specId' | 'criterionId' | 'criterionGone'>
+const wordsOf = (texts: ReadonlyMap<string, string> | undefined, link: Pick<LinkedCriterion, 'criterionId' | 'criterionGone'>) => (link.criterionGone ? null : (texts?.get(link.criterionId) ?? null))
+
+// ── reading the lines ───────────────────────────────────────────────────────
+
+interface RuleWrite {
+  id: string
+  ref: string | null
+  text: string
+  section: FeatureRuleSection
+  heading: string | null
+  position: number
+  live_since: string | null
+  live_spec_id: string | null
+  gone_at: string | null
+  retired_at: string | null
+  retired_reason: string | null
+  retired_spec_id: string | null
+  replaced_by: string | null
+}
+
+const writeOf = (r: FeatureRuleRow): RuleWrite => ({
+  id: r.id,
+  ref: r.ref,
+  text: r.text,
+  section: r.section,
+  heading: r.heading,
+  position: r.position,
+  live_since: r.liveSince?.toISOString() ?? null,
+  live_spec_id: r.liveSpecId,
+  gone_at: r.goneAt?.toISOString() ?? null,
+  retired_at: r.retiredAt?.toISOString() ?? null,
+  retired_reason: r.retiredReason,
+  retired_spec_id: r.retiredSpecId,
+  replaced_by: r.replacedBy,
+})
+
+const cut = (text: string, max: number) => (text.length <= max ? text : text.slice(0, max).replace(/[\ud800-\udbff]$/, ''))
+/** PostgreSQL's text holds no NUL, and counts characters where JavaScript counts code units: never more than it allows. */
+const clean = (text: string, max: number) => cut(text.replaceAll('\u0000', ''), max)
+
+export interface FeatureDocumentRow {
+  id: string
+  projectId: string
+  name: string | null
+  title: string
+}
+
+/**
+ * Bring the rows of a feature document's rules up to its text, when it has a newer revision than they were read at (or
+ * with `force`, when a spec's finish may have made a change land). Null for a document that is gone or not a feature.
+ */
+export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, opts: { force?: boolean } = {}): Promise<FeatureDocumentRow | null> {
+  const [seen] = await tx.named('specs.feature_rules.behind')<FeatureDocumentRow & { behind: boolean }>`
+    select id, project_id as "projectId", name, title, rules_revision is distinct from revision as behind
+    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and kind = 'feature' and spec_id is null and deleted_at is null`
+  if (!seen) return null
+  const doc: FeatureDocumentRow = { id: seen.id, projectId: seen.projectId, name: seen.name, title: seen.title }
+  if (!seen.behind && !opts.force) return doc
+  const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean }>`
+    select markdown, revision::text as revision, rules_revision is distinct from revision as behind
+    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
+  if (!locked) return null
+  if (!locked.behind && !opts.force) return doc
+
+  const rows = await ruleRows(tx, documentId)
+  const parsed = parseFeatureRules(locked.markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
+  const links = rows.length > 0 ? await linksOfDocument(tx, documentId) : []
+  const waiting = links.filter(isWaiting)
+  const wording = waiting.length > 0 ? await wordingsOf(tx, waiting) : () => null
+  const waitingOf = (ruleId: string) => waiting.filter((l) => l.ruleId === ruleId)
+
+  const present = rows.filter((r) => r.goneAt === null)
+  const absent = rows.filter((r) => r.goneAt !== null)
+  const takenAway = new Set(present.flatMap((r, i) => (waitingOf(r.id).some((l) => l.action !== 'change') ? [i] : [])))
+  const matched = matchFeatureRules(present, parsed, takenAway)
+
+  const writes = new Map<string, RuleWrite>()
+  const landed = new Set<string>()
+  const added: Array<{ id: string; text: string }> = []
+  const liveOf = (link: RuleLink) => ({ live_since: (link.finishedAt ?? at).toISOString(), live_spec_id: link.specId })
+
+  parsed.forEach((line, position) => {
+    const place = { ref: line.ref, text: line.text, section: line.section, heading: line.heading, position }
+    let row = matched[position]! >= 0 ? present[matched[position]!]! : null
+    if (!row) {
+      // a line that comes back (an undo, a restored version): the rule it was, live again
+      const at_ = absent.findIndex((r) => (line.ref && r.ref ? r.ref === line.ref : ruleKey(r.text) === ruleKey(line.text)))
+      if (at_ >= 0) row = absent.splice(at_, 1)[0]!
+    }
+    if (!row) {
+      const id = Bun.randomUUIDv7()
+      added.push({ id, text: line.text })
+      writes.set(id, { id, ...place, live_since: null, live_spec_id: null, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null })
+      return
+    }
+    const next: RuleWrite = { ...writeOf(row), ...place, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null }
+    const before = row.text
+    const candidates = waitingOf(row.id).filter((l) => l.action !== 'remove')
+    const lands = candidates.filter((l) => saysWording(line.text, wording(l)) || wordingLanded({ before, after: line.text, wording: wording(l) }))
+    if (lands.length > 0) {
+      // two finished specs on one rule: the one whose words these are, the other still waits
+      const likeness = (l: RuleLink) => ruleSimilarity(line.text, wording(l) ?? '')
+      const best = lands.reduce((a, b) => (likeness(b) > likeness(a) ? b : a))
+      for (const l of lands) if (l === best || saysWording(line.text, wording(l))) landed.add(l.id)
+      Object.assign(next, liveOf(best))
+    } else if (!isTouchUp(before, line.text)) {
+      // new words by hand: since when they are live, nobody said
+      next.live_since = null
+      next.live_spec_id = null
+    }
+    writes.set(row.id, next)
+  })
+
+  // the rules whose line is not there any more, and those a spec finished since it left
+  const stillThere = new Set(writes.keys())
+  for (const row of rows) {
+    if (stillThere.has(row.id)) continue
+    const next = writeOf(row)
+    next.gone_at ??= at.toISOString()
+    const ends = waitingOf(row.id)
+    if (ends.length > 0) {
+      const link = ends.find((l) => l.action !== 'change') ?? ends[0]!
+      const words = wording(link)
+      next.retired_at = at.toISOString()
+      next.retired_reason = link.reason ?? (words ? clean(words, FEATURE_RULE_LIMITS.reasonChars) : null)
+      next.retired_spec_id = link.specId
+      if (link.action !== 'remove') {
+        const heir = added.map((a) => ({ a, s: Math.max(ruleSimilarity(a.text, words ?? ''), ruleSimilarity(a.text, row.text)) })).sort((x, y) => y.s - x.s)[0]
+        if (heir && (heir.s >= 0.3 || added.length === 1)) {
+          next.replaced_by = heir.a.id
+          Object.assign(writes.get(heir.a.id)!, liveOf(link))
+        }
+      }
+      for (const l of ends) landed.add(l.id)
+    }
+    writes.set(row.id, next)
+  }
+
+  const before = new Map(rows.map((r) => [r.id, JSON.stringify(writeOf(r))]))
+  const changed = [...writes.values()].filter((w) => before.get(w.id) !== JSON.stringify(w))
+  // the rows a retired rule points to go in first
+  changed.sort((a, b) => Number(a.replaced_by !== null) - Number(b.replaced_by !== null))
+  if (changed.length > 0) {
+    await tx.named('specs.feature_rules.write')`
+      insert into feature_rules (id, org_id, project_id, document_id, ref, text, section, heading, position, live_since, live_spec_id, gone_at, retired_at, retired_reason, retired_spec_id, replaced_by, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${doc.projectId}, ${doc.id}, w.ref, w.text, w.section, w.heading, w.position, w.live_since, w.live_spec_id, w.gone_at, w.retired_at, w.retired_reason, w.retired_spec_id, w.replaced_by, ${at}, ${at}
+      from jsonb_to_recordset(${changed}::jsonb) as w(id uuid, ref text, text text, section text, heading text, position integer, live_since timestamptz, live_spec_id uuid, gone_at timestamptz, retired_at timestamptz, retired_reason text, retired_spec_id uuid, replaced_by uuid)
+      on conflict (id) do update set ref = excluded.ref, text = excluded.text, section = excluded.section, heading = excluded.heading, position = excluded.position,
+        live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
+        retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, updated_at = excluded.updated_at`
+  }
+  if (landed.size > 0) {
+    await tx.named('specs.feature_rules.landed')`
+      update spec_rule_changes set landed_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray([...landed])}::uuid[])`
+  }
+  const cutoff = new Date(at.getTime() - GONE_RULE_DAYS * 86_400_000)
+  if (rows.some((r) => r.goneAt !== null && r.retiredAt === null && r.goneAt < cutoff)) {
+    await tx.named('specs.feature_rules.forget')`
+      delete from feature_rules r where r.org_id = ${tx.orgId} and r.document_id = ${doc.id} and r.gone_at < ${cutoff} and r.retired_at is null
+        and not exists (select 1 from spec_rule_changes c where c.org_id = r.org_id and c.rule_id = r.id)`
+  }
+  await tx.named('specs.feature_rules.read_at')`update spec_documents set rules_revision = ${locked.revision}::bigint where org_id = ${tx.orgId} and id = ${doc.id}`
+  return doc
+}
+
+/**
+ * The feature update of a finished spec answered the feature as it is: it says already what the spec decided. The
+ * spec's changes of rules that are in the text are live, with the words that are there.
+ */
+export async function landUnchanged(tx: OrgTx, specId: string, documentId: string, at: Date): Promise<number> {
+  if (!(await syncFeatureRules(tx, documentId, at))) return 0
+  const rows = await tx.named('specs.feature_rules.land_unchanged')<{ ruleId: string }>`
+    update spec_rule_changes c set landed_at = ${at}, updated_at = ${at}
+    from feature_rules r, specs s
+    where c.org_id = ${tx.orgId} and c.spec_id = ${specId} and c.status = 'active' and c.landed_at is null and c.criterion_gone_at is null and c.action = 'change'
+      and r.org_id = c.org_id and r.id = c.rule_id and r.document_id = ${documentId} and r.gone_at is null
+      and s.org_id = c.org_id and s.id = c.spec_id and s.finished_at is not null and s.deleted_at is null
+    returning c.rule_id as "ruleId"`
+  if (rows.length === 0) return 0
+  await tx.named('specs.feature_rules.live_unchanged')`
+    update feature_rules r set live_since = s.finished_at, live_spec_id = s.id, updated_at = ${at}
+    from specs s where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(rows.map((r) => r.ruleId))}::uuid[]) and s.org_id = r.org_id and s.id = ${specId}`
+  return rows.length
+}
+
+/** A spec was finished: what its features say already is live, and the rules it removes that are gone already are retired. */
+export async function finishRuleChanges(tx: OrgTx, specId: string, at: Date): Promise<void> {
+  for (const documentId of await documentsWithChanges(tx, specId)) await syncFeatureRules(tx, documentId, at, { force: true })
+}
+
+/** A finished spec was opened again: its rules are in work, no longer live since its finish and no longer retired by it. */
+export async function reopenRuleChanges(tx: OrgTx, specId: string, at: Date): Promise<void> {
+  const documents = await documentsWithChanges(tx, specId)
+  if (documents.length === 0) return
+  await tx.named('specs.feature_rules.reopen_links')`update spec_rule_changes set landed_at = null, updated_at = ${at} where org_id = ${tx.orgId} and spec_id = ${specId} and landed_at is not null`
+  await tx.named('specs.feature_rules.reopen_live')`update feature_rules set live_since = null, live_spec_id = null, updated_at = ${at} where org_id = ${tx.orgId} and live_spec_id = ${specId}`
+  await tx.named('specs.feature_rules.reopen_retired')`
+    update feature_rules set retired_at = null, retired_reason = null, retired_spec_id = null, replaced_by = null, updated_at = ${at}
+    where org_id = ${tx.orgId} and retired_spec_id = ${specId}`
+}
+
+async function documentsWithChanges(tx: OrgTx, specId: string): Promise<string[]> {
+  const rows = await tx.named('specs.feature_rules.documents_of_spec')<{ id: string }>`
+    select distinct r.document_id as id from spec_rule_changes c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
+    where c.org_id = ${tx.orgId} and c.spec_id = ${specId} order by 1`
+  return rows.map((r) => r.id)
+}
+
+/** The spec no longer changes these features: its links to their rules go, except those that landed. */
+export async function forgetRuleChanges(tx: OrgTx, specId: string, documentIds: readonly string[]): Promise<void> {
+  if (documentIds.length === 0) return
+  await tx.named('specs.feature_rules.unlinked')`
+    delete from spec_rule_changes c using feature_rules r
+    where c.org_id = ${tx.orgId} and c.spec_id = ${specId} and c.landed_at is null
+      and r.org_id = c.org_id and r.id = c.rule_id and r.document_id = any(${uuidArray(documentIds)}::uuid[])`
+}
+
+// ── answers ─────────────────────────────────────────────────────────────────
+
+/** The rules of a feature with where each stands. 404 for a document that is gone, 409 `not_feature` for another kind. */
+export async function featureRules(tx: OrgTx, documentId: string, at: Date): Promise<{ projectId: string; list: FeatureRuleList }> {
+  const doc = await syncFeatureRules(tx, documentId, at)
+  if (!doc) {
+    const [other] = await tx.named('specs.feature_rules.kind')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null`
+    if (!other) throw new ApiError('not_found')
+    throw new ApiError('conflict', 'Only a feature document has rules.', { details: { reason: 'not_feature' } })
+  }
+  const rows = await ruleRows(tx, documentId)
+  const open = (await linksOfDocument(tx, documentId)).filter(isOpenChange)
+  const wording = await wordingsOf(tx, open)
+  const specs = await ruleSpecs(tx, rows.flatMap((r) => [r.liveSpecId, r.retiredSpecId]).filter((id): id is string => id !== null))
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const view = (r: FeatureRuleRow): FeatureRuleView => {
+    const mine = open.filter((l) => l.ruleId === r.id)
+    const changes: FeatureRuleChange[] = mine.slice(0, FEATURE_RULE_LIMITS.changesPerSpec).map((l) => ({
+      id: l.id,
+      spec: { id: l.specId, slug: l.slug, title: l.title },
+      state: l.state as FeatureRuleChange['state'],
+      action: l.action,
+      criterionId: l.criterionId,
+      wording: wording(l),
+      reason: l.reason,
+    }))
+    // a spec opened again seconds ago: its rules are in work before its activity's job ran
+    const opened = (specId: string | null) => specId !== null && mine.some((l) => l.specId === specId)
+    const retired = r.retiredAt !== null && !opened(r.retiredSpecId)
+    const heir = r.replacedBy ? byId.get(r.replacedBy) : undefined
+    return {
+      id: r.id,
+      ref: r.ref,
+      text: r.text,
+      section: r.section,
+      heading: r.heading,
+      state: changes.length > 0 && !retired ? 'changing' : retired ? 'retired' : 'live',
+      inText: r.goneAt === null,
+      liveSince: opened(r.liveSpecId) ? null : (r.liveSince?.toISOString() ?? null),
+      liveSpec: r.liveSpecId && !opened(r.liveSpecId) ? (specs.get(r.liveSpecId) ?? null) : null,
+      changes: retired ? [] : changes,
+      retired: retired
+        ? {
+            at: r.retiredAt!.toISOString(),
+            reason: r.retiredReason,
+            spec: r.retiredSpecId ? (specs.get(r.retiredSpecId) ?? null) : null,
+            replacedBy: heir ? { id: heir.id, ref: heir.ref, text: heir.text } : null,
+          }
+        : null,
+    }
+  }
+  const all = rows.map(view)
+  const inText = all.filter((r) => r.inText)
+  const left = all.filter((r) => !r.inText && r.state === 'changing').slice(0, FEATURE_RULE_LIMITS.retiredListed)
+  const retired = all.filter((r) => r.state === 'retired').sort((a, b) => b.retired!.at.localeCompare(a.retired!.at) || a.id.localeCompare(b.id))
+  return {
+    projectId: doc.projectId,
+    list: {
+      documentId: doc.id,
+      items: [...inText, ...left, ...retired.slice(0, FEATURE_RULE_LIMITS.retiredListed)],
+      counts: { live: inText.filter((r) => r.state === 'live').length, changing: inText.filter((r) => r.state === 'changing').length + left.length, retired: retired.length },
+    },
+  }
+}
+
+/** The live specs among `ids`, as a rule names them. */
+async function ruleSpecs(tx: OrgTx, ids: readonly string[]): Promise<Map<string, RuleSpec>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.feature_rules.specs')<RuleSpec>`
+    select id, slug, title from specs where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[]) and deleted_at is null`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+interface SpecLinkRow extends LinkRow {
+  criterionText: string
+  ref: string | null
+  text: string
+  section: FeatureRuleSection
+  goneAt: Date | null
+  documentId: string
+  documentName: string
+  documentTitle: string
+}
+
+async function specLinks(tx: OrgTx, specId: string, changeId: string | null = null): Promise<SpecLinkRow[]> {
+  return tx.named('specs.rule_changes.of_spec')<SpecLinkRow>`
+    select ${LINK_COLUMNS(tx)}, c.criterion_text as "criterionText", r.ref, r.text, r.section, r.gone_at as "goneAt", d.id as "documentId", d.name as "documentName", d.title as "documentTitle"
+    from spec_rule_changes c
+    join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
+    join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
+    join specs s on s.org_id = c.org_id and s.id = c.spec_id
+    where c.org_id = ${tx.orgId} and c.spec_id = ${specId} and (${changeId}::uuid is null or c.id = ${changeId}::uuid)
+    order by c.created_at, c.id
+    limit ${FEATURE_RULE_LIMITS.changesPerSpec * 2}`
+}
+
+const changeJson = (r: SpecLinkRow, texts: ReadonlyMap<string, string> | undefined): SpecRuleChange => ({
+  id: r.id,
+  criterionId: r.criterionId,
+  // a proposal's criterion may still be a suggestion: the words the agent proposed it for
+  wording: (r.status === 'proposed' && r.criterionText) || wordsOf(texts, r),
+  action: r.action,
+  reason: r.reason,
+  status: r.status,
+  rule: { id: r.ruleId, ref: r.ref, text: r.text, section: r.section, inText: r.goneAt === null },
+  feature: { id: r.documentId, name: r.documentName, title: r.documentTitle },
+  landedAt: r.landedAt?.toISOString() ?? null,
+  source: r.source,
+  createdBy: r.createdBy,
+  createdAt: r.createdAt.toISOString(),
+})
+
+/** What the criteria of a spec do to the rules of its features, and where the spec stands. */
+export async function specRuleChanges(tx: OrgTx, spec: Pick<SpecRow, 'id'>, at: Date): Promise<SpecRuleChangeList> {
+  for (const documentId of await documentsWithChanges(tx, spec.id)) await syncFeatureRules(tx, documentId, at)
+  const progress = await specProgress(tx, [spec.id])
+  const texts = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+  const mine = progress.get(spec.id)
+  return {
+    specId: spec.id,
+    state: mine?.state ?? 'planned',
+    finishedAt: mine?.finishedAt?.toISOString() ?? null,
+    criteria: [...texts].slice(0, 2_000).map(([id, text]) => ({ id, text })),
+    items: (await specLinks(tx, spec.id)).map((r) => changeJson(r, texts)),
+  }
+}
+
+/** Where each of the specs stands (`specRuleState`); a spec of no id here is left out. */
+export async function specProgress(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, { state: SpecRuleState; finishedAt: Date | null }>> {
+  if (specIds.length === 0) return new Map()
+  const rows = await tx.named('specs.rule_changes.progress')<{ id: string } & Pick<LinkRow, 'workflow' | 'statuses' | 'deleted' | 'finishCount' | 'finishedAt'>>`
+    select s.id, s.workflow, s.finished_at as "finishedAt", s.finish_count as "finishCount", s.deleted_at is not null as deleted,
+           coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses
+    from specs s where s.org_id = ${tx.orgId} and s.id = any(${uuidArray([...new Set(specIds)])}::uuid[])`
+  return new Map(rows.map((r) => [r.id, { state: stateOf(r), finishedAt: r.finishedAt }]))
+}
+
+// ── links ───────────────────────────────────────────────────────────────────
+
+const noChange = () => new ApiError('not_found', 'This spec has no such change of a rule.')
+const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+
+/** A rule in the text of a live feature the spec changes, or null. */
+async function rulesOfSpec(tx: OrgTx, specId: string, ruleIds: readonly string[]): Promise<Map<string, { id: string; documentId: string }>> {
+  if (ruleIds.length === 0) return new Map()
+  const rows = await tx.named('specs.rule_changes.rule')<{ id: string; documentId: string }>`
+    select r.id, r.document_id as "documentId"
+    from feature_rules r
+    join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.kind = 'feature'
+    join spec_feature_links l on l.org_id = r.org_id and l.document_id = r.document_id and l.spec_id = ${specId}
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ruleIds)}::uuid[]) and r.gone_at is null`
+  return new Map(rows.map((r) => [r.id, r]))
+}
+
+const event = (spec: SpecRow, change: { id: string; documentId: string }, actor: SpecsChangeActor) =>
+  ({ projectId: spec.projectId, objectType: 'spec_rule_change', objectId: change.id, specId: spec.id, ...eventActor(actor), meta: actor.meta }) as const
+
+async function one(tx: OrgTx, specId: string, changeId: string): Promise<SpecRuleChange> {
+  const [row] = await specLinks(tx, specId, changeId)
+  if (!row) throw noChange()
+  return changeJson(row, (await criteriaTextOf(tx, [specId])).get(specId))
+}
+
+/**
+ * Say what a criterion of the spec does to a rule. The spec's row is locked first. The same criterion and rule again
+ * answers the link there is; when that one was the agent's proposal, the person's words are accepted with it.
+ */
+export async function createRuleChange(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, body: CreateRuleChangeBody): Promise<{ spec: SpecRow; change: SpecRuleChange }> {
+  const spec = await getSpecRow(tx, specId, { forUpdate: true })
+  if (!spec) throw new ApiError('not_found')
+  const texts = (await criteriaTextOf(tx, [spec.id])).get(spec.id)
+  if (!texts?.has(body.criterionId)) throw invalid('body.criterionId', 'is not a criterion of this spec')
+  const rule = (await rulesOfSpec(tx, spec.id, [body.ruleId])).get(body.ruleId)
+  if (!rule) throw new ApiError('not_found', 'This rule is not in the text of a feature this spec changes.')
+  const [existing] = await tx.named('specs.rule_changes.same')<{ id: string; status: string }>`
+    select id, status from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${spec.id} and criterion_id = ${body.criterionId} and rule_id = ${rule.id} and criterion_gone_at is null`
+  if (existing) {
+    if (existing.status === 'active') return { spec, change: await one(tx, spec.id, existing.id) }
+    return updateRuleChange(tx, ctx, actor, spec.id, existing.id, { action: body.action, reason: body.reason ?? null, status: 'active' })
+  }
+  const [count] = await tx.named('specs.rule_changes.count')<{ n: number }>`select count(*)::int as n from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${spec.id}`
+  if ((count?.n ?? 0) >= FEATURE_RULE_LIMITS.changesPerSpec) throw limitReached(ctx, 'rule_changes_per_spec', FEATURE_RULE_LIMITS.changesPerSpec)
+  const at = new Date(ctx.now())
+  const id = Bun.randomUUIDv7()
+  await tx.named('specs.rule_changes.insert')`
+    insert into spec_rule_changes (id, org_id, project_id, spec_id, criterion_id, criterion_text, rule_id, action, reason, status, source, source_ref, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${spec.projectId}, ${spec.id}, ${body.criterionId}, ${criterionWords(texts.get(body.criterionId))}, ${rule.id}, ${body.action}, ${body.reason ?? null}, 'active', ${actor.source}, ${actor.sourceRef?.slice(0, 200) ?? null}, ${actor.userId}, ${at}, ${at})`
+  await landIfFinished(tx, spec, { id, ruleId: rule.id, action: body.action, wording: texts.get(body.criterionId) ?? null }, at)
+  await recordSpecsEvent(tx, ctx, { ...event(spec, { id, documentId: rule.documentId }, actor), verb: 'specs.rule_change.created', data: { project_id: spec.projectId, spec_id: spec.id, document_id: rule.documentId, action: body.action } })
+  return { spec, change: await one(tx, spec.id, id) }
+}
+
+/**
+ * A change of a rule named after its spec was finished. It is live when the rule says it, or when the feature's update
+ * ran and nothing it suggested still waits for a person: the words in the text are the ones the spec gave it. Else it
+ * waits for the text, as a link made before the finish does.
+ */
+async function landIfFinished(tx: OrgTx, spec: SpecRow, link: { id: string; ruleId: string; action: RuleChangeAction; wording: string | null }, at: Date): Promise<void> {
+  if (link.action !== 'change') return
+  const progress = (await specProgress(tx, [spec.id])).get(spec.id)
+  if (progress?.state !== 'finished') return
+  const [now] = await tx.named('specs.rule_changes.feature_now')<{ text: string; updated: boolean }>`
+    select r.text,
+           exists (select 1 from spec_feature_links l join agent_jobs j on j.org_id = l.org_id and j.id = l.update_job_id and j.status = 'succeeded'
+                   where l.org_id = r.org_id and l.document_id = r.document_id and l.spec_id = ${spec.id} and l.update_state = 'started')
+             and not exists (select 1 from spec_suggestions g where g.org_id = r.org_id and g.document_id = r.document_id and g.status = 'pending') as updated
+    from feature_rules r where r.org_id = ${tx.orgId} and r.id = ${link.ruleId}`
+  if (!now || !(now.updated || saysWording(now.text, link.wording))) return
+  await tx.named('specs.rule_changes.land_late')`update spec_rule_changes set landed_at = ${at} where org_id = ${tx.orgId} and id = ${link.id}`
+  await tx.named('specs.rule_changes.live_late')`update feature_rules set live_since = ${progress.finishedAt ?? at}, live_spec_id = ${spec.id}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${link.ruleId}`
+}
+
+/** Change what a link says, or accept the agent's proposal. */
+export async function updateRuleChange(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, changeId: string, body: UpdateRuleChangeBody): Promise<{ spec: SpecRow; change: SpecRuleChange }> {
+  const spec = await getSpecRow(tx, specId, { forUpdate: true })
+  if (!spec) throw new ApiError('not_found')
+  const [row] = await specLinks(tx, spec.id, changeId)
+  if (!row) throw noChange()
+  const action = body.action ?? row.action
+  const reason = body.reason === undefined ? row.reason : body.reason
+  if (action === 'remove' && !reason) throw invalid('body.reason', 'is needed when a rule is removed')
+  const accept = body.status === 'active' && row.status === 'proposed'
+  const fields = [...(action !== row.action ? ['action' as const] : []), ...(reason !== row.reason ? ['reason' as const] : []), ...(accept ? ['status' as const] : [])]
+  if (fields.length === 0) return { spec, change: await one(tx, spec.id, row.id) }
+  if (row.landedAt && fields.some((f) => f !== 'reason')) throw new ApiError('conflict', 'This change is in the feature already.', { details: { reason: 'landed' } })
+  const at = new Date(ctx.now())
+  await tx.named('specs.rule_changes.update')`
+    update spec_rule_changes set action = ${action}, reason = ${reason}, status = ${accept ? 'active' : row.status}, updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${row.id}`
+  if (row.landedAt && reason !== row.reason) {
+    // the reason under Retired rules follows
+    await tx.named('specs.rule_changes.retired_reason')`update feature_rules set retired_reason = ${reason}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${row.ruleId} and retired_spec_id = ${spec.id}`
+  }
+  if (accept) {
+    const wording = wordsOf((await criteriaTextOf(tx, [spec.id])).get(spec.id), row)
+    await landIfFinished(tx, spec, { id: row.id, ruleId: row.ruleId, action, wording }, at)
+  }
+  await recordSpecsEvent(tx, ctx, { ...event(spec, row, actor), objectId: row.id, verb: 'specs.rule_change.updated', data: { project_id: spec.projectId, spec_id: spec.id, document_id: row.documentId, fields } })
+  return { spec, change: await one(tx, spec.id, row.id) }
+}
+
+export async function deleteRuleChange(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, changeId: string): Promise<SpecRow> {
+  const spec = await getSpecRow(tx, specId, { forUpdate: true })
+  if (!spec) throw new ApiError('not_found')
+  const [row] = await specLinks(tx, spec.id, changeId)
+  if (!row) throw noChange()
+  await tx.named('specs.rule_changes.delete')`delete from spec_rule_changes where org_id = ${tx.orgId} and id = ${row.id}`
+  await recordSpecsEvent(tx, ctx, { ...event(spec, row, actor), objectId: row.id, verb: 'specs.rule_change.deleted', data: { project_id: spec.projectId, spec_id: spec.id, document_id: row.documentId, action: row.action } })
+  return spec
+}
+
+// ── the agent's side ────────────────────────────────────────────────────────
+
+/** A rule as a prompt names it. */
+export interface PromptRule {
+  id: string
+  ref: string | null
+  text: string
+  feature: string
+}
+
+/** The rules in the text of the features a spec changes, for the drafting agent (at most `max`, feature by feature). */
+export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max: number): Promise<PromptRule[]> {
+  const documents = await tx.named('specs.rule_changes.features')<{ id: string; title: string }>`
+    select d.id, d.title from spec_feature_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.kind = 'feature'
+    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
+  const out: PromptRule[] = []
+  for (const d of documents) {
+    if (out.length >= max) break
+    if (!(await syncFeatureRules(tx, d.id, at))) continue
+    for (const r of await ruleRows(tx, d.id)) if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title })
+  }
+  return out
+}
+
+export interface ProposedRuleChange {
+  criterionId: string
+  /** The criterion's words in the draft: its text is a suggestion that nobody accepted yet. */
+  criterionText: string
+  ruleId: string
+  action: RuleChangeAction
+  reason: string | null
+}
+
+/**
+ * The drafting agent's proposals for a spec: links a person accepts or dismisses. One the spec has already (accepted or
+ * proposed), a rule that is gone since, and what goes past the limit are left out. Returns how many were made.
+ */
+export async function proposeRuleChanges(tx: OrgTx, ctx: Pick<SpecsContext, 'audit' | 'onActivityJob'>, actor: SpecsChangeActor, specId: string, proposals: readonly ProposedRuleChange[], at: Date): Promise<number> {
+  if (proposals.length === 0) return 0
+  const spec = await getSpecRow(tx, specId, { forUpdate: true })
+  if (!spec) return 0
+  const rules = await rulesOfSpec(tx, spec.id, [...new Set(proposals.map((p) => p.ruleId))])
+  const [count] = await tx.named('specs.rule_changes.count')<{ n: number }>`select count(*)::int as n from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${spec.id}`
+  let room = FEATURE_RULE_LIMITS.changesPerSpec - (count?.n ?? 0)
+  let made = 0
+  for (const p of proposals) {
+    const rule = rules.get(p.ruleId)
+    if (!rule || room <= 0) continue
+    const id = Bun.randomUUIDv7()
+    const rows = await tx.named('specs.rule_changes.propose')<{ id: string }>`
+      insert into spec_rule_changes (id, org_id, project_id, spec_id, criterion_id, criterion_text, rule_id, action, reason, status, source, source_ref, created_by, created_at, updated_at)
+      values (${id}, ${tx.orgId}, ${spec.projectId}, ${spec.id}, ${p.criterionId}, ${criterionWords(p.criterionText)}, ${rule.id}, ${p.action}, ${p.reason ? clean(p.reason, FEATURE_RULE_LIMITS.reasonChars) : null}, 'proposed', ${actor.source}, ${actor.sourceRef?.slice(0, 200) ?? null}, ${actor.userId}, ${at}, ${at})
+      on conflict (org_id, spec_id, criterion_id, rule_id) where criterion_gone_at is null do nothing
+      returning id`
+    if (!rows[0]) continue
+    room--
+    made++
+    await recordSpecsEvent(tx, ctx, { ...event(spec, { id, documentId: rule.documentId }, actor), verb: 'specs.rule_change.proposed', data: { project_id: spec.projectId, spec_id: spec.id, document_id: rule.documentId, action: p.action } })
+  }
+  return made
+}
+
+/** What a finished spec does to the rules of one feature, for the feature update: accepted links to rules in its text. */
+export async function changesForUpdate(tx: OrgTx, specId: string, documentId: string, at: Date): Promise<Array<{ ref: string | null; text: string; action: RuleChangeAction; criterionId: string; reason: string | null }>> {
+  if (!(await syncFeatureRules(tx, documentId, at))) return []
+  return tx.named('specs.rule_changes.for_update')<{ ref: string | null; text: string; action: RuleChangeAction; criterionId: string; reason: string | null }>`
+    select r.ref, r.text, c.action, c.criterion_id as "criterionId", c.reason
+    from spec_rule_changes c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
+    where c.org_id = ${tx.orgId} and c.spec_id = ${specId} and r.document_id = ${documentId} and c.status = 'active' and c.criterion_gone_at is null and r.gone_at is null
+    order by r.position, c.criterion_id`
+}
+
+// ── wiring ──────────────────────────────────────────────────────────────────
+
+export interface FeatureRulesEnv {
+  db: Db
+  logger: Logger
+  now: () => number
+  enabled: (orgId: string) => boolean
+}
+
+/** Registers the reading of a feature's rules after each new revision (main.ts, where the co-editing rooms run). */
+export function startFeatureRules(env: FeatureRulesEnv): () => void {
+  onDocumentMaterialized(FEATURE_RULES_HANDLER, async (e) => {
+    if (e.kind !== 'feature' || !env.enabled(e.orgId)) return
+    await env.db.withOrg(e.orgId, (tx) => syncFeatureRules(tx, e.documentId, new Date(env.now())), { name: 'specs.feature_rules.sync' })
+  })
+  return () => offDocumentMaterialized(FEATURE_RULES_HANDLER)
+}
+
+type R = typeof SPECS_FEATURE_RULE_ROUTES
+
+export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
+  const at = () => new Date(deps.now())
+  return {
+    'specs.featureRules.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at())
+        traceProject(ctx, projectId)
+        return list
+      },
+    },
+
+    'specs.ruleChanges.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const spec = await getSpecRow(tx, params.specId)
+        if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
+        return specRuleChanges(tx, spec, at())
+      },
+    },
+
+    'specs.ruleChanges.create': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { spec, change } = await createRuleChange(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId, body)
+        traceProject(ctx, spec.projectId)
+        return change
+      },
+    },
+
+    'specs.ruleChanges.update': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { spec, change } = await updateRuleChange(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId, params.changeId, body)
+        traceProject(ctx, spec.projectId)
+        return change
+      },
+    },
+
+    'specs.ruleChanges.delete': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const spec = await deleteRuleChange(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId, params.changeId)
+        traceProject(ctx, spec.projectId)
+        return undefined
+      },
+    },
+  }
+}

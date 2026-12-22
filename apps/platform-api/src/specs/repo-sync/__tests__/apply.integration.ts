@@ -31,6 +31,7 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createCategory } from '../../design-docs/categories.ts'
+import { registryBlocksOfMarkdown } from '../../design-docs/registry.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
@@ -435,6 +436,52 @@ describe('steering documents', () => {
     const [row] = await w.t.admin`select branch, status from spec_exports where id = ${exportId}`
     expect((row as { status: string }).status).toBe('opened')
     expect(host.fileAt((row as { branch: string }).branch, '.nexgile/steering/web.md')).toBe(text)
+  })
+})
+
+describe('the sheets of outside systems (DSI-3)', () => {
+  test('a design document with an integration block is exported and imported into another project unchanged, and reads as the same sheet', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'cardway', title: 'Cardway', scope: 'service' }), { userId: P.owner.userId })
+    // written as people write YAML: a comment, a blank line, quotes, a list on one line and one on several
+    const sheet = "```integration\nname: Cardway   # payments\n\npurpose: \"Charge the card: 💳\"\nlimits: [100 calls a minute,  5 refunds an hour]\npersonal_data:\n    - name on the card\nwhen_down: >\n  The order waits\n  and is charged later\nfound:\n  - {date: 2026-11-02, note: 'A refund shows after two minutes'}\n```"
+    const text = await edit(made.id, (md) => `${md.trimEnd()}\n\n${sheet}\n\n\`\`\`component\nname: Checkout\ndepends_on: [cardway]\n\`\`\`\n`)
+    expect(text).toContain(sheet)
+    const path = '.nexgile/steering/design-cardway.md'
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    expect(host.fileAt('main', path)).toBe(text)
+    const other = await newProject()
+    const read = await preview(other)
+    expect(read.files.filter((f) => f.path === path).map((f) => [f.status, f.kind])).toEqual([['new', 'system_design']])
+    await apply(read.id)
+    const [copy] = (await w.t.admin`select markdown from spec_documents where project_id = ${other.projectId} and name = 'cardway' and deleted_at is null`) as Array<{ markdown: string }>
+    expect(copy!.markdown).toBe(text)
+    expect(registryBlocksOfMarkdown(copy!.markdown)).toEqual(registryBlocksOfMarkdown(text))
+    expect(registryBlocksOfMarkdown(text)[0]).toMatchObject({ name: 'Cardway', kind: 'integration', details: { purpose: 'Charge the card: 💳', limits: ['100 calls a minute', '5 refunds an hour'], whenDown: 'The order waits and is charged later' } })
+  })
+})
+
+describe('links that name their repository (RPO-1)', () => {
+  test('export and import keep the form in a design document and a spec, brackets and lines included', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'orders', title: 'Orders', scope: 'service' }), { userId: P.owner.userId })
+    const line = 'The API is #[[file:octo-org/api//src/orders.ts#L3-L9]] (its folder: #[[folder:octo-org/api//src]]), the page #[[file:octo-org/web//app/[id]/page.tsx]]; here: #[[file:src/a.ts]].'
+    const text = await edit(made.id, (md) => `${md.trimEnd()}\n\n${line}\n`)
+    const design = await edit(m.docs.design!, (md) => `${md.trimEnd()}\n\n${line}\n`)
+    for (const stored of [text, design]) expect(stored).toContain(line)
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    const paths = { document: '.nexgile/steering/design-orders.md', design: `.nexgile/specs/${m.slug}/design.md` }
+    expect(host.fileAt('main', paths.document)).toBe(text)
+    expect(host.fileAt('main', paths.design)).toContain(line)
+    const other = await newProject()
+    const read = await preview(other)
+    // the other project has a spec of this name: its design takes the file's text
+    await apply(read.id, Object.fromEntries(read.files.filter((f) => f.status === 'conflict').map((f) => [f.path, { take: 'theirs' }])))
+    const copies = (await w.t.admin`
+      select d.id, d.markdown from spec_documents d where d.project_id = ${other.projectId} and d.deleted_at is null and d.markdown like ${'%octo-org/api//%'} order by d.kind`) as Array<{ id: string; markdown: string }>
+    expect(copies.map((c) => c.markdown.includes(line))).toEqual([true, true])
   })
 })
 

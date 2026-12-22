@@ -34,8 +34,10 @@
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
+ * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
+ * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
@@ -77,6 +79,7 @@ export * from './schemas/oauth.ts'
 export * from './schemas/openapi.ts'
 export * from './schemas/objects.ts'
 export * from './schemas/orgs.ts'
+export * from './schemas/personal-data.ts'
 export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
@@ -93,6 +96,7 @@ export * from './schemas/specs-templates.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
+export * from './schemas/specs-feature-rules.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-agent-chat.ts'
 export * from './schemas/specs-status-proposals.ts'
@@ -118,6 +122,8 @@ export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
 export * from './schemas/specs-migration.ts'
+export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'
+export * from './schemas/specs-standards.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

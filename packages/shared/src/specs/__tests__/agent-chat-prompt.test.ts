@@ -19,6 +19,7 @@ import {
   AGENT_CHAT_QUESTIONS_INSTRUCTIONS,
   AGENT_CHAT_FEATURE_TREE_NOTE,
   AGENT_CHAT_SECURITY_INSTRUCTIONS,
+  AGENT_CHAT_PLANNED_NOTE,
   AGENT_CHAT_TOOLS_UNREACHABLE_NOTE,
   agentChatAllotChars,
   agentChatChangeForms,
@@ -321,6 +322,28 @@ describe('buildAgentChatInstructions', () => {
     expect(evil).toContain('name="x&quot; parent=&quot;y"');
   });
 
+  it('IMP-3: says which documents belong to a spec that is only planned or in work, and what that means, only when one does', () => {
+    const planned = { id: DOC, kind: 'requirements', title: 'Requirements', specName: 'raise-the-limit', markdown: '# Up to 500 euros', specState: 'planned' as const };
+    const inWork = { id: DOC2, kind: 'design', title: 'Design', specName: 'raise-the-limit', markdown: '# Design', specState: 'in_work' as const };
+    for (const toolsAvailable of [true, false]) {
+      const p = buildAgentChatInstructions(input({ toolsAvailable, documents: [planned, inWork] }));
+      expect(p).toContain(' state="planned"');
+      expect(p).toContain(' state="in work"');
+      expect(p.split(AGENT_CHAT_PLANNED_NOTE)).toHaveLength(2);
+      expect(p.indexOf(AGENT_CHAT_PLANNED_NOTE)).toBeLessThan(p.indexOf(`id="${DOC}"`));
+    }
+    // the chat on such a document, with no other listed
+    const only = buildAgentChatInstructions(input({ documents: [], contextDocument: planned }));
+    expect(only).toContain(' state="planned"');
+    expect(only.split(AGENT_CHAT_PLANNED_NOTE)).toHaveLength(2);
+    // everything else reads as before
+    for (const specState of [undefined, null]) {
+      const p = buildAgentChatInstructions(input({ documents: [{ ...planned, specState }] }));
+      expect(p).not.toContain('state="');
+      expect(p).not.toContain(AGENT_CHAT_PLANNED_NOTE);
+    }
+  });
+
   it('with the tools, lists the documents by id and title only', () => {
     const p = buildAgentChatInstructions(input());
     expect(p).toContain(`<untrusted_document id="${DOC}" kind="requirements" title="Requirements" spec="login" />`);
@@ -353,6 +376,18 @@ describe('buildAgentChatInstructions', () => {
     expect(p).toContain('## The document this chat is about');
     expect(p).toContain('The timer lives in auth.');
     expect(p.split(`id="${DOC2}"`)).toHaveLength(2);
+  });
+
+  it('with several repositories, says how a code link names the one of its file; one repository keeps the text it had (RPO-1.2)', () => {
+    const form = '`#[[file:<owner>/<repo>//<path>]]`';
+    const two = buildAgentChatInstructions(input({ repositories: ['acme/web', 'acme/api'] }));
+    expect(two).toContain('- The code of acme/web, acme/api, checked out in your working folder');
+    expect(two).toContain(form);
+    expect(two).toContain("such as `#[[folder:acme/web//src]]`. A link without a name points into the document's own repository.");
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/web'] }))).not.toContain(form);
+    expect(buildAgentChatInstructions(input({ repositories: [] }))).not.toContain(form);
+    // BRN-4: the other one is not read for this person, but the project has it, so a link still says which it means
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/web'], repositoriesNotRead: ['acme/api'] }))).toContain(form);
   });
 
   it('names knowledge and code only when they are there', () => {

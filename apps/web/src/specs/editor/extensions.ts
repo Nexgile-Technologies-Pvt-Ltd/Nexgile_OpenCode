@@ -66,6 +66,9 @@ import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 import { smartPastePlugin } from './smart-paste'
+import { ruleMarksPlugin } from '../feature-rules/rule-marks'
+import { selectRule } from '../feature-rules/selected-rule'
+import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
 
@@ -125,7 +128,7 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
         })
       case N.specCodeBlock:
-        // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component and ```model show as cards;
+        // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component, ```model and ```integration show as cards;
         // other fences keep the schema's own `pre` (null)
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createCodeBlockView(node, t, view),
@@ -391,6 +394,12 @@ export class LineBreaksAsText extends DOMParser {
   }
 }
 
+/** A mark was pressed: its rule in the Rules tab (feature-rules/index.ts registers it), with the new wording. */
+function openRule(documentId: string, ruleId: string): void {
+  selectRule(documentId, ruleId)
+  showSpecSidePanel('feature-rules')
+}
+
 const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'documentId' | 'attachments'>) =>
   Extension.create({
     name: 'specPageBehaviour',
@@ -406,6 +415,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(COUNTED_KINDS.has(setup.kind) ? [criterionTestsPlugin(path => navigateShell(path))] : []),
         // DSI-4: the project's terms, underlined thinly in the reading view (empty until they are read)
         termMarksPlugin(setup.t),
+        // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
+        ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),

@@ -1521,7 +1521,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read a spec document",
     },
-    "description": "The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included.",
+    "description": "The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included. ruleStates, when the answer has it, says which rules a planned spec changes: planned rules are not in the code yet.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -1619,6 +1619,125 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maximum": 9007199254740991,
           "minimum": 1,
           "type": "integer",
+        },
+        "ruleStates": {
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "change",
+                      "replace",
+                      "remove",
+                    ],
+                    "type": "string",
+                  },
+                  "criterionId": {
+                    "maxLength": 32,
+                    "type": "string",
+                  },
+                  "documentId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string",
+                  },
+                  "ref": {
+                    "anyOf": [
+                      {
+                        "maxLength": 80,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "spec": {
+                    "maxLength": 64,
+                    "type": "string",
+                  },
+                  "state": {
+                    "enum": [
+                      "planned",
+                      "in_work",
+                      "finished",
+                    ],
+                    "type": "string",
+                  },
+                  "today": {
+                    "maxLength": 600,
+                    "type": "string",
+                  },
+                  "wording": {
+                    "anyOf": [
+                      {
+                        "maxLength": 600,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                },
+                "required": [
+                  "documentId",
+                  "ref",
+                  "today",
+                  "spec",
+                  "state",
+                  "action",
+                  "criterionId",
+                  "wording",
+                ],
+                "type": "object",
+              },
+              "maxItems": 100,
+              "type": "array",
+            },
+            "spec": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "slug": {
+                      "maxLength": 64,
+                      "type": "string",
+                    },
+                    "state": {
+                      "enum": [
+                        "planned",
+                        "in_work",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "slug",
+                    "state",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "total": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "spec",
+            "rules",
+            "total",
+          ],
+          "type": "object",
         },
         "total": {
           "maximum": 9007199254740991,
@@ -1830,6 +1949,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "specSlug": {
                 "maxLength": 64,
+                "type": "string",
+              },
+              "specState": {
+                "description": "The spec changes rules that hold today and is not finished: what it says is not in the code yet",
+                "enum": [
+                  "planned",
+                  "in_work",
+                ],
                 "type": "string",
               },
               "title": {
@@ -2144,6 +2271,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "enum": [
             "uploading",
             "processing",
+            "held",
             "ready",
             "refused",
             "failed",
@@ -2396,6 +2524,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-visio.drawing.main+xml",
+            "application/vnd.jgraph.mxfile",
             "text/csv",
             "text/markdown",
             "text/plain",
@@ -2680,6 +2810,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-visio.drawing.main+xml",
+            "application/vnd.jgraph.mxfile",
             "text/csv",
             "text/markdown",
             "text/plain",
@@ -4463,6 +4595,284 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
               ],
             },
+            "case": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "audience": {
+                      "anyOf": [
+                        {
+                          "maxLength": 4000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "cost": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "size": {
+                                  "enum": [
+                                    "S",
+                                    "M",
+                                    "L",
+                                  ],
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "size",
+                              ],
+                              "type": "object",
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "minimum": 0,
+                                  "type": "number",
+                                },
+                                "basis": {
+                                  "enum": [
+                                    "given",
+                                    "guess",
+                                  ],
+                                  "type": "string",
+                                },
+                                "from": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 480,
+                                      "type": "string",
+                                    },
+                                    {
+                                      "type": "null",
+                                    },
+                                  ],
+                                },
+                                "unit": {
+                                  "maxLength": 160,
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "amount",
+                                "unit",
+                                "basis",
+                                "from",
+                              ],
+                              "type": "object",
+                            },
+                          ],
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "doNothing": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "laterOn": {
+                      "anyOf": [
+                        {
+                          "maxLength": 10,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "measure": {
+                      "anyOf": [
+                        {
+                          "maxLength": 4000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "people": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            "basis": {
+                              "enum": [
+                                "given",
+                                "guess",
+                              ],
+                              "type": "string",
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 480,
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "null",
+                                },
+                              ],
+                            },
+                          },
+                          "required": [
+                            "amount",
+                            "basis",
+                            "from",
+                          ],
+                          "type": "object",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "maxLength": 8000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "risks": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "state": {
+                      "enum": [
+                        "idea",
+                        "working",
+                        "to_decide",
+                        "yes",
+                        "no",
+                        "later",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "valueAmount": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "minimum": 0,
+                              "type": "number",
+                            },
+                            "basis": {
+                              "enum": [
+                                "given",
+                                "guess",
+                              ],
+                              "type": "string",
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 480,
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "null",
+                                },
+                              ],
+                            },
+                            "unit": {
+                              "maxLength": 160,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "amount",
+                            "unit",
+                            "basis",
+                            "from",
+                          ],
+                          "type": "object",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "state",
+                    "laterOn",
+                    "reason",
+                    "problem",
+                    "audience",
+                    "value",
+                    "measure",
+                    "risks",
+                    "doNothing",
+                    "people",
+                    "valueAmount",
+                    "cost",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "counts": {
               "additionalProperties": false,
               "properties": {
@@ -4728,6 +5138,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "quotes",
             "items",
             "workItems",
+            "case",
             "url",
           ],
           "type": "object",
@@ -5702,6 +6113,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "too_large",
                                 "ignored",
                                 "over_limit",
+                                "setting",
                                 "project_document",
                               ],
                               "type": "string",
@@ -5737,6 +6149,33 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer",
+              },
+              "newlyLeftOut": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "files": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "folders": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                    },
+                    "required": [
+                      "folders",
+                      "files",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
               },
               "repositoryId": {
                 "format": "uuid",
@@ -5795,6 +6234,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "covered",
               "rootFiles",
               "leftOut",
+              "newlyLeftOut",
               "documents",
               "links",
               "folders",
@@ -6023,6 +6463,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "too_large",
                                 "ignored",
                                 "over_limit",
+                                "setting",
                               ],
                               "type": "string",
                             },
@@ -6933,6 +7374,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "enum": [
                   "component",
                   "model",
+                  "integration",
                 ],
                 "type": "string",
               },
@@ -9600,7 +10042,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
                                   "minLength": 1,
@@ -9670,7 +10112,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -9730,7 +10172,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -10014,7 +10456,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "paths": {
-                        "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                        "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                         "items": {
                           "maxLength": 300,
                           "minLength": 1,
@@ -10084,7 +10526,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "type": "string",
                           },
                           "paths": {
-                            "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                            "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
                               "minLength": 1,
@@ -10144,7 +10586,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "type": "string",
                           },
                           "paths": {
-                            "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                            "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
                               "minLength": 1,
@@ -10468,7 +10910,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
                                   "minLength": 1,
@@ -10538,7 +10980,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -10598,7 +11040,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -12112,7 +12554,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Update a feedback theme",
     },
-    "description": "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme). In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
+    "description": "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme), or draft its business case. In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -12131,6 +12573,189 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
           ],
           "description": "The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it",
+        },
+        "case": {
+          "additionalProperties": false,
+          "description": "A draft of the theme's business case: the fields you give, the others stay as they are. Mark every number in its own sentence: (FB-12) after a number that item says, (THM-3) for one the theme itself says (its texts, or how many items it has), (guess) for any other; a number without a mark, or one its source does not have, is refused. You never decide: a person does",
+          "properties": {
+            "audience": {
+              "description": "Who has the problem",
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "size": {
+                      "enum": [
+                        "S",
+                        "M",
+                        "L",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "size",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount": {
+                      "maximum": 1000000000000,
+                      "minimum": 0,
+                      "type": "number",
+                    },
+                    "basis": {
+                      "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                      "enum": [
+                        "given",
+                        "guess",
+                      ],
+                      "type": "string",
+                    },
+                    "from": {
+                      "anyOf": [
+                        {
+                          "maxLength": 120,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                      "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                    },
+                    "unit": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "amount",
+                    "unit",
+                    "basis",
+                  ],
+                  "type": "object",
+                },
+              ],
+              "description": "The rough cost: a size, S, M or L, or one number with its unit",
+            },
+            "doNothing": {
+              "description": "What happens if we do nothing",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "measure": {
+              "description": "How that is measured; leave it out when nobody can say yet",
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "people": {
+              "additionalProperties": false,
+              "description": "How many have it",
+              "properties": {
+                "amount": {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "basis": {
+                  "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                  "enum": [
+                    "given",
+                    "guess",
+                  ],
+                  "type": "string",
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                },
+              },
+              "required": [
+                "amount",
+                "basis",
+              ],
+              "type": "object",
+            },
+            "problem": {
+              "description": "The problem, in the words of the people who have it",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "risks": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "value": {
+              "description": "What gets better",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "valueAmount": {
+              "additionalProperties": false,
+              "description": "The value as one number with its unit (120 hours a month)",
+              "properties": {
+                "amount": {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "number",
+                },
+                "basis": {
+                  "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                  "enum": [
+                    "given",
+                    "guess",
+                  ],
+                  "type": "string",
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                },
+                "unit": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "amount",
+                "unit",
+                "basis",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
         },
         "feature": {
           "anyOf": [
@@ -12231,10 +12856,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type",
               "priority",
               "status",
+              "case",
             ],
             "type": "string",
           },
-          "maxItems": 5,
+          "maxItems": 6,
           "type": "array",
         },
         "proposal": {

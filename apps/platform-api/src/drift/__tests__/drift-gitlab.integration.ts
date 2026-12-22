@@ -342,7 +342,11 @@ afterAll(async () => {
 describe('a GitLab merge request naming a work item', () => {
   test('gets "Nexgile drift check" pending once, then success with the verdict, and one note with the summary; the agent checks out refs/merge-requests/<iid>/head', async () => {
     const g = await world()
-    const mr = openMergeRequest(g, `${g.key}-1 Lock the account after three attempts`)
+    // CIX-5: with a copied library, a generated file and a folder the project left out, which are not listed below
+    await w.t.admin`update spec_project_repositories set code_folders = '[{"folder":"legacy","choice":"leave_out"}]' where org_id = ${A} and project_id = ${g.projectId}`
+    const mr = openMergeRequest(g, `${g.key}-1 Lock the account after three attempts`, {
+      files: { 'src/lock.ts': 'export const ATTEMPTS = 3\n', 'src/vendor/own.ts': 'export {}\n', 'vendor/modules.txt': '# x\n', 'vendor/lib/a.go': 'package lib\n', 'src/orders.pb.go': 'package orders\n', 'legacy/old.ts': 'export {}\n' },
+    })
     await hook(g, opened(mr))
     await deliver()
     const [row] = await rowsOf(g, mr.iid)
@@ -373,7 +377,7 @@ describe('a GitLab merge request naming a work item', () => {
     expect(notes[0]!.body).toContain(`### Nexgile drift check: 1 of 1 work item matches the spec`)
     expect(notes[0]!.body).toContain(`${g.key}-1`)
     expect(notes[0]!.body).toContain('**Not covered by any document**')
-    expect(notes[0]!.body).toContain('- `src/other.ts`')
+    expect(notes[0]!.body).toContain('- `src/vendor/own.ts`')
     expect(notes[0]!.authorId).toBe(1000 + g.gitlabProject)
     expect(seen.requests).toContain('gitlab_note_create:201')
     expect(await scalar(w.t.admin`select count(*)::int from audit_events where action = 'specs.drift.check_completed' and target_id = ${row!.id}`)).toBe(1)

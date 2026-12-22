@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { DocumentToolbar, SelectionMenu } from '../DocumentActions'
-import { registerSpecDocumentAction, registerSpecSidePanel, registerSuggestModeController, showSpecSidePanel, shownActions, suggestModeController, documentActions, sidePanels, isShown, useSpecSidePanelRequest, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
+import { registerSpecDocumentAction, refreshSpecSidePanels, registerSpecSidePanel, registerSuggestModeController, showSpecSidePanel, shownActions, suggestModeController, documentActions, sidePanels, isShown, useSpecSidePanelRequest, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
 import { SidePanel, shownPanels } from '../SidePanel'
 import { render, textOf } from '../../__tests__/fixtures'
 
@@ -83,6 +83,18 @@ describe('registering', () => {
     stop()
     keep(registerSpecDocumentAction(action({ id: 'y' })))
     expect(heard).toBe(2)
+  })
+
+  test('DSI-2: a panel whose answer came later asks for every panel again: a new list with the same panels', () => {
+    keep(registerSpecSidePanel(panel({ id: 'a' })))
+    const before = sidePanels.list()
+    let heard = 0
+    const stop = sidePanels.subscribe(() => heard++)
+    refreshSpecSidePanels()
+    stop()
+    expect(heard).toBe(1)
+    expect(sidePanels.list()).not.toBe(before)
+    expect(sidePanels.list()).toEqual(before)
   })
 })
 

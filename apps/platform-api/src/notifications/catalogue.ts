@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -79,6 +79,12 @@ export const SpecsWorkItemPayload = z.strictObject({
   itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
   actorName: Display.nullable(),
 })
+/** The business case of a feedback theme (SCP-8): its project and the theme's key (`THM-3`), for the link to it. Never a word of the case. */
+export const ThemeCasePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  themeKey: z.string().regex(THEME_KEY_PATTERN),
+})
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -107,6 +113,14 @@ export const SpecsSecurityFindingPayload = z.strictObject({
   projectId: Id,
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   findingId: Id,
+})
+/** DSI-2: which exception from which numbered rule, and its last day; never the rule's words, the reason or a design's title. */
+export const SpecsStandardExceptionPayload = z.strictObject({
+  exceptionId: Id,
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  ruleNumber: z.string().regex(/^[0-9]{1,4}([.][0-9]{1,3}){0,3}$/),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
@@ -397,6 +411,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
+  // SCP-8: the business case of a feedback theme. `returned`: the date of the decision Later came, so it waits for a
+  // decision again; `value_check`: its theme shipped 30 days ago, and somebody should say, once, whether the promised
+  // value came true. To who decided last and the theme's assignee, while they may still see the project.
+  'specs.theme_case.returned': {
+    category: 'specs',
+    owner: 'SCP-8',
+    payload: ThemeCasePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.theme_case.value_check': {
+    category: 'specs',
+    owner: 'SCP-8',
+    payload: ThemeCasePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
   // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
@@ -474,6 +505,30 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsSecurityFindingPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
+  },
+  // DSI-2: exceptions from the company's standards. `exception_requested`: somebody asked to break a rule the recipient
+  // owns (the organisation's Owners and Admins, for a rule without an owner), who decide whether they have a role on the
+  // project or not, so nothing but membership is asked; `exception_decided`: to who asked; `exception_ending`: one ends
+  // soon, to who asked for it and the project's Owners. The last two while they may see the project.
+  'specs.standards.exception_requested': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload,
+    defaults: { inApp: true, email: true },
+  },
+  'specs.standards.exception_decided': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.standards.exception_ending': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

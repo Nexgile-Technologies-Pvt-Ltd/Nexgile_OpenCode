@@ -4,7 +4,8 @@
  * organisation's GitHub installation (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
- * projects. Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
+ * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
+ * Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +20,7 @@ import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
+import { CodeFolders } from './CodeFolders'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -161,6 +163,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onRetry={() => void (connected.status === 'error' ? connectedList.load() : connectedList.loadMore())}
         />
       )}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (

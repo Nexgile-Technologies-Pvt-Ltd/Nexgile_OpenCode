@@ -408,12 +408,12 @@ export const FLAGS = [
   },
   {
     key: 'specs.repo_sync',
-    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks and path picker (links keep their last status).",
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks, path picker and RPO-1's check in the other repositories (links keep their last status).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut'] },
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut', 'specs.designDocs.elsewhere'] },
     enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
@@ -448,6 +448,16 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets), the MCP tools search_knowledge and read_knowledge_file (nothing found) and specs/work-items/context.ts (WI-3: adding a knowledge file to a work item\'s Context answers 403; the other kinds keep working)',
+  },
+  {
+    key: 'specs.personal_data',
+    description:
+      "Personal data in knowledge files, notes, comments and chats (DSI-6): while off, nothing is looked at and everything is stored as it is, as before DSI-6; files that already wait for a decision keep waiting and can still be decided. Turning it on again checks what was stored meanwhile.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/personal-data/policy.ts (personalDataOn: the ingest and index jobs, notes, comments, chats, the MCP tools and the job over older files ask it, per organisation)',
   },
   {
     key: 'specs.knowledge_images',
@@ -504,6 +514,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four source changes and knowledge/routes.ts (an upload whose files have a source), each per organisation and person',
   },
   {
+    key: 'specs.knowledge_sync',
+    description:
+      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.sources.sync'] },
+    enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
@@ -523,6 +544,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.rehearsals.create', 'specs.rehearsals.delete'] },
     enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
+  },
+  {
+    key: 'specs.theme_cases',
+    description:
+      "Business cases of feedback themes (SCP-8): while off, a case cannot be started, written, decided or removed and nobody can say whether its value came true (403 feature_disabled), the Case section shows only on themes that have one, the agent drafts none, a spec made from a theme starts without the case, and no case comes back or is asked about by itself. The cases stored can still be read, also on the Compare page.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.themeCases.save', 'specs.themeCases.remove', 'specs.themeCases.decide', 'specs.themeCases.result'] },
+    enforcedIn: 'the route gates above, feedback/routes.ts (a spec made from a theme), mcp/tools/feedback-writes.ts (a drafted case), specs/agent-chat/service.ts (applying one) and feedback/case-reminders.ts (the hourly job, by organisation)',
   },
   {
     key: 'specs.agent_job_tools',
@@ -553,6 +585,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
+  },
+  {
+    key: 'specs.rule_states',
+    description:
+      'Rule states (IMP-3): whether each rule of a feature document is live, changing with an open spec, or retired, and which criterion of a spec changes which rule. While off, the routes of rules and rule changes answer 403 feature_disabled, the pages show no marks, agents read no states, drafts propose no rule changes, and a feature update may change any rule, as before IMP-3. Nothing is deleted; the rules are read again when it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.featureRules.list', 'specs.ruleChanges.list', 'specs.ruleChanges.create', 'specs.ruleChanges.update', 'specs.ruleChanges.delete'] },
+    enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
     key: 'specs.agent_job_guesses',
@@ -656,6 +699,16 @@ export const FLAGS = [
     enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
   },
   {
+    key: 'specs.integration_sheets',
+    description:
+      "The sheets of outside systems (DSI-3, a design document's ```integration block): while off, the project's registry answers none, so the Design page has no Outside systems list, a sheet has no page and a component does not show one it depends on. The blocks stay in their documents, and in the registry for when it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/design-docs/registry.ts (listComponents and componentDefinitions)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',
@@ -664,6 +717,28 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
+  },
+  {
+    key: 'specs.company_standards',
+    description:
+      "Checking designs against the company's standards (DSI-2): while off, no design is checked (by itself, for a review or with Check now), marked files are not read again, and settings, rules and exceptions cannot be changed or asked for (403 feature_disabled). Rules, results, exceptions and comments made before stay and are shown; an exception still counts until its day.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.standards.settings',
+        'specs.standards.add',
+        'specs.standards.update',
+        'specs.standards.updateRule',
+        'specs.standards.check',
+        'specs.standards.setKinds',
+        'specs.standards.ask',
+        'specs.standards.decide',
+      ],
+    },
+    enforcedIn: 'standards/sweep.ts (the round of every minute and the check of a requested review skip the organisation)',
   },
   {
     key: 'specs.knowledge_automations',
@@ -838,6 +913,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: [] },
     enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
+  },
+  {
+    key: 'specs.code_rules',
+    description:
+      "Leaving copied libraries and generated files out (CIX-5): while off, only the folders and types that were always left out are, and the repository's .nexgileignore in a workspace's code index; .gitattributes, a project's folder choices and what generated files say of themselves do not hold, so the code coverage, the drift lists and the code index count committed libraries again. A folder choice answers 403 feature_disabled; the ones made are kept. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeRules.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
     key: 'specs.hosted_model',

@@ -18,7 +18,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -52,6 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [],
     languages: [],
     language: null,
+    personalData: null,
     ...overrides,
   }
 }
@@ -115,7 +116,7 @@ describe('the rules and words', () => {
   })
 
   test('each status and each reason has its words; a refusal names the rule and line only', () => {
-    for (const status of ['uploading', 'processing', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
+    for (const status of ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
     const refused = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 } }))!
     expect(en(refused.key, refused.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it and upload the file again.')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'timeout' }))!.key)).toContain('took too long')
@@ -285,8 +286,8 @@ describe('the parts of the page', () => {
 
   test('versions, newest first, each with its download link through the session; one not stored has none', () => {
     const versions: KnowledgeVersion[] = [
-      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true },
-      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false },
+      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true, personalData: null },
+      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false, personalData: null },
     ]
     const html = render(<FileRow {...rowProps({ expanded: true, versions })} />)
     expect(html).toContain(`href="${knowledgeDownloadPath(ORG, FILE, 2)}"`)
@@ -338,6 +339,15 @@ describe('the parts of the page', () => {
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
   })
 
+  test('DRD-8: pictures nobody read are counted, with their places in the list', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'pictures', count: 2, places: ['picture 1 under "Refunds"', 'picture 2 on slide 5'] }]
+    expect(textOf(render(<ReadingNoteLine name="deck.pptx" report={report} />))).toContain('This file has pictures that were not read (2).')
+    expect(textOf(render(<ReadingNoteList id="notes" name="deck.pptx" report={report} />))).toContain('Where: picture 1 under "Refunds", picture 2 on slide 5.')
+    // browsers know no type for a drawing, so its name decides
+    expect(knowledgeContentTypeOf({ name: 'Flow.VSDX', type: '' })).toBe('application/vnd.ms-visio.drawing.main+xml')
+    expect(knowledgeContentTypeOf({ name: 'orders.drawio', type: 'application/octet-stream' })).toBe('application/vnd.jgraph.mxfile')
+  })
+
   test('DRD-2: struck-through text says how many passages there are, in the line and in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'struck_text', count: 3, places: [] }]
     expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
@@ -359,6 +369,11 @@ describe('the parts of the page', () => {
     ]
     const list = textOf(render(<ReadingNoteList id="notes" name="rates.xlsx" report={report} />))
     for (const text of ['This file has more rows than can be read. The rest was left out.', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
+  })
+
+  test('DRD-6: a workbook with too many formulas names the sheets where some are missing', () => {
+    const list = textOf(render(<ReadingNoteList id="notes" name="fees.xlsx" report={[{ code: 'formulas_left_out', count: 2, places: ['Sheet "Fees"', 'Named ranges'] }]} />))
+    for (const text of ['This workbook has more formulas than can be read. Some were left out.', 'Their results are read', 'Where: Sheet "Fees", Named ranges.']) expect(list).toContain(text)
   })
 
   test('DRD-4: a web page says how much hidden text was left out, and which Confluence macros are not in it', () => {
@@ -451,6 +466,17 @@ describe('the parts of the page', () => {
         expect(textOf(html)).toContain('From Company handbook')
       }
       expect(originalHref('https://docs.example.test/a?b=1#c')).toBe('https://docs.example.test/a?b=1#c')
+    })
+
+    test('SRC-5: a file a connected source copied was added by the source, and not by a deleted person', () => {
+      const names = new Map([['ann', 'Ann Editor'], ['nameless', '']])
+      const by = (createdBy: string | null, from: KnowledgeFileSource | null) => addedByWords({ createdBy, source: from }, names, en)
+      expect(by(null, source({ kind: 'sharepoint', name: 'Company site' }))).toBe('Company site')
+      expect(by(null, source({ kind: 'api' }))).toBe('Deleted user')
+      expect(by(null, null)).toBe('Deleted user')
+      expect(by(null, undefined as never)).toBe('Deleted user')
+      expect(by('ann', source({ kind: 'api' }))).toBe('Ann Editor')
+      expect([by('gone', null), by('nameless', null)]).toEqual(['Someone', 'Someone'])
     })
 
     test('a file without a source says nothing, also with an answer of an API without the field', () => {

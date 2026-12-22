@@ -41,6 +41,7 @@ import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
+import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
@@ -65,9 +66,11 @@ import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
+import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
+import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -115,6 +118,7 @@ export const ROUTES = {
   ...SPECS_TERM_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
+  ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,
   ...SPECS_STATUS_PROPOSAL_ROUTES,
@@ -139,7 +143,9 @@ export const ROUTES = {
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
   ...SPECS_MIGRATION_ROUTES,
+  ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,
+  ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,

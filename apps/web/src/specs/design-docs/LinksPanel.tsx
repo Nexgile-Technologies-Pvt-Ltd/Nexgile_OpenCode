@@ -17,7 +17,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, projectDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { checkSentence, LINK_KIND_KEYS, opensAsLink, shortSha } from './links-model'
+import { checkSentence, LINK_KIND_KEYS, notConnected, opensAsLink, shortSha } from './links-model'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
 
 const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
@@ -25,6 +25,13 @@ const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
   missing: 'specs.designDocs.status.missing',
   outside_repo: 'specs.designDocs.status.outsideRepo',
   unchecked: 'specs.designDocs.status.unchecked',
+}
+
+/** What a link's row says: a code link's status, after the repository it names (RPO-1); what another link points at. */
+export function linkStatusText(t: (key: string, values?: Record<string, unknown>) => string, link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>): string {
+  if (link.kind !== 'code') return t(LINK_KIND_KEYS[link.kind])
+  const status = notConnected(link) ? t('specs.designDocs.status.notConnected') : t(STATUS_KEYS[link.status], { sha: shortSha(link.checkedCommitSha) })
+  return link.repository ? t('specs.designDocs.status.inRepository', { repository: link.repository.name, status }) : status
 }
 
 /** A link's address: a new-tab link for a safe outside address, text for everything else. */
@@ -78,6 +85,21 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
       <div className="flex flex-col gap-1" data-link-check={list.check.paused ? 'paused' : list.check.error ?? (list.check.checkedAt ? 'checked' : 'never')}>
         <p className="text-label-sm">{t(sentence.key, sentence.values)}</p>
         {when && <p className="text-label-sm text-foreground/70" data-link-checked-at="">{t('specs.designDocs.check.lastChecked', { when })}</p>}
+        {!list.check.paused && (list.check.others?.length ?? 0) > 0 && (
+          // RPO-1: the other repositories the links name, each with its own check
+          <ul className="flex flex-col gap-1" aria-label={t('specs.designDocs.check.others')} data-link-check-others="">
+            {list.check.others!.map(other => {
+              const said = checkSentence(other)
+              return (
+                <li key={other.repositoryId} className="text-label-sm" data-link-check-repository={other.fullName} data-link-check-state={other.error ?? (other.checkedAt ? 'checked' : 'never')}>
+                  <span className="break-all font-mono">{other.fullName}</span>
+                  <br />
+                  {t(said.key, said.values)}
+                </li>
+              )
+            })}
+          </ul>
+        )}
         {code.length > 0 && !list.check.paused && (
           <SecondaryButton onClick={() => void checkAgain()} disabled={asking} className="self-start" data-link-check-again="">
             {asking ? t('specs.designDocs.check.checking') : t('specs.designDocs.check.again')}
@@ -93,7 +115,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
             <li key={link.id} className="flex flex-col gap-0.5" data-link-row={link.status}>
               <LinkAddress link={link} />
               <span className="text-label-sm text-foreground/70">
-                {link.kind === 'code' ? t(STATUS_KEYS[link.status], { sha: shortSha(link.checkedCommitSha) }) : t(LINK_KIND_KEYS[link.kind])}
+                {linkStatusText(t, link)}
               </span>
             </li>
           ))}

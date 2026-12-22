@@ -53,6 +53,7 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRuns } from './CaseRuns'
 import { WithProject } from '../pages/ProjectHomePage'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
@@ -627,6 +628,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
             <textarea id={id('comment')} className={AREA} value={comment} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => setComment(event.target.value)} aria-describedby={id('comment-hint')} data-case-comment-input="" />
+            <PersonalDataHint text={comment} onHide={setComment} />
             <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
             <div className="flex flex-wrap items-end gap-2">
               {people.length > 0 && (
@@ -815,7 +817,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const tc = state.testCase
   if (state.status === 'notFound') return <NotFoundPage />
   const title = tc ? (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">
+    <span className="case-heading flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">
       <span className="font-mono text-label-sm font-semibold tracking-normal text-accent">{tc.key}</span>
       <span className="order-last min-w-0 basis-full wrap-anywhere text-xl font-semibold leading-snug tracking-tight" {...nameProps(tc.title, 300)} />
       <CaseStatusBadge status={tc.status} />

@@ -231,6 +231,13 @@ export const ERROR_CODES = {
   edit_window_closed: { status: 403, i18nKey: 'specs.comments.errors.editWindowClosed' },
   /** The comment holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
+  // DSI-6: personal data in what is stored.
+  /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
+  personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },
+  /** The text or file holds a kind the organisation's policy refuses (`details.found`): no choice passes it. */
+  personal_data_refused: { status: 422, i18nKey: 'specs.personalData.errors.refused' },
+  /** A kind that was found stays, and no reason was given (`details.kinds`). */
+  personal_data_reason: { status: 422, i18nKey: 'specs.personalData.errors.reason' },
   // SPC-07: approvals of a spec's phases.
   /** The phase is not the spec's current one (`message` is `SpecGateError`'s text; a Quick spec has none). */
   not_current_phase: { status: 409, i18nKey: 'specs.approvals.errors.notCurrentPhase' },
@@ -253,6 +260,12 @@ export const ERROR_CODES = {
   rehearsal_missing: { status: 409, i18nKey: 'specs.migration.errors.rehearsalMissing' },
   /** RPL-2: a rehearsal, or a policy that asks for one, on a spec whose requirements name no check that must hold. */
   rehearsal_no_checks: { status: 409, i18nKey: 'specs.migration.errors.noChecks' },
+  /** SCP-8: the theme's case is decided, so it is changed only by a further decision (`reopened` opens it again). */
+  case_decided: { status: 409, i18nKey: 'specs.cases.errors.decided' },
+  /** SCP-8: a decision that changes an earlier one needs a reason of its own. */
+  case_reason_same: { status: 422, i18nKey: 'specs.cases.errors.reasonSame' },
+  /** SCP-8: whether the value came true is said for a case with `yes` whose theme shipped. */
+  case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */

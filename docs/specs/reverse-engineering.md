@@ -144,6 +144,10 @@ document or approves anything.
   never one copied from a README: on a folder of a monorepo, its README names paths from the monorepo's root
   (`apps/platform-api/scripts`), which are not the repository's.
 
+  In a project with several repositories (RPO-1, skill version 8), a feature's paths and its design's links name the
+  repository of each file: `#[[file:acme/api//src/orders.ts]]`, the full name, two slashes, then the path. The answer
+  to a design proposal names a repository that is not connected, with the connected ones.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -151,6 +155,14 @@ document or approves anything.
   the later one. The links are read as the created document's would be, against the repository's tree as the Code
   coverage panel reads it (once a head commit); nothing is said when that cannot be told (no repository, repository
   sync off, GitHub not answering, or the agent may not read the repository for you).
+- **A sheet for each outside system** (DSI-3, skill version 7): the systems of other companies that the area's code
+  calls, such as a payment provider or a mail service, seen in an address, a client package of the build file or the name
+  of a setting. Each is a system design document of scope Service, "<System> integration", with one
+  [`integration` block](design-documents.md#integrations) that holds only what the code answers: the kind of sign-in and
+  the setting's name (never a key), the personal data the calls send, and what the code does when the system is slow,
+  answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
+  a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
+  project already has a sheet of is not proposed again.
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,

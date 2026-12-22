@@ -16,6 +16,8 @@ import type {
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
+  SPECS_FEATURE_RULE_ROUTES,
+  SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
@@ -51,6 +53,8 @@ import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { featureRuleHandlers } from './feature-rules.ts'
+import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
@@ -86,6 +90,7 @@ export function specsHandlers(
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
+    typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -103,7 +108,8 @@ export function specsHandlers(
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
-    typeof SPECS_FINDING_ROUTES
+    typeof SPECS_FINDING_ROUTES &
+    typeof SPECS_STANDARDS_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -122,6 +128,7 @@ export function specsHandlers(
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
+    ...featureRuleHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
@@ -140,6 +147,7 @@ export function specsHandlers(
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
+    ...standardsHandlers(deps),
   })
 }
 

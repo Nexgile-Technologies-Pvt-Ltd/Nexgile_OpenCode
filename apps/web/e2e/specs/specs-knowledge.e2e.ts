@@ -25,6 +25,8 @@
  *   texts of a change, marked, and a page header.
  * - DRD-3: a workbook names its hidden sheets, rows and columns; search shows a row under its headings, and a hidden
  *   sheet's name.
+ * - DRD-6: search finds a workbook by the name of a named range and shows the formula, once for its column, with the
+ *   headings of what it works with.
  * - SRC-1: a script pushes three documents with an API token and their addresses; the page shows each with its source,
  *   the date of its last change there and Open the original, which opens by keyboard in a new tab without a referrer;
  *   one that is gone after a full run says so and is still read and found; an upload under its name is refused with the
@@ -488,6 +490,24 @@ test('DRD-3: a workbook names its hidden sheets; search shows a row under its he
   await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
 })
 
+test('DRD-6: search finds the formula behind a fee, with the headings of what it works with, and what may be entered', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Formulas demo', key: 'FX' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'excel-formulas.xlsx'))
+  await readyWithin(page, 'excel-formulas.xlsx')
+  await expect(row(page, 'excel-formulas.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+
+  await search(page, 'FeeRate')
+  const hits = page.locator('[data-knowledge-hit]').filter({ hasText: 'excel-formulas.xlsx' })
+  const formulas = hits.filter({ hasText: 'Formulas on this sheet' })
+  await expect(formulas).toContainText('C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value)')
+  await expect(hits.filter({ hasText: 'Named ranges' })).toContainText('now 0.02')
+  await search(page, 'paid')
+  await expect(hits.filter({ hasText: 'What can be entered on this sheet' })).toContainText('one of Open, Paid')
+})
+
 test('SRC-1: documents a script pushed show their source and open their original; one that is gone says so and stays; a Viewer sees it too', async ({ page, browser, specsTeam, consoleGuard, requestGuard }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
@@ -630,6 +650,9 @@ test('DRD-10: an old text file names its encoding, and search shows its accents 
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Old files demo', key: 'OLDT' })
+  // the price list has a column of streets, which waits for a decision unless the organisation does not look for addresses (DSI-6)
+  const { policy } = await clientOf(team).call('orgs.personalData.get', { params: { orgId: team.orgId } })
+  await clientOf(team).call('orgs.personalData.set', { params: { orgId: team.orgId }, body: { policy: { ...policy, address: 'allow' } } })
   await page.goto(knowledgePath(team.orgSlug, project.key))
   const files = ['returns-windows-1252.txt', 'rates-semicolon.csv', 'excel-unicode-text.txt']
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))

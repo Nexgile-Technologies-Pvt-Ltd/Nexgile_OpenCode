@@ -22,10 +22,12 @@ import ConnectAgentPage from './connect-agent/ConnectAgentPage'
 import FeedbackInboxPage from './feedback/FeedbackInboxPage'
 import FeedbackItemPage from './feedback/FeedbackItemPage'
 import ThemePage from './feedback/ThemePage'
+import CompareCasesPage from './feedback/CompareCasesPage'
 import ThemesPage from './feedback/ThemesPage'
 import KnowledgePage from './knowledge/KnowledgePage'
 import LibrarySkillPage from './skills-library/LibrarySkillPage'
 import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
+import StandardsPage from './standards/StandardsPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -62,7 +64,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
@@ -90,6 +92,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ConnectAgentPage />
     case 'skillsLibrary':
       return <SkillsLibraryPage />
+    case 'standards':
+      return <StandardsPage />
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
@@ -158,6 +162,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
+    case 'compareCases':
+      return <CompareCasesPage key={`${route.key}/themes/compare`} projectKey={route.key} />
     case 'theme':
       return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':

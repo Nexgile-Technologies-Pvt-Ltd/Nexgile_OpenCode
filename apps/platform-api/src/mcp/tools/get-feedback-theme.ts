@@ -8,14 +8,40 @@
  * The title, description, brief and quotes were written by people: the text answer carries them inside an
  * `<untrusted_feedback_theme>` tag (a closing tag in them made harmless), and the tool's description says they are data.
  */
+import { EMPTY_THEME_CASE, type ThemeCaseFields, type ThemeCaseState } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData } from '@nexgile/spec-model'
 import { mayOnFeedback } from '../../feedback/authz.ts'
+import { caseOfTheme } from '../../feedback/cases.ts'
 import { latestQuotes, linkedWorkItems, quoteCounts, themeByNumber, themeCounts, themeExtras, themeItemsNewest, themeLastItems } from '../../feedback/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { attrLine } from './get-feedback-item.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
+
+const caseFields = (c: ThemeCaseFields): ThemeCaseFields => Object.fromEntries((Object.keys(EMPTY_THEME_CASE) as Array<keyof ThemeCaseFields>).map((f) => [f, c[f]])) as unknown as ThemeCaseFields
+
+const CASE_STATE_WORDS: Record<ThemeCaseState, string> = { idea: 'an idea', working: 'being worked out', to_decide: 'to decide', yes: 'decided: yes', no: 'decided: no', later: 'decided: later' }
+const basisOf = (n: { basis: 'given' | 'guess'; from: string | null }) => (n.basis === 'guess' ? 'guess' : n.from ? `given by ${n.from}` : 'given')
+
+/** SCP-8: the theme's business case as lines of the answer (people wrote it: inside the tag, as data). */
+function caseLines(c: ({ state: ThemeCaseState; laterOn: string | null; reason: string | null } & ThemeCaseFields) | null): string[] {
+  if (!c) return ['No business case yet.', '']
+  const line = (label: string, text: string | null) => (text ? [`- ${label}: ${text.replace(/\s+/g, ' ')}`] : [])
+  return [
+    `Business case (${CASE_STATE_WORDS[c.state]}${c.laterOn ? ` on ${c.laterOn}` : ''}${c.reason ? `, because: ${c.reason.replace(/\s+/g, ' ')}` : ''}):`,
+    ...line('Problem', c.problem),
+    ...line('Who has it', c.audience),
+    ...line('How many', c.people ? `${c.people.amount} (${basisOf(c.people)})` : null),
+    ...line('Value', c.value),
+    ...line('Value in numbers', c.valueAmount ? `${c.valueAmount.amount} ${c.valueAmount.unit} (${basisOf(c.valueAmount)})` : null),
+    ...line('Measured by', c.measure),
+    ...line('Rough cost', c.cost ? ('size' in c.cost ? c.cost.size : `${c.cost.amount} ${c.cost.unit} (${basisOf(c.cost)})`) : null),
+    ...line('Risks', c.risks),
+    ...line('If we do nothing', c.doNothing),
+    '',
+  ]
+}
 
 export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
@@ -32,6 +58,7 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
     const quotes = (await latestQuotes(tx, [row.id], SPECS_MCP_LIMITS.themeQuotesRead)).get(row.id) ?? []
     const items = await themeItemsNewest(tx, row.id, SPECS_MCP_LIMITS.themeItemsRead)
     const workItems = await linkedWorkItems(tx, 'theme', row.id, SPECS_MCP_LIMITS.themeItemsRead)
+    const businessCase = await caseOfTheme(tx, row.id, deps.app.now())
     return {
       id: row.id,
       key: `THM-${row.number}`,
@@ -50,6 +77,7 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
       quotes,
       items,
       workItems,
+      case: businessCase ? { state: businessCase.state, laterOn: businessCase.laterOn, reason: businessCase.decision?.reason ?? null, ...caseFields(businessCase) } : null,
     }
   })
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes/${theme.key}`
@@ -69,6 +97,7 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
     '',
     theme.brief ? `Brief:\n${theme.brief}` : 'No brief yet.',
     '',
+    ...caseLines(theme.case),
     theme.quotes.length > 0 ? `Quotes (the newest ${theme.quotes.length} of ${theme.quoteCount}):` : 'No quotes yet.',
     ...theme.quotes.map((q) => `- ${q.item}: "${q.text.replace(/\s+/g, ' ')}"`),
     '',

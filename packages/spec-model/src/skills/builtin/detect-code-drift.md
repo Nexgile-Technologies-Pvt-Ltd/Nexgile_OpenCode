@@ -2,7 +2,7 @@
 name: detect-code-drift
 description: "Use in the Detect code drift automation, or when the person asks whether a push or the current code still matches the documents: reads what changed and the documents whose code links point at it, and comments on each passage the code now contradicts, in technical words on design documents and product words on feature documents. Changes no document."
 category: design
-version: 1
+version: 2
 ---
 
 # Detect code drift
@@ -25,13 +25,13 @@ The run's first message says what started it.
 
 1. Call `get_push_changes` with `repository` set to the `repositoryId`, `before`, and `after` set to the `commit`. Note each changed file: its path, its path before a rename, and its diff. When `complete` is false, or a file's diff is left out, read that file in the repository where you can, and say in your summary which files you could not read.
 2. Call `list_linked_documents` with the project, the same `repository` and the changed paths (for a renamed file, its old path too). When it lists no document, end your answer with "No document links the files this push changed." and do nothing else.
-3. For each document it lists, call `read_spec_document`. Find the passages its links point at (the paragraph or section that holds the link) and the passages nearby that describe the same thing. Call `list_document_comments` to see the open comments.
+3. For each document it lists, call `read_spec_document`. Find the passages its links point at (the paragraph or section that holds the link; a link may name its repository before the path, as in `#[[file:acme/api//src/orders.ts]]`: one that names another repository than the push's points at other code, also when the path is the same) and the passages nearby that describe the same thing. Call `list_document_comments` to see the open comments.
 4. Compare what each of those passages says with what the code does after the push (step 4).
 
 ## 3. The first run
 
 1. Call `list_linked_documents` with the project and, when the first message names one, the repository, without `paths`: it lists every document with code links. Keep the design documents (kind `design` and `system_design`).
-2. For each of them, in the order listed: read it with `read_spec_document`, read the code its links point at in the repository as it is now, and compare each passage that describes that code (step 4). Read at most 30 documents; name the rest in your summary as not checked.
+2. For each of them, in the order listed: read it with `read_spec_document`, read the code its links point at as it is now (in the repository a link names, else in the document's own), and compare each passage that describes that code (step 4). Read at most 30 documents; name the rest in your summary as not checked.
 
 ## 4. Decide whether a passage drifted
 

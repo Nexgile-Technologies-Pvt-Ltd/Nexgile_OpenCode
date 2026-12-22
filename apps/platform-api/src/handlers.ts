@@ -5,6 +5,7 @@
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
 import { codeIndexHandlers } from './code-index/handlers.ts'
+import { codeIndexReportHandlers } from './code-index/report.ts'
 import { aiSettingsHandlers } from './modules/ai-settings/handlers.ts'
 import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
@@ -30,6 +31,7 @@ import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
+import { themeCaseHandlers } from './feedback/case-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
@@ -63,11 +65,13 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitConnectionHandlers(deps),
     ...workspaceHandlers(deps),
     ...codeIndexHandlers(deps),
+    ...codeIndexReportHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...knowledgeHandlers(deps),
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
+    ...themeCaseHandlers(deps),
     ...testsHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),

@@ -12,7 +12,7 @@ import { chunkMarkdown } from '../chunker.ts'
 import { convertXlsx } from '../convert/xlsx.ts'
 import { INGEST_WORKER_PATH } from '../extractor.ts'
 import { shownNumber } from '../convert/xlsx-values.ts'
-import { error, EXCEL_FIXTURES, excelFile, formatted, formula, inline, type ExcelParts, type SheetParts, type Value } from './excel-file.ts'
+import { arrayFormula, error, EXCEL_FIXTURES, excelFile, formatted, formula, inline, shared, type ExcelParts, type SheetParts, type Value } from './excel-file.ts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const NO_LIMIT = { maxChars: 2_000_000 }
@@ -54,7 +54,7 @@ describe('each value under its heading', () => {
   })
 
   test('truth values, errors, and formulas with and without a stored result', () => {
-    expect(textOf([['A', 'B', 'C', 'D', 'E'], [true, false, error('#N/A'), formula('SUM(A1:A2)', 7), formula('A1&"x"')]])).toBe(table('| Row | A | B | C | D | E |', '| 2 | TRUE | FALSE | #N/A | 7 | (formula without a result) |'))
+    expect(textOf([['A', 'B', 'C', 'D', 'E'], [true, false, error('#N/A'), formula('SUM(A1:A2)', 7), formula('A1&"x"')]])).toStartWith(table('| Row | A | B | C | D | E |', '| 2 | TRUE | FALSE | #N/A | 7 | (not calculated) |'))
     expect(textOf([['Sum', 'Of'], [{ attributes: 't="str"', inside: '<f>A1</f><v>two &amp; three</v>' }, 0]])).toContain('| 2 | two & three | 0 |')
   })
 
@@ -236,6 +236,126 @@ describe('values as Excel shows them', () => {
   })
 })
 
+describe('formulas (DRD-6)', () => {
+  /** What follows the tables of the first sheet. */
+  const rulesOf = (parts: ExcelParts) => {
+    const text = convertXlsx(excelFile(parts), NO_LIMIT).markdown
+    return text.slice(text.search(/^##[^\n]*(Formulas on|What can be|Named ranges)/m)).split('\n\n## ')[0]!
+  }
+  const linesOf = (rows: Value[][], more: Partial<ExcelParts & SheetParts> = {}) =>
+    rulesOf({ sheets: [{ name: 'S', rows, ...more }], ...more }).split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2))
+  const head = ['Order', 'Order value', 'Fee']
+  const orders = (fee: (row: number) => Value) => [head, ...Array.from({ length: 40 }, (_, i): Value[] => [`A-${i}`, i * 100, fee(i + 2)])]
+
+  test('40 equal formulas are one line, with the headings of what they work with, however the file stores them', () => {
+    const line = 'C2:C41 (Fee) = `IF(B2>1000,B2*0.02,15)`, with B (Order value)'
+    expect(linesOf(orders((row) => formula(`IF(B${row}>1000,B${row}*0.02,15)`, 15)))).toEqual([line])
+    expect(linesOf(orders((row) => shared(0, 15, ...(row === 2 ? ['IF(B2>1000,B2*0.02,15)', 'C2:C41'] : []))))).toEqual([line])
+    // half typed, half shared
+    expect(linesOf(orders((row) => (row < 20 ? formula(`IF(B${row}>1000,B${row}*0.02,15)`, 15) : shared(3, 15, ...(row === 20 ? ['IF(B20>1000,B20*0.02,15)', 'C20:C41'] : [])))))).toEqual([line])
+  })
+
+  test('the same formula in several places, beside each other, and one that stands apart', () => {
+    const gross = (row: number) => formula(`C${row}*1.19`, 1)
+    const rows = [['Plan', 'Net'], ['Team', 10, 11, gross(2)], ['All', 10, 11, gross(3)], [], ['Port', 'Net'], ['Oslo', 5, 6, gross(6)], ['Total', formula('SUM(B2:B6)', 1), formula('SUM(C2:C6)', 1), formula('SUM($B2:$B6)', 1)]]
+    expect(linesOf(rows)).toEqual(['D2:D3, D6 = `C2*1.19`', 'B7:C7 (Total) = `SUM(B2:B6)`, with B (Net)', 'D7 (Total) = `SUM($B2:$B6)`, with B (Net)'])
+    const many = Array.from({ length: 40 }, (_, i): Value[] => [i, i % 2 ? formula(`A${i + 2}`, 1) : 'x'])
+    expect(linesOf([['No', 'Copy'], ...many])).toEqual(['B3, B5, B7, B9, B11, B13, B15, B17, B19, B21, B23, B25 and 8 more (Copy) = `A3`, with A (No)'])
+  })
+
+  test('a fixed cell and one on another sheet are named by the words beside them and their heading', () => {
+    const parts = (code: string): ExcelParts => ({ sheets: [{ name: 'S', rows: [head, ['A-1', 500, formula(code, 1)], ['A-2', 600, formula(code.replaceAll('B2', 'B3'), 1)]] }, { name: 'Our rates', rows: [['Rule', 'Value'], ['Refund fee', 0.02]] }] })
+    expect(rulesOf(parts("B2*'Our rates'!$B$2"))).toBe("### Formulas on this sheet\n\n- C2:C3 (Fee) = `B2*'Our rates'!$B$2`, with B (Order value), 'Our rates'!B2 (Refund fee / Value)")
+    expect(rulesOf(parts("VLOOKUP(B2,'Our rates'!A:B,2,FALSE)*Gone!$A$1"))).toContain("`, with B (Order value), 'Our rates'!A (Rule), 'Our rates'!B (Value)")
+    expect(linesOf([['Fee', 0.02], ['Orders', 40], ['Due', formula('B1*B2', 0.8)]])).toEqual(['B3 (Due) = `B1*B2`, with B1 (Fee), B2 (Orders)'])
+  })
+
+  test('an array formula, quotes, pipes, backticks and lines in a formula, another file, and functions that older versions do not know', () => {
+    expect(linesOf([[arrayFormula('A3:A4*2', 'B1:B2', 4)], [], [1], [2]])).toEqual(['B1:B2 = `A3:A4*2` (one formula for all of these cells)'])
+    expect(linesOf([[1, arrayFormula('SUM(A1*{1,2})', 'B1', 3)]])).toEqual(['B1 = `SUM(A1*{1,2})`'])
+    expect(linesOf([[formula('IF(B1="say ""A1"" | no",\n  "`",_xlfn.XLOOKUP(B1,C:C,D:D))', 1)]])).toEqual(['A1 = `` IF(B1="say ""A1"" | no", "`",XLOOKUP(B1,C:C,D:D)) ``'])
+    const otherFiles = ['file:///C:\\Users\\ada.example\\Price%20list.xlsx']
+    expect(linesOf([[formula("[1]Rates!$B$2*'[1]Old rates'!B2&\"[1]Rates\"", 1)]], { otherFiles })).toEqual(["A1 = `[Price list.xlsx]Rates!$B$2*'[Price list.xlsx]Old rates'!B2&\"[1]Rates\"`"])
+  })
+
+  test('a formula that nobody calculated shows itself and says so; one whose result is an empty text is calculated', () => {
+    const { markdown } = convertXlsx(excelFile({ sheets: [{ name: 'S', rows: [head, ['A-1', 500, formula('B2*0.02')], ['A-2', 600, { attributes: 't="str"', inside: '<f>IF(B3&gt;0,"","?")</f><v></v>' }]] }] }), NO_LIMIT)
+    expect(markdown).toBe('## S\n\n| Row | Order | Order value | Fee |\n| --- | --- | --- | --- |\n| 2 | A-1 | 500 | (not calculated) |\n| 3 | A-2 | 600 |  |\n\n### Formulas on this sheet\n\n- C2 (A-1 / Fee) = `B2*0.02` (not calculated), with B2 (A-1 / Order value)\n- C3 (A-2 / Fee) = `IF(B3>0,"","?")`, with B3 (A-2 / Order value)')
+    expect(linesOf([[1, formula('A1*2', 2)], [2, formula('A2*2')], [3, formula('A3*2')]])).toEqual(['B1:B3 = `A1*2` (not calculated in 2 of 3 cells)'])
+    // a sheet whose formulas show nothing is not empty
+    expect(convertXlsx(excelFile({ sheets: [{ name: 'S', rows: [[{ attributes: 't="str"', inside: '<f>IF(1&gt;2,"a","")</f><v></v>' }]] }] }), NO_LIMIT).markdown).toBe('## S\n\n### Formulas on this sheet\n\n- A1 = `IF(1>2,"a","")`')
+  })
+
+  test('named ranges come once, last, with what they point to; not the ones that Excel or a program made, or that are gone', () => {
+    const names = {
+      FeeRate: 'Rates!$B$2',
+      'Vat" comment="Set by Finance': '0.19',
+      'Ports" localSheetId="1': 'Rates!$A$2:$A$3',
+      '_xlnm.Print_Area" localSheetId="0': 'S!$A$1:$C$9',
+      'Internal" hidden="1': 'S!$A$1',
+      Gone: 'S!#REF!',
+    }
+    const parts: ExcelParts = { sheets: [{ name: 'S', rows: [['x']] }, { name: 'Rates', rows: [['Rule', 'Value'], ['Refund fee', 0.02], ['Card fee', 0.03]], tables: { AllRates: 'A1:B3' } }], names }
+    const { markdown } = convertXlsx(excelFile(parts), NO_LIMIT)
+    expect(markdown.slice(markdown.indexOf('## Named ranges'))).toBe(
+      ['## Named ranges', '', '- FeeRate = `Rates!$B$2`, now 0.02, with Rates!B2 (Refund fee / Value)', '- Vat = `0.19` (comment: Set by Finance)', '- Ports (on the sheet "Rates" only) = `Rates!$A$2:$A$3`, with Rates!A (Rule)', '- AllRates (a table) = `Rates!A1:B3`, with Rates!A (Rule), Rates!B (Value)'].join('\n'),
+    )
+  })
+
+  test('what may be entered: choices, bounds, conditions and what Excel says; one that points to nothing is left out', () => {
+    const rule = (attributes: string, ...formulas: string[]) => `<dataValidation showErrorMessage="1" ${attributes}>${formulas.map((f, i) => `<formula${i + 1}>${f}</formula${i + 1}>`).join('')}</dataValidation>`
+    const entryRules = [
+      rule('type="list" sqref="C2:C3 C9"', '"Open, Paid,Closed"'),
+      rule('type="list" sqref="A2"', 'Ports'),
+      rule('type="whole" sqref="B2:B3" error="Ask Legal above 1000"', '0', '1000'),
+      rule('type="decimal" operator="greaterThanOrEqual" errorStyle="warning" sqref="B4"', '$B$2'),
+      rule('type="date" operator="lessThan" sqref="B5"', '46204'),
+      rule('type="time" operator="notBetween" sqref="B6"', '0.75', '0.875'),
+      rule('type="textLength" operator="lessThanOrEqual" sqref="B7"', '20'),
+      rule('type="custom" sqref="B8"', 'COUNTIF(A:A,A8)=1'),
+      rule('sqref="B9" prompt="Leave it blank"'),
+      rule('type="list" sqref="B10"', '#REF!'),
+      '<x14:dataValidation xmlns:x14="n" xmlns:xm="m" type="list" showErrorMessage="1"><x14:formula1><xm:f>Lists!$A$1:$A$2</xm:f></x14:formula1><xm:sqref>B11</xm:sqref></x14:dataValidation>',
+    ]
+    const parts: ExcelParts = { sheets: [{ name: 'S', rows: [['Port', 'Order value', 'Status'], ['Oslo', 500, 'Open']], entryRules }, { name: 'Lists', rows: [['Oslo'], ['Kiel']] }], names: { Ports: 'Lists!$A$1:$A$2' } }
+    expect(rulesOf(parts)).toBe(
+      [
+        '### What can be entered on this sheet',
+        '',
+        '- C2:C3, C9 (Status): one of Open, Paid, Closed',
+        '- A2 (Port): one of `Ports`: Oslo, Kiel',
+        '- B2:B3 (Order value): a whole number from 0 to 1000. Excel says: "Ask Legal above 1000"',
+        '- B4 (Order value): a number of `$B$2` or more (Excel does not refuse anything else)',
+        '- B5 (Order value): a date less than 2026-07-01',
+        '- B6 (Order value): a time not from 18:00 to 21:00',
+        '- B7 (Order value): a text with a length of 20 or less',
+        '- B8 (Order value): only when `COUNTIF(A:A,A8)=1` is true',
+        '- B9 (Order value): Excel says: "Leave it blank"',
+        '- B11 (Order value): one of `Lists!$A$1:$A$2`: Oslo, Kiel',
+      ].join('\n'),
+    )
+  })
+
+  test('more formulas than a workbook may have: the first 2,000 are written, and the note names the sheets where some are missing', () => {
+    const different = (from: number) => Array.from({ length: 1_500 }, (_, i): Value[] => [formula(`SUM(1,${from + i})`, 1)])
+    const { markdown, notes } = convertXlsx(excelFile({ sheets: [{ name: 'One', rows: different(0) }, { name: 'Two', rows: different(5_000) }, { name: 'Three', rows: [['x', 1]] }] }), NO_LIMIT)
+    expect(markdown.match(/^- A\d+ = /gm)).toHaveLength(2_000)
+    expect(notes).toEqual([{ code: 'formulas_left_out', count: 1, places: ['Sheet "Two"'] }])
+    // the text is full before the formulas are written
+    const full = convertXlsx(excelFile({ sheets: [{ name: 'One', rows: different(0) }], names: { Rate: '1' } }), { maxChars: 30_000 })
+    expect(full.markdown.length).toBeLessThanOrEqual(30_000)
+    expect(full.notes.find((n) => n.code === 'formulas_left_out')).toEqual({ code: 'formulas_left_out', count: 2, places: ['Sheet "One"', 'Named ranges'] })
+  })
+
+  test('100,000 cells with formulas are read in a few seconds, however they are stored', () => {
+    const cells = (make: (row: number, column: string) => string) => ({ 'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${Array.from({ length: 5_000 }, (_, r) => `<row r="${r + 1}">${Array.from({ length: 20 }, (_, c) => `<c r="${String.fromCharCode(65 + c)}${r + 1}"><f>${make(r + 1, String.fromCharCode(65 + c))}</f><v>1</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>` })
+    const started = performance.now()
+    expect(linesOf([], { files: cells((row) => `IF(X${row}&gt;1000,X${row}*Rates!$B$2,SUM(Y$1:Y${row}))`) })).toHaveLength(20)
+    expect(linesOf([], { files: cells((row, column) => `A${(row * 7 + column.charCodeAt(0) * 13) % 1000 + 1}+${row}`) })).toHaveLength(2_000)
+    expect(performance.now() - started).toBeLessThan(15_000)
+  })
+})
+
 describe('other ways to write the same workbook', () => {
   const rows = [['Port', 'Fee'], ['Oslo', 1]]
   const expected = table('| Row | Port | Fee |', '| 2 | Oslo | 1 |')
@@ -258,6 +378,12 @@ describe('other ways to write the same workbook', () => {
     expect(convertXlsx(zipSync(parts, { level: 0 }), NO_LIMIT).markdown).toBe(`## S\n\n${expected}`)
     // ZIP64 sizes in the directory's extra field, as writers do that do not know a size in advance
     expect(convertXlsx(withWideSizes(zipSync(parts), 'xl/worksheets/sheet1.xml'), NO_LIMIT).markdown).toBe(`## S\n\n${expected}`)
+  })
+
+  test('parts named with a backslash, or in small letters', () => {
+    const parts = Object.entries(unzipSync(excelFile({ sheets: [{ name: 'S', rows }] })))
+    expect(parts.some(([name]) => /[A-Z]/.test(name))).toBe(true)
+    expect(convertXlsx(zipSync(Object.fromEntries(parts.map(([name, part]) => [name.toLowerCase().replaceAll('/', '\\'), part]))), NO_LIMIT).markdown).toBe(`## S\n\n${expected}`)
   })
 
   test('a long row that arrives in many pieces, and characters cut between two pieces', () => {

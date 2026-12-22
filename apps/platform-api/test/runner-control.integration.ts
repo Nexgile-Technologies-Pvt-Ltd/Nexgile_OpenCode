@@ -224,6 +224,9 @@ async function rc(method: 'GET' | 'POST', route: string, token: string | null, b
   return { status: res.status, body: parsed, text, headers: res.headers }
 }
 
+/** CIX-5: what the runner found in a repository's files. */
+const contentReport = (repositoryId: string, over: Record<string, unknown> = {}) => ({ repositoryId, commit: 'c'.repeat(40), generated: [], binary: [], tooLarge: [], cut: false, ...over })
+
 const REGISTER = { runnerVersion: '1.4.0-test', protocolVersion: 1 }
 
 function heartbeatBody(over: Partial<RunnerHeartbeat> = {}): RunnerHeartbeat {
@@ -309,6 +312,7 @@ function sessionRoutes(): Array<readonly ['GET' | 'POST', string, unknown]> {
     ['GET', 'protector-key', undefined],
     ['GET', 'secrets', undefined],
     ['POST', 'events', { events: [thread()] }],
+    ['POST', 'code-index', contentReport(Bun.randomUUIDv7())],
   ]
 }
 
@@ -539,6 +543,111 @@ describe('workspace', () => {
     const res = await rc('GET', 'workspace', r.session)
     expect(res.body.repositories.map((x: { id: string }) => x.id)).toEqual([r.repos.ids[1]])
     expect(res.text).not.toContain('..')
+  })
+})
+
+describe("a repository's own code (CIX-5)", () => {
+  /** A project of the organisation with the repository and its folder choices. */
+  async function project(repositoryId: string, choices: Array<{ folder: string; choice: string }>): Promise<string> {
+    const id = Bun.randomUUIDv7()
+    const orgId = A()
+    const now = new Date(w.clock.now)
+    const key = `R${(++n).toString(36).toUpperCase().padStart(3, '0')}`
+    await w.t.admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility, created_at, updated_at) values (${id}, ${orgId}, ${key}, 'Rules', 'organisation', ${now}, ${now})`
+      await tx`insert into spec_project_members (org_id, project_id, user_id, role) values (${orgId}, ${id}, ${ctx.members.A.owner.userId}, 'owner')`
+    })
+    await w.t.admin`
+      insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root, code_folders, created_at, updated_at)
+      values (${Bun.randomUUIDv7()}, ${orgId}, ${id}, ${repositoryId}, '.nexgile/specs', '.nexgile/steering', ${choices as unknown as Record<string, unknown>}::jsonb, ${now}, ${now})`
+    return id
+  }
+  const foldersOf = async (r: Registered) => {
+    w.clock.now += 61_000
+    const { repositories, repositoriesVersion } = (await rc('GET', 'workspace', r.session)).body
+    return { version: repositoriesVersion as string, folders: repositories.map((x: { codeFolders?: unknown }) => x.codeFolders) as unknown[] }
+  }
+
+  test("a workspace gets the choices its repository's projects agree on, and a new version when one changes", async () => {
+    const r = await running()
+    const before = await foldersOf(r)
+    expect(before.folders).toEqual([undefined, undefined])
+    // a project with the repository and no choice changes nothing, not even the version
+    const p1 = await project(r.repos.ids[0]!, [])
+    expect(await foldersOf(r)).toEqual(before)
+
+    const vendor = { folder: 'src/vendor', choice: 'count' }
+    const legacy = { folder: 'legacy', choice: 'leave_out' }
+    await w.t.admin`update spec_project_repositories set code_folders = ${[vendor, legacy]}::jsonb where project_id = ${p1}`
+    const one = await foldersOf(r)
+    expect(one.folders).toEqual([[vendor, legacy], undefined])
+    expect(one.version).not.toBe(before.version)
+    expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.repositoriesVersion).toBe(one.version)
+
+    // a second project with the repository: only what both chose, whoever opens the workspace
+    const p2 = await project(r.repos.ids[0]!, [vendor, { folder: 'legacy', choice: 'count' }])
+    expect((await foldersOf(r)).folders).toEqual([[vendor], undefined])
+    await w.t.admin`update spec_project_repositories set code_folders = '[]' where project_id = ${p2}`
+    expect(await foldersOf(r)).toEqual(before)
+    // an archived project has no say
+    await w.t.admin`update spec_projects set archived_at = now() where id = ${p2}`
+    expect(await foldersOf(r)).toEqual(one)
+  })
+
+  test("a project's own agent workspace follows its project only", async () => {
+    const r = await running()
+    const mine = await project(r.repos.ids[0]!, [{ folder: 'gen', choice: 'count' }])
+    await project(r.repos.ids[0]!, [{ folder: 'other', choice: 'leave_out' }])
+    expect((await foldersOf(r)).folders).toEqual([undefined, undefined])
+    await w.t.admin`update workspaces set kind = 'specs_agent', spec_project_id = ${mine} where id = ${r.id}`
+    expect((await foldersOf(r)).folders).toEqual([[{ folder: 'gen', choice: 'count' }], undefined])
+  })
+
+  test("a report is kept beside the workspace's repository, the newest only; no path reaches a log line or the audit", async () => {
+    const r = await running()
+    const [first, second] = r.repos.ids as [string, string]
+    const kept = async (id: string) =>
+      ((await w.t.admin`select index_content as content, index_content_commit as commit, index_content_at as at from workspace_repositories where workspace_id = ${r.id} and repository_id = ${id}`) as Array<{ content: unknown; commit: string | null; at: Date | null }>)[0]!
+    expect(await kept(first)).toEqual({ content: null, commit: null, at: null })
+
+    const res = await rc('POST', 'code-index', r.session, contentReport(first, { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'] }))
+    expect([res.status, res.body]).toEqual([200, { kept: true }])
+    expect(await kept(first)).toEqual({ content: { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'], tooLarge: [] }, commit: 'c'.repeat(40), at: new Date(w.clock.now) })
+    expect((await kept(second)).content).toBeNull()
+
+    w.clock.now += 1000
+    expect((await rc('POST', 'code-index', r.session, contentReport(first, { commit: 'd'.repeat(40), tooLarge: ['big.json'], cut: true }))).status).toBe(200)
+    expect(await kept(first)).toEqual({ content: { generated: [], binary: [], tooLarge: ['big.json'] }, commit: 'd'.repeat(40), at: new Date(w.clock.now) })
+
+    const lines = app.logs().filter((e) => e.event === 'code_index.reported')
+    expect(lines.at(-1)).toMatchObject({ workspace_id: r.id, repository_id: first, generated: 0, binary: 0, too_large: 1, cut: true })
+    expect(app.lines.join('\n')).not.toMatch(/secret-client|big\.json|data\/a\.txt/)
+    expect(await auditRows('code_index.reported')).toEqual([])
+  })
+
+  test("a report about a repository that is not the workspace's is 404 and changes nothing; one that breaks a rule is 400", async () => {
+    const r = await running()
+    const other = await running(A())
+    const foreign = await running(B())
+    for (const id of [other.repos.ids[0]!, foreign.repos.ids[0]!, Bun.randomUUIDv7()]) {
+      const res = await rc('POST', 'code-index', r.session, contentReport(id, { generated: ['x.ts'] }))
+      expect([res.status, res.body.error?.code]).toEqual([404, 'not_found'])
+    }
+    const rows = (await w.t.admin`select index_content as content from workspace_repositories where workspace_id in (${other.id}, ${foreign.id})`) as Array<{ content: unknown }>
+    expect(rows.every((x) => x.content === null)).toBe(true)
+
+    const own = r.repos.ids[0]!
+    const bad: Array<Record<string, unknown>> = [
+      { commit: 'main' },
+      { generated: ['x'.repeat(1001)] },
+      { generated: [''] },
+      { generated: Array.from({ length: 5001 }, (_, i) => `f${i}`) },
+      { workspaceId: other.id },
+      { cut: 'no' },
+    ]
+    for (const over of bad) expect((await rc('POST', 'code-index', r.session, contentReport(own, over))).status).toBe(400)
+    // the longest path and the most rows a report may have are taken
+    expect((await rc('POST', 'code-index', r.session, contentReport(own, { generated: ['x'.repeat(1000), ...Array.from({ length: 4999 }, (_, i) => `f${i}`)] }))).status).toBe(200)
   })
 })
 

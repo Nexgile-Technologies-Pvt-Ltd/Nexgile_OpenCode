@@ -6,6 +6,7 @@
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
 import { fileTypeOf, INDEXED_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
 /** Rows named in the text (the structured result has every one). */
@@ -34,12 +35,18 @@ function rowText(row: LeftOutRow): string {
   switch (row.reason) {
     case 'unknown_type':
       return unknownType(row.label)
+    // CIX-5: the repository's own rule files and the project's setting are named, so that the agent can say where to change it
     case 'dependency':
-      return inFolder(row.label, 'downloaded libraries', 'in other folders of downloaded libraries')
+      if (row.label === ATTRIBUTES_FILE) return `copied libraries (${codeSpan(ATTRIBUTES_FILE)} says so)`
+      return inFolder(row.label, 'copied or downloaded libraries', 'in other folders of copied or downloaded libraries')
     case 'generated':
-      return inFolder(row.label, 'generated', 'generated (minified, maps, snapshots)')
+      if (row.label === ATTRIBUTES_FILE) return `generated (${codeSpan(ATTRIBUTES_FILE)} says so)`
+      return inFolder(row.label, 'generated', 'generated (by their name or first lines)')
+    case 'setting':
+      return inFolder(row.label, "left out by the project's settings", "left out by the project's settings")
     case 'ignored':
-      return inFolder(row.label, "a tool's folder", 'ignored (settings of tools, keys and ignore files)')
+      if (row.label === IGNORE_FILE) return `left out by ${codeSpan(IGNORE_FILE)}`
+      return inFolder(row.label, "a tool's folder", 'ignored (settings of tools and keys)')
     case 'binary':
       return 'binary (pictures, fonts, archives, office files)'
     case 'lock_file':

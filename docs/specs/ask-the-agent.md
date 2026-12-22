@@ -218,12 +218,13 @@ the question box, with × to remove it, and goes with the next question only:
     items);
   - in the feedback inbox, **Add to chat** beside an item's title.
 - **Files:** **Attach files**, drop files anywhere on the chat, or paste a screenshot into the question box (pasted text
-  stays text). PDF, Word, PowerPoint, Excel, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
+  stays text). PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
   at most 25 MB, at most 20 per question. A file's chip shows its progress while it uploads ("Uploading 42%"), then
   "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The box
   refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the
   platform refuses the same. A file whose text looks like it holds a secret (a key, a password) is refused and
-  deleted. Files belong to the chat open (one is started when none is, listed as "Untitled chat" until you ask in it),
+  deleted. A file with personal data is used with a note that says so, gets the values hidden, or is refused, by the
+  organisation's rules ([personal-data.md](personal-data.md)). Files belong to the chat open (one is started when none is, listed as "Untitled chat" until you ask in it),
   and the ones you have not sent yet are still in the box when you open the chat again, after a reload too, for 7
   days.
 

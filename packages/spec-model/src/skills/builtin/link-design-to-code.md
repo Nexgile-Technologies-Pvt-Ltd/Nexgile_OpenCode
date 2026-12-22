@@ -2,12 +2,12 @@
 name: link-design-to-code
 description: "Use when the person asks to link a design, system design or feature document to the code that implements it, or presses Link to code with agent: checks the code is indexed, finds the folders and main files of each part the document names, and suggests code links next to them or in its code section, never removing a link."
 category: design
-version: 1
+version: 2
 ---
 
 # Link design to code
 
-This skill links a design document to the code that implements it: a spec's design (`design.md`), one of the project's system design documents, or a feature document. For each part the document names (a module, a service, a component, a function of its interface), you find the folder and the main files that implement it in the project's connected repository, and suggest code links to them. A person accepts or rejects each suggestion; once accepted, the platform checks every link against the repository's default branch and shows its status (`ok` or `missing`), and keeps checking it after each push.
+This skill links a design document to the code that implements it: a spec's design (`design.md`), one of the project's system design documents, or a feature document. For each part the document names (a module, a service, a component, a function of its interface), you find the folder and the main files that implement it in the project's connected repositories, and suggest code links to them. A person accepts or rejects each suggestion; once accepted, the platform checks every link against its repository's default branch and shows its status (`ok` or `missing`), and keeps checking it after each push.
 
 You only suggest: you never accept a suggestion, and you never remove or change a link someone wrote.
 
@@ -15,7 +15,7 @@ This skill is the project's own copy: edit it to link the way your team does.
 
 ## 1. The document
 
-The document is the one the chat is about (the person pressed **Link to code with agent** on it), or the one the person names. Read it whole with `read_spec_document`, and list its links: Markdown links to a path (`[invoice.ts](/src/billing/invoice.ts)`) and references (`#[[file:<path>]]`, `#[[folder:<path>]]`). Those are links people wrote: keep them all, and do not suggest a link to a path one of them already points at.
+The document is the one the chat is about (the person pressed **Link to code with agent** on it), or the one the person names. Read it whole with `read_spec_document`, and list its links: Markdown links to a path (`[invoice.ts](/src/billing/invoice.ts)`) and references (`#[[file:<path>]]`, `#[[folder:<path>]]`), which may name the repository before the path (`#[[file:acme/api//src/orders.ts]]`). Those are links people wrote: keep them all, and do not suggest a link to a path one of them already points at.
 
 Then list the parts it names: the headings, the items of its interface, the modules it says it uses or is used by. A part may already have its link; the others are what you look for.
 
@@ -28,16 +28,16 @@ Call `get_code_index_status` with the project. When `ready` is false, stop, sugg
 
 ## 3. Find the code of each part
 
-Look in the repository with your file tools (it is checked out in your working folder at its default branch): the top-level folders, then the folders and files whose names and contents match each part. Open the files you are about to link and read enough to be sure they implement the part: the function or type the document names is defined there, not just used.
+Look in the repository with your file tools (it is checked out in your working folder at its default branch; when the project has several, each is in the folder of its full name, and a part may be in any of them, or in more than one): the top-level folders, then the folders and files whose names and contents match each part. Open the files you are about to link and read enough to be sure they implement the part: the function or type the document names is defined there, not just used.
 
 - **A folder** when the part is a module or a service and the folder holds it: link the folder once.
 - **Its main files**: the files that define what the document says the part does (its public functions, its types, its routes). Not every file of the folder: leave out helpers the document does not name, files that only re-export (`index.ts`), generated or vendored code, and tests. Link tests only from the document's Tests section, when it has one, in the same way as the section for code.
-- **Only paths you have seen**, from the repository's root, exactly as they are on the default branch (letters' case included). Never guess a path, and never link outside the repository.
+- **Only paths you have seen**, from the repository's root, exactly as they are on the default branch (letters' case included). Never guess a path, and never link outside the connected repositories.
 - At most 20 new links in one answer. When a part has no code you can find, do not link something close: list it at the end of your answer.
 
 ## 4. Suggest the links
 
-Before your first suggestion, read the project's design writing rules with `read_skill` (`design-writing-rules`), unless your prompt already carries them: the tools refuse a suggestion on a design document until you have. Write each link as a reference: `#[[folder:src/billing]]`, `#[[file:src/billing/invoice.ts]]`. Then, with `suggest_spec_change`:
+Before your first suggestion, read the project's design writing rules with `read_skill` (`design-writing-rules`), unless your prompt already carries them: the tools refuse a suggestion on a design document until you have. Write each link as a reference: `#[[folder:src/billing]]`, `#[[file:src/billing/invoice.ts]]`. When the project has more than one connected repository (`get_code_index_status` lists them), name the repository in every link: its full name as the tool gives it, two slashes, then the path from that repository's root, such as `#[[file:acme/api//src/billing/invoice.ts]]`; a link without a name is only looked for in the document's own repository. Then, with `suggest_spec_change`:
 
 - **The document's section for code** ("Where it lives" in a module design, "Modules and Files" in a spec's design, or a section named "Code"): when it holds only its line of guidance in italics, replace that line (quote it exactly) with one line naming the folder and the main files, such as "The module is #[[folder:src/billing]]; its main files are #[[file:src/billing/invoice.ts]] and #[[file:src/billing/charges.ts]]." When it already has text, insert your line after its last sentence.
 - **Elsewhere**, for a part the document names outside that section (a module it is used by, a component of a spec's design without such a section), put the link next to the part: insert ` (#[[file:<path>]])` right after the words that name it (quote them exactly, with a suffix of the words that follow, so that the quote is found once).

@@ -108,6 +108,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
+| `personal_data_found` | The text holds personal data that the organisation asks about, hides or refuses (`details.found`: kinds and numbers, never a value), so it was not saved: write it without the values ([personal-data.md](personal-data.md)) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |
 | `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or GitHub's rate limit (`get_push_changes`) |
@@ -188,7 +189,16 @@ Read. The Markdown of a document, by `document` (id), or by `spec` and `kind` (w
 by slug). Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
-are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+are not included.
+
+The first page also says which rules do not hold as they are written (IMP-3,
+[features.md](features.md#live-planned-or-retired)), in `ruleStates` and in words after the text. For a feature
+document, `rules` has each rule that a spec changes: `today` (what holds now), `spec`, its `state` (`planned`,
+`in_work`, or `finished` when the document does not say it yet), `action`, `criterionId` and `wording` (the words the
+spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
+criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
+with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `search_specs`
 
@@ -203,7 +213,8 @@ documents, comments or work items; `limit` is 1 to 50, default 10. Each result h
 and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
 app's address). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
-sign-in, shared with the REST route. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
+sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
+has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
@@ -306,7 +317,7 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
 `untrusted_attachment` in the chat's message), with `organisation` and `cursor` optional. Only the chat's own client
 (`nexgile-specs-agent`) lists and calls it: for any other client it is not listed and answers `forbidden`. A document
-(PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
+(PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
 Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of the whole text) and `next` (call again
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
@@ -462,10 +473,12 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`)
 Read (BRN-2). Which files of a `project`'s connected repositories (key or id, with `organisation` optional) its
 documents' code links cover, the same answer as the **Code coverage** panel of the project's Design page
 ([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
-files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
+files outside dependency and generated folders, at most 512 KB, the project's own folder choices included) at each default branch head, and a file is covered when
 a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
 `repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `leftOut` (CIX-1: the files not counted, with
-`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `documents` (the documents
+`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `newlyLeftOut` (CIX-5: how many `folders` and
+`files` are not counted any more since copied libraries and generated files are left out, until an Admin put the
+page's note away; else null), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
@@ -573,7 +586,8 @@ the documents store after each revision: those that **link** to it (its "Linked 
 file's path, [design documents](design-documents.md)), those that **mention** one of the components or data models it
 defines with `#` (DOC-3's registry and DOC-4's mentions), and those whose components **depend on** one of its
 components (a ```component block's `depends_on`, names compared without case). The answer has the `document`
-(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component` or `model`) and the
+(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component`, `model` or, since DSI-3, `integration`, the
+sheet of an outside system) and the
 `documents` that depend on it, project documents first, then by spec: each with `id`, `kind`, `title`, `spec`, `url`,
 its `links` to the document (`href` as written, and `lines` for a line anchor), the names it `mentions`, and
 `dependsOn` (`component` of the dependant depends on `on` of the document), at most 20 of each; `truncated` says more
@@ -621,7 +635,9 @@ to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when i
 new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
-document's kind allows (`invalid_input` otherwise). KB-5: an addition that would take the document past its kind's
+document's kind allows (`invalid_input` otherwise). RPO-1: a `text` whose code links name a repository the project does
+not connect (`#[[file:owner/name//path]]`) is `invalid_input`, and the message names the connected ones; a name the
+document's links hold already may stay. KB-5: an addition that would take the document past its kind's
 size (200 KB for a knowledge note, 512 KB for a spec document, 256 KB for a project document) is `too_large`, and
 nothing is kept, since an accepted suggestion past the size could not be stored; the message says the note is full,
 to be renamed and started again. SYNC-4: `answersThread`, the id of an open comment thread of this document (from
@@ -691,6 +707,11 @@ reference from the repository's root, a link from the document's default file), 
 panel reads (`spec_link_check`, once a head commit). Nothing is added when it cannot be told: no link, no repository, not
 GitHub, a removed repository, `specs.repo_sync` off, GitHub not answering, or (BRN-4) a repository the agent may not
 read for the person. The proposal is made either way.
+
+RPO-1: in a project with several repositories, a link that names one (`#[[file:owner/name//path]]`) is read against
+that repository's default branch; a path without a name that is not in the first repository but in exactly one other is
+answered with the reference to write. For a document of any type but `note`, a name that is no connected repository is
+named in the answer with the connected ones, also when GitHub cannot be asked.
 
 ### `propose_work_items`
 
@@ -1048,8 +1069,9 @@ editor. Until then `search_knowledge` finds nothing of the text. The answer is t
 could not be placed). Needs `knowledge.manage` on the project (Editors and above): `forbidden` otherwise. A name a live
 file or note of the project has answers `invalid_input` with `details.reason` `name_taken` and `details.fileId`, the
 note to change with `suggest_knowledge_change`. Text that looks like it holds a credential answers `secret_found`
-(the rule, never the text) and nothing is made. Organisation notes are made in the web app only. Errors: `not_found`,
-`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `limit_reached` (files of a project, bytes of the
+(the rule, never the text) and nothing is made; text with personal data that the organisation looks for answers
+`personal_data_found` (the kinds and numbers). Organisation notes are made in the web app only. Errors: `not_found`,
+`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `personal_data_found`, `limit_reached` (files of a project, bytes of the
 organisation), `feature_disabled` (`specs.coding_agent_writes`, `specs.knowledge` or `specs.knowledge_documents`
 off), `request_id_reused`.
 
@@ -1128,10 +1150,18 @@ item does not hold, a new theme's title an open theme has, an item already in th
 Write (FB-3), the project agent's only, as `triage_feedback` is (a proposal in a chat, a call that waits for approval
 in an automation). Changes a `theme` of the `project`: `brief` (the whole new brief, Markdown of at most 8 KB; null
 clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `feature_request`, `enhancement`,
-`other`; null), `priority` (`urgent` to `low`, or `none`) or `status` (`open`, `planned`, `shipped`, or `archived` for a
-stale theme), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
+`other`; null), `priority` (`urgent` to `low`, or `none`), `status` (`open`, `planned`, `shipped`, or `archived` for a
+stale theme) or `case` (SCP-8, below), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
 theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
 `invalid_input` (`nothing_to_change`).
+
+`case` drafts the theme's business case ([feedback.md](feedback.md#business-cases)): any of `problem`, `audience`, `value`,
+`measure`, `risks`, `doNothing`, `people`, `valueAmount` and `cost`; the others stay as they are. Each number has a `basis`:
+`given` with `from`, the key of an item or theme of the project (`FB-12`, `THM-3`) whose text holds it, or `guess`. A number
+inside a text is followed by `(FB-12)`, `(THM-3)` or `(guess)`. The call reads those sources and answers `invalid_input`
+for a number that is in neither, naming it. It cannot decide, set the case's state or change a decided case
+(`case_decided`), and needs `specs.theme_cases` on (`feature_disabled`). A case changed since the agent read it answers 409
+`stale` on Apply. `get_feedback_theme` shows the case as `case`.
 
 ### `merge_feedback_themes`
 
@@ -1216,6 +1246,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-1.2):** `propose_document`'s answer names the links into a repository that is not connected, with the
+  connected ones, and reads links that name a connected one against it; `suggest_spec_change` refuses such a name
+  (`invalid_input`). `set_workflow_state` describes a path of one of several repositories as `owner/name//path`.
 - **2026-12 (SRC-1):** `search_knowledge` and `read_knowledge_file` answer an optional `sourceName`, `sourceUrl` and
   `sourceState` for a file that a source keeps: the source's name, the address of the original and whether it is still
   there. Their descriptions say so.
@@ -1230,6 +1263,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DSI-4):** `list_terms`, a read tool of every client (`specs:read`): the words a project agreed on, one for
   each thing, and with `meanings` the words its documents define themselves; and `propose_terms`, a write tool of the
   Ask the agent chat only: words for that list, which wait until a person agrees.
+- **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature
+  that a spec changes, with today's words and the planned ones, and whether the spec is planned or in work), and its
+  description says so; a result of `search_specs` may have `specState`. The instructions say that planned rules are not
+  in the code yet.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.

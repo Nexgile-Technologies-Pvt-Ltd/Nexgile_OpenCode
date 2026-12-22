@@ -10,13 +10,15 @@ import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
-import { DESIGN_BLOCK_ERROR_CODES, parseDesignBlock, type DesignBlockError } from '@nexgile/spec-model/design-blocks'
-import type { DesignComponentEntry, DesignDocumentSummary, MentionTarget } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_ERROR_CODES, integrationMissing, parseDesignBlock, type DesignBlockError, type IntegrationBlock } from '@nexgile/spec-model/design-blocks'
+import { INTEGRATION_QUESTIONS, type DesignComponentDefinition, type DesignComponentEntry, type DesignDocumentSummary, type MentionTarget } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
 import { blockErrorText, blockNamesOf, BlockNames, isDesignBlockFence } from '../DesignBlockView'
 import { categoryProblem, checkCategory } from '../DesignCategoriesSettings'
-import { categoryGroups, ComponentList, DecisionLog } from '../DesignPage'
+import { DefinitionCard } from '../DesignComponentPage'
+import { categoryGroups, ComponentList, DecisionLog, IntegrationList } from '../DesignPage'
+import { INTEGRATION_LABEL_KEYS, INTEGRATION_QUESTION_KEYS, addressOf, integrationRows, usersByName } from '../integration-model'
 import { BLOCK_ERROR_KEYS } from '../links-model'
 import { componentTriggerPlugin, insertMention, MentionPickerDialog, typedComponentName } from '../MentionPicker'
 import { chipOfTarget, chipText, mentionLink, mentionPath, startsComponentMention, statusKey } from '../mentions-model'
@@ -195,10 +197,11 @@ describe('the cards', () => {
     expect(namesOutside(null, DOC).size).toBe(0)
   })
 
-  test('only ```component and ```model fences get a card; the stored Markdown is what was typed', () => {
+  test('only ```component, ```model and ```integration fences get a card; the stored Markdown is what was typed', () => {
     const fence = (info: string) => docOf(`# T\n\n\`\`\`${info}\nname: X\n\`\`\`\n`).child(1)
     expect(isDesignBlockFence(fence('component'))).toBe(true)
     expect(isDesignBlockFence(fence('model'))).toBe(true)
+    expect(isDesignBlockFence(fence('integration'))).toBe(true)
     expect(isDesignBlockFence(fence('ts'))).toBe(false)
     expect(isDesignBlockFence(fence('mermaid'))).toBe(false)
     for (const body of [
@@ -301,12 +304,92 @@ describe('the Design page', () => {
   })
 
   test('the component list: each name once, a link to its page, a name defined twice says so', () => {
-    const entry = (over: Partial<DesignComponentEntry>): DesignComponentEntry => ({ name: 'BillingService', kind: 'component', documentId: DOC, documentKind: 'system_design', documentName: 'overview', documentTitle: 'Overview', specSlug: null, specTitle: null, position: 0, line: 3, duplicate: false, ...over })
+    const entry = (over: Partial<DesignComponentEntry>): DesignComponentEntry => ({ name: 'BillingService', kind: 'component', documentId: DOC, documentKind: 'system_design', documentName: 'overview', documentTitle: 'Overview', specSlug: null, specTitle: null, position: 0, line: 3, duplicate: false, usedBy: [], missing: [], ...over })
     const html = render(<ComponentList orgSlug="acme" projectKey="NEX" entries={[entry({ duplicate: true }), entry({ name: 'billingservice', documentId: OTHER, documentTitle: 'Billing', duplicate: true }), entry({ name: 'Invoice', kind: 'model' })]} />)
     expect(html).toContain('href="/o/acme/specs/NEX/design/components/BillingService"')
     expect(html).toContain('href="/o/acme/specs/NEX/design/components/Invoice"')
     expect(textOf(html)).toContain(en('specs.designDocs.page.definedTimes', { count: 2 }))
     expect(textOf(html)).toContain(en('specs.designDocs.blocks.kind.model'))
     expect(textOf(render(<ComponentList orgSlug="acme" projectKey="NEX" entries={[]} />))).toContain(en('specs.designDocs.page.noComponents'))
+  })
+})
+
+describe('the sheets of outside systems (DSI-3)', () => {
+  const sheet = (source: string): IntegrationBlock => {
+    const parsed = parseDesignBlock('integration', source)
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors))
+    return parsed.block as IntegrationBlock
+  }
+  const entry = (over: Partial<DesignComponentEntry> = {}): DesignComponentEntry => ({ name: 'Cardway', kind: 'integration', documentId: DOC, documentKind: 'system_design', documentName: 'cardway', documentTitle: 'Card payments', specSlug: null, specTitle: null, position: 0, line: 5, duplicate: false, usedBy: [], missing: [], ...over })
+
+  test('every question has a short label and a sentence of its own', () => {
+    expect(Object.keys(INTEGRATION_LABEL_KEYS)).toEqual([...INTEGRATION_QUESTIONS])
+    expect(Object.keys(INTEGRATION_QUESTION_KEYS)).toEqual([...INTEGRATION_QUESTIONS])
+    const said = INTEGRATION_QUESTIONS.flatMap(q => [en(INTEGRATION_LABEL_KEYS[q]), en(INTEGRATION_QUESTION_KEYS[q])])
+    expect(new Set(said).size).toBe(28)
+    expect(said.filter(text => text.startsWith('specs.'))).toEqual([])
+  })
+
+  test('the rows: what is answered, in the order of the questions, what was found out last; an address is a link', () => {
+    const block = sheet('name: Cardway\nwhen_down: Orders wait\npurpose: Card payments\ncontract: https://docs.cardway.test/v2\nlimits: [100 calls a minute]\nfound:\n  - {date: 2026-11-02, note: Refunds take two minutes}\n  - {date: 2026-12-01, note: "<b>Slow</b> on Mondays"}\n')
+    const rows = integrationRows(block, en)
+    expect(rows.map(r => r.key)).toEqual(['purpose', 'contract', 'limits', 'when_down', 'found'])
+    expect(rows.map(r => r.href)).toEqual([null, 'https://docs.cardway.test/v2', null, null, null])
+    expect(rows.at(-1)!.value).toHaveLength(2)
+    expect(rows.at(-1)!.value[0]).toContain('<b>Slow</b> on Mondays')
+    expect(rows.at(-1)!.value[0]).toContain('2026')
+    expect(integrationRows(sheet('name: Cardway\n'), en)).toEqual([])
+  })
+
+  test('only one http(s) address and nothing else is a link', () => {
+    expect(addressOf('https://a.test/b?c=1')).toBe('https://a.test/b?c=1')
+    for (const text of ['javascript:alert(1)', 'see https://a.test', 'https://a.test and more', 'https://', 'ftp://a.test', 'data:text/html,x', '']) expect(addressOf(text)).toBeNull()
+  })
+
+  test("the errors of a sheet: an entry's place, a private contact, a value that looks like a key", () => {
+    const say = (source: string, secrets?: (text: string) => { line: number; label: string }[]) => {
+      const parsed = parseDesignBlock('integration', source, secrets ? { secrets } : {})
+      return parsed.ok ? [] : parsed.errors.map(e => blockErrorText({ ...e, kind: 'integration' }, en))
+    }
+    expect(say('name: X\ncolour: red\n')).toEqual(['Line 2: The key colour is not known.'].map(() => expect.stringContaining('colour')))
+    expect(say('name: X\nfound:\n  - {date: 2026-02-30, note: a}\n')[0]).toMatch(/^Line 3: Entry 1: The date must be a real day/)
+    expect(say('name: X\ncontact: jane@cardway.test\n')[0]).toMatch(/^Line 2: The contact must be a role/)
+    expect(say(`name: X\nsign_in: ${'y'.repeat(201)}\n`)[0]).toContain('200')
+    expect(say('name: X\nsign_in: something\n', () => [{ line: 2, label: 'an API key' }])[0]).toBe('Line 2: This looks like an API key. Say only the kind of sign-in, and keep the key out of the document.')
+  })
+
+  test('who uses a name, for the cards: only names somebody uses', () => {
+    expect([...usersByName([entry({ usedBy: ['Checkout', 'Refunds'] }), entry({ name: 'Postlane' })])]).toEqual([['cardway', ['Checkout', 'Refunds']]])
+    expect(usersByName(null).size).toBe(0)
+  })
+
+  test('the Integrations list: a link to each sheet, who uses it, and the open questions in words', () => {
+    const html = render(<IntegrationList orgSlug="acme" projectKey="NEX" entries={[entry({ usedBy: ['Checkout'], missing: ['when_down', 'costs'] }), entry({ name: 'Postlane', missing: [] })]} />)
+    expect(html).toContain('href="/o/acme/specs/NEX/design/components/Cardway"')
+    expect(html).toContain('href="/o/acme/specs/NEX/design/components/Checkout"')
+    expect(textOf(html)).toContain('2 questions not answered: When it is down, Costs')
+    expect(textOf(html)).toContain(en('specs.designDocs.page.integrationComplete'))
+    expect(textOf(render(<IntegrationList orgSlug="acme" projectKey="NEX" entries={[entry({ missing: ['costs'] })]} />))).toContain('1 question not answered: Costs')
+    expect(textOf(render(<IntegrationList orgSlug="acme" projectKey="NEX" entries={[]} />))).toContain(en('specs.designDocs.page.noIntegrations'))
+  })
+
+  test('the page of a sheet: its rows, each open question with its key, and who uses it; markup is text', () => {
+    const { kind, name, ...rest } = sheet('name: Cardway\npurpose: "<img src=x onerror=alert(1)>"\ncontract: https://docs.cardway.test/v2\n')
+    const definition: DesignComponentDefinition = { ...entry({ usedBy: ['Checkout'], missing: integrationMissing(rest) }), details: { kind, ...rest } }
+    const html = render(<DefinitionCard d={definition} orgSlug="acme" projectKey="NEX" />)
+    expect(html).not.toContain('<img')
+    expect(html).toContain('href="https://docs.cardway.test/v2"')
+    expect(html).toContain('rel="noopener noreferrer"')
+    expect(html).toContain('data-integration-open="12"')
+    expect(textOf(html)).toContain(`when_down ${en('specs.designDocs.integration.question.whenDown')}`)
+    expect(html).toContain('href="/o/acme/specs/NEX/design/components/Checkout"')
+  })
+
+  test('what a component depends on is a link once the project defines the name, in any case', () => {
+    const definition = { ...entry({ name: 'Checkout', kind: 'component' }), details: { kind: 'component', responsibility: null, interfaces: ['Cardway'], dependsOn: ['CARDWAY', 'Ledger'], owner: null } } as DesignComponentDefinition
+    const html = render(<DefinitionCard d={definition} orgSlug="acme" projectKey="NEX" defined={new Set(['cardway'])} />)
+    expect(html.match(/data-component-dependency/g)).toHaveLength(1)
+    expect(html).toContain('href="/o/acme/specs/NEX/design/components/CARDWAY"')
+    expect(render(<DefinitionCard d={definition} orgSlug="acme" projectKey="NEX" />)).not.toContain('data-component-dependency')
   })
 })

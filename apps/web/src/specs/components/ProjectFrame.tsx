@@ -114,7 +114,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
         </nav>
         <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2.5">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent"><FolderOpen aria-hidden="true" className="size-5" /></span>
               <h1 ref={heading} tabIndex={-1} className="min-w-0 text-3xl font-semibold wrap-anywhere tracking-tight outline-none" data-project-name={title === undefined ? '' : undefined}>
                 {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}

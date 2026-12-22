@@ -487,8 +487,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
   GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. "Check again", the path search and the code coverage's **Show files** answer 403
-  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  `feature_disabled` before it calls GitHub. "Check again", the path search, the code coverage's **Show files** and the
+  check of missing links in the other repositories (RPO-1; its note on the Design page is hidden) answer 403
+  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and
+  documents' links keep their last status with checks shown as paused. **Keeps working**:
   downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
   backlinks, and everything else in Specs.
 - **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
@@ -506,6 +508,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   keep their index and move it to the default branch at their next start.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
+
+### specs.code_rules
+
+- **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in
+  many projects at once, or its rules cost too much time. For one repository, the project's setting **Count this
+  folder** is the way.
+- **What people see**: committed libraries and generated files count again in the code coverage, the drift lists and the
+  code index, as before; the setting says that leaving folders out is turned off for now, and a choice answers 403
+  `feature_disabled`. **Keeps working**: the folders that were always left out (`node_modules`, `.git` …), the
+  repository's `.nexgileignore` in the code index, and everything else in Specs. The choices are kept.
+- **Command and back on**: `kill specs.code_rules`, then `set specs.code_rules --enabled true`. Coverage follows at its
+  next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
+  time.
 
 ### specs.drift_checks
 
@@ -608,6 +623,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   for one organisation), then `set specs.architecture_standards --enabled true`; the next edit runs again. Docs:
   [automations.md](../specs/automations.md#architecture-standards-sync-5).
 
+### specs.company_standards
+
+- **When**: the checks of designs against the company's standards (DSI-2) misbehave: they report rules that a design
+  keeps, write too many comments, cost too much, or a standards file is read wrongly.
+- **What people see**: **Check now** and every change on the Standards page (settings, files, rules, owners) and in a
+  project's Standards settings (kinds, asking for and deciding an exception) answer 403 `feature_disabled`; no design
+  is checked by itself or for a review, and a changed standards file is not read again. **Keeps working**: the rules,
+  the last results on each design, comments already made, exceptions (one that was approved counts until its last
+  day), taking a file off the standards and taking an exception back. Approving a Design phase never waits for a check.
+- **For one organisation**: an Owner or Admin of it can turn **Check designs** off on its Standards page instead.
+- **Command and back on**: `kill specs.company_standards` (or `set specs.company_standards --deny-org <slug>` for one
+  organisation), then `set specs.company_standards --enabled true`; the designs and files that changed meanwhile are
+  taken up within a minute. Docs: [standards.md](../specs/standards.md).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**
@@ -681,6 +710,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_job_guesses`, then `set specs.agent_job_guesses --enabled true`; the
   next job dispatched asks again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.rule_states
+
+- **When**: the states of a feature's rules (IMP-3) misbehave: a wrong state on many rules, reading the rules after
+  each revision or a finish loads the database, or the drafts' proposals are wrong or too many.
+- **What people see**: the **Rules** tab of a feature and the **Rule changes** tab of a spec say that they are turned
+  off, and no line of a feature carries a mark; the routes (`GET .../documents/:id/rules`, `.../specs/:id/rule-changes`)
+  answer 403 `feature_disabled`. A draft proposes no rule changes, a feature update may change any rule of the feature,
+  and coding agents are not told which rules are planned. **Keeps working**: feature documents, their **Changes** and
+  their updates; Draft and Refine; every link people made is kept.
+- **Command and back on**: `kill specs.rule_states`, then `set specs.rule_states --enabled true`; the rules are read
+  from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
+  or finish of its feature, not at once. Per organisation with a rule.
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview
@@ -728,6 +770,31 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **To stop one script only**, revoke its API token instead (Settings, API tokens).
 - **Command and back on**: `kill specs.knowledge_sources`, then `set specs.knowledge_sources --enabled true`. A script
   that runs every night catches up with its next run.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.personal_data
+
+- **When**: the check for personal data (DSI-6) misbehaves: it marks what is none and keeps files waiting that people
+  need, hiding values damages files, or reading files for it slows the ingest down.
+- **What people see**: files, notes, comments and questions are stored as they are, without a question. The settings
+  section **Personal data** says that the check is turned off, and rules can still be changed. A file that waits already
+  still waits: it can be decided about, and is deleted after 7 days. **Keeps working**: everything else about knowledge
+  files, with the check for secrets.
+- **Command and back on**: `kill specs.personal_data` (or `set specs.personal_data --deny-org <slug>` for one
+  organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
+  `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+### specs.knowledge_sync
+
+- **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
+  customer's system, brings wrong files or marks files as withdrawn by mistake.
+- **What people see**: **Sync now** answers 403 `feature_disabled` (`details.flag`), and no source is synced on its
+  schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+  minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
+  how often a source is synced can still be changed; files that scripts push (`specs.knowledge_sources`).
+- **To stop one source only**, pause or disconnect it.
+- **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
+  goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.knowledge_documents
@@ -796,6 +863,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   again. A pending call of an automation run that is approved while the switch is off makes nothing: it is failed
   (`forbidden`, the tool is not the automation's any more) and cannot be approved again, so tell teams to leave such
   calls until the switch is back on, or reject them. Runbook: [specs-feedback.md](specs-feedback.md).
+
+### specs.theme_cases
+
+- **When**: the business cases of feedback themes (SCP-8) misbehave: a decision is stored or shown wrongly, the hourly job
+  `specs.theme_cases.due` asks people again and again, or the agent's drafts do harm.
+- **What people see**: a case and its decisions can be read and nothing in them changed (the writes answer 403
+  `feature_disabled`); a theme without a case shows no Business case section; the agent's `update_feedback_theme` refuses
+  `case`, and Apply on a drafted case answers 403. The job skips the organisation: a **Later** whose date came is shown as
+  **To decide**, but nobody is told until the switch is back on. **Keeps working**: themes, triage, Create spec (without the
+  case), and the Compare page.
+- **Command and back on**: `kill specs.theme_cases` (or `set specs.theme_cases --deny-org <slug>` for one organisation),
+  then `set specs.theme_cases --enabled true`. Nothing is deleted, and the job tells the people of the dates that came
+  meanwhile within an hour. Guide: [../specs/feedback.md](../specs/feedback.md#business-cases).
 
 ### specs.skills_library
 
@@ -871,6 +951,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.security_findings`, then `set specs.security_findings --enabled true`; the next
   answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
   short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
+
+### specs.integration_sheets
+
+- **When**: the sheets of outside systems (DSI-3) misbehave: the Design page or a component's page does not load because
+  of them, their list is slow or loads the database, or a sheet shows text it should not.
+- **What people see**: the Design page has no **Integrations** list, and the page of a sheet says that no document defines
+  the name. **Keeps working**: the `integration` blocks and their cards in the documents, components and data models with
+  their list and pages, links to a sheet that documents hold, exports and imports. No sheet is deleted: the service keeps
+  storing them, so the list is complete once it is back. The skills still speak of sheets: a sheet the agent proposes is an
+  ordinary design document.
+- **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
+  shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
 
 ### specs.terms
 

@@ -120,6 +120,28 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'dbname') \gexec
 SELECT 'CREATE EXTENSION citext'
 WHERE NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'citext') \gexec
 
+-- pgvector 0.8.0 or later, for search by meaning (ADR 0021). It is not a
+-- trusted extension, so only this admin can create it, and the platform works
+-- without it: a server that has none, or refuses it (Azure: azure.extensions
+-- must allow VECTOR; Oracle Cloud: oci.admin_enabled_extensions), does not
+-- stop this script. Its last line says what came of it. Run the script again
+-- after the server got the extension.
+DO $vector$
+BEGIN
+  PERFORM set_config('bootstrap.vector_error', '', false);
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')
+    AND EXISTS (
+      SELECT 1 FROM pg_available_extensions
+      WHERE name = 'vector' AND string_to_array(substring(default_version FROM '^[0-9.]*[0-9]'), '.')::int[] >= ARRAY[0, 8]
+    )
+  THEN
+    CREATE EXTENSION vector;
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('bootstrap.vector_error', SQLERRM, false);
+END
+$vector$;
+
 GRANT USAGE, CREATE ON SCHEMA public TO nexgile_migrator;
 GRANT USAGE ON SCHEMA public TO nexgile_app, nexgile_system, nexgile_backup;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -140,3 +162,10 @@ SELECT rolname, rolsuper, rolbypassrls, rolreplication, rolcanlogin
 FROM pg_roles
 WHERE rolname IN ('nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup')
 ORDER BY rolname;
+
+SELECT coalesce(
+  (SELECT 'pgvector ' || extversion FROM pg_extension WHERE extname = 'vector'),
+  'off, no pgvector 0.8.0 or later: '
+    || coalesce(nullif(current_setting('bootstrap.vector_error'), ''), (SELECT 'the server offers only ' || default_version FROM pg_available_extensions WHERE name = 'vector'), 'the server does not have it')
+    || ' (docs/cloud/database.md, "Search by meaning")'
+) AS search_by_meaning;

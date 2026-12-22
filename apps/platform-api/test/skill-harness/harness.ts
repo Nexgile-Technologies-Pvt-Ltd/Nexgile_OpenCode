@@ -58,7 +58,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -114,12 +114,14 @@ import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.t
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../../src/specs/store.ts'
 import { changesHunks } from '../../src/specs/versions/changes.ts'
 import { compareMarkdown } from '../../src/specs/versions/compare.ts'
+import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '@nexgile/spec-model/theme-case'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
+import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
 import { sameFinding as sameSecurityFinding } from '../../src/specs/finding-match.ts'
 
@@ -646,6 +648,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const skillOf = (ref: string): FixtureSkill | undefined => fixture.skills.find((k) => k.name === ref || k.id === ref)
   const isProject = (ref: string) => ref === fixture.key || ref === fixture.projectId
   const isRepository = (ref: string) => fixture.repository !== null && (ref === fixture.repositoryId || ref.toLowerCase() === fixture.repository.toLowerCase())
+  /** RPO-1: the project's repositories in the order they were connected. */
+  const repositories: FixtureRepository[] = fixture.repository ? [{ id: fixture.repositoryId!, fullName: fixture.repository, files: fixture.repositoryFiles }, ...(fixture.otherRepositories ?? [])] : []
   const allNotes = () => [...fixture.knowledge, ...store.notes]
   /** BRN-7: a fixture's knowledge folder, by name (one level). */
   const noteFolderId = (name: string) => fixtureId(fixture.folder, 'knowledge-folder', name)
@@ -717,7 +721,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         today: now.toISOString().slice(0, 10),
         context,
         documents: prompted.others,
-        repositories: fixture.repository ? [fixture.repository] : [],
+        repositories: repositories.map((r) => r.fullName),
         knowledgeAvailable: switches.tools && switches.knowledge,
         // TRC-1: a note the person may read (turns.ts)
         ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
@@ -1042,6 +1046,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           const problem = !thread ? 'is not a comment thread of this document' : thread.status !== 'open' ? 'is a resolved thread: only an open thread can be answered' : null
           if (problem) throw new Refusal('invalid_input', `answersThread: ${problem}. Use the id of an open thread of this document from list_document_comments, or suggest the change without answersThread.`)
         }
+        // RPO-1: a link names a repository the project connects
+        const unconnected = newUnconnectedNames(str('text') ?? '', repositories.map((r) => r.fullName), doc.markdown)
+        if (unconnected) throw new Refusal('invalid_input', `text: ${unconnectedSentence(unconnected)} Nothing was suggested. Name the repository as it is connected, or drop the link.`)
         // KB-4: `at: 'end'` adds blocks after the last one (no quote to anchor)
         if (input.at !== 'end') anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
         const text = str('text') ?? ''
@@ -1358,7 +1365,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           links: [],
           context: [],
           spec: itemSpec ? { slug: itemSpec.slug, title: itemSpec.title, repository: fixture.repository, documents: docs().filter((d) => d.spec?.slug === itemSpec.slug).map((d) => ({ id: d.id, kind: d.kind as never, revision: d.revision })) } : null,
-          repositories: fixture.repository ? [{ fullName: fixture.repository, defaultBranch: 'main' }] : [],
+          repositories: repositories.map((r) => ({ fullName: r.fullName, defaultBranch: 'main' })),
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/items/${item.key}`,
           version: item.version ?? 1,
         }
@@ -1573,28 +1580,24 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         return { project: projectOut(), ...coverage(), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design` }
       }
       case 'get_code_index_status': {
-        // BRN-1.1's tool: the fixture's one repository (ready, or still indexing), or none connected
+        // BRN-1.1's tool: the fixture's repositories (ready, or still indexing), or none connected
         project(str('project'))
         const indexing = options.codeIndex === 'indexing'
-        const repositories = fixture.repository
-          ? [
-              {
-                repositoryId: fixtureId(fixture.folder, 'repository'),
-                fullName: fixture.repository,
-                provider: 'github',
-                removed: false,
-                state: indexing ? 'indexing' : 'ready',
-                filesIndexed: indexing ? 0 : fixture.repositoryFiles.length,
-                truncated: false,
-                leftOut: null,
-                commit: indexing ? null : FIXTURE_COMMIT,
-                pendingPushes: 0,
-                lastError: null,
-                indexedAt: indexing ? null : STAMP,
-              },
-            ]
-          : []
-        return { project: projectOut(), ready: repositories.length > 0 && !indexing, paused: false, cached: false, repositories }
+        const indexed = repositories.map((r) => ({
+          repositoryId: r.id,
+          fullName: r.fullName,
+          provider: 'github',
+          removed: false,
+          state: indexing ? 'indexing' : 'ready',
+          filesIndexed: indexing ? 0 : r.files.length,
+          truncated: false,
+          leftOut: null,
+          commit: indexing ? null : FIXTURE_COMMIT,
+          pendingPushes: 0,
+          lastError: null,
+          indexedAt: indexing ? null : STAMP,
+        }))
+        return { project: projectOut(), ready: indexed.length > 0 && !indexing, paused: false, cached: false, repositories: indexed }
       }
       // FB-3: the fixture's feedback inbox (feedback/feedback.json), read as the server's tools answer it
       case 'list_feedback_themes': {
@@ -1641,6 +1644,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             quotes: newestQuotes(items, SPECS_MCP_LIMITS.themeQuotesRead),
             items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
             workItems: [],
+            case: null,
             url: `${feedbackBase()}/themes/${theme.key}`,
           },
         }
@@ -1692,6 +1696,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (input.type !== undefined && input.type !== theme.type) fields.push('type')
         if (input.priority !== undefined && input.priority !== theme.priority) fields.push('priority')
         if (input.status !== undefined && input.status !== theme.status) fields.push('status')
+        if (input.case !== undefined) {
+          // SCP-8: the same check as the tool's (mcp/tools/feedback-writes.ts), on the fixture's items; no theme of a fixture has a case
+          const problem = checkCaseDraft(caseDraftOf(input.case as Record<string, unknown>), caseSourcesOf(theme))
+          if (problem) throw new Refusal('invalid_input', `case.${problem.message}`)
+          fields.push('case')
+        }
         if (fields.length === 0) throw new Refusal('invalid_input', `${theme.key} has these values already: nothing to change.`)
         return feedbackProposal(turn, 'update_feedback_theme', input, { theme: { key: theme.key, url: `${feedbackBase()}/themes/${theme.key}` }, fields })
       }
@@ -1765,6 +1775,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** A theme's items, oldest first. */
   function themeItems(theme: FixtureTheme): FixtureFeedbackItem[] {
     return fixture.feedback.filter((f) => f.theme === theme.key)
+  }
+
+  /** SCP-8: a drafted case as `checkCaseDraft` takes it. */
+  function caseDraftOf(raw: Record<string, unknown>): CaseDraftInput {
+    const amount = (f: 'people' | 'valueAmount' | 'cost') => {
+      const n = raw[f] as CaseDraftNumber | { size: string } | undefined
+      return n && 'amount' in n ? [[f, n] as const] : []
+    }
+    return { texts: THEME_CASE_TEXT_FIELDS.flatMap((f) => (typeof raw[f] === 'string' ? [[f, raw[f] as string] as const] : [])), numbers: [...amount('people'), ...amount('valueAmount'), ...amount('cost')] }
+  }
+
+  /** The texts a drafted case's numbers may name: the theme's own and its items'. */
+  function caseSourcesOf(theme: FixtureTheme): Map<string, string> {
+    const items = themeItems(theme)
+    return new Map([[theme.key, caseThemeSource({ ...theme, items: items.length })], ...items.map((i) => [i.key, `${i.title}\n${i.body}`] as const)])
   }
 
   function countsOf(items: readonly FixtureFeedbackItem[]) {
@@ -1853,41 +1878,48 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   }
 
   /**
-   * BRN-2.1's code coverage of the fixture's repository: its files as a tree, the code links of the project's documents
-   * (`#[[file:…]]`, `#[[folder:…]]` and links from the repository's root), the project's own document folders not counted.
+   * BRN-2.1's code coverage of the fixture's repositories: each one's files as a tree, the code links of the project's
+   * documents into it (`#[[file:…]]`, `#[[folder:…]]` and links from the repository's root; RPO-1: into the one a link
+   * names, else the first), the project's own document folders not counted.
    */
   function coverage() {
-    if (!fixture.repository || !fixture.repositoryId) return { repositories: [], totals: { files: 0, covered: 0, documents: 0 }, paused: false }
-    const files = new Map(fixture.repositoryFiles.map((p) => [p, { sha: FIXTURE_COMMIT, size: null, type: 'blob' as const }]))
-    const folders = new Set(fixture.repositoryFiles.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
     const links = docs()
       .filter((d) => d.kind !== 'skill')
       .flatMap((d) =>
         linksOfMarkdown(d.markdown, d.kind as SpecDocumentKind)
           .map((l) => resolveLink(l, '', new Map()))
           .filter((r) => r !== null && r.kind === 'code' && r.targetPath !== null)
-          .map((r) => ({ documentId: d.id, targetPath: r!.targetPath! })),
+          .map((r) => ({ documentId: d.id, targetPath: r!.targetPath!, repository: (r!.repository ?? fixture.repository ?? '').toLowerCase() })),
       )
-    const n = coverageOf({ files, folders, truncated: false }, links, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set() })
-    const repository = {
-      repositoryId: fixture.repositoryId,
-      fullName: fixture.repository,
-      defaultBranch: 'main',
-      commitSha: FIXTURE_COMMIT,
-      files: n.files,
-      covered: n.covered,
-      rootFiles: n.rootFiles,
-      leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
-      documents: n.documents.size,
-      links: links.length,
-      folders: n.folders,
-      foldersTruncated: n.foldersTruncated,
-      uncovered: n.uncovered,
-      uncoveredTruncated: n.uncoveredTruncated,
-      truncated: false,
-      error: null,
-    }
-    return { repositories: [repository], totals: { files: n.files, covered: n.covered, documents: n.documents.size }, paused: false }
+    const documents = new Set<string>()
+    const counted = repositories.map((repo) => {
+      const files = new Map(repo.files.map((p) => [p, { sha: FIXTURE_COMMIT, size: null, type: 'blob' as const }]))
+      const folders = new Set(repo.files.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+      const own = links.filter((l) => l.repository === repo.fullName.toLowerCase())
+      const n = coverageOf({ files, folders, truncated: false }, own, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set() })
+      for (const d of n.documents) documents.add(d)
+      return {
+        repositoryId: repo.id,
+        fullName: repo.fullName,
+        defaultBranch: 'main',
+        commitSha: FIXTURE_COMMIT,
+        files: n.files,
+        covered: n.covered,
+        rootFiles: n.rootFiles,
+        leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        newlyLeftOut: null,
+        documents: n.documents.size,
+        links: own.length,
+        folders: n.folders,
+        foldersTruncated: n.foldersTruncated,
+        uncovered: n.uncovered,
+        uncoveredTruncated: n.uncoveredTruncated,
+        truncated: false,
+        error: null,
+      }
+    })
+    const sum = (of: 'files' | 'covered') => counted.reduce((n, r) => n + r[of], 0)
+    return { repositories: counted, totals: { files: sum('files'), covered: sum('covered'), documents: documents.size }, paused: false }
   }
 
   function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {

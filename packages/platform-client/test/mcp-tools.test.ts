@@ -338,6 +338,7 @@ describe('SPECS_MCP_TOOLS', () => {
       covered: 2,
       rootFiles: { files: 1, covered: 0 },
       leftOut: { files: 301, groups: [{ reason: 'unknown_type', label: '.xyz', files: 300 }, { reason: 'project_document', label: null, files: 1 }], manyUnknown: true },
+      newlyLeftOut: { folders: 3, files: 15_000 },
       documents: 1,
       links: 4,
       folders: [
@@ -353,7 +354,7 @@ describe('SPECS_MCP_TOOLS', () => {
     const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repositories: [repository], totals: { files: 3, covered: 2, documents: 1 }, paused: false, url: 'https://app.test/o/acme/specs/NEX/design' }
     expect(output.safeParse(answer).success).toBe(true)
     // a repository that could not be read has no counts, and says why
-    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], error: 'rate_limited' }
+    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, newlyLeftOut: null, documents: null, folders: [], error: 'rate_limited' }
     expect(output.safeParse({ ...answer, repositories: [unread] }).success).toBe(true)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, error: 'nope' }] }).success).toBe(false)
     // CIX-1: a reason nobody knows, and a row of no files

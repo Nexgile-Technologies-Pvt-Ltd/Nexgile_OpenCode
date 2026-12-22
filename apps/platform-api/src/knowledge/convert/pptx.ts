@@ -11,13 +11,20 @@
  * - Footers, and words that the layouts put behind the slides ("DRAFT"), stand once at the top. The numbers and dates that
  *   PowerPoint fills in are left out.
  *
- * Runs in the converter's child process only. Charts, and the arrows between boxes, are not read here (DRD-8).
+ * - The arrows between the boxes follow as `Arrows on this slide:`, one step a line (`flow.ts`, DRD-8).
+ *
+ * - A picture that is not a mere icon is marked and counted (`pictures.ts`).
+ *
+ * Runs in the converter's child process only. Charts are not read.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_READING_PLACES_MAX } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { DrawingReader } from './drawing-shapes.ts'
+import { flowMarkdown, labelLine } from './flow.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, withoutMarks } from './marks.ts'
-import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { EMU_PER_PIXEL, pictureBytes, Pictures, type Converted } from './pictures.ts'
 import { commentsOf } from './pptx-comments.ts'
 import { inReadingOrder, type Box } from './pptx-order.ts'
 import { bodyHtml, bodyLine, escapeHtml, shownChildren, tableHtml, type TextContext } from './pptx-text.ts'
@@ -48,8 +55,21 @@ function boxOf(shape: XmlElement | null): Box | null {
   return { x: Number(attribute(start, 'x')) || 0, y: Number(attribute(start, 'y')) || 0, width: Number(attribute(size, 'cx')) || 0, height: Number(attribute(size, 'cy')) || 0 }
 }
 
-/** The shapes of a slide, a layout, a master or a page of notes. */
-const shapesOf = (page: XmlElement | null) => shownChildren(child(child(page, 'cSld'), 'spTree')).filter((el) => ['sp', 'pic', 'graphicFrame', 'grpSp'].includes(el.localName))
+const isHidden = (shape: XmlElement) => ['1', 'true'].includes(attribute(properties(shape), 'hidden'))
+
+/** What the author wrote about a picture; older versions of PowerPoint write the name of its file there. */
+function describedAs(picture: XmlElement): string {
+  const description = attribute(properties(picture), 'descr').replace(/\s+/g, ' ').trim()
+  return /\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)$/i.test(description) ? '' : description
+}
+
+/** The words of a shape on one line, for the arrows that lead to it. */
+const lineOf = (shape: XmlElement) => labelLine(shape.localName === 'pic' ? [describedAs(shape)] : bodyLine(child(shape, 'txBody')).split(' / '))
+
+/** The shapes of a slide, a layout, a master or a page of notes, with the lines between them. */
+const drawnOn = (page: XmlElement | null) => shownChildren(child(child(page, 'cSld'), 'spTree')).filter((el) => ['sp', 'pic', 'graphicFrame', 'grpSp', 'cxnSp'].includes(el.localName))
+/** Those that may have words. */
+const shapesOf = (page: XmlElement | null) => drawnOn(page).filter((el) => el.localName !== 'cxnSp')
 
 /** The placeholder of a layout, or the more general one of a master, that a slide's placeholder is made from. */
 function madeFrom(page: XmlElement | null, { type, idx }: Placeholder, isMaster: boolean): XmlElement | null {
@@ -68,7 +88,10 @@ class Deck {
   readonly main: string
   readonly found = { struck: 0, hidden: 0 }
 
-  constructor(bytes: Uint8Array) {
+  constructor(
+    private readonly bytes: Uint8Array,
+    readonly pictures: Pictures,
+  ) {
     this.#parts = openPackage(bytes, (path) => !/^ppt\/(charts|embeddings|theme)\//.test(path))
     this.main = relationships(this.#parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'ppt/presentation.xml'
   }
@@ -80,6 +103,8 @@ class Deck {
     }
     return this.#pages.get(path)!
   }
+
+  picture = (path: string) => pictureBytes((max) => readPart(this.bytes, path, max))
 
   related = (path: string): Relationship[] => relationships(this.#parts, path)
   /** The parts of a kind that a part refers to. */
@@ -96,6 +121,8 @@ class PageReader {
     readonly deck: Deck,
     readonly path: string,
     layout: string | undefined,
+    /** Where its pictures are, `on slide 5`. */
+    private readonly place: string | null = null,
   ) {
     this.#links = deck.related(path)
     this.#layout = layout === undefined ? null : deck.page(layout)
@@ -123,9 +150,17 @@ class PageReader {
       const data = smartArt && this.#links.find((r) => r.id === relationshipId(smartArt, 'dm'))
       if (data) return smartArtHtml(this.deck.page(data.target))
     }
-    const description = attribute(properties(shape), 'descr').replace(/\s+/g, ' ').trim()
-    // older versions of PowerPoint write the name of the picture's file there
-    return shape.localName === 'pic' && description && !/\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)$/i.test(description) ? `<p>${escapeHtml(description)}</p>` : ''
+    if (shape.localName !== 'pic') return ''
+    const words = [escapeHtml(describedAs(shape)), this.#pictureMark(shape)].filter((part) => part !== '').join(' ')
+    return words && `<p>${words}</p>`
+  }
+
+  #pictureMark(shape: XmlElement): string {
+    const image = this.#links.find((r) => r.id === relationshipId(child(child(shape, 'blipFill'), 'blip') ?? shape, 'embed') && !r.external)
+    const ph = placeholderOf(shape)
+    const box = boxOf(shape) ?? (ph && boxOf(madeFrom(this.#layout, ph, false)))
+    if (!image || !box || this.place === null) return ''
+    return this.deck.pictures.mark({ name: image.target, bytes: this.deck.picture(image.target), width: box.width / EMU_PER_PIXEL, height: box.height / EMU_PER_PIXEL, place: this.place })
   }
 
   /** Shapes in the order a person reads them; those whose place nobody knows come last. */
@@ -135,7 +170,7 @@ class PageReader {
     for (const shape of shapes) {
       const html = this.#html(shape)
       if (html === '') continue
-      if (['1', 'true'].includes(attribute(properties(shape), 'hidden'))) {
+      if (isHidden(shape)) {
         this.deck.found.hidden += 1
         continue
       }
@@ -170,8 +205,9 @@ function edgeLines(deck: Deck, slide: XmlElement, layout: string | undefined): s
 }
 
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
-export function convertPptx(bytes: Uint8Array): { markdown: string; notes: KnowledgeReadingNote[] } {
-  const deck = new Deck(bytes)
+export function convertPptx(bytes: Uint8Array): Converted {
+  const pictures = new Pictures()
+  const deck = new Deck(bytes, pictures)
   const presentation = deck.page(deck.main)
   if (!presentation) throw new Error('the file holds no presentation')
   const files = deck.related(deck.main)
@@ -188,25 +224,27 @@ export function convertPptx(bytes: Uint8Array): { markdown: string; notes: Knowl
     if (!slide) throw new Error('a slide is missing')
     const number = first + i
     const [layout] = deck.pathsOf(path, 'slideLayout')
-    const reader = new PageReader(deck, path, layout)
+    const reader = new PageReader(deck, path, layout, `on slide ${number}`)
     for (const line of edgeLines(deck, slide, layout)) top.add(line)
 
     const shapes = shapesOf(slide).filter((shape) => !AT_THE_EDGE.has(placeholderOf(shape)?.type ?? ''))
     const titled = shapes.find((shape) => TITLES.has(placeholderOf(shape)?.type ?? '') && bodyLine(child(shape, 'txBody')) !== '')
     const title = titled ? `: ${reader.title(titled)}` : ''
-    const isHidden = ['0', 'false'].includes(attribute(slide, 'show'))
-    if (isHidden) hiddenSlides.push(number)
-    let html = `<h2>Slide ${number}${title}${isHidden ? ' (hidden slide)' : ''}</h2>${reader.shapes(shapes.filter((shape) => shape !== titled))}`
+    const isHiddenSlide = ['0', 'false'].includes(attribute(slide, 'show'))
+    if (isHiddenSlide) hiddenSlides.push(number)
+    const html = `<h2>Slide ${number}${title}${isHiddenSlide ? ' (hidden slide)' : ''}</h2>${reader.shapes(shapes.filter((shape) => shape !== titled))}`
 
+    const arrows = flowMarkdown('Arrows on this slide:', new DrawingReader(lineOf, isHidden).read(drawnOn(slide).filter((shape) => shape !== titled && !AT_THE_EDGE.has(placeholderOf(shape)?.type ?? ''))).flow)
+    let after = ''
     for (const notes of deck.pathsOf(path, 'notesSlide')) {
       const written = new PageReader(deck, notes, undefined).shapes(shapesOf(deck.page(notes)).filter((shape) => shape.localName !== 'pic' && !AT_THE_EDGE.has(placeholderOf(shape)?.type ?? '')))
-      if (written) html += written.startsWith('<p>') ? `<p>Speaker notes: ${written.slice(3)}` : `<p>Speaker notes:</p>${written}`
+      if (written) after += written.startsWith('<p>') ? `<p>Speaker notes: ${written.slice(3)}` : `<p>Speaker notes:</p>${written}`
     }
     const lines = deck.pathsOf(path, 'comments').flatMap((part) => commentsOf(deck.page(part)!)).map(({ text, replies, resolved }) => {
       comments += 1
       return `[Comment ${comments}: ${text}]${replies.map((reply) => ` [Reply to comment ${comments}: ${reply}]`).join('')}${resolved ? ' (resolved)' : ''}`
     })
-    sections.push([htmlToMarkdown(html), ...lines].join('\n\n'))
+    sections.push([htmlToMarkdown(html), arrows, htmlToMarkdown(after), ...lines].filter((part) => part !== '').join('\n\n'))
   })
 
   const notes: KnowledgeReadingNote[] = []
@@ -214,5 +252,6 @@ export function convertPptx(bytes: Uint8Array): { markdown: string; notes: Knowl
   if (hiddenSlides.length > 0) notes.push({ code: 'hidden_slides', count: hiddenSlides.length, places: hiddenSlides.slice(0, KNOWLEDGE_READING_PLACES_MAX).map((n) => `slide ${n}`) })
   if (deck.found.hidden > 0) notes.push({ code: 'hidden_text', count: deck.found.hidden, places: [] })
   if (comments > 0) notes.push({ code: 'comments', count: comments, places: [] })
-  return { markdown: renderMarks([...top, ...sections].join('\n\n')), notes }
+  const placed = pictures.place(renderMarks([...top, ...sections].join('\n\n')))
+  return { ...placed, notes: [...notes, ...placed.notes] }
 }

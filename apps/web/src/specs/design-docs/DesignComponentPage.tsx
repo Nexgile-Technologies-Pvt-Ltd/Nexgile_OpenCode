@@ -1,24 +1,29 @@
 /**
- * A component or model of the project's registry, `/o/:orgSlug/specs/:projectKey/design/components/:name` (DOC-3):
- * the blocks that define the name (in any case; two or more is a warning, as on the cards), each with what it says and
- * a link to its document, and "Mentioned in": the documents whose `#Name` links name it. A name no live document
- * defines says so, and still lists its mentions (a link written before the block was removed). Read again on the
- * project's events, as the registry is rebuilt after each revision.
+ * A component or model of the project's registry, or the sheet of an outside system (DSI-3),
+ * `/o/:orgSlug/specs/:projectKey/design/components/:name` (DOC-3): the blocks that define the name (in any case; two or
+ * more is a warning, as on the cards), each with what it says, a link to its document, what it depends on (links where
+ * the project defines the name) and the components that use it, and "Mentioned in": the documents whose `#Name` links
+ * name it. A name no live document defines says so, and still lists its mentions (a link written before the block was
+ * removed). Read again on the project's events, as the registry is rebuilt after each revision.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DesignComponentDefinition, DesignComponentDetail, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignComponentDefinition, DesignComponentDetail, DesignComponentEntry, SpecProjectDetail } from '@nexgile/platform-client'
+import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath } from '../paths'
+import { designComponentPath, designPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { INTEGRATION_QUESTION_KEYS, integrationRows, type IntegrationDetails } from './integration-model'
 import { BLOCK_KIND_KEYS } from './links-model'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 import { MentionedIn, mentionerPath } from './MentionedIn'
+import { useDesignRegistry } from './registry-store'
+import { UsedBy } from './UsedBy'
 
 type State = { status: 'loading' } | { status: 'ready'; detail: DesignComponentDetail } | { status: 'error'; error: unknown }
 
@@ -27,7 +32,51 @@ function definitionPath(d: DesignComponentDefinition, orgSlug: string, projectKe
   return mentionerPath({ documentId: d.documentId, kind: d.documentKind, title: d.documentTitle, name: d.documentName, specId: null, specSlug: d.specSlug, specTitle: d.specTitle, links: [] }, orgSlug, projectKey)
 }
 
-export function DefinitionCard({ d, orgSlug, projectKey }: { d: DesignComponentDefinition; orgSlug: string; projectKey: string }) {
+/** DSI-3: what the sheet of an outside system says, and the questions it leaves open, each with the key that answers it. */
+function IntegrationSheet({ details, missing }: { details: IntegrationDetails; missing: DesignComponentEntry['missing'] }) {
+  const { t } = useTranslation()
+  const rows = integrationRows(details, t)
+  return (
+    <>
+      {rows.length > 0 && (
+        <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-label-sm sm:grid-cols-[minmax(0,auto)_minmax(0,1fr)]">
+          {rows.map(row => (
+            <div key={row.key} className="contents" data-integration-row={row.key}>
+              <dt className="font-medium">{t(row.labelKey)}</dt>
+              <dd className="min-w-0 break-words">
+                {Array.isArray(row.value) ? (
+                  <ul className="list-disc pl-4">
+                    {row.value.map((v, i) => (
+                      <li key={i} className="break-words">{v}</li>
+                    ))}
+                  </ul>
+                ) : row.href ? (
+                  <a href={row.href} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{row.value}</a>
+                ) : (
+                  row.value
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.length > 0 && (
+        <div className="text-label-sm" data-integration-open={missing.length}>
+          <h3 className="font-medium">{t('specs.designDocs.integration.open')}</h3>
+          <ul className="list-disc pl-4">
+            {missing.map(key => (
+              <li key={key} className="break-words">
+                <code>{key}</code> {t(INTEGRATION_QUESTION_KEYS[key])}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignComponentDefinition; orgSlug: string; projectKey: string; defined?: ReadonlySet<string> }) {
   const { t } = useTranslation()
   const path = definitionPath(d, orgSlug, projectKey)
   const where = d.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: d.documentTitle, spec: d.specTitle }) : d.documentTitle
@@ -57,17 +106,23 @@ export function DefinitionCard({ d, orgSlug, projectKey }: { d: DesignComponentD
           )}
           {(
             [
-              ['specs.designDocs.blocks.interfaces', details.interfaces],
-              ['specs.designDocs.blocks.dependsOn', details.dependsOn],
+              ['specs.designDocs.blocks.interfaces', details.interfaces, false],
+              ['specs.designDocs.blocks.dependsOn', details.dependsOn, true],
             ] as const
-          ).map(([key, list]) =>
+          ).map(([key, list, names]) =>
             list.length === 0 ? null : (
               <div key={key} className="contents">
                 <dt className="font-medium">{t(key)}</dt>
                 <dd>
                   <ul className="list-disc pl-4">
                     {list.map((v, i) => (
-                      <li key={i} className="break-words">{v}</li>
+                      <li key={i} className="break-words">
+                        {names && defined?.has(designBlockNameKey(v)) ? (
+                          <ShellLink href={designComponentPath(orgSlug, projectKey, v)} className="underline underline-offset-2" data-component-dependency="">{v}</ShellLink>
+                        ) : (
+                          v
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </dd>
@@ -81,6 +136,8 @@ export function DefinitionCard({ d, orgSlug, projectKey }: { d: DesignComponentD
             </>
           )}
         </dl>
+      ) : details.kind === 'integration' ? (
+        <IntegrationSheet details={details} missing={d.missing} />
       ) : details.fields.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-label-sm">
@@ -103,6 +160,7 @@ export function DefinitionCard({ d, orgSlug, projectKey }: { d: DesignComponentD
           </table>
         </div>
       ) : null}
+      <UsedBy orgSlug={orgSlug} projectKey={projectKey} names={d.usedBy} />
     </li>
   )
 }
@@ -139,6 +197,8 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
     },
   )
   const definitions = state.status === 'ready' ? state.detail.definitions : []
+  const registry = useDesignRegistry(org.orgId, project.id, client)
+  const defined = useMemo(() => new Set((registry ?? []).map(e => designBlockNameKey(e.name))), [registry])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
       <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
@@ -157,7 +217,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
         {definitions.length > 0 && (
           <ul className="flex flex-col gap-2">
             {definitions.map(d => (
-              <DefinitionCard key={`${d.documentId}:${d.position}`} d={d} orgSlug={org.slug} projectKey={project.key} />
+              <DefinitionCard key={`${d.documentId}:${d.position}`} d={d} orgSlug={org.slug} projectKey={project.key} defined={defined} />
             ))}
           </ul>
         )}

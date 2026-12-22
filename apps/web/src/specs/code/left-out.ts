@@ -1,14 +1,16 @@
 /**
  * The words of what the code index left out (CIX-1), for the Design page's Code coverage panel and the workspaces' Code
  * index dialog: one phrase per row of `leftOut.groups`, such as "300 .xyz (unknown type)" or "100 in node_modules
- * (downloaded libraries)". Extensions and folder names come from the repository: they are React text, never HTML.
+ * (downloaded libraries)". A repository's own rule file (CIX-5: `.gitattributes`, `.nexgileignore`) is named as what
+ * left the files out. Extensions and folder names come from the repository: they are React text, never HTML.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
+import { ATTRIBUTES_FILE, IGNORE_FILE } from '@nexgile/shared/codebase-index/repository-rules'
 import { formatNumber } from '../../format'
 
 export interface LeftOutRow {
   reason: CoverageLeftOutReason
-  /** An extension with its dot ('' for none), or a folder's name; null for the rest of the reason. */
+  /** An extension with its dot ('' for none), a folder's name or a rule file's; null for the rest of the reason. */
   label: string | null
   files: number
 }
@@ -28,10 +30,15 @@ function keyOf({ reason, label }: LeftOutRow): string {
       if (label === null) return 'specs.leftOut.otherTypes'
       return label === '' ? 'specs.leftOut.noExtension' : 'specs.leftOut.unknownType'
     case 'dependency':
+      if (label === ATTRIBUTES_FILE) return 'specs.leftOut.dependencyBy'
       return label ? 'specs.leftOut.dependencyIn' : 'specs.leftOut.dependency'
     case 'generated':
+      if (label === ATTRIBUTES_FILE) return 'specs.leftOut.generatedBy'
       return label ? 'specs.leftOut.generatedIn' : 'specs.leftOut.generated'
+    case 'setting':
+      return label ? 'specs.leftOut.settingIn' : 'specs.leftOut.setting'
     case 'ignored':
+      if (label === IGNORE_FILE) return 'specs.leftOut.ignoredBy'
       return label ? 'specs.leftOut.ignoredIn' : 'specs.leftOut.ignored'
     case 'binary':
       return 'specs.leftOut.binary'

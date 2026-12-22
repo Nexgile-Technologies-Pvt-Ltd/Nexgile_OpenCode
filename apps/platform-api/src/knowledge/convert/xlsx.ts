@@ -5,21 +5,29 @@
  * - A hidden sheet follows the visible ones as `## Hidden sheet: <its name>`. The notes `hidden_sheets` and
  *   `hidden_cells` name what is hidden.
  * - The note `comments` counts the notes and comments, not their replies.
+ * - Each sheet's formulas and rules for what may be entered follow its tables, and the workbook's named ranges come last
+ *   (`xlsx-rules.ts`). The note `formulas_left_out` names the sheets where some are missing.
+ *
+ * - What is drawn on a sheet follows as `### Drawn on this sheet` (`xlsx-drawings.ts`).
  *
  * At most `MAX_FILLED_CELLS` are read, and as many rows as the text has room for: the text then ends with the row where
  * reading stopped, and the note `cells_left_out` names each sheet that is not whole.
  */
 import { columnLetter } from '@nexgile/shared/artifact-types/sheet'
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { columnsOf, ENDING_ROOM, Writer, writeTables } from './table-text.ts'
-import { readSheets, type Sheet } from './xlsx-sheets.ts'
+import { columnsOf, ENDING_ROOM, readBlocks, Writer, writeTables, type Block } from './table-text.ts'
+import { Pictures, type Converted } from './pictures.ts'
+import { readDrawings } from './xlsx-drawings.ts'
+import { MAX_FORMULA_LINES } from './xlsx-formulas.ts'
+import { WorkbookRules } from './xlsx-rules.ts'
+import { readWorkbook, type Sheet } from './xlsx-sheets.ts'
 
 /** Writes a sheet, and says at which row it stopped if the text is full. */
-function writeSheet(sheet: Sheet, out: Writer): number | null {
+function writeSheet(sheet: Sheet, blocks: Block[], isDrawnOn: boolean, out: Writer): number | null {
   if (sheet.rows.length === 0 && sheet.stopped) return null
   if (!out.add(sheet.hidden ? `## Hidden sheet: ${sheet.name}\n\nThis sheet is hidden in Excel and may be out of date.` : `## ${sheet.name}`)) return sheet.rows[0]?.number ?? null
-  if (sheet.rows.length === 0) out.add('This sheet is empty.')
-  return writeTables(sheet, out)
+  if (sheet.rows.length === 0 && sheet.formulas.all.length === 0 && !isDrawnOn) out.add('This sheet is empty.')
+  return writeTables(sheet, blocks, out)
 }
 
 /** `5-9, 12` */
@@ -42,9 +50,10 @@ function hiddenCells(sheet: Sheet): string | null {
   return parts.length > 0 ? `Sheet "${sheet.name}": ${parts.join('; ')}` : null
 }
 
+const note = (code: KnowledgeReadingNoteCode, places: string[], count = places.length): KnowledgeReadingNote[] => (count > 0 ? [{ code, count, places: places.slice(0, KNOWLEDGE_READING_PLACES_MAX) }] : [])
+
 /** The notes on what a person does not see, or not in a table, at a first look. */
 function notesOn(sheets: Sheet[]): KnowledgeReadingNote[] {
-  const note = (code: KnowledgeReadingNoteCode, places: string[], count = places.length) => (count > 0 ? [{ code, count, places: places.slice(0, KNOWLEDGE_READING_PLACES_MAX) }] : [])
   return [
     ...note('hidden_sheets', sheets.filter((sheet) => sheet.hidden).map((sheet) => sheet.name)),
     ...note('hidden_cells', sheets.flatMap((sheet) => hiddenCells(sheet) ?? [])),
@@ -52,26 +61,40 @@ function notesOn(sheets: Sheet[]): KnowledgeReadingNote[] {
   ]
 }
 
-export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCells?: number }): { markdown: string; notes: KnowledgeReadingNote[] } {
-  const sheets = readSheets(bytes, limits.maxCells)
+export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCells?: number }): Converted {
+  const workbook = readWorkbook(bytes, limits.maxCells)
+  const { sheets } = workbook
   if (sheets.length === 0) throw new Error('the workbook has no sheets')
   const out = new Writer(limits.maxChars)
+  const blocks = new Map(sheets.map((sheet) => [sheet, readBlocks(sheet)]))
+  const rules = new WorkbookRules(workbook, blocks)
+  const pictures = new Pictures()
+  const drawn = readDrawings(bytes, sheets, pictures)
+  /** The sheets, and the named ranges, of which not every formula is there. */
+  const unsaid: string[] = []
   const cut: Array<{ sheet: Sheet; row: number; cells: number }> = []
   for (const sheet of sheets) {
-    const full = writeSheet(sheet, out)
+    const drawing = drawn.get(sheet.path)
+    const full = writeSheet(sheet, blocks.get(sheet)!, drawing !== undefined, out)
+    if (drawing !== undefined) out.add(`### Drawn on this sheet\n\n${drawing}`)
+    const isWhole = [out.list('### Formulas on this sheet', rules.formulasOf(sheet)), out.list('### What can be entered on this sheet', rules.entryRulesOf(sheet))]
+    if (sheet.formulas.leftOut || isWhole.includes(false)) unsaid.push(`Sheet "${sheet.name}"`)
     const unwritten = full === null ? 0 : sheet.rows.filter((row) => row.number >= full).reduce((n, row) => n + row.cells.length, 0)
     const cells = unwritten + (sheet.stopped?.cells ?? 0)
     if (cells > 0) cut.push({ sheet, row: full ?? sheet.stopped!.row, cells })
   }
-  const notes = notesOn(sheets)
-  if (cut.length === 0) return { markdown: out.parts.join('\n\n'), notes }
+  if (!out.list('## Named ranges', rules.names()) || workbook.names.length > MAX_FORMULA_LINES) unsaid.push('Named ranges')
+  const notes = [...note('formulas_left_out', unsaid), ...notesOn(sheets)]
+  const { pictures: found, ...placed } = pictures.place(out.parts.join('\n\n'))
+  if (cut.length === 0) return { markdown: placed.markdown, notes: [...notes, ...placed.notes], pictures: found }
 
   const [first, ...others] = cut as [(typeof cut)[number], ...typeof cut]
   const place = ({ sheet, row, cells }: (typeof cut)[number]) => `Sheet "${sheet.name}" from row ${row} (${cells} ${cells === 1 ? 'cell' : 'cells'})`
   const names = others.map(({ sheet }) => `"${sheet.name}"`).join(', ').slice(0, ENDING_ROOM - 500)
   const ending = `Reading stopped at row ${first.row} of the sheet "${first.sheet.name}": the workbook holds more than can be read.${names ? ` Nothing was read of these sheets: ${names}.` : ''}`
   return {
-    markdown: [...out.parts, ending].join('\n\n'),
-    notes: [{ code: 'cells_left_out', count: cut.length, places: cut.map(place) }, ...notes],
+    markdown: `${placed.markdown}\n\n${ending}`,
+    notes: [{ code: 'cells_left_out', count: cut.length, places: cut.map(place) }, ...notes, ...placed.notes],
+    pictures: found,
   }
 }

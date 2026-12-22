@@ -11,7 +11,8 @@
  *   with one token: the second waits for the first and gets `token_used`), and answers the workspace, the token
  *   settings RUN-01's verifier checks and the heartbeat interval. Audited `runner.registered`.
  * - `refresh`: a new session token; the one it replaces works 60 s more. Audited `runner.token_refreshed`.
- * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03).
+ * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03), each
+ *   with the folders its projects chose to count or to leave out (CIX-5).
  * - `heartbeat`: heartbeat.ts, and watches.ts for its watched pull requests and GitHub triggers; the answer says
  *   whether the runner should run and which versions it should have (WEB-17's `aiSettingsVersion` among them).
  * - `gitCredentials`, `protectorKey`, `secrets`: deliveries.ts (Git tokens for the workspace's repositories, the key
@@ -39,6 +40,7 @@ import {
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { codeFoldersOfWorkspace } from '../../specs/design-docs/code-rules.ts'
 import { activityRunnerEventSink, ACTIVITY_RUNNER_EVENT_TYPES } from '../../audit/activity.ts'
 import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink } from '../../audit/runner-event-sink.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -202,6 +204,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
+  const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
   const kept = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name)).slice(0, 100)
   const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, cloneUrl: r.clone_url })))
@@ -215,6 +218,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       // An empty repository has no default branch yet; RUN-03 creates `main` there.
       defaultBranch: r.default_branch ?? 'main',
       mountPath: mountPaths[i]!,
+      // CIX-5: absent without a choice, so that the version of the others stays as it was
+      ...(codeFolders.has(r.id) ? { codeFolders: codeFolders.get(r.id)! } : {}),
     }))
   return {
     info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },

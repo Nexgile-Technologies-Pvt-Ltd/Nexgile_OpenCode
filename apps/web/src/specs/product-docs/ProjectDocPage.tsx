@@ -35,6 +35,7 @@ import '../suggestions'
 import './index'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+import '../standards'
 // SPC-17: Insert image
 import '../editor/attachments'
 // EDT-4: Insert table
@@ -54,6 +55,8 @@ import '../design-docs'
 import '../skills'
 // DOC-1: the Changes tab of a feature (the specs that change it)
 import '../features'
+// IMP-3: the Rules tab of a feature document
+import '../feature-rules'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',

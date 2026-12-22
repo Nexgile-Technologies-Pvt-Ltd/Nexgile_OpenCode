@@ -4,7 +4,8 @@
  *
  * - `triage_feedback`: one item into the theme that asks for the same thing (or a new theme), a quote of its words in
  *   that theme, and a link to a work item that already covers it;
- * - `update_feedback_theme`: a theme's brief, feature, type, priority or status (archive a stale theme);
+ * - `update_feedback_theme`: a theme's brief, feature, type, priority or status (archive a stale theme), or a draft of
+ *   its business case (SCP-8), in which every number is marked as given, by an item that has it, or as a guess;
  * - `merge_feedback_themes`: themes that ask for the same thing merged into one (feedback/agent-changes.ts).
  *
  * Only the Ask the agent chat's own client lists them (`agentOnly`), and only a call with a turn's token makes one:
@@ -27,11 +28,13 @@
  * approval, answers `version_conflict` (`details.reason` `already_triaged`) and stays as it is.
  */
 import type { OrgTx } from '@nexgile/db'
-import { checkQuoteFields, checkThemeFields, type AgentChatFeedbackChange } from '@nexgile/platform-client'
+import { checkQuoteFields, checkThemeFields, THEME_CASE_TEXT_FIELDS, ThemeCaseDraft as ThemeCaseDraftSchema, type AgentChatFeedbackChange, type ThemeCaseDraft } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { caseDraftSourceKeys, caseNumberSource, caseThemeSource, checkCaseDraft } from '@nexgile/spec-model/theme-case'
 import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
-import { findQuote, itemByNumber, readTheme, themeByNumber, type ItemRow, type ThemeRow } from '../../feedback/store.ts'
+import { caseOfTheme, sameCaseValue, THEME_CASES_FLAG } from '../../feedback/cases.ts'
+import { findQuote, itemByNumber, readTheme, themeByNumber, themeCounts, type ItemRow, type ThemeRow } from '../../feedback/store.ts'
 import { addTurnProposal } from '../../specs/agent-chat/proposals.ts'
 import { findItem } from '../../specs/work-items/records.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
@@ -203,10 +206,10 @@ async function resolveTriage(tx: OrgTx, place: Place, input: TriageInput): Promi
 
 type UpdateInput = SpecsMcpToolInput<'update_feedback_theme'>
 type UpdateChange = Extract<AgentChatFeedbackChange, { tool: 'update_feedback_theme' }>
-type ThemeField = 'brief' | 'feature' | 'type' | 'priority' | 'status'
+type ThemeField = 'brief' | 'feature' | 'type' | 'priority' | 'status' | 'case'
 
 /** The theme fields `input` changes, as a change (only the fields that differ from the theme's). */
-async function resolveUpdate(tx: OrgTx, place: Place, input: UpdateInput): Promise<{ change: UpdateChange; fields: ThemeField[] }> {
+async function resolveUpdate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: Place, input: UpdateInput): Promise<{ change: UpdateChange; fields: ThemeField[] }> {
   const theme = await themeOf(tx, place, input.theme, 'theme')
   const change: UpdateChange = { tool: 'update_feedback_theme', theme: ref(theme) }
   const fields: ThemeField[] = []
@@ -238,8 +241,58 @@ async function resolveUpdate(tx: OrgTx, place: Place, input: UpdateInput): Promi
     change.status = input.status
     fields.push('status')
   }
+  if (input.case !== undefined) {
+    const drafted = await resolveCase(deps, ctx, tx, place, theme, input.case)
+    if (drafted) {
+      change.case = drafted.draft
+      change.caseSeen = drafted.seen
+      fields.push('case')
+    }
+  }
   if (fields.length === 0) throw invalid(`${input.theme} has these values already: nothing to change.`, { reason: 'nothing_to_change' })
   return { change, fields }
+}
+
+/**
+ * SCP-8: the drafted business case, checked: every number of a text is marked in its sentence, every number field says
+ * whether it is given (and by which item) or a guess, and a given one is in the text it names. Null when it changes
+ * nothing. A decided case is not drafted: a person opens it again first.
+ */
+async function resolveCase(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: Place, theme: ThemeRow, input: NonNullable<UpdateInput['case']>): Promise<{ draft: ThemeCaseDraft; seen: string | null } | null> {
+  if (!deps.app.flags.isEnabled(THEME_CASES_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) {
+    throw new McpToolFailure('feature_disabled', 'Business cases are turned off here: write your draft in your answer instead.', { flag: THEME_CASES_FLAG })
+  }
+  const now = await caseOfTheme(tx, theme.id, deps.app.now())
+  if (now?.decision) throw invalid(`THM-${theme.number}'s case is decided (${now.state}): a person opens it again, with a reason, before it is changed. Say in your answer what you would change.`, { reason: 'case_decided' })
+  const amounts = { people: input.people, valueAmount: input.valueAmount, cost: input.cost && 'amount' in input.cost ? input.cost : undefined }
+  const numbers = Object.entries(amounts).flatMap(([f, n]) => (n ? [[f as keyof typeof amounts, n] as const] : []))
+  const texts = THEME_CASE_TEXT_FIELDS.flatMap((f) => (input[f] === undefined ? [] : [[f, input[f]] as const]))
+  const written = { texts, numbers }
+  const problem = checkCaseDraft(written, await caseSources(tx, theme, caseDraftSourceKeys(written)))
+  if (problem) throw invalid(`case.${problem.message}`, { field: `case.${problem.field}`, problem: problem.problem.kind, number: problem.problem.number })
+  const draft = Object.fromEntries([...texts, ...numbers.map(([f, n]) => [f, { ...n, from: caseNumberSource(n) }])]) as ThemeCaseDraft
+  if (input.cost && 'size' in input.cost) draft.cost = input.cost
+  // the same rules as a person's case (two decimals, one line of a unit)
+  const checked = ThemeCaseDraftSchema.safeParse(draft)
+  if (!checked.success) {
+    const issue = checked.error.issues[0]!
+    throw invalid(`case.${issue.path.join('.')}: ${issue.message}.`, { field: `case.${issue.path.join('.')}` })
+  }
+  const same = now !== null && (Object.keys(checked.data) as Array<keyof ThemeCaseDraft>).every((f) => sameCaseValue(checked.data[f], now[f]))
+  return same ? null : { draft: checked.data, seen: now?.updatedAt ?? null }
+}
+
+/** The text of the theme (`THM-n`: its own, and how many items it has) and of its items named by key. */
+async function caseSources(tx: OrgTx, theme: ThemeRow, keys: readonly string[]): Promise<Map<string, string>> {
+  const counts = await themeCounts(tx, [theme.id])
+  const out = new Map([[`THM-${theme.number}`, caseThemeSource({ ...theme, items: counts.get(theme.id)?.total ?? 0 })]])
+  const wanted = [...new Set(keys.filter((k) => /^FB-[1-9][0-9]{0,8}$/.test(k)).map((k) => Number(k.slice(3))))].slice(0, 200)
+  if (wanted.length > 0) {
+    const rows = await tx.named('mcp.feedback_writes.case_sources')<{ number: number; title: string; body: string }>`
+      select number, title, body from feedback_items where org_id = ${tx.orgId} and theme_id = ${theme.id} and number = any(${`{${wanted.join(',')}}`}::int[])`
+    for (const r of rows) out.set(`FB-${r.number}`, `${r.title}\n${r.body}`)
+  }
+  return out
 }
 
 type MergeInput = SpecsMcpToolInput<'merge_feedback_themes'>
@@ -259,7 +312,7 @@ function summaryOf(change: AgentChatFeedbackChange): string {
     return oneLine(`FB-${change.item.number} into ${where}${change.quote ? ', with a quote' : ''}${change.coveredBy ? `, covered by ${change.coveredBy.key}` : ''}`, 300)
   }
   if (change.tool === 'update_feedback_theme') {
-    const parts = (['brief', 'feature', 'type', 'priority', 'status'] as const).filter((f) => change[f] !== undefined)
+    const parts = (['brief', 'feature', 'type', 'priority', 'status', 'case'] as const).filter((f) => change[f] !== undefined)
     return oneLine(`THM-${change.theme.number}: ${parts.join(', ')}`, 300)
   }
   return oneLine(`${change.themes.map((t) => `THM-${t.number}`).join(', ')} merged into THM-${change.into.number}`, 300)
@@ -322,7 +375,7 @@ export const updateFeedbackThemeTool = defineSpecsTool(
     const chat = !place.turn.automation
     const out = await inOrg(deps, ctx, place.org, 'update_feedback_theme', async (tx) => {
       await requireTriage(tx, ctx, place)
-      const { change, fields } = await resolveUpdate(tx, place, input)
+      const { change, fields } = await resolveUpdate(deps, ctx, tx, place, input)
       if (chat) return { change, fields, proposal: await proposeChange(tx, place, change, input.reason) }
       const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null }, place.project.id, change, { stale: false })
       return { change, fields: done.fields as ThemeField[], proposal: null }
@@ -338,7 +391,7 @@ export const updateFeedbackThemeTool = defineSpecsTool(
       const place = await placeOf(deps, ctx, 'update_feedback_theme', input)
       await inOrg(deps, ctx, place.org, 'update_feedback_theme', async (tx) => {
         await requireTriage(tx, ctx, place)
-        await resolveUpdate(tx, place, input)
+        await resolveUpdate(deps, ctx, tx, place, input)
       })
     },
   },

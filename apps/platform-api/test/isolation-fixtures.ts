@@ -14,7 +14,7 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import { createHash } from 'node:crypto'
-import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, type RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
@@ -51,6 +51,7 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { aRuleChange } from './helpers/feature-rules.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -384,6 +385,38 @@ async function aSharedDocument(ctx: TwoOrgContext): Promise<ASpecProject> {
   return p
 }
 
+/**
+ * DSI-2: a fixture of a route of the standards. A's organisation has a standards file of its owner with one rule, and a
+ * request for an exception from it for A's project; a file of the organisation that is not a standard waits beside it.
+ */
+function standardsFixture(
+  make: (s: { projectId: string; documentId: string; standardId: string; ruleId: string; exceptionId: string; fileId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const orgId = ctx.orgA.id
+      const owner = ctx.members.A.owner.userId
+      const admin = ctx.world.t.admin
+      const at = new Date(ctx.world.clock.now)
+      const [standardId, ruleId, exceptionId, markedId, fileId] = Array.from({ length: 5 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string]
+      const documentId = ((await admin`select id from spec_documents where spec_id = ${p.specId} and kind = 'design'`) as [{ id: string }])[0].id
+      for (const id of [markedId, fileId]) {
+        await admin`insert into knowledge_files (id, org_id, name, kind, current_version, status, created_by, created_at) values (${id}, ${orgId}, ${`a-secret-standard-${id}.md`}, 'file', 1, 'processing', ${owner}, ${at})`
+      }
+      // one organisation keeps ten: the ones of the requests before make room
+      await admin`delete from design_standards where org_id = ${orgId}`
+      await admin`insert into design_standards (id, org_id, file_id, owner_id, status, created_by, created_at) values (${standardId}, ${orgId}, ${markedId}, ${owner}, 'ready', ${owner}, ${at})`
+      await admin`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${ruleId}, ${orgId}, ${standardId}, '1', 0, 'A secret rule', 'must', ${at}, ${at})`
+      await admin`insert into design_standard_exceptions (id, org_id, project_id, rule_id, reason, until, requested_by, requested_at) values (${exceptionId}, ${orgId}, ${p.projectId}, ${ruleId}, 'A secret reason', '2999-01-01', ${owner}, ${at})`
+      const input = make({ projectId: p.projectId, documentId, standardId, ruleId, exceptionId, fileId }, ctx)
+      // the page, its settings and the file to mark name the organisation only: B's own answer to B
+      const named = Object.keys(input.params).length > 1
+      return { input, ids: [...p.ids, standardId, ruleId, exceptionId, markedId, fileId, 'A secret rule', 'A secret reason'], ...(named ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's shared document (EDT-7). */
 function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
   return {
@@ -550,6 +583,28 @@ function featureFixture(make: (feature: { id: string; specId: string; projectId:
       const f = await aFeature(ctx)
       const input = make(f, ctx)
       return { input, ids: f.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-3: A's feature with a rule that a criterion of A's spec changes, both with words only A knows. */
+function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const words = { rule: 'The system shall keep the first secret rule of A.', criterion: 'The system shall keep the next secret rule of A.' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [requirements] = await tx.named('tests.requirements_of')<{ id: string }>`select id from spec_documents where org_id = ${ctx.orgA.id} and spec_id = ${f.specId} and kind = 'requirements'`
+          return aRuleChange(tx, sctx, { userId: owner, source: 'person' }, { featureId: f.id, specId: f.specId, requirementsId: requirements!.id }, words)
+        },
+        { userId: owner },
+      )
+      const input = make({ featureId: f.id, specId: f.specId, ...made }, ctx)
+      return { input, ids: [...f.ids, made.ruleId, made.changeId, words.rule, words.criterion], mixed: underB(ctx, input) }
     },
   }
 }
@@ -1567,10 +1622,11 @@ async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ proj
 }
 
 /** A fixture of a route that names A's knowledge source (or its project, or its file) in its path. */
-function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, connected = false): IsolationFixture {
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory' where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -1784,6 +1840,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // AGT-8: A's web search setting, read or turned off by B's members: 404 before anything is read
   'orgs.specsWebSearch.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
+  'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
   'orgs.restore': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'me.delete': { exempt: "deletes the caller's own account and takes no id (the signed-out pass covers it; privacy.integration.ts)" },
@@ -1901,6 +1959,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
   'ops.launchStatus': { exempt: 'operator route on the internal listener: takes no id and answers counts and times only, never an id (launch-status.integration.ts)' },
   'billing.webhook': {
@@ -2245,6 +2304,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
   'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
+  // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
+  'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.standards.settings': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) }, body: { version: 1, enabled: true, dailyCostUsd: 5, kinds: [] } })),
+  'specs.standards.add': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx) }, body: { fileId: s.fileId } })),
+  'specs.standards.update': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), standardId: s.standardId }, body: { ownerId: ctx.members.A.admin.userId } })),
+  'specs.standards.remove': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), standardId: s.standardId } })),
+  'specs.standards.updateRule': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), ruleId: s.ruleId }, body: { level: 'should' } })),
+  'specs.standards.overview': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.standards.design': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.standards.check': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: {} })),
+  'specs.standards.project': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
+  'specs.standards.setKinds': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { kinds: [] } })),
+  'specs.standards.ask': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { ruleId: s.ruleId, documentId: s.documentId, reason: 'By B', until: '2027-01-15' } })),
+  'specs.standards.decide': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId }, body: { version: 1, approve: true } })),
+  'specs.standards.withdraw': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId } })),
+
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.
   'me.notifications.list': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx), limit: '100' } }, ids: [await aNotification(ctx)], expect: 200 }) },
@@ -2427,6 +2502,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
+  // IMP-3: the rules of A's feature and what A's spec does to them
+  'specs.featureRules.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.ruleChanges.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId } })),
+  'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
+  'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
+  'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
@@ -2461,6 +2542,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
+  // RPO-1: A's missing links looked up in A's other repositories
+  'specs.designDocs.elsewhere': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // DOC-4: the mentions of A's document, where an item of A's project is mentioned, and what `@` offers in it
   'specs.designDocs.mentions': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.mentionedIn': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { kind: 'work_item', ref: 'NEX-1' } })),
@@ -2476,6 +2559,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.coverage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // CIX-1: the files of A's repository that are not counted
   'specs.designDocs.coverageLeftOut': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repositoryId: p.connectionId as string, reason: 'unknown_type' } }), { repository: true }),
+  // CIX-5: the folder choices of A's repository; B's owner gets 404 and changes none
+  'specs.codeRules.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.codeRules.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, body: { folder: 'src', choice: 'leave_out' } }), { repository: true }),
+  'specs.codeRules.noteSeen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
@@ -2614,6 +2701,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
   'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.examples': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'discard', version: 1 } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
@@ -2634,6 +2724,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.sources.create': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { name: 'Made by B' } })),
   'specs.knowledge.sources.update': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.sources.delete': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
   'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
@@ -2745,6 +2836,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themeQuotes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themeQuotes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { itemId: f.itemId, text: 'A secret', start: 0, end: 8 } })),
   'specs.themeQuotes.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), quoteId: f.quoteId } })),
+  // SCP-8: the business cases of A's themes, by B's members: 404, nothing started, decided or removed
+  'specs.themeCases.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.themeCases.save': feedbackFixture((f, ctx) => ({
+    params: { orgId: A(ctx), themeId: f.themeId },
+    body: { state: 'working', problem: 'Written by B', audience: null, value: null, measure: null, risks: null, doNothing: null, people: null, valueAmount: null, cost: null, updatedAt: null },
+  })),
+  'specs.themeCases.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeCases.decide': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { decision: 'yes', reason: 'Decided by B', updatedAt: '2026-12-01T00:00:00.000Z' } })),
+  'specs.themeCases.result': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { result: 'yes' } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

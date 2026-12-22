@@ -1,10 +1,12 @@
 /**
  * The converter fixtures (fixtures/) with their content type, what their Markdown must and must not hold, and the notes
  * of their reading report (DRD-1; none unless named), one of each unless a number follows, and with places in full. word-*.docx are written by
- * word-file.ts, excel-*.xlsx by excel-file.ts.
+ * word-file.ts, excel-*.xlsx by excel-file.ts, flow.* by drawing-file.ts.
  */
+import { RETURNS_LINKS } from './drawing-file.ts'
+
 export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number] | { code: string; count: number; places: string[] }> }> = [
-  { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit'] },
+  { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit', '[Picture 1: not read]'], notes: [{ code: 'pictures', count: 1, places: ['picture 1 under "Link expiry"'] }] },
   {
     file: 'word-table.docx',
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -57,6 +59,16 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
   },
   {
+    file: 'excel-formulas.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: [
+      '| 4 | A-3 | 3000 | (not calculated) | Open |',
+      '### Formulas on this sheet\n\n- C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value), Rates!B3 (Smallest fee / Value)',
+      '- D2:D4 (Status): one of Open, Paid',
+      '## Named ranges\n\n- FeeRate = `Rates!$B$2`, now 0.02',
+    ],
+  },
+  {
     file: 'excel-hidden.xlsx',
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     expect: ['## Rates\n\n| Row | Country | Limit | Internal (hidden) |', '| 3 (hidden) | Spain | 300 | 250 |\n\n## Hidden sheet: Rates 2025\n\nThis sheet is hidden in Excel and may be out of date.', '## Hidden sheet: Lists'],
@@ -93,6 +105,17 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     expect: ['## Slide 1: Ask for a return\n\n*   In the app or by phone\n\n## Slide 2: Pack the parcel\n\n*   Label on top\n\n## Slide 3: Send the money\n\n*   Within 5 days\n\nSpeaker notes: The bank needs one day.'],
   },
+  // DRD-8: the same flow chart in every format that can hold one
+  ...(
+    [
+      ['flow.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'Arrows on this slide:'],
+      ['flow.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Arrows in this drawing:'],
+      ['flow.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Arrows on this sheet:'],
+      ['flow.vsdx', 'application/vnd.ms-visio.drawing.main+xml', 'Arrows on this page:'],
+      ['flow.drawio', 'application/vnd.jgraph.mxfile', 'Arrows on this page:'],
+    ] as const
+  ).map(([file, type, heading]) => ({ file, type, expect: [`${heading}\n\n${RETURNS_LINKS}`] })),
+  { file: 'pictures.pdf', type: 'application/pdf', expect: ['The way of a return\n\n[Picture 1: not read]', 'The till\n\n[Picture 2: not read]'], notes: ['little_text', { code: 'pictures', count: 2, places: ['picture 1 on page 1', 'picture 2 on page 2'] }] },
   { file: 'regions.csv', type: 'text/csv', expect: ['| Row | region | capital | launch |\n| --- | --- | --- | --- |\n| 2 | north | Oslo | 2027 |\n| 3 | south | Lisbon | 2028 |'] },
   {
     file: 'rates-semicolon.csv',

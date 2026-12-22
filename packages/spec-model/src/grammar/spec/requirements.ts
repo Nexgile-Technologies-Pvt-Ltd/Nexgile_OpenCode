@@ -1,6 +1,15 @@
 import type { SpecBugfixFile, SpecCriterion, SpecDiagnostic, SpecRequirement, SpecRequirementsFile } from "./schema.ts"
 import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
 import {
+	documentLanguage,
+	englishRequirementHeading,
+	isTranslatedCriteriaLabel,
+	isTranslatedHeading,
+	translatedHeadingSource,
+	translatedUserStory,
+	type SpecLanguage,
+} from "../../ears-languages.ts"
+import {
 	criterionIdFor,
 	parseStableCriterionId,
 	STABLE_CRITERION_ID_SOURCE,
@@ -35,6 +44,9 @@ import {
  * ## Unchanged Behavior
  * - U<n>: WHEN <condition> THEN THE SYSTEM SHALL CONTINUE TO <existing behaviour>
  * ```
+ *
+ * LNG-3: the headings and labels are read in German and French too (`## Anforderung 3: …`, `## Exigence 3 : …`,
+ * `ears-languages.ts`); the IDs are the same in every language.
  */
 
 const REQUIREMENT_HEADING = new RegExp(
@@ -69,9 +81,35 @@ type BugfixLetter = "C" | "E" | "U"
 const LETTER_OF_SECTION: Record<BugfixSection, BugfixLetter> = { current: "C", expected: "E", unchanged: "U" }
 const SECTION_OF_LETTER: Record<BugfixLetter, BugfixSection> = { C: "current", E: "expected", U: "unchanged" }
 
+const TRANSLATED_REQUIREMENTS_TITLE = new RegExp(`^(?:${translatedHeadingSource("document")})\\s*:\\s*`, "iu")
+const TRANSLATED_BUGFIX_TITLE = new RegExp(`^(?:${translatedHeadingSource("bugfixDocument")})\\s*:\\s*`, "iu")
+
 /** Text after a `# Requirements:` / `# Bugfix:` heading's label, or the whole heading. */
-function documentTitle(text: string, label: RegExp): string {
-	return text.replace(label, "").trim() || text.trim()
+function documentTitle(text: string, label: RegExp, translated: RegExp): string {
+	return text.replace(translated.test(text) ? translated : label, "").trim() || text.trim()
+}
+
+/** The section of a bug report a heading opens, in any language. */
+function bugfixSectionOf(text: string): BugfixSection | undefined {
+	const match = BUGFIX_HEADING.exec(text)
+	if (match) return match[1]!.toLowerCase() as BugfixSection
+	return (["current", "expected", "unchanged"] as const).find((section) => isTranslatedHeading(section, text))
+}
+
+/** What the grammar may be told about a document it does not say itself. */
+export interface SpecParseOptions {
+	/** LNG-3: the project's language, for a document that does not show its own. */
+	language?: SpecLanguage
+}
+
+/** LNG-3: the language of a file's criteria, set only when something in the file or the project says one. */
+function languageOf(text: string, criteria: readonly SpecCriterion[], options: SpecParseOptions): { language?: SpecLanguage } {
+	const { language, source } = documentLanguage(
+		text,
+		criteria.map((criterion) => criterion.text),
+		options.language,
+	)
+	return source === "default" ? {} : { language }
 }
 
 /** Collects the wrapped lines of the criterion being read. */
@@ -125,7 +163,7 @@ function misnumbered(line: number, written: string, requirementId: string): Spec
 	}
 }
 
-export function parseRequirements(text: string): SpecRequirementsFile {
+export function parseRequirements(text: string, options: SpecParseOptions = {}): SpecRequirementsFile {
 	const lines = specLines(text)
 	const requirements: SpecRequirement[] = []
 	const criteria: SpecCriterion[] = []
@@ -168,10 +206,10 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 		if (heading) {
 			reader.finish()
 			if (heading.level === 1 && title === undefined) {
-				title = documentTitle(heading.text, /^requirements(?:\s+document)?\s*:?\s*/i)
+				title = documentTitle(heading.text, /^requirements(?:\s+document)?\s*:?\s*/i, TRANSLATED_REQUIREMENTS_TITLE)
 				continue
 			}
-			const match = REQUIREMENT_HEADING.exec(heading.text)
+			const match = REQUIREMENT_HEADING.exec(heading.text) ?? REQUIREMENT_HEADING.exec(englishRequirementHeading(heading.text))
 			if (match && heading.level >= 2 && heading.level <= 4) {
 				closeRequirement(line.number - 1)
 				const id = match[1] !== undefined ? String(Number(match[1])) : match[2]!.toUpperCase()
@@ -198,7 +236,7 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 				}
 				continue
 			}
-			if (requirement && ACCEPTANCE_HEADING.test(heading.text)) {
+			if (requirement && (ACCEPTANCE_HEADING.test(heading.text) || isTranslatedHeading("criteria", heading.text))) {
 				inCriteria = true
 				continue
 			}
@@ -212,15 +250,15 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 		}
 		if (!requirement) continue
 		requirement.endLine = line.number
-		if (ACCEPTANCE_LABEL.test(line.text)) {
+		if (ACCEPTANCE_LABEL.test(line.text) || isTranslatedCriteriaLabel(line.text)) {
 			reader.finish()
 			inCriteria = true
 			continue
 		}
-		const story = USER_STORY.exec(line.text)
-		if (story) {
+		const story = USER_STORY.exec(line.text)?.[1] ?? translatedUserStory(line.text)
+		if (story !== null && story !== undefined) {
 			reader.finish()
-			requirement.userStory = story[1]!.trim()
+			requirement.userStory = story.trim()
 			continue
 		}
 		if (inCriteria && line.text.trim() && !criteriaText.has(requirement)) criteriaText.set(requirement, line.number)
@@ -305,10 +343,10 @@ export function parseRequirements(text: string): SpecRequirementsFile {
 	for (const req of requirements) {
 		while (req.endLine > req.line && !lines[req.endLine - 1]!.text.trim()) req.endLine--
 	}
-	return { kind: "requirements", title, requirements, criteria, diagnostics }
+	return { kind: "requirements", title, requirements, criteria, diagnostics, ...languageOf(text, criteria, options) }
 }
 
-export function parseBugfix(text: string): SpecBugfixFile {
+export function parseBugfix(text: string, options: SpecParseOptions = {}): SpecBugfixFile {
 	const lines = specLines(text)
 	const criteria: SpecCriterion[] = []
 	const diagnostics: SpecDiagnostic[] = []
@@ -336,11 +374,10 @@ export function parseBugfix(text: string): SpecBugfixFile {
 		if (heading) {
 			reader.finish()
 			if (heading.level === 1 && title === undefined) {
-				title = documentTitle(heading.text, /^bug\s*fix(?:\s+spec)?\s*:?\s*/i)
+				title = documentTitle(heading.text, /^bug\s*fix(?:\s+spec)?\s*:?\s*/i, TRANSLATED_BUGFIX_TITLE)
 				continue
 			}
-			const match = BUGFIX_HEADING.exec(heading.text)
-			section = match ? (match[1]!.toLowerCase() as BugfixSection) : undefined
+			section = bugfixSectionOf(heading.text)
 			continue
 		}
 		if (line.fenced) {
@@ -396,7 +433,7 @@ export function parseBugfix(text: string): SpecBugfixFile {
 		reader.continue(line)
 	}
 	reader.finish()
-	return { kind: "bugfix", title, criteria, diagnostics }
+	return { kind: "bugfix", title, criteria, diagnostics, ...languageOf(text, criteria, options) }
 }
 
 function sectionTitle(section: BugfixSection): string {

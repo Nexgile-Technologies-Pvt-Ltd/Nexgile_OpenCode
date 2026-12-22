@@ -67,6 +67,7 @@ import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
+import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 
 export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
@@ -511,6 +512,8 @@ export const Theme = z.strictObject({
   labels: z.array(WorkItemLabel).max(FEEDBACK_LIMITS.themeLabels),
   /** FB-2: the theme has a brief (its text is in the theme's own answer). */
   hasBrief: z.boolean(),
+  /** SCP-8: how far its business case is; null for a theme without one. */
+  caseState: z.enum(THEME_CASE_STATES).nullable(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */
@@ -524,6 +527,10 @@ export const ThemeDetail = Theme.extend({
   /** FB-2: the brief of the evidence, Markdown (null: none yet). */
   brief: z.string().max(FEEDBACK_LIMITS.themeBriefBytes).nullable(),
   links: z.array(FeedbackLink).max(200),
+  /** SCP-8: its business case, with every decision about it (null: none yet). */
+  case: ThemeCaseDetail.nullable(),
+  /** SCP-8: cases are on for the caller (`specs.theme_cases`): one can be started, written and decided. */
+  casesOn: z.boolean(),
 })
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 

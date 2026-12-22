@@ -9,6 +9,7 @@
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
  *   'search?q=<words>'                   search the documents, comments and work items of every project the person
  *                                        can view (SPC-14)
+ *   'standards'                          the company's standards for designs (DSI-2)
  *   'skills-library'                     the organisation's Skills Library (SAG-03): its skills, and the library's
  *                                        settings for Admins and Owners
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
@@ -19,7 +20,7 @@
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
- *                                        test-accounts (#793), security-contacts (IMP-10)
+ *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
@@ -37,6 +38,7 @@
  *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
+ *   '<KEY>/feedback/themes/compare'      business cases side by side (SCP-8)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
@@ -61,7 +63,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -81,6 +83,7 @@ export type SpecsRoute =
   | { page: 'search' }
   /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
   | { page: 'skillsLibrary' }
+  | { page: 'standards' }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -111,6 +114,8 @@ export type SpecsRoute =
   | { page: 'feedbackItem'; key: string; itemKey: string }
   | { page: 'themes'; key: string }
   | { page: 'theme'; key: string; themeKey: string }
+  /** SCP-8: business cases of themes side by side. */
+  | { page: 'compareCases'; key: string }
   /** The project's knowledge files (SAG-02). */
   | { page: 'knowledge'; key: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
@@ -193,6 +198,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
+  if (first === 'standards' && parts.length === 1) return { page: 'standards' }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -270,6 +276,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'feedback', key }
     if (third === 'themes') {
       if (fourth === undefined) return { page: 'themes', key }
+      if (fourth === 'compare') return { page: 'compareCases', key }
       return THEME_KEY_PATTERN.test(fourth) ? { page: 'theme', key, themeKey: fourth } : NOT_FOUND
     }
     if (fourth !== undefined || !FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
@@ -293,6 +300,16 @@ export function connectAgentPath(orgSlug: string, client?: string): string {
 /** Search in Specs (SPC-14), with the words when given. */
 export function searchPath(orgSlug: string, q = ''): string {
   return `${specsHomePath(orgSlug)}/search${q ? `?q=${enc(q)}` : ''}`
+}
+
+/** The company's standards for designs (DSI-2). */
+export function standardsPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/standards`
+}
+
+/** The organisation's own knowledge files, a page of its settings (SAG-02). */
+export function orgKnowledgePath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/knowledge`
 }
 
 /** The organisation's Skills Library (SAG-03); the desktop's Settings links here too (`cloudLibraryAddress`). */
@@ -337,6 +354,10 @@ export function projectPath(orgSlug: string, key: string): string {
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
   return `${projectPath(orgSlug, key)}/settings/${tab}`
 }
+
+/** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */
+export const CODE_FOLDERS_ANCHOR = 'code-folders'
+export const codeFoldersPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_FOLDERS_ANCHOR}`
 
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
@@ -500,6 +521,11 @@ export function themesPath(orgSlug: string, key: string): string {
 /** A feedback theme (`THM-3`). */
 export function themePath(orgSlug: string, key: string, themeKey: string): string {
   return `${themesPath(orgSlug, key)}/${enc(themeKey)}`
+}
+
+/** SCP-8: business cases side by side; `themes` are the chosen themes' numbers (none: the page picks the first ones). */
+export function compareCasesPath(orgSlug: string, key: string, themes: readonly number[] = []): string {
+  return `${themesPath(orgSlug, key)}/compare${themes.length > 0 ? `?themes=${themes.join(',')}` : ''}`
 }
 
 /** The public feedback form of a project (outside the area: WEB-01's `/f/:orgId/:token`, shown signed out). */

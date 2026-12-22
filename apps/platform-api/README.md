@@ -152,6 +152,18 @@ Every change and view writes its own audit row by ids; none writes activity, and
 The agent's tool is `src/mcp/tools/report-security-finding.ts`, with the kill switch `specs.security_findings`. Tests:
 `src/specs/__tests__/findings.integration.ts` and `finding-match.test.ts`.
 
+## Standards for designs
+
+The company's numbered rules, what each design does with them, and exceptions (DSI-2,
+[docs/specs/standards.md](../../docs/specs/standards.md)), in `src/standards/`: `rules.ts` reads the marked knowledge
+files and says who owns a rule, `checks.ts` finds the rules that are due for a design and asks about them with the agent
+job `standards_check`, `exceptions.ts` asks, decides and ends, `sweep.ts` is the job `specs.standards.sweep` (every
+minute) and the activity subscriber `standards.review` (a check when a design's review is requested), `routes.ts` has the
+14 `specs.standards.*` routes (a session only). Tables: migration `0173_design_standards.sql`. Limits:
+`STANDARDS_API_LIMITS` in `packages/platform-client/src/schemas/specs-standards.ts`, and `CHECK_MAX_USD` and
+`RUNNING_CHECKS_MAX` in `checks.ts`. Kill switch: `specs.company_standards`. Tests:
+`src/standards/__tests__/standards.integration.ts` and `test/skill-harness/standards.test.ts`.
+
 ## Document shares
 
 `src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it
@@ -833,6 +845,43 @@ and on its specs; rights per role and another organisation), `project-copy.integ
 tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
 feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
+**The state of each rule (IMP-3, `src/specs/feature-rules.ts`, migration `0165_feature_rules.sql`).** Each line of a
+feature's **Requirements** and **Behaviour and rules** is a rule with a row in `feature_rules`; a criterion of a spec says
+in `spec_rule_changes` which rule it changes, replaces or removes. People read about it in
+[docs/specs/features.md](../../docs/specs/features.md#live-planned-or-retired).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/rules` | `specs.featureRules.list` | `specs.document.read` |
+| `GET /specs/:specId/rule-changes` | `specs.ruleChanges.list` | `specs.document.read` |
+| `POST /specs/:specId/rule-changes` `{ criterionId, ruleId, action, reason? }` | `specs.ruleChanges.create` | `specs.document.edit` |
+| `PATCH /specs/:specId/rule-changes/:changeId` `{ action?, reason?, status? }` | `specs.ruleChanges.update` | `specs.document.edit` |
+| `DELETE /specs/:specId/rule-changes/:changeId` | `specs.ruleChanges.delete` (204) | `specs.document.edit` |
+
+- **Reading the rules.** `syncFeatureRules` matches the lines to the rows after each revision (`onDocumentMaterialized`)
+  and before any answer when the rows are behind (`spec_documents.rules_revision`): by the id the line begins with, by
+  its words, then by likeness (`packages/spec-model/src/feature-rules.ts`), so a rule keeps its row while its words
+  change. RUL-1 and the stories after it hang their data on these rows.
+- **States.** `specRuleState` works out planned, in work, finished and canceled from the workflow and the work items at
+  each read; no column holds one. A finished spec's change lands when the text of the feature has it
+  (`landed_at`, and `live_since` or `retired_at` on the rule, with the spec's `finished_at`); `reopenRuleChanges` takes
+  that back. The `features.finish` subscriber calls both.
+- **The link follows its criterion**: `followRuleChangesInTx` (`src/specs/rule-change-rows.ts`) runs in
+  `materializeInTx`, as the sources of TRC-1 do. A criterion that is gone keeps the link without words
+  (`criterion_gone_at`), and it decides nothing once the spec is finished.
+- **Agents.** A draft or refine of requirements reads the rules of the spec's features and may propose links
+  (`proposeRuleChanges`, status `proposed`); the feature update of a finished spec gets the accepted ones
+  (`changesForUpdate`), and `keepUnlinkedRules` puts back every other rule its answer changed. `feature-rules-agent.ts`
+  tells coding agents and the chat which rules are only planned.
+- **Limits, audit, switch.** 2,000 rules a feature, 200 links a spec (422 `limit_reached`, `rule_changes_per_spec`);
+  `specs.rule_change.created|proposed|updated|deleted` (ids and codes, never a rule's words); kill switch
+  `specs.rule_states`.
+
+Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
+finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
+the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
+`e2e/specs/specs-feature-rules.e2e.ts`.
+
 **The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
 answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
 one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's
@@ -892,17 +941,21 @@ all under `/api/v1/orgs/:orgId`):
 |---|---|---|
 | `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
-| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts, and RPO-1's `missingHere` when other repositories may hold links missing here) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage/left-out?repositoryId=&reason=&label=` | `specs.designDocs.coverageLeftOut` (CIX-1: the first 200 files of one row of what is not counted; no `label`: the reason's files no other row names; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `POST /spec-projects/:projectId/links/elsewhere` | `specs.designDocs.elsewhere` (RPO-1: looks up the links that are missing in their document's own repository in the project's other ones and suggests those found in exactly one, with the repository's name; 25 documents a request, 6 a minute per person, `Idempotency-Key`) | `specs.document.suggest` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-rules` | `specs.codeRules.get` (CIX-5: the folders of a repository that are not counted as its own code, with the reason and the project's choices, at most 200; an `error` and the choices alone when it cannot be read; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-rules` `{ folder, choice: 'count' \| 'leave_out' \| null }` | `specs.codeRules.set` (CIX-5: a choice for one folder, null takes it back; the new list; 409 `conflict` with `details.reason` `folder_not_found`, `never_counted`, `ignore_file` or `repository_removed`, 422 `limit_reached` at 100; audited; kill switch `specs.code_rules`) | `specs.repositories.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen` | `specs.codeRules.noteSeen` (204; CIX-5: puts away the note that the repository's coverage figure changed) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
-| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice, with the components that use it (`usedBy`) and, DSI-3, the questions a sheet leaves open (`missing`); `integrations` says whether the sheets of outside systems are answered) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-components/:name` | `specs.designDocs.component` (DOC-3: the blocks that define a name, in any case, with what they say; none for a name no live document defines) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-categories` | `specs.designCategories.list` (DOC-3: the project's categories with their document counts) | `specs.document.read` |
 | `POST /spec-projects/:projectId/design-categories` `{ name, startingText? }` | `specs.designCategories.create` (201, `Idempotency-Key`) | `specs.project.manage` |
@@ -928,6 +981,11 @@ all under `/api/v1/orgs/:orgId`):
   a warning: both blocks are listed, marked `duplicate`. `#Name` in a document is a mention of kind `component`
   (`…/design/components/<Name>`) stored with the name's lower-case key, so the component's page lists the documents
   that mention it in any case; its chip says the defining document's title and the block's kind.
+- **Integrations** (DSI-3): an ```integration block, the sheet of an outside system, is a third kind of the registry. A
+  sheet with what looks like a credential is left out as a malformed block is (`findSecretsInContent`; the document's
+  checks name the line, `SPEC_SECRET`). `missing` lists the questions of `INTEGRATION_QUESTIONS` it does not answer, and
+  `usedBy` of every entry the components whose `depends_on` names it, in any case (at most 20). While
+  `specs.integration_sheets` is off, the sheets stay stored, neither route answers one, and `integrations` is false.
 - **Decision log** (DOC-3): the list route returns each decision's `status` (the first line under `## Status`) and
   `date` (a `YYYY-MM-DD` under `## Date`), decisions last, oldest date first (the day it was made when it has none).
 - **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at
@@ -1287,6 +1345,35 @@ token of no person matches nothing), `label` (any case) and `sort` (`number`, `q
 being those the project's themes have, for the filter. `GET /documents/:documentId/connected` lists the themes set to the feature with `via`
 `feature`. The organisation export's `themes.json` holds the new columns (`feedback_theme_labels` is not exported:
 its labels are in `work_item_labels`).
+
+**A theme's business case (SCP-8, #1059; migration `0167_theme_cases.sql`, `src/feedback/cases.ts`, `case-routes.ts`,
+`case-reminders.ts`; guide [docs/specs/feedback.md](../../docs/specs/feedback.md#business-cases))**: at most one row of
+`feedback_theme_cases` per theme, and its decisions in `feedback_theme_decisions`, never changed or deleted.
+
+| Route | Id | Right |
+|---|---|---|
+| `GET /spec-projects/:projectId/theme-cases?sort&state&themes` | `specs.themeCases.list` (at most 1,000, with their theme) | `feedback.read` |
+| `PUT /themes/:themeId/case` `{ state, …fields, updatedAt }` | `specs.themeCases.save` | `feedback.triage` |
+| `DELETE /themes/:themeId/case` | `specs.themeCases.remove` (204; only one nobody decided) | `feedback.triage` |
+| `POST /themes/:themeId/case/decisions` `{ decision, reason, laterOn?, updatedAt }` | `specs.themeCases.decide` (201, `Idempotency-Key`) | `feedback.triage` |
+| `POST /themes/:themeId/case/result` `{ result, note? }` | `specs.themeCases.result` | `feedback.triage` |
+
+- **States.** `idea`, `working` and `to_decide` are open and written by `PUT`; `yes`, `no` and `later` come from a decision
+  only and close the case. A theme's answer holds `case` (null without one) and `casesOn`, the lists `caseState`.
+- **Refusals.** 409 `version_conflict` (`details.current`) for a version that is not the one seen, 409 `case_decided` for a
+  change of a decided case, 422 `case_reason_same` for the last decision's reason said again (any case and spacing), 409
+  `case_not_shipped` for a result without a shipped yes, 422 `limit_reached` past 199 decisions
+  (`decisions_per_theme_case`), 403 `feature_disabled` while `specs.theme_cases` is off (reads go on).
+- **Dates.** The worker's `specs.theme_cases.due` runs every hour: it finds the cases due with the system role (ids only)
+  and writes each inside its own organisation, where the date, the switch and the archived state are checked again.
+  A `later` reads as `to_decide` from its UTC day on, written or not. Notifications `specs.theme_case.returned` and
+  `specs.theme_case.value_check` go to the person who decided and the theme's assignee, once.
+- **A spec from a yes.** `specs.themes.createSpec` puts the case at the start of the new spec's first document and keeps it
+  as its first requirement source (`caseIntroduction`, `caseStatement`).
+- **The agent.** `update_feedback_theme` takes a draft as `case`; `@nexgile/spec-model/theme-case` refuses a number that is
+  neither in the source it names nor marked as a guess. `applyCaseDraft` writes it as the person who applies it.
+- **Events**: `feedback.case_saved`, `case_removed`, `case_decided`, `case_returned` and `case_result`: ids, field names
+  and states, never a text, a reason or an amount.
 
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
@@ -2826,7 +2913,7 @@ anyone else gets 404, signed out 401.
   read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
   `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
   `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
-  a count and at most 20 places, never the file's text except the name of a sheet or a Confluence macro. `no_text` is a file without a letter or a
+  a count and at most 20 places, never the file's text except the name of a sheet, a page or a Confluence macro, or the heading over a picture. `no_text` is a file without a letter or a
   digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
   a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
@@ -2852,6 +2939,11 @@ anyone else gets 404, signed out 401.
   that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/table-text.ts` writes the tables,
   `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
   columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
+  Formulas (DRD-6) are collected by `convert/xlsx-formulas.ts`, where a formula and its copies have one key, so that a
+  shared formula and the same one typed into each cell are one line. `convert/xlsx-rules.ts` writes them after the tables
+  with the headings of their references, then the data validation rules, and the named ranges and tables of
+  `convert/xlsx-workbook.ts` last. At most `MAX_FORMULA_LINES` (2,000) a workbook; `formulas_left_out` names the sheets.
+  Only the file name of another workbook is written, never its folder.
   `__tests__/excel-file.ts` writes the made-up files of the tests.
 - **PowerPoint files** (`convert/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
   `ppt/presentation.xml`, with the number PowerPoint shows. `convert/pptx-text.ts` writes the text as HTML for
@@ -2860,6 +2952,14 @@ anyone else gets 404, signed out 401.
   reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
   SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
+- **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
+  the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
+  `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
+  (`convert/xlsx-drawings.ts`), with groups inside groups, turns and flips; `convert/vsdx.ts` and `convert/drawio.ts` read whole
+  files, written by `convert/drawing-text.ts`. `convert/pictures.ts` puts `[Picture 2: not read]` where a picture stands, counts
+  them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
+  and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
+  `__tests__/drawing-file.ts` writes one flow chart in every format.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
@@ -2886,6 +2986,21 @@ anyone else gets 404, signed out 401.
   A file gives `languages` (found) and `language` (chosen, null for none); `PATCH /knowledge/:fileId` `{ language }`
   (`knowledge.write`, audit `specs.knowledge.file_language_set`) stores the choice and queues `knowledge.language`, which
   reads the chunks again and changes only those that differ. A later version keeps the choice.
+- **Personal data** (`personal-data/`, DSI-6, migrations `0168_knowledge_personal_data.sql` and `0169`). The converter
+  also answers what `scanFile` finds in the file's own bytes (`file.ts`; `markup.ts` for Word, PowerPoint and HTML,
+  `workbook.ts` for Excel, both without a tree, so what is not hidden keeps its bytes; `zip.ts` piece by piece), and the
+  ingest joins it with what the converted text holds. `judgePersonalData` (`policy.ts`) turns the findings, the
+  organisation's rules (`organizations.settings`, `specs.personalData`) and a person's decision into one verdict for every
+  way in: store, hide, hold or refuse. `held` files answer 409 (`reason: 'held'`) to downloads and previews, and are in no
+  search. The three session-only routes `specs.knowledge.personalData.get|examples|decide` serve the dialog; the examples are
+  covered in the converter's process and stored nowhere. Hiding runs in the converter too, the new file is scanned again,
+  takes the object's place and the old object is purged after the commit. Texts that come whole (`texts.ts`) are judged
+  before anything is stored: `checkText` for notes (422 `personal_data_found`, `personal_data_refused`), `enforceText`
+  for comments and questions, `refusePersonalData` for the MCP tools. Jobs (`jobs.ts`): `knowledge.personal_data_sweep` and
+  `knowledge.personal_data_review`. The kill switch `specs.personal_data` stops the looking. Audit:
+  `specs.knowledge.personal_data_found|decided|expired`, `org.personal_data_policy_changed`; no value is logged, audited
+  or counted in a metric. `__tests__/fixtures/make-personal-data.py` writes the made-up Office files of the tests. People
+  read [docs/specs/personal-data.md](../../docs/specs/personal-data.md).
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
@@ -2984,7 +3099,7 @@ anyone else gets 404, signed out 401.
   - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
     `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
   - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
-    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+    uploads an hour with a token (120 in a minute), 60 for a person in the app (`callers: 'session'` on a rate limit rule).
   - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
     Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
     `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
@@ -2993,6 +3108,43 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
+  `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
+    `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
+    `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
+    `unsupported_type` and `empty_file` for one original; `unauthorized` and `unavailable` for the source. Its signal
+    ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+  - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
+    page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
+    `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
+    version, conversion job and mark are one transaction. The end marks what is gone as `withdrawn`, and stores the
+    marker on the source: a run that failed leaves the old one, and the next run lists again from there.
+  - *One worker*: a source has one open run (a unique index), a run one next step (the job's payload names it), and every
+    transaction checks that the run is still held by this job and attempt. A stop loses at most one page or the
+    originals being read; a job that runs twice does nothing the second time.
+  - *Unchanged*: an original of the version we hold is not read; other bytes make a version, the same bytes make none
+    and no conversion. A page's originals whose digest (`knowledge_files.source_listed`) is known are done without a
+    request.
+  - *Personal data* (DSI-6): copies are stored with `personal_data_ask` false. Bytes the policy refused are not read again
+    while it would refuse them (`refusedStill` in `sources.ts`), and a copy whose values were hidden is compared by what the
+    source sent (`sent_sha256`).
+  - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
+    interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
+    new source at once. An original that failed is tried 3 times in a run and again by the next one.
+  - *Fairness*: listing and copying share half of a worker's places (`places` of a job kind, `jobs/worker.ts`); copying
+    waits while 20 files of the source wait for their conversion; `knowledge.ingest_synced` converts them after every
+    waiting upload.
+  - *Routes*: `POST /knowledge-sources/:sourceId/sync` (`specs.knowledge.sources.sync`, **Sync now**: at most every 5
+    minutes, 429 with `Retry-After`; while a run is open it answers that one) and `syncEveryMinutes` (15 to 1440) of
+    `PATCH /knowledge-sources/:sourceId`; both `knowledge.manage`. 409 `conflict` with `details.reason`
+    `source_not_synced` (a script's source) or `source_paused`. A source's `sync` in every answer says how often, when
+    next, when last, and the open or last run with its counts.
+  - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
+    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    `specs.knowledge.source_synced` for a run that changed something, by the system, with counts; `source_sync_asked` and
+    `source_sync_set` for a person. Log events `knowledge.sync_*` with ids, counts and codes. Tests:
+    `__tests__/knowledge-sync.integration.ts`, `__tests__/sync-rules.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
@@ -3011,6 +3163,7 @@ anyone else gets 404, signed out 401.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log

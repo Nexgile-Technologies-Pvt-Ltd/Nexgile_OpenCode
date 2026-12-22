@@ -48,6 +48,7 @@ import { MentionPickerDialog, type MentionPerson } from '../../design-docs/Menti
 import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { automationRunPath, workItemPath } from '../../paths'
@@ -71,6 +72,7 @@ import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, mess
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
+import { draftLines } from '../../feedback/case-model'
 import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { canShareChat } from './share'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
@@ -477,6 +479,19 @@ function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackPropo
         <details className="text-label-sm" data-proposal-brief="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>
           <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{c.brief}</pre>
+        </details>
+      )}
+      {c.tool === 'update_feedback_theme' && c.case && !applied && (
+        <details open className="text-label-sm" data-proposal-case="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.caseText')}</summary>
+          <dl className="mt-1 flex flex-col gap-1.5 rounded bg-foreground/[0.04] p-1.5">
+            {draftLines(c.case, t).map((line) => (
+              <div key={line.field} data-proposal-case-field={line.field}>
+                <dt className="font-medium">{line.label}</dt>
+                <dd className="whitespace-pre-wrap break-words">{line.text}</dd>
+              </div>
+            ))}
+          </dl>
         </details>
       )}
       {c.tool === 'merge_feedback_themes' && !applied && (
@@ -1069,6 +1084,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {...(onChooseSkill ? { onChoose: onChooseSkill } : {})}
             {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
+          <PersonalDataHint text={state.draft} onHide={(next) => onQuestion(next, next.length)} />
           <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
               <p key={i} data-chat-notice={n.key}>

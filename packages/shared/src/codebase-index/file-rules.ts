@@ -10,6 +10,10 @@
  * and are given by who knows them: `ignored` by an ignore file, and `over_limit` (more files than the index takes), both
  * by the runner (`CodebaseIndex.leftOut`).
  *
+ * What a repository says of itself, by the shape of its folders, its rule files and a project's setting (CIX-5), needs
+ * its whole list of files: `repository-rules.ts` builds on this file, and is what the index, the coverage and the drift
+ * lists ask.
+ *
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
 import { FILE_TYPES } from './file-types.ts'
@@ -21,15 +25,17 @@ export { FILE_TYPES, fileTypeOf, type FileGroup, type FileType } from './file-ty
  * Why the index left a file out:
  *
  * - `unknown_type`: no type the index reads (counted by extension);
- * - `dependency`: in a folder of downloaded libraries;
- * - `generated`: in a folder of caches or build output, or a minified, map or snapshot file;
+ * - `dependency`: in a folder of downloaded or copied libraries;
+ * - `generated`: in a folder of caches or build output, a file a generator, a bundler or a designer wrote, by its name
+ *   or by its first lines, or a map or snapshot file;
  * - `binary`: a picture, font, archive, compiled or office file, or text by its name with binary content;
  * - `lock_file`: a package manager's lock file;
  * - `too_large`: a readable type over `INDEXED_FILE_MAX_BYTES`;
  * - `ignored`: version control and tool settings, keys, and what an ignore file names;
- * - `over_limit`: more files than the index takes.
+ * - `over_limit`: more files than the index takes;
+ * - `setting`: in a folder the project's setting leaves out (CIX-5).
  */
-export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit'] as const
+export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit', 'setting'] as const
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number]
 export type PathVerdict = 'indexed' | LeftOutReason
 
@@ -61,8 +67,24 @@ const LOCK_FILENAMES = new Set([
   'poetry.lock', 'composer.lock', 'gemfile.lock', 'go.sum', 'uv.lock', 'pipfile.lock',
 ])
 
-/** Minified files, source maps and test snapshots. */
-const GENERATED_NAME_RE = /\.min\.(?:js|css)$|\.(?:map|snap)$/
+/** Source maps and test snapshots: no code, whatever a repository says of them. */
+const MAP_OR_SNAPSHOT_RE = /\.(?:map|snap)$/
+/** Minified scripts and styles. */
+const MINIFIED_RE = /\.min\.(?:js|css)$/
+/**
+ * Files a tool writes, by name (CIX-5): minified ones of any type, the output of protocol buffers (`*.pb.go`,
+ * `*_pb2.py`, `*.pb.cc`, `*_pb.js`), of Dart's and .NET's generators (`*.g.dart`, `*.g.cs`), of whatever writes
+ * `*.generated.*`, and the half of a .NET form that its designer writes (`*.designer.cs`). Other languages have no
+ * designer files: `theme.designer.ts` is someone's own.
+ */
+const GENERATED_NAME_RE = new RegExp([
+  String.raw`\.min\.[a-z]{1,8}$`,
+  String.raw`\.generated\.[a-z0-9]{1,12}$`,
+  String.raw`\.designer\.(?:cs|vb|fs)$`,
+  String.raw`\.g(?:\.i)?\.(?:cs|vb)$`,
+  String.raw`\.(?:g|freezed)\.dart$`,
+  String.raw`\.pb(?:\.gw)?\.go$|\.pb\.(?:cc|h)$|_pb2(?:_grpc)?\.pyi?$|_pb\.(?:js|d\.ts)$`,
+].join('|'))
 
 /** Settings of version control, editors and package managers: no code, and one in nearly every repository. */
 const TOOL_FILENAMES = new Set([
@@ -97,11 +119,18 @@ const BINARY_EXTENSIONS = new Set([
 
 const baseNameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase()
 
+/**
+ * How far the names of generated files count: minified files, maps and snapshots only (`minified`: by a path alone), all
+ * of them (`all`: by a repository's rules), or maps and snapshots only (`none`: someone said that the file counts).
+ */
+export type GeneratedNames = 'all' | 'minified' | 'none'
+
 /** The verdict of a file's name alone, without its folders and its size. */
-function classifyName(relPath: string): PathVerdict {
+export function classifyName(relPath: string, generated: GeneratedNames = 'minified'): PathVerdict {
   const base = baseNameOf(relPath)
   if (LOCK_FILENAMES.has(base)) return 'lock_file'
-  if (GENERATED_NAME_RE.test(base)) return 'generated'
+  if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
+  if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
   if (INDEXED_FILENAMES.has(base)) return 'indexed'
   const ext = fileExtension(base)
   if (INDEXED_EXTENSIONS.has(ext)) return 'indexed'
@@ -122,7 +151,7 @@ export function isAlwaysSkippedDir(name: string): boolean {
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
 
 /** The first folder of a path that is never entered; null when none is. */
-function skippedDirOf(relPath: string): string | null {
+export function skippedDirOf(relPath: string): string | null {
   for (let from = 0, to = relPath.indexOf('/'); to >= 0; from = to + 1, to = relPath.indexOf('/', from)) {
     const dir = relPath.slice(from, to)
     if (ALWAYS_SKIPPED_DIRS.has(dir)) return dir
@@ -130,13 +159,16 @@ function skippedDirOf(relPath: string): string | null {
   return null
 }
 
+/** The reason of an always skipped folder's files. */
+export const skippedDirReason = (dir: string): 'dependency' | 'generated' | 'ignored' => SKIPPED_DIR_REASONS.get(dir)!
+
 /**
  * The verdict on the file at `relPath` (forward slashes, relative to the repository root) of `size` bytes, or null when
  * the size is not known: `indexed`, or why it is left out (see the file comment).
  */
 export function classifyPath(relPath: string, size: number | null, maxBytes: number = INDEXED_FILE_MAX_BYTES): PathVerdict {
   const dir = skippedDirOf(relPath)
-  if (dir !== null) return SKIPPED_DIR_REASONS.get(dir)!
+  if (dir !== null) return skippedDirReason(dir)
   const verdict = classifyName(relPath)
   return verdict === 'indexed' && size !== null && size > maxBytes ? 'too_large' : verdict
 }

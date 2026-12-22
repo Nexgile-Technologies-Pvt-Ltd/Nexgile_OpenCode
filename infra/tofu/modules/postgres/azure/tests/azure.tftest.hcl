@@ -77,8 +77,8 @@ run "private_encrypted_and_recoverable" {
     error_message = "Staging keeps 35 days of backups and point-in-time recovery (OPS-06), has no standby, and 50 GB rounds up to 64 GiB."
   }
   assert {
-    condition     = azurerm_postgresql_flexible_server_configuration.this["azure.extensions"].value == "CITEXT" && azurerm_postgresql_flexible_server_configuration.this["require_secure_transport"].value == "on" && azurerm_postgresql_flexible_server_configuration.this["ssl_min_protocol_version"].value == "TLSv1.2"
-    error_message = "citext is allowed, and only TLS 1.2 or later connects."
+    condition     = azurerm_postgresql_flexible_server_configuration.this["azure.extensions"].value == "CITEXT,VECTOR" && azurerm_postgresql_flexible_server_configuration.this["require_secure_transport"].value == "on" && azurerm_postgresql_flexible_server_configuration.this["ssl_min_protocol_version"].value == "TLSv1.2"
+    error_message = "citext and pgvector are allowed, and only TLS 1.2 or later connects."
   }
   assert {
     condition     = azurerm_postgresql_flexible_server.this.administrator_password == null && azurerm_postgresql_flexible_server.this.administrator_password_wo == null && azurerm_key_vault_secret.admin.value == null

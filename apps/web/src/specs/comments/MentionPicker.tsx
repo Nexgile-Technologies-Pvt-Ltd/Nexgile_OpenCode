@@ -2,7 +2,7 @@
  * Writing a comment (SPC-05 step 5): `CommentComposer` is the text box of a new thread, a reply or an edit, with
  * `MentionPicker`, the list that opens when `@` is typed: the project's members (KB-3: the organisation's members on
  * one of the organisation's own knowledge notes) whose name has a word starting with what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
- * it. Ctrl+Enter (Cmd+Enter on macOS) sends. The draft is kept per thread in `sessionStorage` until it is sent.
+ * it. Ctrl+Enter (Cmd+Enter on macOS) sends. Personal data in the text is said under it before it is sent (DSI-6). The draft is kept per thread in `sessionStorage` until it is sent.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,7 @@ import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { MentionPeopleFrom } from '../editor/registries'
 import { loadOrgPeople } from '../org-people'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { charactersLeft, insertMention, mentionCandidates, mentionQuery, type DraftStore, type MentionCandidate } from './model'
 
 export interface MentionPickerProps {
@@ -207,6 +208,7 @@ export function CommentComposer(props: CommentComposerProps) {
         data-comment-input=""
       />
       {open && <MentionPicker id={listId} candidates={candidates} active={active} onPick={pick} />}
+      <PersonalDataHint text={text} onHide={(next) => update(next, next.length)} />
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/60'}`} aria-live="polite" data-comment-left={left}>
           {left < 0 ? t('specs.comments.composer.over', { count: -left }) : left < 200 ? t('specs.comments.composer.left', { count: left }) : ''}

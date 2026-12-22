@@ -48,6 +48,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
@@ -585,6 +586,7 @@ export function WorkItemView(props: WorkItemViewProps) {
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.workItems.page.addComment')}</label>
             <textarea id={id('comment')} className="min-h-20 rounded-md border border-border bg-background p-2 text-label-sm" value={comment} onChange={event => setComment(event.target.value)} data-item-comment-input="" />
+            <PersonalDataHint text={comment} onHide={setComment} />
             <div><PrimaryButton type="submit" disabled={!comment.trim()}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>
           </form>
         )}

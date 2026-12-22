@@ -191,6 +191,13 @@ async function convert(fileId: string): Promise<void> {
   }
 }
 
+/** One pushed file, read by the ingest job: from then on its bytes can be downloaded (DSI-6). */
+async function converted(sourceId: string, o: Original): Promise<KnowledgeUploadedFile> {
+  const f = await one(sourceId, o)
+  await convert(f.id)
+  return f
+}
+
 const detail = async (fileId: string) => {
   const res = await by(script, 'GET', file(fileId))
   expect(res.status).toBe(200)
@@ -454,7 +461,8 @@ describe('a full run', () => {
     expect([r1.withdrawn, r1.returned, r1.unknown, r1.source.fileCount, r1.source.withdrawnCount]).toEqual([2, 0, 1, 3, 2])
     expect(r1.source.lastFullRunAt).toBe(new Date(w.clock.now).toISOString())
     expect([await state(0), await state(1), await state(2)]).toEqual(['current', 'withdrawn', 'withdrawn'])
-    // a withdrawn file is read and downloaded as before
+    // a withdrawn file is read and downloaded as before (nobody downloads one that was not looked at for personal data yet, DSI-6)
+    await convert(files[1]!.id)
     expect((await w.call(P.viewer, 'GET', `${file(files[1]!.id)}/versions/1/download`)).status).toBe(302)
     // back by the next full run, or by a push of it
     const r2 = await seen(id, [all[0]!.id, all[1]!.id])
@@ -564,7 +572,7 @@ describe('rights', () => {
   test('a scope opens its routes only: 403 with requiredScopes; a token without one of them, too', async () => {
     const id = await mkSource()
     const tag = unique('scopes')
-    const f = await one(id, { id: tag, name: `${tag}.md`, text: 'R' })
+    const f = await converted(id, { id: tag, name: `${tag}.md`, text: 'R' })
     const read = (await mint(P.editor, ['knowledge:read'])).token
     const write = (await mint(P.editor, ['knowledge:write'])).token
     const none = (await mint(P.editor, ['org:read', 'specs:read', 'specs:write'])).token
@@ -580,7 +588,7 @@ describe('rights', () => {
   test("a personal token has its owner's rights on the project: Viewer reads, a member without it and another organisation get 404", async () => {
     const id = await mkSource()
     const tag = unique('roles')
-    const f = await one(id, { id: tag, name: `${tag}.md`, text: 'R' })
+    const f = await converted(id, { id: tag, name: `${tag}.md`, text: 'R' })
     const both = ['knowledge:read', 'knowledge:write']
     const tokens = { owner: await mint(P.owner, both), admin: await mint(P.admin, both), viewer: await mint(P.viewer, both), member: await mint(P.member, both), outsider: await mint(P.outsider, both, { orgId: B }) }
     for (const [name, needs, call] of calls(id, f.id, tag)) {
@@ -606,7 +614,7 @@ describe('rights', () => {
   test("a service token has its own role, not its creator's: admin writes everywhere, editor and viewer read what the organisation sees", async () => {
     const id = await mkSource()
     const tag = unique('service')
-    const f = await one(id, { id: tag, name: `${tag}.md`, text: 'R' })
+    const f = await converted(id, { id: tag, name: `${tag}.md`, text: 'R' })
     const both = ['knowledge:read', 'knowledge:write']
     // the Owner made all three, and the Owner may do everything
     const tokens = { admin: await mint(P.owner, both, { service: 'admin' }), editor: await mint(P.owner, both, { service: 'editor' }), viewer: await mint(P.owner, both, { service: 'viewer' }) }
@@ -630,7 +638,7 @@ describe('rights', () => {
   test('signed out 401; the preview, the document and the links of a file take no token', async () => {
     const id = await mkSource()
     const tag = unique('session')
-    const f = await one(id, { id: tag, name: `${tag}.md`, text: 'R' })
+    const f = await converted(id, { id: tag, name: `${tag}.md`, text: 'R' })
     expect((await w.call(null, 'POST', projectSources(), { name: 'x' })).status).toBe(401)
     expect((await w.call(null, 'GET', projectSources())).status).toBe(401)
     expect((await by(script, 'GET', `${file(f.id)}/versions/1/preview`)).status).toBe(401)
@@ -729,18 +737,24 @@ describe('input and limits', () => {
     expect((await push(id, [o(3)])).status).toBe(201)
   })
 
-  test('a token uploads 240 times an hour, a person in the app 60', async () => {
+  test('a token uploads 240 times an hour and 120 a minute, a person in the app 60 an hour', async () => {
     const quick = (await mint(P.admin, ['knowledge:write'])).token
     const status = async (call: () => Promise<Answer>, times: number) => {
       let last = 0
       for (let i = 0; i < times; i++) last = (await call()).status
       return last
     }
+    // from the start of an hour, so that the whole test is in one
+    w.clock.now = Math.ceil(w.clock.now / 3_600_000) * 3_600_000
     // refused bodies count too, and cost nothing
     const byToken = () => by(quick, 'POST', projectFiles(), { files: [] })
     const byPerson = () => w.call(P.owner, 'POST', projectFiles(), { files: [] })
-    const limited = (await Promise.all([status(byToken, 240), status(byPerson, 60)])) as number[]
+    const limited = (await Promise.all([status(byToken, 120), status(byPerson, 60)])) as number[]
     expect(limited).toEqual([400, 400])
+    expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
+    w.clock.now += 120_000
+    expect(await status(byToken, 119)).toBe(400)
+    w.clock.now += 120_000
     expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
     // a person's own uploads and those of their token are counted apart, up to 240 together
     const theirs = (await mint(P.owner, ['knowledge:write'])).token

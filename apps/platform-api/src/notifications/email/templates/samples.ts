@@ -10,6 +10,7 @@ export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
 const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
 const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
 const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
+const THEME_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', themeKey: 'THM-3' }
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
@@ -67,6 +68,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.phase.step_reminder': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Security' },
   'specs.phase.sent_back': { ...SPEC_DOCUMENT, actorName: 'Ada Admin', stepName: 'Security' },
   'specs.phase.approval_outdated': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Legal' },
+  'specs.theme_case.returned': THEME_CASE,
+  'specs.theme_case.value_check': THEME_CASE,
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
@@ -74,6 +77,9 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'specs.security_finding.reported': { projectId: TEST_CASE.projectId, projectKey: 'NEX', findingId: '0195d8a4-6c1e-7a00-8000-0000000000f1' },
   'specs.security_finding.shared': { projectId: TEST_CASE.projectId, projectKey: 'NEX', findingId: '0195d8a4-6c1e-7a00-8000-0000000000f1' },
+  'specs.standards.exception_requested': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' },
+  'specs.standards.exception_decided': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31', decision: 'approved' },
+  'specs.standards.exception_ending': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {

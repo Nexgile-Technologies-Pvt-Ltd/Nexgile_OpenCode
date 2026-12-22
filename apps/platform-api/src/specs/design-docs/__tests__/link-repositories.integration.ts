@@ -11,12 +11,14 @@
  * - Rows from before the migration keep their status, and a new revision with the same links does not check them again.
  * - A push to the second repository that moves or deletes a linked file: a suggestion with the new path and the same
  *   repository, a comment that names it; the same path of the first repository is left alone.
+ * - Links that are missing in the document's own repository are looked up in the others when a person asks
+ *   (`specs.designDocs.elsewhere`): a suggestion for a path in exactly one of them, only a count for the others.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { BacklinkList, CodeCoverage, DocumentLinkList, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
+import { BacklinkList, CodeCoverage, DesignDocumentList, DocumentLinkList, ELSEWHERE_LIMITS, LinksElsewhere, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
@@ -24,6 +26,7 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { coverageLinksOf, isCovered } from '../../../drift/uncovered.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
@@ -575,5 +578,139 @@ describe('a push to the second repository', () => {
     expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
     await runChecks()
     expect(await threadsOf(id)).toHaveLength(1)
+  })
+})
+
+describe('links that are missing here, looked up in the other repositories', () => {
+  const suggestionsOf = async (id: string) => SuggestionList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${id}/suggestions`)).body).items
+  const missingHere = async (m: Made, who: Person = P.viewer) => {
+    const out = await w.call(who, 'GET', `${org()}/spec-projects/${m.projectId}/design-documents`)
+    expect(out.status).toBe(200)
+    return DesignDocumentList.parse(out.body).missingHere
+  }
+  const elsewhere = async (m: Made, who: Person = P.editor) => {
+    w.clock.now += 61_000
+    const out = await w.call(who, 'POST', `${org()}/spec-projects/${m.projectId}/links/elsewhere`)
+    expect(out.status).toBe(200)
+    return LinksElsewhere.parse(out.body)
+  }
+  const NOTHING: LinksElsewhere = { suggestions: 0, documents: 0, found: 0, several: 0, nowhere: 0, waiting: 0, more: false, notRead: [] }
+
+  test('counted with the second repository; found in one: a suggestion that names it; in several or none: only counted', async () => {
+    const m = await aProject(['web'])
+    const text = [
+      '# Written before the second repository',
+      '',
+      'The API [handler](../../src/api.ts#L2-L4) and #[[file:src/api.ts]].',
+      '',
+      'Here: [page](../../src/web.ts). Nowhere: #[[file:src/gone.ts]]. Past the end: [x](../../src/web.ts#L900).',
+      '',
+      'In two: #[[file:src/two.ts]]. Named: #[[file:octo-org/api//src/nope.ts]].',
+      '',
+      '```',
+      '#[[file:src/api.ts]]',
+      '```',
+      '',
+    ].join('\n')
+    const id = await aDesign(m.projectId, text)
+    await runChecks()
+    // one repository: nothing else to look in
+    expect(await missingHere(m)).toBeUndefined()
+    expect(await elsewhere(m)).toEqual(NOTHING)
+
+    for (const name of ['api', 'mobile'] as const) {
+      await pushFiles(name, { 'src/two.ts': `// two of ${name}\n` })
+      m.at[name] = await connect(m.projectId, name)
+    }
+    // connecting them changed no link; the two links to src/api.ts, the ones to gone.ts and two.ts, and the one past the end
+    expect(await missingHere(m)).toEqual({ links: 5, documents: 1 })
+    expect(await missingHere(m, P.owner)).toEqual({ links: 5, documents: 1 })
+    const before = statusesOf(await links(id))
+
+    // the paths of one document: api.ts found, two.ts in two, gone.ts in none; the file of the line anchor is here
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1, several: 1, nowhere: 1 })
+    expect(statusesOf(await links(id))).toEqual(before)
+    const [suggestion, ...rest] = await suggestionsOf(id)
+    expect(rest).toEqual([])
+    expect(suggestion).toMatchObject({ source: 'agent', status: 'pending', afterText: 'The API handler (#[[file:octo-org/api//src/api.ts#L2-L4]]) and #[[file:octo-org/api//src/api.ts]].' })
+    expect(suggestion!.note).toBe("Not on the default branch of this document's repository, but in another one of the project: `src/api.ts` is in `octo-org/api`.")
+
+    // while it waits for a review nothing is counted or written again
+    expect(await missingHere(m)).toBeUndefined()
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, waiting: 1 })
+    expect(await suggestionsOf(id)).toHaveLength(1)
+
+    // accepted: checked in the API's repository
+    w.clock.now += 61_000
+    expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${suggestion!.id}/accept`, {})).status).toBe(200)
+    const next = '#[[file:octo-org/api//src/api.ts#L2-L4]]'
+    const end = Date.now() + 8000
+    while (!Object.keys(statusesOf(await links(id))).includes(next)) {
+      if (Date.now() > end) throw new Error('timed out waiting for the accepted link')
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    await runChecks()
+    expect(statusesOf(await links(id))).toMatchObject({ [next]: 'ok', '#[[file:octo-org/api//src/api.ts]]': 'ok', '../../src/web.ts': 'ok', '#[[file:src/gone.ts]]': 'missing' })
+    // what is left is counted again
+    expect(await missingHere(m)).toEqual({ links: 3, documents: 1 })
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, several: 1, nowhere: 1 })
+  })
+
+  test('a repository GitHub cannot read is named and the others are looked in; asked again it is read', async () => {
+    const m = await aProject(['web', 'mobile', 'infra'])
+    const one = await aDesign(m.projectId, '# One\n\nSee #[[file:src/mobile.ts]].\n')
+    const two = await aDesign(m.projectId, '# Two\n\nSee #[[file:src/infra.ts]].\n')
+    await runChecks()
+    gh.fault({ path: /\/repos\/octo-org\/infra\/(branches|git\/trees)\//, status: 500, body: { message: 'Server Error' } })
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1, nowhere: 1, notRead: [{ fullName: 'octo-org/infra', error: 'github_unavailable' }] })
+    expect(await suggestionsOf(two)).toEqual([])
+    gh.clearFaults()
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1, waiting: 1 })
+    expect((await suggestionsOf(two)).map((s) => s.afterText)).toEqual(['See #[[file:octo-org/infra//src/infra.ts]].'])
+    expect((await suggestionsOf(one)).map((s) => s.afterText)).toEqual(['See #[[file:octo-org/mobile//src/mobile.ts]].'])
+    // rejected: the person said no, and may ask again
+    w.clock.now += 61_000
+    expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${(await suggestionsOf(one))[0]!.id}/reject`, {})).status).toBe(200)
+    expect(await missingHere(m)).toEqual({ links: 1, documents: 1 })
+  })
+
+  test('a document that follows the second repository is looked up in the first, never in its own', async () => {
+    const m = await aProject(['web', 'api'])
+    const id = await aDesign(m.projectId, '# API\n\nSee #[[file:src/api.ts]] and #[[file:src/web.ts]].\n', { repositoryId: m.at.api! })
+    await runChecks()
+    expect(statusesOf(await links(id))).toEqual({ '#[[file:src/api.ts]]': 'ok', '#[[file:src/web.ts]]': 'missing' })
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1 })
+    expect((await suggestionsOf(id)).map((s) => s.afterText)).toEqual(['See #[[file:src/api.ts]] and #[[file:octo-org/web//src/web.ts]].'])
+  })
+
+  test('more documents than one request writes to: the rest with the next one; one with nothing to find does not stand in the way', async () => {
+    const m = await aProject(['web', 'api'])
+    for (let i = 0; i < ELSEWHERE_LIMITS.documents; i++) await aDesign(m.projectId, `# None ${i}\n\n#[[file:src/none-${i}.ts]]\n`)
+    await runChecks()
+    w.clock.now += 3_601_000
+    for (let i = 0; i < ELSEWHERE_LIMITS.documents + 1; i++) await aDesign(m.projectId, `# Doc ${i}\n\nSee #[[file:src/api.ts]].\n`)
+    await runChecks()
+    const all = ELSEWHERE_LIMITS.documents
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: all, documents: all, found: all + 1, nowhere: all, more: true })
+    expect(await elsewhere(m)).toEqual({ ...NOTHING, suggestions: 1, documents: 1, found: 1, nowhere: all, waiting: all })
+  })
+
+  test('who may ask: an editor; not a viewer, nor a person of another organisation; the switch off: no note, 403', async () => {
+    const m = await aProject(['web', 'api'])
+    await aDesign(m.projectId, '# One\n\nSee #[[file:src/api.ts]].\n')
+    await runChecks()
+    const path = `${org()}/spec-projects/${m.projectId}/links/elsewhere`
+    expect((await w.call(P.viewer, 'POST', path)).status).toBe(403)
+    expect((await w.call(P.outsider, 'POST', path)).status).toBe(404)
+    expect(await missingHere(m)).toEqual({ links: 1, documents: 1 })
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.repo_sync', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = w.app({ deps: { flags } })
+    const refused = await off.call(P.editor, 'POST', path)
+    expect([refused.status, refused.body.error.code]).toEqual([403, 'feature_disabled'])
+    const list = await off.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/design-documents`)
+    expect([list.status, 'missingHere' in list.body]).toEqual([200, false])
+    flags.stop?.()
+    expect(await elsewhere(m)).toMatchObject({ suggestions: 1 })
   })
 })

@@ -4,21 +4,23 @@
  * two levels of folders with their counts, and the folders nothing covers, by name (`specs.designDocs.coverage`, the
  * numbers the agent's `get_code_coverage` reads). Read when the page opens and on **Refresh** (it may ask GitHub for each
  * repository's head; the server keeps the trees). Under the bar: what is not counted, by reason, with the files' names on
- * demand, and a note when many files are of unknown type (CIX-1, LeftOutFiles.tsx). A repository that cannot be read says why beside the others, and the
+ * demand, and a note when many files are of unknown type (CIX-1, LeftOutFiles.tsx). A repository whose figure changed
+ * because copied libraries and generated files are left out says once how much is no longer counted, with a link to the
+ * project's setting, until someone who may change that setting puts the note away (CIX-5). A repository that cannot be read says why beside the others, and the
  * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
-import { ChartColumn, GitBranch, RefreshCw } from 'lucide-react'
+import { ChartColumn, GitBranch, Info, RefreshCw } from 'lucide-react'
 import { formatNumber, formatPercent } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { projectSettingsPath } from '../paths'
-import { specsProblem } from '../specs-errors'
+import { codeFoldersPath, projectSettingsPath } from '../paths'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
 
 type State = { status: 'loading' } | { status: 'ready'; coverage: CodeCoverage } | { status: 'error'; error: unknown }
@@ -49,7 +51,52 @@ function Bar({ covered, files }: { covered: number; files: number }) {
 /** Reads the names of the files one row of a repository's `leftOut` counts. */
 export type ReadRepositoryLeftOut = (repositoryId: string, row: LeftOutRow) => ReturnType<ReadLeftOutFiles>
 
-function RepositoryPanel({ repo, readLeftOut }: { repo: RepositoryCoverage; readLeftOut: ReadRepositoryLeftOut }) {
+/** What someone who may change the project's repositories can do about the note; null for everyone else. */
+export interface NoteActions {
+  /** The setting's address. */
+  href: string
+  /** Puts the note away for everyone; the caller reports a failure. */
+  dismiss(repositoryId: string): Promise<void>
+}
+
+/** CIX-5: how much of the repository is not counted any more. */
+function NoLongerCounted({ repo, actions }: { repo: RepositoryCoverage; actions: NoteActions | null }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<{ busy: boolean; problem: SpecsProblem | null }>({ busy: false, problem: null })
+  if (!repo.newlyLeftOut) return null
+  const { folders, files } = repo.newlyLeftOut
+  const text = folders > 0
+    ? t('specs.codeFolders.note.folders', { count: folders, folders: formatNumber(folders) })
+    : t('specs.codeFolders.note.files', { count: files, files: formatNumber(files) })
+  async function dismiss() {
+    if (!actions || state.busy) return
+    setState({ busy: true, problem: null })
+    try {
+      await actions.dismiss(repo.repositoryId)
+    } catch (error) {
+      setState({ busy: false, problem: specsProblem(error) })
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-coverage-newly-left-out={`${folders}/${files}`}>
+      <p className="flex items-start gap-1.5">
+        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
+        <span className="min-w-0">{text}{actions ? '' : ` ${t('specs.codeFolders.note.whoCan')}`}</span>
+      </p>
+      {actions && (
+        <div className="flex flex-wrap items-center gap-3">
+          <ShellLink href={actions.href} className="font-medium text-accent underline underline-offset-4">{t('specs.codeFolders.note.open')}</ShellLink>
+          <SecondaryButton onClick={() => void dismiss()} disabled={state.busy} aria-label={t('specs.codeFolders.note.dismissOf', { name: repo.fullName })} data-coverage-note-dismiss="">
+            {t('specs.codeFolders.note.dismiss')}
+          </SecondaryButton>
+        </div>
+      )}
+      <SpecsProblemNotice problem={state.problem} />
+    </div>
+  )
+}
+
+function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage; readLeftOut: ReadRepositoryLeftOut; note: NoteActions | null }) {
   const { t } = useTranslation()
   const unknown = unknownFiles(repo.leftOut?.groups ?? [])
   const headingId = `code-coverage-repo-${repo.repositoryId}`
@@ -69,6 +116,7 @@ function RepositoryPanel({ repo, readLeftOut }: { repo: RepositoryCoverage; read
               ? t(unknown > 0 ? 'specs.designDocs.coverage.summaryUnknown' : 'specs.designDocs.coverage.noFiles', { files: formatNumber(0), unknown: formatNumber(unknown) })
               : t('specs.designDocs.coverage.summary', { ...counts(repo.covered, repo.files), documents: formatNumber(repo.documents ?? 0) })}
           </p>
+          <NoLongerCounted repo={repo} actions={note} />
           {repo.leftOut?.manyUnknown && repo.files > 0 && <ManyUnknownNote />}
           {repo.files > 0 && <Bar covered={repo.covered} files={repo.files} />}
           {repo.leftOut && <LeftOutFiles key={repo.commitSha} leftOut={repo.leftOut} read={row => readLeftOut(repo.repositoryId, row)} />}
@@ -131,7 +179,12 @@ function RepositoryPanel({ repo, readLeftOut }: { repo: RepositoryCoverage; read
   )
 }
 
-export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut }: { coverage: CodeCoverage; orgSlug: string; projectKey: string; readLeftOut: ReadRepositoryLeftOut }) {
+const withoutNote = (coverage: CodeCoverage, repositoryId: string): CodeCoverage => ({
+  ...coverage,
+  repositories: coverage.repositories.map(r => (r.repositoryId === repositoryId ? { ...r, newlyLeftOut: null } : r)),
+})
+
+export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut, note = null }: { coverage: CodeCoverage; orgSlug: string; projectKey: string; readLeftOut: ReadRepositoryLeftOut; note?: NoteActions | null }) {
   const { t } = useTranslation()
   if (coverage.paused) return <p className="text-label-sm" data-coverage-paused="">{t('specs.designDocs.coverage.paused')}</p>
   if (coverage.repositories.length === 0) {
@@ -151,7 +204,7 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut }:
   return (
     <div className="flex flex-col gap-3">
       {coverage.repositories.map(repo => (
-        <RepositoryPanel key={repo.repositoryId} repo={repo} readLeftOut={readLeftOut} />
+        <RepositoryPanel key={repo.repositoryId} repo={repo} readLeftOut={readLeftOut} note={note} />
       ))}
       {coverage.repositories.length > 1 && counted > 0 && (
         <p className="text-label-sm font-medium" data-coverage-totals={`${coverage.totals.covered}/${coverage.totals.files}/${coverage.totals.documents}`}>
@@ -162,7 +215,7 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut }:
   )
 }
 
-export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; client: Pick<SpecsClient, 'call'> }) {
+export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canManage = false, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; canManage?: boolean; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
@@ -192,6 +245,22 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
       client.call('specs.designDocs.coverageLeftOut', { params: { orgId, projectId }, query: { repositoryId, reason: row.reason, ...(row.label === null ? {} : { label: row.label }) } }),
     [client, orgId, projectId],
   )
+  const heading = useRef<HTMLHeadingElement>(null)
+  const note = useMemo<NoteActions | null>(
+    () =>
+      canManage
+        ? {
+            href: codeFoldersPath(orgSlug, projectKey),
+            async dismiss(repositoryId) {
+              await client.call('specs.codeRules.noteSeen', { params: { orgId, projectId, repositoryId } })
+              setState(now => (now.status === 'ready' ? { status: 'ready', coverage: withoutNote(now.coverage, repositoryId) } : now))
+              // the pressed button went with the note
+              heading.current?.focus({ preventScroll: true })
+            },
+          }
+        : null,
+    [canManage, client, orgId, orgSlug, projectId, projectKey],
+  )
 
   return (
     <section aria-labelledby="code-coverage-title" className={`${SPECS_PANEL} min-w-0`} data-code-coverage="">
@@ -201,7 +270,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
             <ChartColumn className="size-5" />
           </span>
           <div className="min-w-0">
-            <h2 id="code-coverage-title" className="text-xl font-semibold tracking-tight">{t('specs.designDocs.coverage.title')}</h2>
+            <h2 ref={heading} tabIndex={-1} id="code-coverage-title" className="text-xl font-semibold tracking-tight outline-none">{t('specs.designDocs.coverage.title')}</h2>
             <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.coverage.intro')}</p>
           </div>
         </div>
@@ -215,7 +284,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
       <div className="border-t border-border p-4 sm:px-5">
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-        {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} />}
+        {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} note={note} />}
       </div>
     </section>
   )

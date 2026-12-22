@@ -1,6 +1,6 @@
 ---
 skill: builtin/what-is-left-to-build
-version: 1
+version: 2
 points: 20
 pass: 15
 ---

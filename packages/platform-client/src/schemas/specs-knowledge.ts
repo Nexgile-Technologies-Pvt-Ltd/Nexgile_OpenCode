@@ -11,6 +11,9 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes      specs.knowledge.project.createNote  knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search     specs.knowledge.search              knowledge.read (the project's files and the organisation's)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.get                 knowledge.read
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.get      knowledge.manage (what was found; DSI-6)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples      specs.knowledge.personalData.examples knowledge.manage (partly covered, read from the file)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.decide   knowledge.manage (hide, leave out, keep with a reason, or do not store; 202)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -58,10 +61,11 @@
  * POST   /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.create    knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.list  knowledge.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.create knowledge.manage (201; Idempotency-Key)
- * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename)
+ * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename; how often a connected one is synced)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; its files stay, as files without a source)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen              specs.knowledge.sources.seen          knowledge.manage (the ids of a full run)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files             specs.knowledge.sources.deleteFile    knowledge.manage (204; `?externalId=`)
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync              specs.knowledge.sources.sync          knowledge.manage (SRC-5: Sync now, for a connected source)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete  specs.knowledge.completeUpload        knowledge.manage (after the PUT; what a token calls in place of objects.complete)
  *
  * An upload names each file (`name`, `contentType`, `sizeBytes`, `sha256`); the answer has one signed upload per file.
@@ -72,6 +76,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { ObjectCompleted } from './objects.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -90,6 +95,9 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // DRD-8: drawings of Visio (`.vsdx`) and draw.io (`.drawio`)
+  'application/vnd.ms-visio.drawing.main+xml',
+  'application/vnd.jgraph.mxfile',
   'text/csv',
   'text/markdown',
   'text/plain',
@@ -125,8 +133,75 @@ export const KNOWLEDGE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 export const KNOWLEDGE_PREVIEW_MEDIA_TYPE = 'application/octet-stream'
 
 /** What a person sees of a file (`deleted` files are gone from every answer). */
-export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'ready', 'refused', 'failed'] as const
+export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const
 export type KnowledgeFileStatus = (typeof KNOWLEDGE_FILE_STATUSES)[number]
+
+/** DSI-6: a file held for its personal data is deleted when nobody decided after this many days. */
+export const KNOWLEDGE_HELD_DAYS = 7
+
+/**
+ * DSI-6: what became of the personal data found in a file's current version:
+ * - `held`: the file waits for a person's decision; nobody reads or finds it, and it is deleted at `deleteAt`;
+ * - `listed`: the file was stored before it was looked at (or is a note written in the editor); a person can decide;
+ * - `kept`: a person kept it with a reason; `hidden`: the values were hidden, and only that file is stored;
+ * - `refused`: the organisation's policy refused it, and its bytes are gone.
+ */
+export const KNOWLEDGE_PERSONAL_DATA_STATES = ['held', 'listed', 'kept', 'hidden', 'refused'] as const
+export type KnowledgePersonalDataState = (typeof KNOWLEDGE_PERSONAL_DATA_STATES)[number]
+export const KnowledgePersonalDataSummary = z.strictObject({
+  state: z.enum(KNOWLEDGE_PERSONAL_DATA_STATES),
+  /** Kinds and how many, never a value. */
+  found: z.array(PersonalDataCount).max(PERSONAL_DATA_KINDS.length),
+  /** `held`: when the file is deleted if nobody decides. */
+  deleteAt: Timestamp.nullable(),
+})
+export type KnowledgePersonalDataSummary = z.infer<typeof KnowledgePersonalDataSummary>
+
+/** Why a `held` file is asked about again: this type of file cannot be changed (a PDF), or values were still found afterwards. */
+export const KNOWLEDGE_HIDE_FAILURES = ['cannot_hide', 'not_hidden'] as const
+
+/** What a person who may decide sees of the personal data in a file's current version. */
+export const KnowledgePersonalData = z.strictObject({
+  version: z.number().int().min(1),
+  state: z.enum(KNOWLEDGE_PERSONAL_DATA_STATES),
+  findings: z.array(PersonalDataFinding).max(PERSONAL_DATA_KINDS.length),
+  /** The organisation's rule for each kind now: `refuse` cannot be passed, `mask` is always hidden. */
+  policy: PersonalDataPolicy,
+  /** Whether values can be hidden in a file of this type (not in a PDF, nor in a note written in the editor). */
+  canHide: z.boolean(),
+  /** Hiding was tried and did not work. */
+  hideFailure: z.enum(KNOWLEDGE_HIDE_FAILURES).nullable(),
+  /** Earlier versions that go when values are hidden, because nobody looked at them or decided to keep them. */
+  earlierVersions: z.number().int().min(0),
+  deleteAt: Timestamp.nullable(),
+})
+export type KnowledgePersonalData = z.infer<typeof KnowledgePersonalData>
+
+/** Examples of each kind, partly covered (`a•••@m•••.com`), read from the file for this answer and stored nowhere. */
+export const KnowledgePersonalDataExamples = z.strictObject({
+  examples: z.array(z.strictObject({ kind: PersonalDataKindSchema, values: z.array(z.string().max(200)).max(5) })).max(PERSONAL_DATA_KINDS.length),
+})
+export type KnowledgePersonalDataExamples = z.infer<typeof KnowledgePersonalDataExamples>
+
+/**
+ * A decision about the personal data in one version: `store` for the current one (409 `conflict` when there is a newer
+ * one by now), `discard` for any.
+ */
+export const KnowledgePersonalDataDecision = z.discriminatedUnion('decision', [
+  /** Do not store it: the version goes (an earlier one is the current version again), or the file when it has no other. */
+  z.strictObject({ decision: z.literal('discard'), version: z.number().int().min(1) }),
+  z.strictObject({
+    decision: z.literal('store'),
+    version: z.number().int().min(1),
+    /** Kinds whose values are hidden, everywhere in the file. */
+    hide: z.array(PersonalDataKindSchema).max(PERSONAL_DATA_KINDS.length),
+    /** Columns whose values are left out, as `<table>:<column>` of a finding. */
+    leaveOut: z.array(z.string().regex(/^\d{1,6}:\d{1,6}$/)).max(PERSONAL_DATA_KINDS.length * PERSONAL_DATA_PLACES_MAX),
+    /** Required when a kind that was found stays in the file. */
+    reason: PersonalDataReason.optional(),
+  }),
+])
+export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalDataDecision>
 
 /** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, or an upload PLT-17 refused. */
 export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
@@ -145,9 +220,13 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `macros`: Confluence macros whose content is not in the page (tickets, a drawing, another page): one for each name, with the names as places;
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
- * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
+ * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
+ * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
+ * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
+ * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
+ *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'reconvert_failed'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -371,10 +450,47 @@ export const KnowledgeFile = z.strictObject({
   folderId: Id.nullable(),
   /** SRC-1: where it comes from, or null for a file a person added. */
   source: KnowledgeFileSource.nullable(),
+  /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
+  personalData: KnowledgePersonalDataSummary.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
 /** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
+/** SRC-5: how often a connected source is synced, in minutes. */
+export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
+/** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
+export const KNOWLEDGE_SYNC_ASK_MINUTES = 5
+
+const SyncCount = z.number().int().min(0)
+/** SRC-5: one pass over a connected source. `kind`, `state` and `errorCode` are open lists. */
+export const KnowledgeSyncRun = z.strictObject({
+  id: Id,
+  /** `full`: everything that is there; `changes`: what changed since the run before. */
+  kind: SourceWord,
+  /** `listing` and `copying` while it runs, then `done`, `failed` or `stopped`. */
+  state: SourceWord,
+  startedAt: Timestamp,
+  finishedAt: Timestamp.nullable(),
+  /** Why it failed or stopped, such as `unauthorized`. */
+  errorCode: z.string().max(60).nullable(),
+  /** Originals listed, and what became of them; `updated`: only the name, folder or address changed, or it is back. */
+  counts: z.strictObject({ listed: SyncCount, added: SyncCount, changed: SyncCount, updated: SyncCount, unchanged: SyncCount, withdrawn: SyncCount, leftOut: SyncCount, failed: SyncCount }),
+  bytes: SyncCount,
+})
+export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
+
+/** SRC-5: the sync of a source a connection keeps. */
+export const KnowledgeSync = z.strictObject({
+  everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
+  /** Null while it is not scheduled. */
+  nextAt: Timestamp.nullable(),
+  /** When a run last ended well. */
+  syncedAt: Timestamp.nullable(),
+  /** The run that is open, or the last one; null before the first. */
+  run: KnowledgeSyncRun.nullable(),
+})
+export type KnowledgeSync = z.infer<typeof KnowledgeSync>
+
 export const KnowledgeSource = z.strictObject({
   id: Id,
   projectId: Id.nullable(),
@@ -385,6 +501,8 @@ export const KnowledgeSource = z.strictObject({
   fileCount: z.number().int().min(0),
   withdrawnCount: z.number().int().min(0),
   lastFullRunAt: Timestamp.nullable(),
+  /** Null for a source a script pushes to. */
+  sync: KnowledgeSync.nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -396,6 +514,11 @@ export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
 /** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
 export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
 export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
+/** A script's source is renamed; a connected one is not, but how often it is synced is set (409 `conflict` for the other way round). */
+export const KnowledgeSourceUpdateBody = z
+  .strictObject({ name: KnowledgeSourceName.optional(), syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional() })
+  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
+export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
 
 export const KnowledgeSeenBody = z.strictObject({
@@ -422,6 +545,8 @@ export const KnowledgeVersion = z.strictObject({
   uploadedAt: Timestamp,
   /** Whether its bytes are stored and checked, so the download route can hand out a link. */
   downloadable: z.boolean(),
+  /** DSI-6: the personal data found in this version, or null. */
+  personalData: KnowledgePersonalDataSummary.nullable(),
 })
 export type KnowledgeVersion = z.infer<typeof KnowledgeVersion>
 
@@ -523,6 +648,11 @@ export const KnowledgeNoteBody = z.strictObject({
   markdown: z.string().min(1).max(KNOWLEDGE_NOTE_MAX_BYTES),
   /** KB-2: the folder the note goes in; absent or null: none. */
   folderId: Id.nullable().optional(),
+  /**
+   * DSI-6: why the personal data in the text is kept. Without it a text with a kind the policy asks about answers 422
+   * `personal_data_found` (`details.found`), so that the person hides it or gives a reason.
+   */
+  keepPersonalData: PersonalDataReason.optional(),
 })
 export type KnowledgeNoteBody = z.infer<typeof KnowledgeNoteBody>
 
@@ -533,6 +663,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   query: z.string().min(1).max(KNOWLEDGE_NAME_MAX_CHARS).optional(),
   /** KB-2: only the files of this folder (not of the folders in it), or `none` for the files in no folder. */
   folderId: z.union([Id, z.literal('none')]).optional(),
+  /** DSI-6: only the files whose personal data waits for a decision (`held` and `listed`). */
+  personalData: z.literal('undecided').optional(),
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
@@ -762,6 +894,45 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     scopes: SEE_SCOPES,
     scope: 'org',
   }),
+  /**
+   * DSI-6: what was found in the current version (404 when nothing was), for a person who may decide. Never a value;
+   * `specs.knowledge.personalData.examples` reads some from the file, partly covered.
+   */
+  'specs.knowledge.personalData.get': defineRoute({
+    id: 'specs.knowledge.personalData.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data',
+    params: FileParams,
+    response: KnowledgePersonalData,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.personalData.examples': defineRoute({
+    id: 'specs.knowledge.personalData.examples',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples',
+    params: FileParams,
+    response: KnowledgePersonalDataExamples,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DSI-6: a person's decision about a `held` or `listed` file: `file` is null when it is gone. A kind the policy
+   * refuses answers 422 `personal_data_refused`, one that stays without a reason 422 `personal_data_reason`, a reason
+   * that holds personal data itself 422 `personal_data_found`; 409 `conflict` for a file with nothing to decide.
+   */
+  'specs.knowledge.personalData.decide': defineRoute({
+    id: 'specs.knowledge.personalData.decide',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data',
+    params: FileParams,
+    body: KnowledgePersonalDataDecision,
+    response: z.strictObject({ file: KnowledgeFile.nullable() }),
+    status: 202,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.knowledge.update': defineRoute({
     id: 'specs.knowledge.update',
     method: 'PATCH',
@@ -980,7 +1151,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'PATCH',
     path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
     params: SourceParams,
-    body: KnowledgeSourceBody,
+    body: KnowledgeSourceUpdateBody,
     response: KnowledgeSourceResult,
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
@@ -1009,6 +1180,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     scope: 'org',
     // KNOWLEDGE_SEEN_MAX_IDS ids of KNOWLEDGE_EXTERNAL_ID_MAX_CHARS ASCII characters
     maxBodyBytes: 6 * 1024 * 1024,
+  }),
+  'specs.knowledge.sources.sync': defineRoute({
+    id: 'specs.knowledge.sources.sync',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync',
+    params: SourceParams,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
   }),
   'specs.knowledge.sources.deleteFile': defineRoute({
     id: 'specs.knowledge.sources.deleteFile',

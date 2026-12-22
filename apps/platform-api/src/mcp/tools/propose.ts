@@ -80,7 +80,7 @@ import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
-import { designLinksOffBranch, offBranchLinksNote } from '../../specs/design-docs/proposal-links.ts'
+import { designLinkProblems, designLinksNote, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
@@ -249,12 +249,17 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   )
   // the epic BRN (#615): links off the default branch, told at once (outside the transaction: it may ask GitHub)
   const name = input.name ?? docNameOf(input.title)
-  if (input.type !== 'system_design' || !name) return proposed
-  const off = await designLinksOffBranch(
+  if (input.type !== 'system_design' || !name) {
+    // RPO-1: links into a repository the project does not connect, in any document but a knowledge note
+    const note = input.type === 'note' ? '' : unconnectedNote(await deps.app.db.withOrg(place.org.id, (tx) => unconnectedNamesIn(tx, place.projectId, input.markdown), { name: 'mcp.propose_document.repositories' }))
+    return note ? { ...proposed, text: proposed.text + note } : proposed
+  }
+  const problems = await designLinkProblems(
     { ...coverageEnv(deps.app), access: { db: deps.app.db, git: deps.app.git } },
     { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown },
   )
-  return off && off.paths.length > 0 ? { ...proposed, text: proposed.text + offBranchLinksNote(off.fullName, off.paths) } : proposed
+  const note = problems ? designLinksNote(problems) : ''
+  return note ? { ...proposed, text: proposed.text + note } : proposed
 
   /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. */
   async function proposalSources(tx: OrgTx, made: NewDocumentProposal): Promise<{ sources?: ProposalSource[]; sourceCount?: number }> {

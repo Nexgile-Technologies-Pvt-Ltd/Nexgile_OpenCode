@@ -83,3 +83,65 @@ export function rangeKey(range: CellRange): string {
 export function rangeContains(range: CellRange, at: CellAddress): boolean {
   return at.row >= range.start.row && at.row <= range.end.row && at.col >= range.start.col && at.col <= range.end.col
 }
+
+// ── References in a formula ──────────────────────────────────────────────────
+
+/** A corner of a reference, 0-based; `row` is null in `A:A`, `col` in `1:1`. */
+export interface ReferenceCorner {
+  row: number | null
+  col: number | null
+  /** Written with a `$`: it stays when the formula is copied. */
+  rowFixed: boolean
+  colFixed: boolean
+}
+export interface FormulaReference {
+  /** What stands before the `!`, as written (`Rates`, `'My data'`, `[1]Rates`); empty for the formula's own sheet. */
+  sheet: string
+  from: ReferenceCorner
+  /** The other corner of a range. */
+  to: ReferenceCorner | null
+}
+
+/** Excel's own size: A..XFD and 1,048,576 rows. */
+const EXCEL_MAX_COLS = 16_384
+const EXCEL_MAX_ROWS = 1_048_576
+
+const NAME = String.raw`[\p{L}_\\][\p{L}\p{N}_.\\]*`
+const AREA = [String.raw`\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6})?`, String.raw`\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}`, String.raw`\$?[1-9]\d{0,6}:\$?[1-9]\d{0,6}`].join('|')
+/** A text, a reference, a sheet's or a column's name, another name or function, a number, or one other character. */
+const PIECE = new RegExp(
+  [
+    `"(?:[^"]|"")*"?`,
+    String.raw`(?:(?<sheet>'(?:[^']|'')*'|(?:\[\d+\])?${NAME}(?::${NAME})?)!)?(?<area>${AREA})(?![\p{L}\p{N}_.(\[!])`,
+    `'(?:[^']|'')*'?`,
+    String.raw`\[(?:[^[\]]|\[[^[\]]*\])*\]`,
+    NAME,
+    String.raw`\d[\d.]*`,
+    String.raw`[^]`,
+  ].join('|'),
+  'gu',
+)
+
+function cornerOf(text: string): ReferenceCorner {
+  const [, colFixed, letters, rowFixed, digits] = /^(\$?)([A-Za-z]*)(\$?)(\d*)$/.exec(text)!
+  // the `$` of `$1` is the row's
+  const onlyRow = letters === ''
+  return { row: digits ? Number(digits) - 1 : null, col: onlyRow ? null : columnIndex(letters!), rowFixed: (onlyRow ? colFixed : rowFixed) === '$', colFixed: !onlyRow && colFixed === '$' }
+}
+const isOnSheet = ({ row, col }: ReferenceCorner) => (row ?? 0) < EXCEL_MAX_ROWS && (col ?? 0) < EXCEL_MAX_COLS
+
+/** A formula as its references and the text between them. Names such as `LOG10` and texts in quotes hold none. */
+export function formulaPieces(formula: string): Array<string | FormulaReference> {
+  const pieces: Array<string | FormulaReference> = []
+  for (const m of formula.matchAll(PIECE)) {
+    const { sheet, area } = m.groups!
+    const [from, to] = area ? area.split(':').map(cornerOf) : []
+    if (from && isOnSheet(from) && (!to || isOnSheet(to))) pieces.push({ sheet: sheet ?? '', from, to: to ?? null })
+    else if (typeof pieces.at(-1) === 'string') pieces[pieces.length - 1] += m[0]
+    else pieces.push(m[0])
+  }
+  return pieces
+}
+
+/** Writes a reference with its corners as `corner` writes them. */
+export const referenceText = ({ sheet, from, to }: FormulaReference, corner: (c: ReferenceCorner) => string): string => `${sheet && `${sheet}!`}${corner(from)}${to ? `:${corner(to)}` : ''}`

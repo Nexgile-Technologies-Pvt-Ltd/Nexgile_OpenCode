@@ -103,6 +103,24 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
+    for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12#case')
+      for (const themeKey of ['THM-0', 'thm-1', 'THM-1/../x', 'FB-1', 12, undefined]) expect(link(type, { ...payload, themeKey })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test("DSI-2: an exception asked for opens the organisation's Standards page, where the rule's owner decides; a decided or ending one the project's Standards settings", () => {
+    const exception = { projectId: 'p', projectKey: 'NEX', exceptionId: '01a2273d-97a2-7000-9e62-918f72541cb0', ruleNumber: '3', until: '2027-03-31' }
+    expect(link('specs.standards.exception_requested', exception)).toBe('/o/acme-dev/specs/standards')
+    for (const type of ['specs.standards.exception_decided', 'specs.standards.exception_ending']) {
+      expect(link(type, exception)).toBe('/o/acme-dev/specs/NEX/settings/standards')
+      expect(link(type, { ...exception, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
     const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
     expect(link('specs.test_bug.assigned', bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')

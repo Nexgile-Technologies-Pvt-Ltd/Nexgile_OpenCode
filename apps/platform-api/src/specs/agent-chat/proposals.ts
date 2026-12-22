@@ -372,12 +372,15 @@ async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeAct
   }
 }
 
-/** A `document` proposal's knowledge note: its own transactions (PLT-17's server upload). 409 `name_taken` for a name in use. */
+/**
+ * A `document` proposal's knowledge note: its own transactions (PLT-17's server upload). 409 `name_taken` for a name in
+ * use. DSI-6: personal data the organisation's policy asks about or masks is hidden in it; what it refuses is 422.
+ */
 export async function createProposedNote(s: ProposalServices, db: Parameters<typeof createNote>[0], person: SpecsChangeActor, orgId: string, projectId: string, proposal: DocumentProposal): Promise<NonNullable<AgentChatApplied['created']>> {
   if (!s.knowledge) throw new ApiError('unavailable', 'Knowledge files are not available here.')
   const name = proposal.name ?? proposal.title
   const documents = s.knowledge.documentsEnabled?.({ orgId, userId: person.userId }) ?? false
-  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown, documents }, { onlyNew: true })
+  const file = await createNote(db, s.knowledge.context, s.knowledge.objects, { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }, { orgId, projectId, name, markdown: proposal.markdown, documents, personalData: { hide: true } }, { onlyNew: true })
   return { type: 'note', id: file.id, specId: null, specSlug: null, name: file.name }
 }
 

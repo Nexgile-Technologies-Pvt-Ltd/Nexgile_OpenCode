@@ -53,6 +53,61 @@ describe('steering #[[file:]] and #[[folder:]] references (KR-101)', () => {
     expect(references.map(r => r.found)).toEqual([false, false]);
   });
 
+  it('shows a link into another repository as text with its name, never as a missing file (RPO-1)', () => {
+    const root = project();
+    write(root, 'src/orders.ts', 'export const web = 1');
+    const text = 'API: #[[file:acme/api//src/orders.ts#L10-L20]], #[[folder: acme/mobile/app//lib ]], here: #[[file:src/orders.ts]].';
+    const { content, references, referencedChars } = expandSteeringReferences(text, { projectRoot: root });
+    expect(content).toBe('API: [file in the repository acme/api: src/orders.ts#L10-L20], [folder in the repository acme/mobile/app: lib], here: <referenced_file path="src/orders.ts">\nexport const web = 1\n</referenced_file>.');
+    expect(content).not.toContain('not found');
+    // this checkout's file of the same path is not read in its place
+    expect(referencedChars).toBe('export const web = 1'.length);
+    expect(references).toEqual([
+      { kind: 'file', target: 'acme/api//src/orders.ts#L10-L20', path: 'src/orders.ts', found: false, repository: 'acme/api' },
+      { kind: 'folder', target: 'acme/mobile/app//lib', path: 'lib', found: false, repository: 'acme/mobile/app' },
+      { kind: 'file', target: 'src/orders.ts', path: join(root, 'src/orders.ts'), found: true },
+    ]);
+    expect(findSteeringReferences(text, root)).toEqual(references);
+  });
+
+  it('two slashes that name no repository stay a path; checkouts below the root by their names are read (RPO-1)', () => {
+    const root = project();
+    write(root, 'src/a.ts', 'A');
+    write(root, 'acme/api/src/orders.ts', 'export const api = 1');
+    write(root, 'acme/api/src/secret.ts', 'secret');
+    expect(expandSteeringReferences('#[[file:src//a.ts]] #[[file:src//none.ts]] #[[file:./acme//none.ts]]', { projectRoot: root }).content).toBe(
+      '<referenced_file path="src/a.ts">\nA\n</referenced_file> [file not found: src//none.ts] [file not found: ./acme//none.ts]',
+    );
+    const below = expandSteeringReferences('#[[file:acme/api//src/orders.ts#L1]] #[[file:acme/api//src/secret.ts]] #[[folder:acme/api//src/orders.ts]]', { projectRoot: root, isIgnored: rel => rel.endsWith('secret.ts') });
+    expect(below.content).toBe(
+      '<referenced_file path="acme/api/src/orders.ts">\nexport const api = 1\n</referenced_file> [file excluded by the agent ignore files: acme/api//src/secret.ts] [folder in the repository acme/api: src/orders.ts]',
+    );
+    expect(below.references.map(r => [r.found, r.ignored ?? false, r.repository ?? null])).toEqual([
+      [true, false, null],
+      [true, true, null],
+      [false, false, 'acme/api'],
+    ]);
+  });
+
+  it('reads a link that names the repository this checkout is of, by its Git remotes (RPO-1)', () => {
+    const root = project();
+    write(root, 'src/orders.ts', 'export const web = 1');
+    const read = '<referenced_file path="src/orders.ts">\nexport const web = 1\n</referenced_file>';
+    const expand = (text: string) => expandSteeringReferences(text, { projectRoot: root }).content;
+    const link = '#[[file:Acme/Web//src/orders.ts]]';
+    // no Git folder: only the text says where it is
+    expect(expand(link)).toBe('[file in the repository Acme/Web: src/orders.ts]');
+    for (const url of ['https://github.com/acme/web.git', 'https://github.com/acme/web', 'git@github.com:Acme/Web.git', 'ssh://git@gitlab.example.com:2222/acme/web/']) {
+      write(root, '.git/config', `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+      expect([url, expand(link)]).toEqual([url, read]);
+      // another repository whose name ends alike, and a file that is not here
+      expect(expand('#[[file:other-acme/web//src/orders.ts]] #[[file:acme/web//src/gone.ts]]')).toBe('[file in the repository other-acme/web: src/orders.ts] [file in the repository acme/web: src/gone.ts]');
+    }
+    // a submodule's address is not this checkout's
+    write(root, '.git/config', '[remote "origin"]\n\turl = https://github.com/acme/app.git\n[submodule "web"]\n\turl = https://github.com/acme/web.git\n');
+    expect(expand(link)).toBe('[file in the repository Acme/Web: src/orders.ts]');
+  });
+
   it('applies size limits and an ignore filter', () => {
     const root = project();
     write(root, 'big.txt', 'x'.repeat(100));

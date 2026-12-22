@@ -18,7 +18,8 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
 
 - `shop-demo/` is `acme-dev/shop-demo` (in no installation: a test's own install copies it, as
   `fakeGithub.installApp(org, { repositories: ['shop-demo'] })` does): a small shop in three areas
-  (`src/catalog/`, `src/checkout/`, `src/accounts/`) whose checkout refuses guests, for Reverse
+  (`src/catalog/`, `src/checkout/`, `src/accounts/`) whose checkout refuses guests and whose code calls two
+  made-up outside systems (Cardway for payments, Postlane for mail, at `.test` addresses), for Reverse
   engineering's second fixture project (BRN-1.2, `brownfield-shop`), its browser test and its nightly
   real-model run (BRN-1.3).
 

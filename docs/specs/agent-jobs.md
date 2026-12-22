@@ -207,6 +207,12 @@ the kind `drift_check` compares the pull request's changes with the items and th
 suggestions labelled **Drift check on #<n>**. Nobody starts it from the editor; it counts toward the same daily cost
 and job limits, and is attributed to the project's responsible person. See [Drift checks](drift-checks.md).
 
+## Checks against the company's standards
+
+An organisation can have every design checked against its numbered rules ([standards.md](standards.md)). Each check is an
+agent job of the kind `standards_check`: it counts in the limits above and has a limit a day of its own. It changes
+nothing in the design, so it never keeps you from starting another job on it.
+
 ## Feature updates when a spec is finished
 
 A spec names the features it changes (the **Features** of the spec, DOC-1). When the spec is **finished** (every phase

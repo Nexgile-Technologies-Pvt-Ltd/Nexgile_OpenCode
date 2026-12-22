@@ -37,6 +37,7 @@ import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
 import { labelIds } from '../specs/work-items/service.ts'
 import { mayOnFeedback } from './authz.ts'
+import { markCaseShipped } from './cases.ts'
 import {
   deleteQuote,
   duplicateLoop,
@@ -357,6 +358,7 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   if (fields.length === 0) return row
   if (labels) await setThemeLabels(tx, row.id, labels)
   const next = await writeTheme(tx, row.id, { title, description, status, type, priority, featureId, assigneeId, brief }, new Date(env.now()))
+  if (status !== row.status) await markCaseShipped(tx, row.id, status, new Date(env.now()))
   await env.audit.record(
     {
       action: 'feedback.theme_updated',

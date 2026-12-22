@@ -40,6 +40,7 @@ import {
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { enforceText } from '../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../specs/activity.ts'
@@ -482,7 +483,7 @@ async function recordBulk(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId
  * `secret_in_comment`), at most 10 mentions (422 `too_many_mentions`), 30 a minute per person (429). The trimmed body
  * and the people it mentions.
  */
-export async function checkTestComment(env: TestsEnv, actor: TestsActor, input: { body: string }, target: { kind: 'case' | 'bug'; id: string }): Promise<{ body: string; mentions: string[] }> {
+export async function checkTestComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, input: { body: string }, target: { kind: 'case' | 'bug'; id: string }): Promise<{ body: string; mentions: string[] }> {
   const body = input.body.trim()
   const found = findSecretsInContent(body)
   if (found.length > 0) {
@@ -499,7 +500,8 @@ export async function checkTestComment(env: TestsEnv, actor: TestsActor, input: 
       throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
     }
   }
-  return { body, mentions }
+  // DSI-6: what the organisation's policy refuses is refused, what it masks is hidden
+  return { body: await enforceText(tx, body, TEST_LIMITS.commentChars), mentions }
 }
 
 /** The people a comment mentions must be able to read the project's tests (422 `mention_not_member`). */
@@ -510,7 +512,7 @@ export async function checkTestMentions(tx: OrgTx, projectId: string, mentions: 
 }
 
 export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, caseId: string, input: { body: string }): Promise<CommentRow> {
-  const { body, mentions } = await checkTestComment(env, actor, input, { kind: 'case', id: caseId })
+  const { body, mentions } = await checkTestComment(tx, env, actor, input, { kind: 'case', id: caseId })
   const row = await readCase(tx, caseId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   await checkTestMentions(tx, row.projectId, mentions)

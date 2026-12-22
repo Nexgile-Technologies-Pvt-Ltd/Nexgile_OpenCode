@@ -1,13 +1,81 @@
 # Personal data in uploaded files
 
-What the personal data finder looks for, how often it is right, and what it cannot do. The finder is
-`packages/shared/src/personal-data/` (DSI-6). It runs on our own servers and in the browser: no text goes to another
-service or to a model.
+What happens when personal data is found in something people store, what the finder looks for, how often it is right,
+and what it cannot do. The finder is `packages/shared/src/personal-data/`, the service
+`apps/platform-api/src/knowledge/personal-data/` (DSI-6). The finder runs on our own servers and in the browser: no text
+goes to another service or to a model for it.
 
 **It does not find everything.** It finds values with a clear shape and columns with a clear heading. A name or a
 street address in a sentence is not looked for at all
 ([ADR 0020](../adr/0020-personal-data-names.md) has the measurements behind this). A file without a finding can still
 hold personal data: whoever adds it stays responsible for what is in it.
+
+## What happens with it
+
+For each kind of personal data, the organisation has one of four rules. Every member reads them under **Settings,
+Knowledge, Personal data**; Owners and Admins change them. A new organisation asks about every kind.
+
+| Rule | A file | A note | A comment, or a question to the agent |
+| --- | --- | --- | --- |
+| **Ask the person** | It waits, and nobody can open or find it, until a person decides ([below](#deciding-about-a-file)). | It is not saved until the person hides the values or gives a reason why they stay. | A line under the text says what it holds, with **Hide personal data**. It can be sent as it is. |
+| **Always hide** | The values are hidden, and only that file is stored. | The same. | The values are hidden when it is sent. |
+| **Refuse** | It is not stored. The list says which kind it was. | It is not saved. | It is not sent. |
+| **Don't look for them** | Nothing happens. | Nothing happens. | Nothing happens. |
+
+**Refuse** holds for everyone: no choice on the page, no reason, no API token and no agent gets past it. The strictest
+rule among the kinds in a text or file decides.
+
+Where nobody is there to ask:
+
+- **A file or note that comes with an API token** ([knowledge-sources.md](knowledge-sources.md)): what a person would be
+  asked about is refused.
+- **A coding agent** that writes a note gets the answer `personal_data_found` with the kinds, and nothing is saved
+  ([mcp.md](mcp.md#answers-and-errors)).
+- **A note the agent proposed in a chat**: the values are hidden when a person creates it.
+- **A file attached to a chat** is used as it is with a note that it holds personal data, which the model is told too.
+  Under **Always hide** the model gets it with the values hidden, and under **Refuse** it is refused.
+- **What is typed into a note in the editor** is looked at a few seconds later. The note then says so in the list and
+  waits for a decision like a file stored before; under **Refuse** it leaves the search until the values are taken out.
+
+A change of the rules counts from then on. A file that waits follows the rules of the moment of the decision.
+
+## Deciding about a file
+
+A file with personal data shows **Waiting for a decision** in the list, with what was found. The people who may change
+the place's files (a project's Editors, Admins and Owners; the organisation's Owners and Admins for its own files) press
+**Decide…**. Everyone else reads only that personal data was found. The dialog names each kind with its number, the
+columns or lines it stands in, and up to five examples that are partly covered (`a•••@m•••.net`). For each kind:
+
+- **Hide the values** puts a mark such as `[name hidden]` in place of each one. The formats, the formulas and the other
+  columns of the file stay as they are.
+- **Leave this column out** empties the column instead. Its heading stays.
+- **Keep them** stores the values. It needs a reason, which goes into the audit log with the person's name. The reason
+  may hold no personal data itself.
+
+**Hide and store** makes a new file without the values. It takes the place of the uploaded one, which is deleted from the
+storage at once. **Don't store it** deletes the upload; an earlier version of the file is then the current one again.
+Without a decision a file is deleted after 7 days.
+
+Values can be hidden in Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text and HTML files,
+also in their comments, headers, links, speaker notes and hidden sheets, and in Office files inside them. They cannot be
+hidden in a PDF, in a Visio or draw.io drawing, in a file with an old embedded object, or in a note written in the
+editor: take them out of the original and upload it again, or edit the note.
+
+**Files stored before this check** are read once by a job. One with personal data stays as it is, and its row says that
+nobody has decided about it yet. Hiding values there also deletes its earlier versions that nobody kept on purpose, and
+hides the values in the quotes that requirements took from it. An earlier version can be deleted alone from the list of
+versions.
+
+The audit log records what was found, each decision and each file deleted after 7 days, with kinds and numbers and never
+a value ([audit-log.md](../cloud/audit-log.md)).
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Values can't be hidden in this kind of file | A PDF, a drawing, or an Office file with an object that cannot be read. | Take the values out of the original and upload it again, or keep them with a reason. |
+| Some values were still there after hiding, so nothing was stored | The new file is checked before it is stored, and a value was found in it. | The same. |
+| Refused: … which your organisation's rules don't allow | The rule for this kind is **Refuse**. | Take the values out and upload the file again. |
+| Someone else decided about this file already | Two people had the dialog open. | Close it; the list shows the file as it is now. |
+| The check is turned off for now (in the settings) | An operator turned it off (`specs.personal_data`). Files added meanwhile are looked at when it is back on. | Nothing. |
 
 ## What it looks for
 

@@ -27,7 +27,8 @@
  * uploaded as (`convert_error` otherwise), and its width and height are kept. The text goes through the secret check
  * (`findSecretsInContent`): a finding refuses the attachment (`secret_in_attachment`, with the rule and the line, never
  * the value). Then in one transaction the attachment is `ready` (with its text and its reading report, DRD-1),
- * `refused` or `failed` (`timeout`, `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
+ * (DSI-6: once the organisation's policy on personal data was asked, `judgeAttachment`: `refused` with
+ * `personal_data_in_attachment`, or ready with the note `personal_data` or `personal_data_hidden`), `refused` or `failed` (`timeout`, `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
  * attempt (PLT-02 retries; the last one is `convert_error`). Safe to run twice.
  *
  * Send (service.ts): a question takes ready attachments of its own chat that no question took yet (404
@@ -50,6 +51,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { findPersonalData, maskPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import {
   AGENT_CHAT_ATTACHMENT_TYPES,
   AGENT_CHAT_LIMITS,
@@ -57,6 +59,7 @@ import {
   type AgentChatAttachmentStatus,
   type AgentChatMessageAttachment,
   type KnowledgeReadingNote,
+  type PersonalDataRule,
   type SPECS_AGENT_CHAT_ROUTES,
 } from '@nexgile/platform-client'
 import { isKnowledgeImageType } from '@nexgile/platform-client/schemas/specs-knowledge'
@@ -68,6 +71,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { ExtractError, ExtractUnavailable, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { checkImage } from '../../knowledge/ingest.ts'
+import { lookedFor, personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -365,7 +369,7 @@ async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise
 export type ExtractOutcome = 'ready' | 'refused' | 'failed' | 'skipped'
 
 type Verdict =
-  | { kind: 'ready'; text: string | null; width: number | null; height: number | null; report: KnowledgeReadingNote[] }
+  | { kind: 'ready'; text: string | null; width: number | null; height: number | null; report: KnowledgeReadingNote[]; personalData?: PersonalDataFinding[]; dropFile?: boolean }
   | { kind: 'refused'; reason: string; rule?: string; line?: number }
   | { kind: 'failed'; reason: ExtractFailure }
 
@@ -407,7 +411,28 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
     const line = first.line ?? 0
     return { kind: 'refused', reason: `secret_in_attachment:${first.rule}:${line}`.slice(0, 200), rule: first.rule, line }
   }
-  return { kind: 'ready', text: markdown, width: null, height: null, report: read.report }
+  return { kind: 'ready', text: markdown, width: null, height: null, report: read.report, ...(read.personalData ? { personalData: read.personalData } : {}) }
+}
+
+/**
+ * DSI-6: the organisation's policy on the personal data of an attachment. A kind it refuses refuses the file; what it
+ * masks is hidden in the text the agent reads, and the file itself is not kept; what it asks about is named on the
+ * question's chip, where the person can still take the file off.
+ */
+async function judgeAttachment(tx: OrgTx, read: Verdict): Promise<Verdict> {
+  if (read.kind !== 'ready' || read.text === null || !personalDataOn(tx.orgId)) return read
+  const policy = await personalDataPolicy(tx)
+  const found = lookedFor(policy, read.personalData ?? findPersonalData(read.text))
+  const of = (rule: PersonalDataRule) => found.filter((f) => policy[f.kind] === rule)
+  if (of('refuse').length > 0) return { kind: 'refused', reason: 'personal_data_in_attachment' }
+  const note = (code: 'personal_data' | 'personal_data_hidden', kinds: PersonalDataFinding[]): KnowledgeReadingNote[] =>
+    kinds.length > 0 ? [{ code, count: kinds.reduce((n, f) => n + f.count, 0), places: kinds.map((f) => f.kind) }] : []
+  const mask = of('mask')
+  return {
+    ...read,
+    ...(mask.length > 0 ? { text: maskPersonalData(read.text, { kinds: mask.map((f) => f.kind) }).text, dropFile: true } : {}),
+    report: [...read.report, ...note('personal_data', of('ask')), ...note('personal_data_hidden', mask)],
+  }
 }
 
 /** `agent_chat.attachments.extract` for one attachment (file comment). */
@@ -434,11 +459,13 @@ export function createExtractHandler(env: () => ChatAttachmentJobsEnv) {
       async (tx): Promise<ExtractOutcome> => {
         const cur = await readChatAttachment(tx, attachmentId, { forUpdate: true })
         if (!cur || cur.status !== 'processing') return 'skipped'
+        verdict = await judgeAttachment(tx, verdict)
         if (verdict.kind === 'ready') {
           await tx.named('specs.agent_chat.attachments.ready')`
             update spec_agent_chat_attachments set status = 'ready', text = ${verdict.text}, width = ${verdict.width}, height = ${verdict.height},
               reading_report = (${{ notes: verdict.report }}::jsonb) -> 'notes', ready_at = now()
             where id = ${attachmentId} and org_id = ${orgId}`
+          if (verdict.dropFile && cur.objectId) await e.objects.delete(tx, orgId, cur.objectId)
           return 'ready'
         }
         await tx.named('specs.agent_chat.attachments.unusable')`

@@ -107,6 +107,7 @@ installation tokens).
 | `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
 | `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
 | `GET /internal/v1/runner/library-skills/:name/versions/:version/bundle` | session | 200 per hour | none (reads only): the tar of a version that list may hold, streamed, never a signed address (SAG-03) |
+| `POST /internal/v1/runner/code-index` | session | 60 per minute | none: which of a repository's files are generated, binary or too large, for the code coverage (CIX-5, [code-index.md](code-index.md#which-files-are-the-repositorys-own-code)) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,

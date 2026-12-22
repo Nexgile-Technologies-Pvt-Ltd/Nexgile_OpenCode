@@ -64,7 +64,25 @@
   },
   "deletion_requests": {
     "optional": true
+  },  "design_standard_checks": {
+    "optional": true
   },
+  "design_standard_exceptions": {
+    "optional": true
+  },
+  "design_standard_results": {
+    "optional": true
+  },
+  "design_standard_rules": {
+    "optional": true
+  },
+  "design_standard_settings": {
+    "optional": true
+  },
+  "design_standards": {
+    "optional": true
+  },
+
   "drift_checks": {
     "optional": true
   },
@@ -94,6 +112,9 @@
   "feedback_forms": {
     "optional": true
   },
+  "feature_rules": {
+    "optional": true
+  },
   "feedback_items": {
     "optional": true
   },
@@ -101,6 +122,12 @@
     "optional": true
   },
   "feedback_quotes": {
+    "optional": true
+  },
+  "feedback_theme_cases": {
+    "optional": true
+  },
+  "feedback_theme_decisions": {
     "optional": true
   },
   "feedback_theme_labels": {
@@ -150,6 +177,12 @@
     "optional": true
   },
   "knowledge_sources": {
+    "optional": true
+  },
+  "knowledge_sync_items": {
+    "optional": true
+  },
+  "knowledge_sync_runs": {
     "optional": true
   },
   "knowledge_versions": {
@@ -422,6 +455,9 @@
     "optional": true
   },
   "spec_suggestions": {
+    "optional": true
+  },
+  "spec_rule_changes": {
     "optional": true
   },
   "spec_sync_states": {

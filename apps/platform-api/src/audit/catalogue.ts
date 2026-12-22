@@ -63,6 +63,9 @@ import {
   ORG_ROLES,
   RELEASE_KINDS,
   RELEASE_STATES,
+  PERSONAL_DATA_KINDS,
+  PERSONAL_DATA_REASON_MAX_CHARS,
+  PERSONAL_DATA_RULES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
@@ -78,6 +81,11 @@ import {
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
   THEME_STATUSES,
+  EMPTY_THEME_CASE,
+  THEME_CASE_OPEN_STATES,
+  THEME_CASE_OUTCOMES,
+  THEME_CASE_RESULTS,
+  THEME_CASE_STATES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   REQUIREMENT_SOURCE_KINDS,
@@ -117,6 +125,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** DSI-6: kinds of personal data and how many of each. */
+const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
 const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
@@ -520,6 +530,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ enabled: z.boolean() }),
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
+  },
+  'org.personal_data_policy_changed': {
+    targetType: ORG,
+    details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
+    description: 'What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6).',
+    sample: { changes: [{ kind: 'iban', from: 'ask', to: 'refuse' }] },
   },
   'org.deleted': {
     targetType: ORG,
@@ -1191,6 +1207,12 @@ export const AUDIT_ACTIONS = {
     description: 'A repository was disconnected from a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  'specs.repository.code_rules_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, choice: z.enum(['count', 'leave_out', 'rules']) }),
+    description: "A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', choice: 'leave_out' },
+  },
   'specs.spec.created': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
@@ -1208,6 +1230,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, added: Count, removed: Count, features: Count }),
     description: 'The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, features: 2 },
+  },
+  'specs.rule_change.created': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A person said what a criterion of a spec does to a rule of a feature document (IMP-3): change, replace or remove it. Never the rule's words or the reason.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
+  'specs.rule_change.proposed': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: 'The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'remove' },
+  },
+  'specs.rule_change.updated': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, fields: z.array(z.enum(['action', 'reason', 'status'])).min(1).max(3) }),
+    description: "What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', fields: ['status'] },
+  },
+  'specs.rule_change.deleted': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
   },
   'specs.spec.deleted': {
     targetType: 'spec',
@@ -1904,6 +1950,60 @@ export const AUDIT_ACTIONS = {
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
   },
   // IMP-10: security findings named people see: who reported, saw and changed which one, by its id; never its words.
+  'specs.standards.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ enabled: z.boolean(), dailyCostUsd: z.number(), kinds: z.number().int() }),
+    description: "An Owner or Admin changed how the organisation checks its designs against its standards: on or off, what a day's checks may cost, and how many kinds of project it names.",
+    sample: { enabled: true, dailyCostUsd: 5, kinds: 2 },
+  },
+  'specs.standards.file_added': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid, ownerId: Uuid }),
+    description: 'An Owner or Admin made a knowledge file of the organisation one of its standards (its numbered rules are what designs are checked against), and said who owns its rules.',
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11', ownerId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.standards.file_removed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid }),
+    description: 'An Owner or Admin took a file off the standards: its rules, their results and their exceptions are gone; the file itself stays.',
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11' },
+  },
+  'specs.standards.owner_changed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid, ownerId: Uuid }),
+    description: "An Owner or Admin gave a standards file's rules another owner, who decides about their exceptions.",
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11', ownerId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.standards.rule_changed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, ruleId: Uuid, level: z.enum(['must', 'should']).optional(), kinds: z.number().int().optional(), ownerId: Uuid.nullable().optional() }),
+    description: "An Owner or Admin changed one rule: must or should, how many kinds of project it is for (0: every project), or its owner (null: the file's). A rule's words change with its file only.",
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', level: 'should' },
+  },
+  'specs.standards.project_kinds_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, kinds: z.number().int() }),
+    description: "An Admin or Owner of a project changed which of the organisation's kinds of project it is (how many now), and so which standards its designs are checked against.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', kinds: 1 },
+  },
+  'specs.standards.exception_requested': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, documentId: Uuid.optional(), until: z.string().max(10) }),
+    description: 'Someone asked for an exception from a rule of the standards, for one design (documentId) or the whole project, until a day.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', until: '2027-03-31' },
+  },
+  'specs.standards.exception_decided': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, decision: z.enum(['approved', 'rejected']), until: z.string().max(10) }),
+    description: "The rule's owner approved or rejected an exception (for a rule without an owner in the organisation, an Owner or Admin of it).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', decision: 'approved', until: '2027-03-31' },
+  },
+  'specs.standards.exception_ended': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, was: z.enum(['requested', 'approved']) }),
+    description: 'Someone took a request for an exception back, or ended an approved one before its last day. (One whose last day passes ends by itself, without a row.)',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', was: 'approved' },
+  },
   'specs.security_contacts.changed': {
     targetType: 'spec_project',
     details: z.strictObject({ projectId: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100) }),
@@ -2326,6 +2426,36 @@ export const AUDIT_ACTIONS = {
     description: "A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
+  'feedback.case_saved': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['state', ...Object.keys(EMPTY_THEME_CASE)])).max(10), state: z.enum(THEME_CASE_OPEN_STATES) }),
+    description: "A feedback theme's business case was started or changed (SCP-8): the names of the fields that changed and how far the case is, never a text or an amount.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['problem', 'cost'], state: 'working' },
+  },
+  'feedback.case_removed': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: "A feedback theme's business case was removed (SCP-8; only one that nobody decided about).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.case_decided': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, decision: z.enum([...THEME_CASE_OUTCOMES, 'reopened']), from: z.enum(THEME_CASE_STATES) }),
+    description: "A decision about a feedback theme's business case (SCP-8): yes, no, later or reopened, and the state before it. Never the reason, which stays in the case's history.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, decision: 'yes', from: 'to_decide' },
+  },
+  'feedback.case_returned': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: "The date of a decision Later came, so the feedback theme's business case waits for a decision again (SCP-8; by the system).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.case_result': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, result: z.enum(THEME_CASE_RESULTS) }),
+    description: 'Someone said whether the promised value of a business case came true, after its theme shipped (SCP-8): yes, partly or no, never the note.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, result: 'partly' },
+  },
   'feedback.theme_merged': {
     targetType: 'feedback_theme',
     details: z.strictObject({ project_id: Uuid, number: Count, into_id: Uuid, into_number: Count, items: Count, quotes: Count }),
@@ -2585,6 +2715,35 @@ export const AUDIT_ACTIONS = {
     description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
   },
+  // DSI-6: personal data in knowledge files: kinds and counts, never a value.
+  'specs.knowledge.personal_data_found': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, state: z.enum(['held', 'listed', 'refused']), found: PersonalDataCounts }),
+    description:
+      'Personal data was found in a version, by kind and count: the file waits for a decision and nobody reads it (`held`), it was stored before and is listed for a decision (`listed`), or the policy refused it and its bytes are deleted (`refused`).',
+    sample: { version: 1, state: 'held', found: [{ kind: 'email', count: 2998 }] },
+  },
+  'specs.knowledge.personal_data_decided': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({
+      version: Count,
+      found: PersonalDataCounts,
+      decision: z.enum(['discard', 'hide', 'keep']),
+      hidden: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      kept: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      columns_left_out: Count,
+      reason: z.string().max(PERSONAL_DATA_REASON_MAX_CHARS).nullable(),
+    }),
+    description:
+      'A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused.',
+    sample: { version: 1, found: [{ kind: 'email', count: 2998 }], decision: 'keep', hidden: [], kept: ['email'], columns_left_out: 0, reason: 'Made-up addresses of our test system' },
+  },
+  'specs.knowledge.personal_data_expired': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, days: Count }),
+    description: 'A version that waited for a decision about its personal data was deleted, because nobody decided in time.',
+    sample: { version: 1, days: 7 },
+  },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
@@ -2652,6 +2811,26 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
+  // SRC-5: the sync of a connected source.
+  'specs.knowledge.source_sync_asked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-5: a person started a sync of a connected source (Sync now).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_sync_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), every_minutes: Count }),
+    description: 'SRC-5: how often a connected source is synced was changed, to every `every_minutes`.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', every_minutes: 60 },
+  },
+  'specs.knowledge.source_synced': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, run: z.enum(['full', 'changes']), added: Count, changed: Count, updated: Count, withdrawn: Count, left_out: Count, failed: Count }),
+    description:
+      'SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', run: 'changes', added: 3, changed: 1, updated: 0, withdrawn: 2, left_out: 0, failed: 0 },
   },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',

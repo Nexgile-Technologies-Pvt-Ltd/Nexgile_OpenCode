@@ -6,9 +6,13 @@
  *
  * - `POST /v1/extract` with `Authorization: Bearer <KNOWLEDGE_EXTRACT_TOKEN>` (compared with
  *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200
- *   `{ markdown, report, converterVersion }` (the reading report and the converter's version, DRD-1), 422
- *   `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
+ *   `{ markdown, report, converterVersion, pictures }` (the reading report and the converter's version, DRD-1; the
+ *   pictures nobody read, DRD-8), 422 `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
  *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
+ *   Both answers carry `personalData`, the kinds and counts that were found (DSI-6), when the file could be looked at.
+ * - `POST /v1/personal-data/hide` with what to hide in `x-nexgile-hide`: 200 with the file without those values, 422
+ *   `{ reason }` (`cannot_hide` for a type whose values cannot be hidden); `POST /v1/personal-data/examples`: 200 with
+ *   a few values of each kind, partly covered. The other answers are those of `/v1/extract`.
  * - `GET /healthz`: 200.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
@@ -18,8 +22,9 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+import { isPersonalDataKind } from '@nexgile/shared/personal-data'
 import { KNOWLEDGE_ENV } from './config.ts'
-import { ExtractError, processExtractor, type ExtractAnswer, type KnowledgeExtractor } from './extractor.ts'
+import { CannotHide, ExtractError, HIDE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType } from './limits.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
@@ -51,13 +56,28 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples'])
+
+/** The request to hide as its header has it, or null. */
+function hideRequestOf(header: string | null): HideRequest | null {
+  try {
+    const value = JSON.parse(header ?? '') as { hide?: unknown; leaveOut?: unknown }
+    if (Array.isArray(value.hide) && value.hide.every(isPersonalDataKind) && Array.isArray(value.leaveOut) && value.leaveOut.every((c) => typeof c === 'string')) {
+      return { hide: value.hide, leaveOut: value.leaveOut as string[] }
+    }
+  } catch {
+    // answered 400
+  }
+  return null
+}
+
 /** The service's request handler (tests call it in process; `main` serves it). */
 export function createExtractService(options: ExtractServiceOptions): (req: Request) => Promise<Response> {
   if (options.token.length < 32) throw new Error('KNOWLEDGE_EXTRACT_TOKEN must be at least 32 characters')
   return async (req) => {
     const url = new URL(req.url)
     if (url.pathname === '/healthz' && req.method === 'GET') return json(200, { ok: true })
-    if (url.pathname !== '/v1/extract') return json(404, { error: 'not_found' })
+    if (!PATHS.has(url.pathname)) return json(404, { error: 'not_found' })
     if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' })
     if (!hasToken(req.headers.get('authorization'), options.token)) {
       await req.body?.cancel().catch(() => undefined)
@@ -76,10 +96,18 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
     const bytes = new Uint8Array(await req.arrayBuffer())
     if (bytes.byteLength > options.maxBytes) return json(413, { error: 'payload_too_large' })
     try {
-      const { markdown, report, converterVersion } = await options.extractor.extract(bytes, contentType)
-      return json(200, { markdown, report, converterVersion } satisfies ExtractAnswer)
+      if (url.pathname === '/v1/personal-data/examples') return json(200, await options.extractor.examples(bytes, contentType))
+      if (url.pathname === '/v1/personal-data/hide') {
+        const request = hideRequestOf(req.headers.get(HIDE_HEADER))
+        if (!request) return json(400, { error: 'validation_failed' })
+        const hidden = await options.extractor.hide(bytes, contentType, request)
+        return new Response(hidden, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+      }
+      const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType)
+      return json(200, answer)
     } catch (err) {
-      if (err instanceof ExtractError) return json(422, { reason: err.reason })
+      if (err instanceof CannotHide) return json(422, { reason: 'cannot_hide' })
+      if (err instanceof ExtractError) return json(422, { reason: err.reason, ...(err.personalData ? { personalData: err.personalData } : {}) })
       return json(500, { error: 'internal' })
     }
   }

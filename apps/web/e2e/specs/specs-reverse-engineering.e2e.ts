@@ -201,8 +201,8 @@ const SHOP: ReProject = {
   repository: 'shop-demo',
   areas: [
     { name: 'Catalogue', paths: ['src/catalog'], files: 2 },
-    { name: 'Cart and checkout', paths: ['src/checkout'], files: 2 },
-    { name: 'Accounts', paths: ['src/accounts'], files: 2 },
+    { name: 'Cart and checkout', paths: ['src/checkout'], files: 3 },
+    { name: 'Accounts', paths: ['src/accounts'], files: 3 },
   ],
   leftOut: [
     { name: 'Sample data', paths: ['scripts'] },
@@ -985,7 +985,7 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     // the first run, on the catalogue: nothing covered yet; the two other areas left for a later run
     await ask(ana, RE_AREA_1, { skill: true })
     await answered(ana)
-    expect(run.results.get_code_coverage!.at(-1)).toContain(': 0 of 9 files covered (0%) by 0 documents.')
+    expect(run.results.get_code_coverage!.at(-1)).toContain(': 0 of 11 files covered (0%) by 0 documents.')
     await expect(answer(ana).getByRole('heading', { name: 'Already covered' })).toBeVisible()
     await expect(answer(ana)).toContainText('Nothing yet: no document links the code.')
     await expect(answer(ana)).toContainText('Cart and checkout: src/checkout, left for a later run')
@@ -1003,7 +1003,7 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     await answered(ana)
     expect(run.results.get_workflow_state!.at(-1)).toContain('feature document "catalogue" (created), design document "catalogue-design" (created)')
     const coverage = run.results.get_code_coverage!.at(-1)!
-    expect(coverage).toContain(': 2 of 9 files covered (22%) by 2 documents.')
+    expect(coverage).toContain(': 2 of 11 files covered (18%) by 2 documents.')
     expect(coverage).toContain('Not covered: `scripts`, `src/accounts`, `src/checkout`.')
     // the page's address ends the counts, so the report gives it as the tool did
     const page = /^The Code coverage page \(on the project's Design page\): (\S+)$/m.exec(coverage)?.[1]

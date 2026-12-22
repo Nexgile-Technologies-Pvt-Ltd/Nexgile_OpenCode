@@ -8,6 +8,7 @@
  *   (email, IBAN, card, a telephone number with its country, a national number with check digits).
  * - `Name`, `Customer`, `Owner` head many tables that hold no people, so such a column counts only when its values look
  *   like a first name and a surname and the table has another personal column.
+ * - A column of long numbers of which one in ten passes a card's check digit is a column of order numbers.
  * - The heading row is the first row with two filled cells, or a later one that holds two known headings; what stands
  *   above it is running text.
  *
@@ -38,6 +39,8 @@ export interface JudgedTable {
   /** The first row of data: rows before it are the heading and what stands above it. */
   firstRow: number;
   columns: JudgedColumn[];
+  /** Columns of long numbers and codes in which few pass a card's check digit: one in ten does by chance. */
+  codes: number[];
 }
 
 /** Values read of a column to judge it; a column that counts is then counted in full. */
@@ -135,6 +138,9 @@ const BY_VALUES: ReadonlyArray<{ kind: PersonalDataKind; test: (value: string) =
   { kind: 'phone', test: isPhoneWithCountry },
 ];
 
+/** An order number, a token: one long word with digits. */
+const LONG_CODE = /^(?=[\w-]*\d)[\w-]{13,40}$/;
+
 // ── the judge ───────────────────────────────────────────────────────────────
 
 function sampleOf(table: CellTable, column: number, firstRow: number): string[] {
@@ -184,11 +190,13 @@ export function judgeTable(table: CellTable): JudgedTable {
   const firstRow = heading + 1;
   const columns: JudgedColumn[] = [];
   const maybe: Array<{ column: number; heading: string }> = [];
+  const codes: number[] = [];
   for (let column = 0; column < Math.min(table.columns, MAX_COLUMNS); column++) {
     const title = heading < 0 ? '' : table.cell(heading, column).trim();
     const known = title === '' ? null : headingKind(title);
     const sample = sampleOf(table, column, firstRow);
     if (sample.length === 0) continue;
+    if (sample.length >= 10 && share(sample, v => LONG_CODE.test(v)).ratio >= 0.6 && share(sample, isCardNumber).ratio <= 0.25) codes.push(column);
     if (known?.maybePerson) {
       if (share(sample, isFullName).ratio >= 0.6) maybe.push({ column, heading: title });
       else byValues(sample, column, title);
@@ -214,7 +222,7 @@ export function judgeTable(table: CellTable): JudgedTable {
       if (test(value)) c.matching++;
     }
   }
-  return { firstRow, columns };
+  return { firstRow, columns, codes };
 
   function byValues(sample: readonly string[], column: number, title: string | null): void {
     if (sample.length < 3) return;

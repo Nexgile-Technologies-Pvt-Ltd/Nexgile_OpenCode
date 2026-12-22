@@ -4,13 +4,15 @@
  * was deleted: DOC-3), each with its export path, its code link counts (found, missing, not checked) and when its
  * links were last checked; **Show links** lists a document's links as the Links tab does (an unsafe address is text).
  * DOC-3 adds the **decision log** (decision documents in date order, with their status) and **Components and models**
- * (the project's registry by name, each a link to its page, a name defined twice marked). People who can create specs
+ * (the project's registry by name, each a link to its page, a name defined twice marked). DSI-3 lists the systems of
+ * others in **Integrations**, each with who uses it and the questions its sheet leaves open. People who can create specs
  * get **New design document**; everyone gets EDT-6's **Download as one file** (every system design document in this
- * order, with a table of contents). Read again on the project's events.
+ * order, with a table of contents). RPO-1: links that are missing here and may be in another repository get a note
+ * (MissingHereNote.tsx). Read again on the project's events.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { formatDate, formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -29,13 +31,16 @@ import { projectAllows } from '../permissions'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
+import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
-import { LinkAddress } from './LinksPanel'
+import { LinkAddress, linkStatusText } from './LinksPanel'
+import { MissingHereNote } from './MissingHereNote'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
-import { useDesignRegistry } from './registry-store'
+import { listsIntegrations, useDesignRegistry } from './registry-store'
+import { UsedBy } from './UsedBy'
 
-type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[] } | { status: 'error'; error: unknown }
+type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[]; missingHere: MissingHere | null } | { status: 'error'; error: unknown }
 
 /** The fixed scopes, each listed even without documents. */
 const FIXED_SCOPES = ['overview', 'service', 'module'] as const
@@ -109,24 +114,30 @@ export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; p
   )
 }
 
-/** DOC-3: the registry by name (the service's order), each name once with where it is defined. */
-export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
-  const { t } = useTranslation()
+/** The registry's blocks by name (in any case), in the service's order. */
+function byName(entries: readonly DesignComponentEntry[] | null): DesignComponentEntry[][] {
   const names = new Map<string, DesignComponentEntry[]>()
   for (const e of entries ?? []) {
     const key = designBlockNameKey(e.name)
     names.set(key, [...(names.get(key) ?? []), e])
   }
+  return [...names.values()]
+}
+
+/** DOC-3: the registry by name (the service's order), each name once with where it is defined. */
+export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
+  const { t } = useTranslation()
+  const names = byName(entries)
   return (
     <section aria-labelledby="design-components" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-components="">
       <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
       {entries === null ? (
         <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
-      ) : names.size === 0 ? (
+      ) : names.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noComponents')}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-          {[...names.values()].map(list => {
+          {names.map(list => {
             const first = list[0]!
             return (
               <li key={first.name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-design-component={first.name}>
@@ -139,6 +150,56 @@ export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: strin
                   <span className="text-label-sm font-medium" data-design-component-duplicate="">
                     {t('specs.designDocs.page.definedTimes', { count: list.length })}
                   </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/**
+ * DSI-3: the sheets of outside systems, by name: where each is written, the components that depend on it, and the
+ * questions it leaves open, by their short names. Open questions are marked in words, never by a colour alone.
+ */
+export function IntegrationList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
+  const { t } = useTranslation()
+  const names = byName(entries)
+  return (
+    <section aria-labelledby="design-integrations" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-integrations={entries === null ? '' : names.length}>
+      <h2 id="design-integrations" className="text-label-lg font-semibold">{t('specs.designDocs.page.integrations')}</h2>
+      <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.page.integrationsIntro')}</p>
+      {entries === null ? (
+        <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
+      ) : names.length === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noIntegrations')}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+          {names.map(list => {
+            const first = list[0]!
+            const missing = first.missing.map(key => t(INTEGRATION_LABEL_KEYS[key]))
+            return (
+              <li key={first.name} className="flex flex-col gap-1 p-3" data-design-integration={first.name}>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <ShellLink href={designComponentPath(orgSlug, projectKey, first.name)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">
+                    {first.name}
+                  </ShellLink>
+                  <span className="min-w-0 break-words text-label-sm text-foreground/70">{t('specs.designDocs.page.definedIn', { title: first.documentTitle })}</span>
+                  {list.length > 1 && (
+                    <span className="text-label-sm font-medium" data-design-component-duplicate="">
+                      {t('specs.designDocs.page.definedTimes', { count: list.length })}
+                    </span>
+                  )}
+                </div>
+                <UsedBy orgSlug={orgSlug} projectKey={projectKey} names={first.usedBy} />
+                {missing.length > 0 ? (
+                  <p className="break-words text-label-sm font-medium" data-design-integration-missing={missing.length}>
+                    {t('specs.designDocs.page.integrationMissing', { count: missing.length, names: missing.join(', ') })}
+                  </p>
+                ) : (
+                  <p className="text-label-sm text-foreground/70" data-design-integration-missing="0">{t('specs.designDocs.page.integrationComplete')}</p>
                 )}
               </li>
             )
@@ -184,7 +245,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
           {links.list.items.map(l => (
             <li key={l.id} className="flex flex-wrap items-baseline gap-2" data-link-row={l.status}>
               <LinkAddress link={l} />
-              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{t(`specs.designDocs.status.${l.status === 'outside_repo' ? 'outsideRepo' : l.status === 'ok' ? 'found' : l.status}`, { sha: l.checkedCommitSha?.slice(0, 7) ?? '' })}</span>}
+              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l)}</span>}
             </li>
           ))}
         </ul>
@@ -201,6 +262,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
   const registry = useDesignRegistry(org.orgId, project.id, client)
+  const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -208,7 +270,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       if (!quiet) setState({ status: 'loading' })
       try {
         const list = await client.call('specs.designDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} })
-        if (mine === round.current) setState({ status: 'ready', items: list.items })
+        if (mine === round.current) setState({ status: 'ready', items: list.items, missingHere: list.missingHere ?? null })
       } catch (error) {
         if (mine !== round.current) return
         if (quiet && specsProblem(error).retryable) return
@@ -261,8 +323,17 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
             ))}
         </div>
       </section>
-      {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry} />}
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
+      <MissingHereNote
+        orgId={org.orgId}
+        projectId={project.id}
+        missing={state.status === 'ready' ? state.missingHere : null}
+        maySuggest={projectAllows(project, 'document.suggest')}
+        client={client}
+        onChecked={() => void load(true)}
+      />
+      {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
+      {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

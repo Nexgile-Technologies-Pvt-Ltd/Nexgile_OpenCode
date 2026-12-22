@@ -27,6 +27,7 @@ import {
   createDbObserver,
   MigrationsMissingError,
   registerDatabaseReadiness,
+  reportVectorSupport,
   startDbServerSampler,
 } from './database.ts'
 import { createHandlers } from './handlers.ts'
@@ -65,6 +66,8 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
+import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerFindingResolver } from './specs/finding-access.ts'
@@ -112,6 +115,7 @@ import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
+import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
@@ -132,7 +136,10 @@ import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
+import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -243,6 +250,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     if (options.migrationCheck !== false) {
       const { unknown } = await checkStartupMigrations(db)
       if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
+      await reportVectorSupport(db, logger)
     }
   } catch (err) {
     if (ownDb) await db.close()
@@ -494,9 +502,16 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // organisation loses their open approvals
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // DSI-2: a Design phase somebody asked to be reviewed is checked against the company's standards (both roles
+    // enqueue the subscriber's job in the change's transaction)
+    const stopStandards = startStandards(() => standardsSweepEnv(deps))
+    deps.lifecycle.onShutdown('specs.standards', async () => stopStandards())
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
+    const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())
     // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
@@ -572,6 +587,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSpecsJobs(registry)
     // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
+    // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
+    registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
+    // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
+    registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily
@@ -619,6 +638,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
+    registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
+    // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
+    registerSyncJobs(registry, {
+      connectors: new ConnectorRegistry(),
+      objects: deps.objects,
+      keys: deps.keys,
+      config: config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
+      audit: deps.auditSink,
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // KB-3: a note written in the editor is checked and indexed from its document

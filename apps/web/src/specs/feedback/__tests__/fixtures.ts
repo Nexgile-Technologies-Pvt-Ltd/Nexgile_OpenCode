@@ -59,6 +59,7 @@ export function theme(n: number, o: Partial<Theme> = {}): Theme {
     hasBrief: false,
     counts: { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 },
     quoteCount: 0,
+    caseState: null,
     createdAt: T0,
     updatedAt: T0,
     ...o,

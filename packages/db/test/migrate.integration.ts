@@ -20,9 +20,14 @@ const fileCount = readMigrationFiles().length
 const NEXT = String(fileCount + 1).padStart(4, '0')
 const GAP = String(fileCount + 2).padStart(4, '0')
 
-/** Every stdout line parsed as JSON (fails the test on a line that is not). */
+/** Every stdout line parsed as JSON (fails the test on a line that is not), but for the ones about pgvector. */
 function jsonLines(stdout: string): Array<Record<string, unknown>> {
-  return stdout.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
+  return stdout.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => !String(l.event).startsWith('vector_'))
+}
+
+/** What the runner printed about the migrations. Whether it also has a line about pgvector depends on the server (vector.integration.ts). */
+function migrationLines(stdout: string): string {
+  return stdout.trim().split('\n').filter((l) => !/^(created the extension vector |note: search by meaning )/.test(l)).join('\n')
 }
 
 describe('bun run db:migrate', () => {
@@ -59,18 +64,27 @@ describe('bun run db:migrate', () => {
       'billing_webhook_events',
       'data_exports',
       'deletion_requests',
+      'design_standard_checks',
+      'design_standard_exceptions',
+      'design_standard_results',
+      'design_standard_rules',
+      'design_standard_settings',
+      'design_standards',
       'drift_checks',
       'email_outbox',
       'email_sign_in_codes',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',
+      'feature_rules',
       'feedback_attachments',
       'feedback_counters',
       'feedback_forms',
       'feedback_items',
       'feedback_links',
       'feedback_quotes',
+      'feedback_theme_cases',
+      'feedback_theme_decisions',
       'feedback_theme_labels',
       'feedback_themes',
       'file_transfers',
@@ -86,6 +100,8 @@ describe('bun run db:migrate', () => {
       'knowledge_folders',
       'knowledge_links',
       'knowledge_sources',
+      'knowledge_sync_items',
+      'knowledge_sync_runs',
       'knowledge_versions',
       'legal_acceptances',
       'library_settings',
@@ -171,6 +187,7 @@ describe('bun run db:migrate', () => {
       'spec_release_repositories',
       'spec_releases',
       'spec_review_requests',
+      'spec_rule_changes',
       'spec_saved_views',
       'spec_search_chunks',
       'spec_security_contacts',
@@ -237,7 +254,7 @@ describe('bun run db:migrate', () => {
 
     const second = await migrateCli(['up'], e.url)
     expect(second.code).toBe(0)
-    expect(second.stdout.trim()).toBe('nothing to apply')
+    expect(migrationLines(second.stdout)).toBe('nothing to apply')
     expect((await e.admin`select count(*)::int as n from schema_migrations`) as unknown).toEqual([{ n: fileCount }])
   })
 
@@ -264,7 +281,7 @@ describe('bun run db:migrate', () => {
     expect([a.code, b.code]).toEqual([0, 0])
     const outputs = [a.stdout, b.stdout]
     expect(outputs.filter((o) => o.includes('applied 0001_base.sql')).length).toBe(1)
-    expect(outputs.filter((o) => o.trim() === 'nothing to apply').length).toBe(1)
+    expect(outputs.filter((o) => migrationLines(o) === 'nothing to apply').length).toBe(1)
     const rows = await e.admin`select id, count(*)::int as n from schema_migrations group by id order by id`
     expect(rows).toEqual(readMigrationFiles().map((f) => ({ id: f.id, n: 1 })))
   })
@@ -378,7 +395,7 @@ describe('bun run db:migrate', () => {
 
     const again = await migrateCli(['up'], t.url)
     expect(again.code).toBe(0)
-    expect(again.stdout.trim()).toBe('nothing to apply')
+    expect(migrationLines(again.stdout)).toBe('nothing to apply')
     const status = await migrateCli(['status'], t.url)
     expect(status.code).toBe(0)
     expect(status.stdout).not.toContain('earlier copy')
@@ -441,7 +458,7 @@ describe('bun run db:migrate', () => {
       expect(jsonLines(run.stdout)).toEqual([expect.objectContaining({ level: 'info', env, event: 'migrations_up_to_date', msg: 'nothing to apply' })])
     }
     const text = await migrateCli(['up', '--text'], e.url, { NEXGILE_ENV: 'production' })
-    expect(text.stdout.trim()).toBe('nothing to apply')
+    expect(migrationLines(text.stdout)).toBe('nothing to apply')
 
     const m = migrationsWith({ [`${NEXT}_broken.sql`]: 'create table broken_one (id int);\nselect * from no_such_table;' })
     cleanups.push(m.cleanup)

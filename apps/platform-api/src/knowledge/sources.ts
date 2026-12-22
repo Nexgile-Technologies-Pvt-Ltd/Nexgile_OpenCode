@@ -16,6 +16,9 @@
  * - `markSeen` takes the ids of a full run: the files it does not name are `withdrawn`, the ones it names `current`.
  *   Nothing is deleted by it. Deleting a source keeps its files, as files without one.
  * - Everything takes the organisation's knowledge lock (`lockKnowledge`), so two pushes of one new id make one file.
+ * - Personal data (DSI-6): nobody is there to ask, so the organisation's policy decides alone about a pushed file. The
+ *   bytes are compared with what the source sent, not with the file whose values were hidden, and a file the policy
+ *   refused is not asked for again until its bytes or the policy change.
  * - Files sent: 600 an hour a source (`SOURCE_FILES_PER_HOUR`), counted on the source's row in the push's own
  *   transaction (429 `rate_limited` with `Retry-After`; a refused push changes nothing). Unchanged files are free.
  * - Audit rows and activity events carry ids, kinds and counts, never a source's name, an original's id or an address.
@@ -28,8 +31,10 @@ import {
   KNOWLEDGE_SOURCES_PER_PLACE,
   type KnowledgeSeenResult,
   type KnowledgeSource,
+  type KnowledgeSyncRun,
   type KnowledgeUploadBody,
   type KnowledgeUploadedFile,
+  type PersonalDataPolicy,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
@@ -53,11 +58,13 @@ import {
   usageOf,
   type KnowledgeActor,
   type KnowledgeContext,
+  type SourceActor,
   type UploadResult,
 } from './files.ts'
 import { createFolder } from './folders.ts'
-import type { KnowledgeContentType } from './limits.ts'
+import { cutTo, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
+import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 
 /** The kind of a source a script pushes to. */
 export const API_SOURCE = 'api'
@@ -77,6 +84,22 @@ interface SourceRow {
   updatedAt: Date
   fileCount: number
   withdrawnCount: number
+  everyMinutes: number
+  nextAt: Date | null
+  syncedAt: Date | null
+  run: SyncRunRow | null
+}
+
+/** The run as the query's jsonb has it. */
+interface SyncRunRow {
+  id: string
+  kind: string
+  state: string
+  startedAt: string
+  finishedAt: string | null
+  errorCode: string | null
+  counts: KnowledgeSyncRun['counts']
+  bytes: number
 }
 
 const iso = (d: Date) => d.toISOString()
@@ -90,6 +113,15 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
   fileCount: Number(r.fileCount),
   withdrawnCount: Number(r.withdrawnCount),
   lastFullRunAt: r.lastFullRunAt ? iso(r.lastFullRunAt) : null,
+  sync:
+    r.kind === API_SOURCE
+      ? null
+      : {
+          everyMinutes: Number(r.everyMinutes),
+          nextAt: r.nextAt ? iso(r.nextAt) : null,
+          syncedAt: r.syncedAt ? iso(r.syncedAt) : null,
+          run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
+        },
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -101,12 +133,19 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   const projectId = 'id' in where ? null : where.projectId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
-      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount"
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount",
+      s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt", last.run
     from knowledge_sources s
       cross join lateral (
         select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn
         from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
       ) n
+      left join lateral (
+        select jsonb_build_object('id', r.id, 'kind', r.kind, 'state', r.state, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'errorCode', r.error_code, 'bytes', r.bytes,
+          'counts', jsonb_build_object('listed', r.listed, 'added', r.added, 'changed', r.changed, 'updated', r.updated, 'unchanged', r.unchanged,
+            'withdrawn', r.withdrawn, 'leftOut', r.left_out, 'failed', r.failed)) as run
+        from knowledge_sync_runs r where r.org_id = s.org_id and r.source_id = s.id order by r.started_at desc, r.id desc limit 1
+      ) last on true
     where s.org_id = ${tx.orgId}
       and case when ${id}::uuid is null then s.project_id is not distinct from ${projectId}::uuid else s.id = ${id}::uuid end
     order by lower(s.name), s.id`
@@ -115,6 +154,11 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
 /** The sources of a project (or of the organisation's own files, with null), by name. */
 export async function listSources(tx: OrgTx, projectId: string | null): Promise<KnowledgeSource[]> {
   return (await readSources(tx, { projectId })).map(sourceJson)
+}
+
+/** One source as the API answers it, or 404. */
+export async function getSource(tx: OrgTx, sourceId: string): Promise<KnowledgeSource> {
+  return sourceJson(await requireSource(tx, sourceId))
 }
 
 async function requireSource(tx: OrgTx, sourceId: string): Promise<SourceRow> {
@@ -128,10 +172,17 @@ function requireApiSource(kind: string): void {
   if (kind !== API_SOURCE) throw new ApiError('conflict', 'This source is kept by a connection, not by a script.', { details: { reason: 'source_managed' } })
 }
 
-type SourceVerb = 'specs.knowledge.source_created' | 'specs.knowledge.source_renamed' | 'specs.knowledge.source_checked' | 'specs.knowledge.source_deleted'
+type SourceVerb =
+  | 'specs.knowledge.source_created'
+  | 'specs.knowledge.source_renamed'
+  | 'specs.knowledge.source_checked'
+  | 'specs.knowledge.source_deleted'
+  | 'specs.knowledge.source_sync_asked'
+  | 'specs.knowledge.source_sync_set'
+  | 'specs.knowledge.source_synced'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
-async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
+export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
   if (source.projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId: source.projectId,
@@ -248,9 +299,6 @@ export async function deleteSourceFile(tx: OrgTx, sourceId: string, externalId: 
   return { fileId: file.id, ...(await deleteFile(tx, file.id)) }
 }
 
-/** `text` cut to `max` UTF-16 units without half a surrogate pair at the end, and without spaces there. */
-const cutTo = (text: string, max: number) => text.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
-
 /** The folders of a path that fit KB-2's levels: the parts past the fifth level become the last folder's name. */
 export function foldersOfPath(path: readonly string[]): string[] {
   const head = path.slice(0, KNOWLEDGE_FOLDER_MAX_DEPTH - 1)
@@ -258,14 +306,26 @@ export function foldersOfPath(path: readonly string[]): string[] {
   return rest.length === 0 ? head : [...head, cutTo(rest.join(' - '), KNOWLEDGE_FOLDER_NAME_MAX_CHARS)]
 }
 
-/** The folder of a path in the place, making the ones that are missing (KB-2's names, limits and events); null for the top. */
-async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, path: readonly string[]): Promise<string | null> {
+/**
+ * The folder of a path in the place, making the ones that are missing (KB-2's names, limits and events); null for the
+ * top. `orNearest`: where no further folder can be made, the last one there is, instead of 422 `limit_reached`.
+ */
+export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, projectId: string | null, path: readonly string[], opts: { orNearest?: boolean } = {}): Promise<string | null> {
   let parentId: string | null = null
   for (const name of foldersOfPath(path)) {
     const found: Array<{ id: string }> = await tx.named('knowledge.folders.find')<{ id: string }>`
       select id from knowledge_folders
       where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and parent_id is not distinct from ${parentId}::uuid and lower(name) = lower(${name})`
-    parentId = found[0]?.id ?? (await createFolder(tx, ctx, actor, projectId, { name, parentId })).id
+    if (found[0]) {
+      parentId = found[0].id
+      continue
+    }
+    try {
+      parentId = (await createFolder(tx, ctx, actor, projectId, { name, parentId })).id
+    } catch (err) {
+      if (opts.orNearest && err instanceof ApiError && err.code === 'limit_reached') return parentId
+      throw err
+    }
   }
   return parentId
 }
@@ -282,8 +342,12 @@ export function numberedName(name: string, n: number): string {
  * Step 4: the name a pushed file gets in the place: `wanted` while no other file has it, or `wanted` numbered from 2. A
  * file that is numbered already keeps its number while the plain name is taken, so runs do not swap names.
  */
-async function freeName(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
+export async function freeName(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
   if (file?.name === wanted) return wanted
+  // the unique index answers at once in a place with many files; only a name that is taken needs the names like it
+  const [holder] = await tx.named('knowledge.sources.name')<{ id: string }>`
+    select id from knowledge_files where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and name = ${wanted} and status <> 'deleted'`
+  if (!holder || holder.id === file?.id) return wanted
   // every name that `wanted`, or a numbered one, could meet starts with this
   const start = cutTo(numberedName(wanted, 2).replace(/ \(2\)(?:\.[^.]*)?$/, ''), 40)
   const rows = await tx.named('knowledge.sources.names')<{ name: string }>`
@@ -299,28 +363,33 @@ async function freeName(tx: OrgTx, projectId: string | null, wanted: string, fil
   return numberedName(wanted, n)
 }
 
-interface PushedRow {
+export interface PushedRow {
   id: string
   kind: 'file' | 'note'
   name: string
+  folderId: string | null
   currentVersion: number
   sourceUrl: string | null
   sourceState: string | null
-  /** The current version; null when it is gone (an upload that never came is removed after an hour). */
+  /** What the source sent as the current version; null when it is gone (an upload that never came is removed after an hour). */
   sha256: string | null
+  sizeBytes: number | null
   contentType: string | null
   objectId: string | null
   objectState: string | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  /** DSI-6: `refused` when the policy refused it, for what was found. */
+  personalData: string | null
+  personalDataFound: unknown
 }
 
 /** The live file of the source with the original's id, locked, or null. */
-async function filePushed(tx: OrgTx, sourceId: string, externalId: string): Promise<PushedRow | null> {
+export async function filePushed(tx: OrgTx, sourceId: string, externalId: string): Promise<PushedRow | null> {
   const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
-    select f.id, f.kind, f.name, f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
-      v.sha256, v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
-      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt"
+    select f.id, f.kind, f.name, f.folder_id as "folderId", f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
+      coalesce(v.sent_sha256, v.sha256) as sha256, v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
+      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
     from knowledge_files f
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -334,10 +403,16 @@ type PushFile = KnowledgeUploadBody['files'][number] & { source: NonNullable<Kno
 /** What a push does with one file: nothing to send, the address of its waiting upload again, or bytes to send. */
 type Plan = { file: PushFile; row: PushedRow | null; send: 'nothing' | 'again' | 'bytes' }
 
-function planOf(file: PushFile, row: PushedRow | null): Plan {
+/** DSI-6: the policy refused the bytes the source sent as the current version, and would again. Its policy is null while nobody looks. */
+export function refusedStill(row: PushedRow, policy: PersonalDataPolicy | null): boolean {
+  return policy !== null && row.personalData === 'refused' && judgePersonalData(policy, parseFindings(row.personalDataFound), { person: false }).do === 'refuse'
+}
+
+function planOf(file: PushFile, row: PushedRow | null, policy: PersonalDataPolicy | null): Plan {
   const same = row !== null && row.sha256 === file.sha256 && row.contentType === file.contentType.trim().toLowerCase()
   if (same && (row.objectState === 'ready' || row.objectState === 'verifying')) return { file, row, send: 'nothing' }
   if (same && row.objectState === 'pending') return { file, row, send: 'again' }
+  if (same && refusedStill(row, policy)) return { file, row, send: 'nothing' }
   return { file, row, send: 'bytes' }
 }
 
@@ -378,6 +453,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
   files.forEach(checkUploadFile)
   await lockKnowledge(tx)
   if (opts.folderId) await requirePlaceFolder(tx, projectId, opts.folderId)
+  const policy = personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null
   const plans: Plan[] = []
   const sources = new Map<string, { id: string; sentSince: Date | null; sentCount: number }>()
   for (const [i, given] of files.entries()) {
@@ -391,7 +467,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
       requireApiSource(source.kind)
       sources.set(sourceId, source)
     }
-    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId)))
+    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId), policy))
   }
   for (const source of sources.values()) {
     const sent = plans.filter((p) => p.send !== 'nothing' && p.file.source.sourceId === source.id).length
@@ -443,6 +519,7 @@ async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<Objects
       sizeBytes: file.sizeBytes,
       sha256: file.sha256,
       uploadedBy: actor.userId,
+      ask: false,
       sourceVersion: source.version ?? null,
       sourceModifiedAt: source.modifiedAt ? new Date(source.modifiedAt) : null,
     })
@@ -450,30 +527,47 @@ async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<Objects
     upload = { fileId, objectId: object.id, version: next.version, ...signed }
   }
   if (!row) return { fileId: fileId!, upload }
-  // a file that is here follows its original: name, folder and description as by hand, then what only a source has
-  await updateFile(tx, ctx, actor, row.id, { name, ...(folder === undefined ? {} : { folderId: folder }), ...(file.description === undefined ? {} : { description: file.description }) }, { bySource: true })
-  const url = source.url === undefined ? row.sourceUrl : source.url
-  if (url !== row.sourceUrl || row.sourceState !== 'current') {
-    await tx.named('knowledge.sources.file_origin')`update knowledge_files set source_url = ${url}::text, source_state = 'current' where id = ${row.id} and org_id = ${tx.orgId}`
-  }
-  if (send !== 'bytes') {
-    const version = source.version === undefined ? row.sourceVersion : source.version
-    const modifiedAt = source.modifiedAt === undefined ? row.sourceModifiedAt : source.modifiedAt === null ? null : new Date(source.modifiedAt)
+  await followOriginal(tx, ctx, actor, row, { name, folder, url: source.url, version: source.version, modifiedAt: source.modifiedAt, description: file.description }, { newVersion: send === 'bytes' })
+  return { fileId: row.id, upload }
+}
+
+/** What an original is like now; what is undefined stays as it is here. */
+export interface OriginalNow {
+  name: string
+  folder: string | null | undefined
+  url: string | null | undefined
+  version: string | null | undefined
+  modifiedAt: string | null | undefined
+  description?: string | undefined
+}
+
+/**
+ * A file that is here follows its original: name, folder and description as by hand, then what only a source has. With a
+ * `newVersion` the version's own origin was written with it. Whether the file itself changed.
+ */
+export async function followOriginal(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, row: PushedRow, now: OriginalNow, opts: { newVersion: boolean }): Promise<boolean> {
+  await updateFile(tx, ctx, actor, row.id, { name: now.name, ...(now.folder === undefined ? {} : { folderId: now.folder }), ...(now.description === undefined ? {} : { description: now.description }) }, { bySource: true })
+  const url = now.url === undefined ? row.sourceUrl : now.url
+  const origin = url !== row.sourceUrl || row.sourceState !== 'current'
+  if (origin) await tx.named('knowledge.sources.file_origin')`update knowledge_files set source_url = ${url}::text, source_state = 'current' where id = ${row.id} and org_id = ${tx.orgId}`
+  if (!opts.newVersion) {
+    const version = now.version === undefined ? row.sourceVersion : now.version
+    const modifiedAt = now.modifiedAt === undefined ? row.sourceModifiedAt : now.modifiedAt === null ? null : new Date(now.modifiedAt)
     if (version !== row.sourceVersion || modifiedAt?.getTime() !== row.sourceModifiedAt?.getTime()) {
       await tx.named('knowledge.sources.version_origin')`
         update knowledge_versions set source_version = ${version}::text, source_modified_at = ${modifiedAt}::timestamptz
         where file_id = ${row.id} and org_id = ${tx.orgId} and version = ${row.currentVersion}`
     }
   }
-  return { fileId: row.id, upload }
+  return origin || now.name !== row.name || (now.folder !== undefined && now.folder !== row.folderId)
 }
 
 /** The bytes of a version were sent (what `objects.complete` is for a person): its object goes to PLT-17's checks. */
 export async function completeVersion(tx: OrgTx, objects: Pick<ObjectsService, 'complete' | 'find'>, fileId: string, version: number): Promise<{ id: string; state: ObjectState }> {
-  const [found] = await tx.named('knowledge.versions.object')<{ objectId: string }>`
+  const [found] = await tx.named('knowledge.versions.object')<{ objectId: string | null }>`
     select v.object_id as "objectId" from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${version} and f.status <> 'deleted'`
-  const object = found ? await objects.find(tx, found.objectId) : null
+  const object = found?.objectId ? await objects.find(tx, found.objectId) : null
   if (!object?.createdBy) throw new ApiError('not_found')
   // `complete` is for the one who asked for the upload; whoever manages the file may finish it here
   return objects.complete(tx, object.id, object.createdBy)

@@ -55,10 +55,10 @@ export class FindingList {
     }
   }
 
-  /** One value outside the judged columns; `line` is asked only while it is still listed. */
-  addValue(kind: PersonalDataKind, line: () => number | null): void {
+  /** One value (or `count` of them) outside the judged columns; `line` is asked only while it is still listed. */
+  addValue(kind: PersonalDataKind, line: () => number | null, count = 1): void {
     const finding = this.of(kind);
-    finding.count++;
+    finding.count += count;
     if (finding.lines.length >= PERSONAL_DATA_PLACES_MAX) return;
     const at = line();
     if (at !== null && finding.lines[finding.lines.length - 1] !== at) finding.lines.push(at);
@@ -73,9 +73,17 @@ export function scanPersonalData(text: string, options: { format?: PersonalDataF
   const tables: TextTable[] = options.format === 'csv' ? [csvTable(text)] : markdownTables(text);
   const findings = new FindingList();
   const inColumns: PersonalDataPlace[] = [];
+  /** Cells of columns of order numbers: a card number that fills one is there by chance. */
+  const codes = new Map<number, number>();
   tables.forEach((table, index) => {
     const judged = judgeTable(table);
     for (const column of judged.columns) findings.addColumn(index, table.sheet, column);
+    for (const column of judged.codes) {
+      for (let row = judged.firstRow; row < table.rows; row++) {
+        const place = table.place(row, column);
+        if (place) codes.set(place[0], place[1]);
+      }
+    }
     if (judged.columns.length === 0) return;
     for (let row = judged.firstRow; row < table.rows; row++) {
       for (const column of judged.columns) {
@@ -98,6 +106,7 @@ export function scanPersonalData(text: string, options: { format?: PersonalDataF
     return line;
   };
   for (const hit of findInText(text)) {
+    if (hit.kind === 'card' && codes.get(hit.start) === hit.end) continue;
     while (next < inColumns.length && inColumns[next]!.end <= hit.start) places.push(inColumns[next++]!);
     // a value inside a judged cell is that cell's
     if (next < inColumns.length && inColumns[next]!.start < hit.end) continue;

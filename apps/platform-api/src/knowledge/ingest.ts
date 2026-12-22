@@ -16,30 +16,41 @@
  *    secret check of step 3 runs on that text there.
  * 3. `findSecretsInContent` runs on the Markdown: a finding refuses the file (`refused`, the rule and the line, never
  *    the value), and nothing of it is searchable.
+ *    DSI-6: then the personal data the converter found (kinds and counts, personal-data/file.ts) meets the
+ *    organisation's policy (personal-data/policy.ts). A kind it refuses refuses the file and deletes its bytes; one it
+ *    asks about holds the file (`held`: nobody reads or finds it) until a person decides, or refuses it where nobody
+ *    is there to ask; one it masks, or a person chose to hide, is hidden: the file without the values takes the
+ *    original's place in the store, the original is deleted at once, and the new file is converted from the start.
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
  *    this version's, the version keeps its reading report and its converter's version (DRD-1, reading-report.ts), the
  *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
  *    or the current one; their objects go through PLT-17's `delete`).
  *
- * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. Logs hold
+ * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. A file a sync
+ * copied (SRC-5) has the same job under the name `knowledge.ingest_synced`, which gets a place when nobody else waits. Logs hold
  * ids, counts, reason codes and the codes of the reading notes, never a note's places, a file name or its text; each
  * note's code counts once a file in `knowledge_reading_notes_total`; `refused` and `failed` are audited
  * (`specs.knowledge.file_refused`, `specs.knowledge.file_failed`, actor `system`).
  */
+import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import type { PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
-import { ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
+import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
+import { ownerRefOf } from './object-ref.ts'
+import { countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
-import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
+import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
 import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
@@ -56,7 +67,7 @@ export interface IngestMetrics {
 }
 
 export interface IngestDeps {
-  objects: Pick<ObjectsService, 'read' | 'delete' | 'purge'>
+  objects: Pick<ObjectsService, 'read' | 'delete' | 'purge' | 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>
   extractor: KnowledgeExtractor
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'versionsKept' | 'ingestConcurrency'>
   /** The kill switch `specs.knowledge` for the organisation. */
@@ -65,16 +76,31 @@ export interface IngestDeps {
   metrics?: IngestMetrics
 }
 
-export type IngestOutcome = 'ready' | 'refused' | 'failed' | 'skipped' | 'waiting'
+export type IngestOutcome = 'ready' | 'held' | 'refused' | 'failed' | 'skipped' | 'waiting'
 
 interface VersionRow {
   status: string
   currentVersion: number
-  objectId: string
+  /** Null for a version whose bytes are gone (refused for its personal data). */
+  objectId: string | null
   contentType: string
   name: string
   description: string | null
+  uploadedBy: string | null
+  personalData: string | null
+  personalDataFound: unknown
+  personalDataDecision: unknown
+  /** Whether a person is there to ask about personal data. */
+  personalDataAsk: boolean
 }
+
+/** A file that was read, and whether nothing was found that the policy looks for. */
+interface ReadFile extends Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion'> {
+  clear: boolean
+}
+
+/** Deleted, or a newer version, while its values were hidden. */
+class FileChanged extends Error {}
 
 const IMAGE_KIND: Readonly<Record<string, string>> = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' }
 
@@ -105,7 +131,8 @@ export function imageText(image: CheckedImage, name: string, description: string
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
     select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.content_type as "contentType",
-      f.name, f.description
+      f.name, f.description, v.uploaded_by as "uploadedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
+      v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   return rows[0] ?? null
@@ -177,14 +204,14 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
 
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */
 export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, fileId: string, current: number, kept: number): Promise<number> {
-  const rows = await tx.named('knowledge.versions.list')<{ version: number; objectId: string }>`
+  const rows = await tx.named('knowledge.versions.list')<{ version: number; objectId: string | null }>`
     select version, object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
   const drop = new Set(versionsToPrune(rows.map((r) => r.version), current, kept))
   if (drop.size === 0) return 0
   for (const r of rows) {
     if (!drop.has(r.version)) continue
     await tx.named('knowledge.versions.delete')`delete from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${r.version}`
-    await objects.delete(tx, tx.orgId, r.objectId)
+    if (r.objectId) await objects.delete(tx, tx.orgId, r.objectId)
   }
   return drop.size
 }
@@ -196,25 +223,26 @@ function parsePayload(payload: Record<string, unknown>): { fileId: string; versi
   return { fileId, version }
 }
 
-/** Where conversions wait for a place (one instance's uploads, and DRD-1's files read again). */
+/** Where conversions wait for a place (one instance's uploads, DRD-1's files read again and SRC-5's synced files). */
 export interface ConversionPlaces {
-  /** Resolves when there is a place; call the answer to give it back. */
-  take(): Promise<() => void>
+  /** Resolves when there is a place; call the answer to give it back. `last`: only when nobody else waits for one. */
+  take(opts?: { last?: boolean }): Promise<() => void>
 }
 
 /** A counting semaphore: `ingestConcurrency` places per instance. */
 export function conversionPlaces(count: () => number): ConversionPlaces {
   let used = 0
   const waiting: Array<() => void> = []
+  const last: Array<() => void> = []
   return {
-    async take(): Promise<() => void> {
-      if (used >= count()) await new Promise<void>((resolve) => waiting.push(resolve))
+    async take(opts = {}): Promise<() => void> {
+      if (used >= count()) await new Promise<void>((resolve) => (opts.last ? last : waiting).push(resolve))
       else used++
       let given = false
       return () => {
         if (given) return
         given = true
-        const next = waiting.shift()
+        const next = waiting.shift() ?? last.shift()
         if (next) next()
         else used--
       }
@@ -222,7 +250,8 @@ export function conversionPlaces(count: () => number): ConversionPlaces {
   }
 }
 
-export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces) {
+/** `synced` (SRC-5): the handler of the files a sync copied, which let every other conversion go first. */
+export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces, opts: { synced?: boolean } = {}) {
   const get = typeof deps === 'function' ? deps : () => deps
   const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
@@ -239,21 +268,21 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     }
     if (!d.enabled(orgId)) {
       const at = ctx.now().getTime() + SWITCH_OFF_WAIT_MS
-      await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `wait-${Math.floor(at / SWITCH_OFF_WAIT_MS)}`, runAt: new Date(at) }), { name: 'knowledge.ingest.wait' })
+      await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `wait-${Math.floor(at / SWITCH_OFF_WAIT_MS)}`, runAt: new Date(at), synced: opts.synced }), { name: 'knowledge.ingest.wait' })
       ctx.log.info('Knowledge ingest waits for the kill switch', { event: 'knowledge.ingest_waiting', file_id: fileId, version })
       return 'waiting'
     }
 
-    const release = await slots.take()
+    const policy = personalDataOn(orgId) ? await db.withOrg(orgId, (tx) => personalDataPolicy(tx), { name: 'knowledge.ingest.policy' }) : null
+    const release = await slots.take({ last: opts.synced })
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
-      let read: ExtractResult = { markdown: '', report: [], converterVersion: null }
-      let image: CheckedImage | null = null
+      let read: ReadFile | IngestOutcome
       try {
-        const bytes = await readAll(await d.objects.read(orgId, row.objectId), d.config.fileMaxBytes)
-        if (isKnowledgeImageType(row.contentType)) image = checkImage(bytes, row.contentType)
-        else read = await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })
+        const bytes = await readAll(await d.objects.read(orgId, row.objectId ?? ''), d.config.fileMaxBytes)
+        if (isKnowledgeImageType(row.contentType)) return await finishImage(checkImage(bytes, row.contentType))
+        read = await readChecked(bytes)
       } catch (err) {
         if (err instanceof ExtractError) return await finishFailed(err.reason)
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
@@ -263,34 +292,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         }
         throw err
       }
-      if (image) return await finishImage(image)
-      const markdown = read.markdown.replace(/\u0000/g, '')
-      const { report, converterVersion } = read
-
-      const findings = findSecretsInContent(markdown)
-      if (findings.length > 0) {
-        const first = findings[0]!
-        const line = first.line ?? 0
-        const done = await db.withOrg(
-          orgId,
-          async (tx) => {
-            if (!(await stillProcessing(tx, fileId, version))) return false
-            await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
-            await tx.named('knowledge.ingest.refused')`
-              update knowledge_files set status = 'refused', refused_reason = ${`${first.rule}:${line}`}, failed_reason = null, updated_at = now()
-              where id = ${fileId} and org_id = ${orgId}`
-            await d.auditSink?.record(
-              { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, rule: first.rule, line } },
-              tx,
-            )
-            return true
-          },
-          { name: 'knowledge.ingest.refuse' },
-        )
-        if (!done) return 'skipped'
-        ctx.log.info('Knowledge file refused by the secret check', { event: 'knowledge.ingest_refused', file_id: fileId, version, rule: first.rule, line })
-        return finished('refused', { chars: markdown.length, chunks: 0 })
-      }
+      if (typeof read === 'string') return read
+      const { markdown, report, converterVersion, clear } = read
 
       const chunks = chunkMarkdown(markdown)
       const done = await db.withOrg(
@@ -300,6 +303,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           if (!now) return null
           await replaceChunks(tx, { fileId, version, projectId: now.projectId, chunks })
           await storeReadingReport(tx, { fileId, version, report, converterVersion })
+          if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
@@ -311,6 +315,183 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
+    }
+
+    /**
+     * The file's text once nothing speaks against storing it, or what the file came to instead. A file whose values
+     * are hidden on the way is stored without them and read again from the start.
+     */
+    async function readChecked(original: Uint8Array): Promise<ReadFile | IngestOutcome> {
+      let bytes = original
+      let decision = parseDecision(row!.personalDataDecision)
+      const asked = parseFindings(row!.personalDataFound)
+      /** Hidden in this run, or in one before that stopped later. */
+      let hidden = row!.personalData === 'hidden'
+      /** A person's wish that could not be carried out on a file that was stored before: it stays as it was. */
+      let left = false
+
+      const hide = async (choice: PersonalDataDecision, found: readonly PersonalDataFinding[]): Promise<IngestOutcome | null> => {
+        const byPerson = decision !== null
+        let next: Uint8Array
+        try {
+          next = await d.extractor.hide(bytes, row!.contentType, { hide: choice.hide, leaveOut: choice.leaveOut }, { signal: ctx.signal })
+        } catch (err) {
+          if (!(err instanceof CannotHide || err instanceof ExtractError)) throw err
+          return byPerson ? unhidden(found, 'cannot_hide') : finishRefused(found)
+        }
+        if (!(await storeHidden(next, choice, found))) return 'skipped'
+        bytes = next
+        hidden = true
+        return null
+      }
+      const unhidden = async (found: readonly PersonalDataFinding[], failure: 'cannot_hide' | 'not_hidden'): Promise<IngestOutcome | null> => {
+        if (decision?.from !== 'listed') return finishHeld(found, failure)
+        left = true
+        await db.withOrg(orgId, (tx) => setPersonalData(tx, { fileId, version }, { state: 'listed', found, decision: { ...decision!, failure } }), { name: 'knowledge.ingest.unhidden' })
+        return null
+      }
+
+      if (row!.personalData === 'hide' && decision) {
+        const stopped = await hide(decision, asked)
+        if (stopped) return stopped
+      }
+      for (;;) {
+        let read: ExtractResult | null = null
+        let failed: ExtractError | null = null
+        try {
+          read = await d.extractor.extract(bytes, row!.contentType, { signal: ctx.signal })
+        } catch (err) {
+          if (!(err instanceof ExtractError)) throw err
+          failed = err
+        }
+        const markdown = read?.markdown.replace(/\u0000/g, '') ?? ''
+        const secret = findSecretsInContent(markdown)[0]
+        if (secret) return finishSecret(secret.rule, secret.line ?? 0, markdown.length)
+        const found = read ? (read.personalData ?? null) : failed!.personalData
+        let clear = false
+        if (policy && found && !left) {
+          const verdict = judgePersonalData(policy, found, { person: row!.personalDataAsk, decision })
+          if (verdict.do === 'refuse') return finishRefused(found)
+          // what was to be hidden is still there: a person hears so, and nobody else can decide
+          if (hidden && verdict.do !== 'store') {
+            const stopped = row!.personalDataAsk ? await unhidden(found, 'not_hidden') : await finishRefused(found)
+            if (stopped) return stopped
+          } else if (verdict.do === 'hold') return finishHeld(found, null)
+          else if (verdict.do === 'hide') {
+            const stopped = await hide({ hide: verdict.hide, leaveOut: [], kept: decision?.kept ?? [], reason: decision?.reason ?? null }, found)
+            if (stopped) return stopped
+            continue
+          }
+          clear = !hidden && !left && lookedFor(policy, found).length === 0
+        }
+        if (failed) return finishFailed(failed.reason, clear)
+        return { markdown, report: read!.report, converterVersion: read!.converterVersion, clear }
+      }
+    }
+
+    /**
+     * DSI-6: the file without the hidden values takes the original's place, in one transaction; the original's bytes are
+     * deleted right after it. Earlier versions nobody decided about go too: they may hold the same values. False when
+     * the file changed meanwhile.
+     */
+    async function storeHidden(bytes: Uint8Array, choice: PersonalDataDecision, found: readonly PersonalDataFinding[]): Promise<boolean> {
+      const ref = await d.objects.beginServerUpload({ orgId, class: 'knowledge', contentType: row!.contentType })
+      const sha256 = createHash('sha256').update(bytes).digest('hex')
+      let gone: string[] = []
+      try {
+        await d.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
+        await d.objects.finishServerUpload(
+          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId) },
+          async (tx, object) => {
+            if (!(await stillProcessing(tx, fileId, version))) throw new FileChanged()
+            const [before] = await tx.named('knowledge.ingest.original')<{ objectId: string | null }>`
+              select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and version = ${version} and org_id = ${orgId}`
+            await tx.named('knowledge.ingest.hidden')`
+              update knowledge_versions set object_id = ${object.id}, size_bytes = ${bytes.byteLength}, sha256 = ${sha256},
+                sent_sha256 = case when personal_data_ask then null else coalesce(sent_sha256, sha256) end
+              where file_id = ${fileId} and version = ${version} and org_id = ${orgId}`
+            await setPersonalData(tx, { fileId, version }, { state: 'hidden', found, decision: choice })
+            await hideInQuotes(tx, fileId, choice, found)
+            gone = await removeEarlierUndecided(tx, d.objects, { fileId, version })
+            if (before?.objectId) {
+              await d.objects.delete(tx, orgId, before.objectId)
+              gone.push(before.objectId)
+            }
+          },
+        )
+      } catch (err) {
+        await d.objects.abortServerUpload(ref).catch(() => undefined)
+        if (err instanceof FileChanged) return false
+        throw err
+      }
+      for (const id of gone) await d.objects.purge(orgId, id)
+      ctx.log.info('Personal data hidden in a knowledge file', { event: 'knowledge.personal_data_hidden', file_id: fileId, version, kinds: choice.hide, columns_left_out: choice.leaveOut.length, objects_deleted: gone.length })
+      return true
+    }
+
+    /** DSI-6: the file waits for a person's decision; an earlier version stays searchable meanwhile. */
+    async function finishHeld(found: readonly PersonalDataFinding[], failure: 'cannot_hide' | 'not_hidden' | null): Promise<IngestOutcome> {
+      const done = await db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await stillProcessing(tx, fileId, version))) return false
+          await tx.named('knowledge.ingest.held')`
+            update knowledge_files set status = 'held', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          await setPersonalData(tx, { fileId, version }, { state: 'held', found, decision: failure ? { hide: [], leaveOut: [], kept: [], reason: null, failure } : null, by: null })
+          await recordFound(tx, 'held', found)
+          return true
+        },
+        { name: 'knowledge.ingest.hold' },
+      )
+      if (!done) return 'skipped'
+      return finished('held', { kinds: found.map((f) => f.kind), chars: 0, chunks: 0 })
+    }
+
+    /** DSI-6: the policy refuses the file, and its bytes go. */
+    async function finishRefused(found: readonly PersonalDataFinding[]): Promise<IngestOutcome> {
+      let gone: string | null = null
+      const done = await db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await stillProcessing(tx, fileId, version))) return false
+          gone = await refuseVersion(tx, d.objects, { fileId, version }, found)
+          await recordFound(tx, 'refused', found)
+          return true
+        },
+        { name: 'knowledge.ingest.refuse_personal_data' },
+      )
+      if (!done) return 'skipped'
+      if (gone) await d.objects.purge(orgId, gone)
+      return finished('refused', { rule: 'personal_data', kinds: found.map((f) => f.kind), chars: 0, chunks: 0 })
+    }
+
+    async function recordFound(tx: OrgTx, state: 'held' | 'refused', found: readonly PersonalDataFinding[]): Promise<void> {
+      await d.auditSink?.record(
+        { action: 'specs.knowledge.personal_data_found', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, state, found: countsOf(found) } },
+        tx,
+      )
+    }
+
+    async function finishSecret(rule: string, line: number, chars: number): Promise<IngestOutcome> {
+      const done = await db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await stillProcessing(tx, fileId, version))) return false
+          await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+          await tx.named('knowledge.ingest.refused')`
+            update knowledge_files set status = 'refused', refused_reason = ${`${rule}:${line}`}, failed_reason = null, updated_at = now()
+            where id = ${fileId} and org_id = ${orgId}`
+          await d.auditSink?.record(
+            { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: INGEST_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version, rule, line } },
+            tx,
+          )
+          return true
+        },
+        { name: 'knowledge.ingest.refuse' },
+      )
+      if (!done) return 'skipped'
+      ctx.log.info('Knowledge file refused by the secret check', { event: 'knowledge.ingest_refused', file_id: fileId, version, rule, line })
+      return finished('refused', { chars, chunks: 0 })
     }
 
     /** KB-1: the image's text from its name and description as they are now, checked for secrets, then indexed. */
@@ -350,7 +531,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished(status, { chars: fields.chars, chunks: fields.chunks, ...('pruned' in fields ? { pruned: fields.pruned } : {}) })
     }
 
-    function finished(status: 'ready' | 'refused' | 'failed', fields: Record<string, unknown>): IngestOutcome {
+    function finished(status: 'ready' | 'held' | 'refused' | 'failed', fields: Record<string, unknown>): IngestOutcome {
       const seconds = (performance.now() - started) / 1000
       d.metrics?.ingest.inc({ status })
       d.metrics?.seconds.observe({ content_type: row!.contentType }, seconds)
@@ -358,12 +539,13 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return status
     }
 
-    async function finishFailed(reason: ExtractFailure): Promise<IngestOutcome> {
+    async function finishFailed(reason: ExtractFailure, clear = false): Promise<IngestOutcome> {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
           if (!(await stillProcessing(tx, fileId, version))) return false
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+          if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.failed')`
             update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           await d.auditSink?.record(
@@ -380,14 +562,21 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
   }
 }
 
-/** Registers `knowledge.ingest` and `knowledge.purge` with the worker. */
+/**
+ * Registers `knowledge.ingest`, `knowledge.ingest_synced` and `knowledge.purge` with the worker. A synced file's job waits
+ * in the queue, not in one of the worker's places: it is claimed only while a conversion place may be free for it.
+ */
 export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces): void {
   const get = typeof deps === 'function' ? deps : () => deps
-  if (!registry.has(INGEST_JOB)) {
-    const handler = createIngestHandler(deps, places)
-    registry.register(INGEST_JOB, {
+  const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
+  for (const kind of [INGEST_JOB, SYNC_INGEST_JOB]) {
+    if (registry.has(kind)) continue
+    const synced = kind === SYNC_INGEST_JOB
+    const handler = createIngestHandler(deps, slots, { synced })
+    registry.register(kind, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
       maxAttempts: INGEST_MAX_ATTEMPTS,
+      ...(synced ? { places: { most: (concurrency) => Math.min(get().config.ingestConcurrency, Math.max(1, Math.floor(concurrency / 4))) } } : {}),
       async handler(payload, ctx) {
         await handler(payload, ctx)
       },

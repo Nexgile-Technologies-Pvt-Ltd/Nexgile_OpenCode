@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { SPEC_NAME_REGEX } from "./paths.ts"
 import type { PbtProperty } from "./pbt/schema.ts"
+import type { SpecLanguage } from "../../ears-languages.ts"
 
 /**
  * The shapes of a spec: its name, the IDs written in its files, the state of a
@@ -78,7 +79,7 @@ export type SpecDiagnosticSeverity = "error" | "warning"
 export type SpecFileKind = SpecPhase
 
 export interface SpecDiagnostic {
-	/** `EARS001`…`EARS006`, `SPEC101`…`SPEC109`, `PBT101`…`PBT108`. */
+	/** `EARS001`…`EARS007`, `SPEC101`…`SPEC109`, `PBT101`…`PBT108`. */
 	code: string
 	severity: SpecDiagnosticSeverity
 	/** 1-based. */
@@ -125,6 +126,8 @@ export interface SpecRequirementsFile {
 	/** Every criterion, in document order (duplicates included; `SPEC101` names them). */
 	criteria: SpecCriterion[]
 	diagnostics: SpecDiagnostic[]
+	/** LNG-3: the language its criteria are read in (`documentLanguage`); absent: English, as nothing says otherwise. */
+	language?: SpecLanguage
 }
 
 export interface SpecBugfixFile {
@@ -132,6 +135,8 @@ export interface SpecBugfixFile {
 	title?: string
 	criteria: SpecCriterion[]
 	diagnostics: SpecDiagnostic[]
+	/** LNG-3: as on {@link SpecRequirementsFile}. */
+	language?: SpecLanguage
 }
 
 export interface SpecHeading {

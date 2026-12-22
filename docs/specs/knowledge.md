@@ -15,8 +15,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
-  PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text or HTML, up to 50 MB each, or images: PNG, JPEG,
-  GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
+  PowerPoint (`.pptx`), Excel (`.xlsx`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text
+  or HTML, up to 50 MB each, or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
 - **Images** have no text of their own: search finds an image by its name and by its **description**, what the image
   shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -25,6 +25,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
   Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
+  note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
+  refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
@@ -103,6 +106,22 @@ A script can push documents in every night, with the address of each original
   original. A file added by hand under its name is refused with "A file with this name comes from a source".
   Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
   comes back with the next run while its document is still there.
+
+A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
+every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
+the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
+described; none can in this release. For these files:
+
+- The row names the source as the one who added the file. Folders follow the source, also when the original moves.
+- Another version comes when the original has other bytes. A new name, folder or address changes the row only.
+- An original that is too large, empty or of a type that is not taken is left out. One that cannot be read is tried three
+  times, and again with every later sync.
+- Nobody is there to ask about personal data, so the organisation's rules decide alone, as for a script's files
+  ([personal-data.md](personal-data.md)). A refused original is read again when it, or the rule, has changed; after a new
+  rule that is with its next change, or with the next sync that lists everything.
+- They do not count in the files of the project or the bytes of the organisation. A source has its own limits
+  ([limits.md](../cloud/limits.md)).
+- A deleted file comes back when its original changes, or with the next sync that lists everything.
 
 ## Folders
 
@@ -200,6 +219,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
 
+A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
+then checks the designs of every project against its rules.
+
 ## Notes the agent writes
 
 Ask the agent proposes notes, and the person creates them with **Create** on the proposal (AGT-2.2). Four built-in
@@ -239,7 +261,12 @@ the project's `Decision log` note.
   them are left out.
 - **Page headers, footers and watermarks** stand once at the top: `Page header: DRAFT, superseded by policy 12`. One that
   Word does not show is left out, and so are page numbers.
-- Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
+- **A formula** is read as a line of text, such as `F=(a+b)/100`, in PowerPoint files too. The text of a shape or a text
+  box follows the paragraph it hangs on.
+- **The arrows of a drawing** follow it as steps, and a Visio drawing inside the file is read like one of its own
+  ([below](#how-drawings-and-pictures-are-read)).
+- Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
+  nobody read the picture itself.
 
 ## How a PowerPoint file is read
 
@@ -254,7 +281,9 @@ the project's `Decision log` note.
 - **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
   A box that somebody hid on its slide is left out, and the file says so.
 - **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
-  fills in are left out. A picture is read as its description alone. Charts, and the arrows between boxes, are not read.
+  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself. Charts are
+  not read.
+- **The arrows between boxes** follow the slide's text as steps ([below](#how-drawings-and-pictures-are-read)).
 
 ## How an Excel file is read
 
@@ -268,17 +297,52 @@ the project's `Decision log` note.
   its headings.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
-  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula is read as the
-  result Excel stored.
+  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
+  Excel stored in the table, or `(not calculated)` when the file has none.
+- **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
+  `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
+  is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
+  At most 2,000 different formulas are read for each workbook.
+- **Named ranges** and tables come at the end of the file with what they point to: `FeeRate = Rates!$B$2, now 0.02`. A
+  search for the name finds the workbook.
+- **What can be entered** in a cell stands under that heading, with the choices of a list, the bounds of a number or a date,
+  and the words Excel shows: `D2:D41 (Status): one of Open, Paid`. Macros and conditional formats are not read.
 - **Hidden sheets** come after the visible ones as "Hidden sheet: Rates 2025", with the words "This sheet is hidden in
   Excel and may be out of date.". Hidden rows and columns stay in their table, marked `(hidden)`. The file names them
   ([below](#what-a-file-says-about-itself)), and a search hit from a hidden sheet says so in its heading.
 - **Notes and comments** on cells follow their table, by the cell's address and heading: `Note on C7 (Days): 5 since May
   [Reply: Agreed]`. The names of the people who wrote them are left out.
-- **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read. Charts and
-  pictures are not read.
+- **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read.
+- **What is drawn on a sheet** follows its tables under "Drawn on this sheet": the words of text boxes, the arrows as steps,
+  and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How drawings and pictures are read
+
+- **Where the arrows lead** is read from the file itself, without a model. Each arrow is one step, with the words beside it:
+
+  ```
+  Arrows on this slide:
+
+  - Check the stock -> In stock?
+  - In stock? -> [no] -> Order from the supplier
+  - In stock? -> [yes] -> Pack the order
+  ```
+
+  A line without an arrowhead reads `A -- B`, and one with two `A <-> B`. A line leads to the box it is fastened to, or to
+  the one its end lies at. An arrow that ends nowhere says so.
+- This works for drawings in PowerPoint, Word (also those of Word 2007 and older) and Excel files, and for whole files of
+  Visio (`.vsdx`) and draw.io (`.drawio`).
+- **In a Visio or draw.io file** each page is a section. Its shapes are a list, with what stands in a lane or a container
+  below it, and the data of a shape after its words: `Check the order (Owner: Sales)`. Comments follow their page. What a
+  hidden layer holds is left out, and the file says so.
+- **A picture** is not read. `[Picture 2: not read]` stands where it does, and the file says how many there are and where
+  ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
+  such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
+  in at most 10 seconds.
+- **Not read**: charts, drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
+  shapes that hang on different paragraphs.
 
 ## How a web page is read
 
@@ -338,6 +402,8 @@ to a chat with the agent, show the same words.
 | This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
 | This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
+| This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
+| This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | If one of them holds a rule or a process, write it into the file as text. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -345,7 +411,8 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a spreadsheet's sheet or of a Confluence macro.
+- **A note never quotes the file**, except the name of a sheet, a page or a Confluence macro, and the heading a picture
+  stands under.
 - **Images have no such notes**: people describe them ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
@@ -378,6 +445,8 @@ part by part, so a file with an English and a German half is found in both. How 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
+| Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
 | Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |

@@ -91,6 +91,18 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId: Bun.randomUUIDv7(), projectKey: 'NEX', findingId } as never, 'org-1')).toEqual({ type: 'spec_security_finding', id: findingId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.theme_case.')) {
+        // SCP-8: the project of the theme
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', themeKey: 'THM-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type.startsWith('specs.standards.')) {
+        // DSI-2: the project of the exception
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.')) {
         // SPC-04: the document the payload names
         const documentId = Bun.randomUUIDv7()

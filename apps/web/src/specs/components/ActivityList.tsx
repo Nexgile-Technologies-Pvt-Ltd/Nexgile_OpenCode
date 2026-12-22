@@ -37,6 +37,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.member.removed': 'specs.project.activity.memberRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
+  // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
+  'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
