@@ -62,6 +62,7 @@ function file(over: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [],
     languages: [],
     language: null,
+    personalData: null,
     ...over,
   }
 }

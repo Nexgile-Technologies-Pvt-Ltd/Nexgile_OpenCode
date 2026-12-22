@@ -205,6 +205,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // new organisations
   'specs.agent.chat.proposal.testCasesNotAllowed': 'team',
   'specs.connectAgent.skill.library': 'organisations',
+  'specs.personalData.policy.readOnly': 'team',
   'specs.project.templates.readOnly': 'team',
   'specs.project.templates.readOnlyOrg': 'team',
   'specs.project.writingStandard.readOnly': 'team',

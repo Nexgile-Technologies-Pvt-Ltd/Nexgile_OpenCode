@@ -747,6 +747,13 @@ The base tables:
   `returned` when the date of a `later` came), on the tenant convention. Rows go with their theme and project; the people
   are set to null once they are deleted. Three partial or project indexes serve the Compare page and the hourly job
   `specs.theme_cases.due`. Expand only.
+- `0168_knowledge_personal_data.sql` (DSI-6) adds to `knowledge_versions` what the check for personal data found and what
+  became of it (`personal_data`, `personal_data_found` as kinds, counts and columns, `personal_data_decision`,
+  `personal_data_by`, `personal_data_at`, `personal_data_ask`), never a value, and `sent_sha256`, the hash of the bytes a
+  script sent when values were hidden in the stored file; the status `held` of `knowledge_files`; a null `object_id` for a
+  version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
+  `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
+  partial indexes its jobs read.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

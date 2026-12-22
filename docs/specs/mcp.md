@@ -108,6 +108,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
+| `personal_data_found` | The text holds personal data that the organisation asks about, hides or refuses (`details.found`: kinds and numbers, never a value), so it was not saved: write it without the values ([personal-data.md](personal-data.md)) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |
 | `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or GitHub's rate limit (`get_push_changes`) |
@@ -1059,8 +1060,9 @@ editor. Until then `search_knowledge` finds nothing of the text. The answer is t
 could not be placed). Needs `knowledge.manage` on the project (Editors and above): `forbidden` otherwise. A name a live
 file or note of the project has answers `invalid_input` with `details.reason` `name_taken` and `details.fileId`, the
 note to change with `suggest_knowledge_change`. Text that looks like it holds a credential answers `secret_found`
-(the rule, never the text) and nothing is made. Organisation notes are made in the web app only. Errors: `not_found`,
-`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `limit_reached` (files of a project, bytes of the
+(the rule, never the text) and nothing is made; text with personal data that the organisation looks for answers
+`personal_data_found` (the kinds and numbers). Organisation notes are made in the web app only. Errors: `not_found`,
+`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `personal_data_found`, `limit_reached` (files of a project, bytes of the
 organisation), `feature_disabled` (`specs.coding_agent_writes`, `specs.knowledge` or `specs.knowledge_documents`
 off), `request_id_reused`.
 

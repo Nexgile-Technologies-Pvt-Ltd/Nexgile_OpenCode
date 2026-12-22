@@ -97,6 +97,9 @@ text, and works on an approved document too.
 
 - A comment that looks like it holds a password, key or token is refused ("This comment looks like it contains a
   password or key…"); nothing of it is stored. Remove the secret and post again.
+- A comment with personal data, such as an email address or an IBAN, says so under the box before it is posted. By the
+  organisation's rules it may be posted as it is, gets the values hidden, or is refused
+  ([personal-data.md](personal-data.md)).
 - Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing.
 
 ## Privacy

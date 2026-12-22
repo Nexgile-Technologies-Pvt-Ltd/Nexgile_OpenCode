@@ -163,7 +163,7 @@ describe('upload, ready hook and ingest', () => {
     expect((await t.admin`select state from objects where id = ${docx.objectId}`)[0]?.state).toBe('ready')
     expect(await fileRow(docx.fileId)).toMatchObject({ status: 'processing', current_version: 1 })
     const jobs = await ingestJobs(docx.fileId)
-    expect(jobs.map((j) => [j.payload, j.dedupe_key])).toEqual([[{ fileId: docx.fileId, version: 1 }, `knowledge-ingest:${docx.fileId}:1`]])
+    expect(jobs.map((j) => [j.payload, j.dedupe_key])).toEqual([[{ fileId: docx.fileId, version: 1 }, `knowledge-ingest:${docx.fileId}:1:${docx.objectId}`]])
     // verify again (at least once delivery): no second job, no change
     await objects.verify(A(), docx.objectId)
     expect(await ingestJobs(docx.fileId)).toHaveLength(1)
@@ -260,7 +260,10 @@ describe('upload, ready hook and ingest', () => {
     const reportOf = async (fileId: string) => (await t.admin`select reading_report from knowledge_versions where file_id = ${fileId}`)[0]?.reading_report
     const txt = await upload('returns.txt', fixture('returns-windows-1252.txt'), 'text/plain')
     const csv = await upload('rates.csv', fixture('rates-semicolon.csv'), 'text/csv')
+    // its column of streets is personal data unless the organisation does not look for addresses (DSI-6)
+    await t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}') || '{"personalData":{"address":"allow"}}') where id = ${A()}`
     for (const { fileId } of [txt, csv]) expect(await createIngestHandler(deps())({ fileId, version: 1 }, jobCtx())).toBe('ready')
+    await t.admin`update organizations set settings = settings #- '{specs,personalData}' where id = ${A()}`
     expect((await search('Rückgabe')).find((h) => h.file_id === txt.fileId)!.text).toContain('Ab einem Wert von 40 € trägt das Geschäft die Kosten, außer bei Maßanfertigungen.')
     const hit = (await search('Süd')).find((h) => h.file_id === csv.fileId)!
     expect(hit.text).toContain('| Row | Zone | Straße | Gebühr |')
@@ -339,7 +342,7 @@ describe('refused and failed', () => {
   test('a crash fails the attempt; the next attempt makes the file ready once, with as many chunks as a clean run', async () => {
     let crashes = 1
     const crashing: KnowledgeExtractor = {
-      mode: 'process',
+      ...extractor,
       async extract(bytes, type, opts) {
         if (crashes-- > 0) throw new ExtractUnavailable('the converter process died')
         return extractor.extract(bytes, type, opts)
@@ -356,7 +359,7 @@ describe('refused and failed', () => {
   }, 90_000)
 
   test("the last attempt's crash fails the file with convert_error", async () => {
-    const broken: KnowledgeExtractor = { mode: 'process', extract: async () => Promise.reject(new ExtractUnavailable('down')) }
+    const broken: KnowledgeExtractor = { ...extractor, extract: async () => Promise.reject(new ExtractUnavailable('down')) }
     const u = await upload('never.md', text('# Never\n\nConverted.\n'), 'text/markdown')
     expect(await createIngestHandler(deps({ extractor: broken }))({ fileId: u.fileId, version: 1 }, jobCtx(3))).toBe('failed')
     expect(await fileRow(u.fileId)).toMatchObject({ status: 'failed', failed_reason: 'convert_error' })
@@ -478,7 +481,7 @@ describe('the reading report (DRD-1)', () => {
 test('a file moved while it is converted is searchable where it is now', async () => {
   const u = await upload('moved-meanwhile.md', text('# Moved\n\nThe tangerine clause.'), 'text/markdown')
   const moving: KnowledgeExtractor = {
-    mode: 'process',
+    ...extractor,
     async extract(bytes, type, opts) {
       await t.admin`update knowledge_files set project_id = null where id = ${u.fileId}`
       return extractor.extract(bytes, type, opts)
@@ -498,7 +501,7 @@ describe('knowledge.reconvert (DRD-1)', () => {
   let answers: Array<[words: string, answer: () => Promise<Awaited<ReturnType<KnowledgeExtractor['extract']>>>]> = []
   const read: string[] = []
   const improved: KnowledgeExtractor = {
-    mode: 'process',
+    ...extractor,
     async extract(bytes) {
       const body = new TextDecoder().decode(bytes)
       read.push(body)

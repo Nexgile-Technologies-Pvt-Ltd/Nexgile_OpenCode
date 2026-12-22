@@ -98,6 +98,8 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   formulas_left_out: 'This workbook has more formulas than can be read: some are missing from the sheets named here. A value there may follow a rule that you do not see: say so, and do not present it as fixed.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
+  personal_data: 'This file holds personal data. Do not repeat a value of it in what you write unless the person asks for that value.',
+  personal_data_hidden: 'Personal data in this file was hidden: a mark such as [name hidden] stands where a value was. Do not guess the value.',
 }
 
 /** The report in plain words, one sentence or two a note with its places, for the agent's tools and prompts. */

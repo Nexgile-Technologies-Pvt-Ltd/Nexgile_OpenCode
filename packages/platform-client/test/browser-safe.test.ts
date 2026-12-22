@@ -479,6 +479,12 @@
  * switch's key), which the theme's page and the Compare page read, add 5,838 bytes minified and 1,629 gzip (454,130 and
  * 105,701 on Linux before them, with DSI-3; 459,968 and 107,330 with them), past 444 KB by 5,312 bytes and past 104 KB
  * gzip by 834. The budget is now 450 KB minified and 105 KB gzip.
+ *
+ * DSI-6 (2026-12-22): personal data (the kinds and rules, the organisation's `orgs.personalData` routes, a finding, a
+ * version's summary, the three `specs.knowledge.personalData` routes with their answers and the decision's body, three
+ * error codes and the kill switch's key), which the Knowledge page, its decision dialog and the Settings panel read,
+ * add 3,839 bytes minified and 898 gzip (459,988 and 107,337 on Linux before them, with SCP-8; 463,827 and 108,235 with
+ * them), past 450 KB by 3,027 bytes and past 105 KB gzip by 715. The budget is now 453 KB minified and 106 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -494,7 +500,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 450 * 1024, gzipBytes: 105 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 453 * 1024, gzipBytes: 106 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

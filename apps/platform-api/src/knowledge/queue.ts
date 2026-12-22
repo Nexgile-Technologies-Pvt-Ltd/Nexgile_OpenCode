@@ -2,7 +2,8 @@
  * The knowledge base's jobs (SAG-02 steps 3 and 5), enqueued in the transaction of the change, so a job exists only
  * if the change commits:
  * - `knowledge.ingest` `{ fileId, version }`: convert, check and index one version (`ingest.ts`); dedupe key
- *   `knowledge-ingest:<fileId>:<version>` (a retry by a person and a wait while the kill switch is off add a suffix);
+ *   `knowledge-ingest:<fileId>:<version>` and a suffix (an upload's object, a retry by a person, a wait while the kill
+ *   switch is off, a decision about personal data);
  *   3 attempts, so PLT-02's backoff retries a crash;
  * - `knowledge.purge` `{ fileId }`: after a delete, the file's objects and then its rows;
  * - DRD-1's `knowledge.reconvert` `{ after, tries }`: files an older converter read, read again (`reconvert.ts`); each run

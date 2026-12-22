@@ -743,6 +743,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   that runs every night catches up with its next run.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.personal_data
+
+- **When**: the check for personal data (DSI-6) misbehaves: it marks what is none and keeps files waiting that people
+  need, hiding values damages files, or reading files for it slows the ingest down.
+- **What people see**: files, notes, comments and questions are stored as they are, without a question. The settings
+  section **Personal data** says that the check is turned off, and rules can still be changed. A file that waits already
+  still waits: it can be decided about, and is deleted after 7 days. **Keeps working**: everything else about knowledge
+  files, with the check for secrets.
+- **Command and back on**: `kill specs.personal_data` (or `set specs.personal_data --deny-org <slug>` for one
+  organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
+  `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+
 ### specs.knowledge_documents
 
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong

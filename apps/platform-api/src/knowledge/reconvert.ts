@@ -32,6 +32,8 @@ import type { Counter } from '../observability/metrics.ts'
 import { chunkMarkdown } from './chunker.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { readAll, replaceChunks, SWITCH_OFF_WAIT_MS, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { listFound } from './personal-data/store.ts'
 import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, parseReadingReport } from './reading-report.ts'
 import { storeReadingReport } from './report-store.ts'
@@ -52,7 +54,7 @@ export const RECONVERT_FILE_MS = 1000
 const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled'> {
+export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
   metrics?: {
@@ -93,16 +95,16 @@ async function candidates(tx: OrgTx, after: string, limit: number): Promise<Cand
  * Locks the file and answers where it is, or null when this conversion is no longer its text: deleted, a newer version,
  * a note opened in the editor, or read by this converter already.
  */
-async function lockUnchanged(tx: OrgTx, file: Candidate): Promise<{ projectId: string | null; report: unknown } | null> {
+async function lockUnchanged(tx: OrgTx, file: Candidate): Promise<{ projectId: string | null; report: unknown; personalData: string | null } | null> {
   const [row] = await tx.named('knowledge.reconvert.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
     select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId"
     from knowledge_files where id = ${file.fileId} and org_id = ${tx.orgId} for update`
   if (!row || row.status !== 'ready' || row.currentVersion !== file.version || row.documentId !== null) return null
-  const [version] = await tx.named('knowledge.reconvert.version')<{ converterVersion: number | null; report: unknown }>`
-    select converter_version as "converterVersion", reading_report as report
+  const [version] = await tx.named('knowledge.reconvert.version')<{ converterVersion: number | null; report: unknown; personalData: string | null }>`
+    select converter_version as "converterVersion", reading_report as report, personal_data as "personalData"
     from knowledge_versions where file_id = ${file.fileId} and org_id = ${tx.orgId} and version = ${file.version}`
   if (!version || (version.converterVersion ?? 0) >= KNOWLEDGE_CONVERTER_VERSION) return null
-  return { projectId: row.projectId, report: version.report }
+  return { projectId: row.projectId, report: version.report, personalData: version.personalData }
 }
 
 interface Payload {
@@ -230,6 +232,10 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         if (!now) return null
         await replaceChunks(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, chunks })
         await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report: read.report, converterVersion: read.converterVersion })
+        // DSI-6: what only the improved converter reads (a table, a text box) can hold personal data nobody knew of
+        if (read.personalData && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
+          await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), read.personalData), RECONVERT_JOB)
+        }
         return parseReadingReport(now.report)
       },
       { name: 'knowledge.reconvert.store' },

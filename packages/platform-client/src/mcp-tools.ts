@@ -240,6 +240,7 @@ export const SPECS_MCP_ERROR_CODES = [
   'anchor_not_found',
   'anchor_ambiguous',
   'secret_found',
+  'personal_data_found',
   'too_large',
   'assigned_to_other',
   'run_active',

@@ -1679,6 +1679,15 @@
                 }
               ]
             }
+          },
+          {
+            "name": "personalData",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "undecided"
+            }
           }
         ],
         "responses": {
@@ -1728,6 +1737,7 @@
                             "enum": [
                               "uploading",
                               "processing",
+                              "held",
                               "ready",
                               "refused",
                               "failed"
@@ -1835,7 +1845,9 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
-                                    "reconvert_failed"
+                                    "reconvert_failed",
+                                    "personal_data",
+                                    "personal_data_hidden"
                                   ]
                                 },
                                 "count": {
@@ -2031,6 +2043,79 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "personalData": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "listed",
+                                      "kept",
+                                      "hidden",
+                                      "refused"
+                                    ]
+                                  },
+                                  "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "deleteAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "found",
+                                  "deleteAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -2053,7 +2138,8 @@
                           "updatedAt",
                           "documentId",
                           "folderId",
-                          "source"
+                          "source",
+                          "personalData"
                         ],
                         "additionalProperties": false
                       }
@@ -2173,6 +2259,7 @@
                             "enum": [
                               "uploading",
                               "processing",
+                              "held",
                               "ready",
                               "refused",
                               "failed"
@@ -2280,7 +2367,9 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
-                                    "reconvert_failed"
+                                    "reconvert_failed",
+                                    "personal_data",
+                                    "personal_data_hidden"
                                   ]
                                 },
                                 "count": {
@@ -2477,6 +2566,79 @@
                               }
                             ]
                           },
+                          "personalData": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "listed",
+                                      "kept",
+                                      "hidden",
+                                      "refused"
+                                    ]
+                                  },
+                                  "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "deleteAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "found",
+                                  "deleteAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -2502,6 +2664,7 @@
                           "documentId",
                           "folderId",
                           "source",
+                          "personalData",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -4326,6 +4489,7 @@
                           "enum": [
                             "uploading",
                             "processing",
+                            "held",
                             "ready",
                             "refused",
                             "failed"
@@ -4433,7 +4597,9 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
-                                  "reconvert_failed"
+                                  "reconvert_failed",
+                                  "personal_data",
+                                  "personal_data_hidden"
                                 ]
                               },
                               "count": {
@@ -4629,6 +4795,79 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "personalData": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "listed",
+                                    "kept",
+                                    "hidden",
+                                    "refused"
+                                  ]
+                                },
+                                "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "deleteAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "found",
+                                "deleteAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -4651,7 +4890,8 @@
                         "updatedAt",
                         "documentId",
                         "folderId",
-                        "source"
+                        "source",
+                        "personalData"
                       ],
                       "additionalProperties": false
                     },
@@ -4711,6 +4951,79 @@
                           },
                           "downloadable": {
                             "type": "boolean"
+                          },
+                          "personalData": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "listed",
+                                      "kept",
+                                      "hidden",
+                                      "refused"
+                                    ]
+                                  },
+                                  "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "deleteAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "found",
+                                  "deleteAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -4720,7 +5033,8 @@
                           "sha256",
                           "uploadedBy",
                           "uploadedAt",
-                          "downloadable"
+                          "downloadable",
+                          "personalData"
                         ],
                         "additionalProperties": false
                       }
@@ -4835,6 +5149,7 @@
                           "enum": [
                             "uploading",
                             "processing",
+                            "held",
                             "ready",
                             "refused",
                             "failed"
@@ -4942,7 +5257,9 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
-                                  "reconvert_failed"
+                                  "reconvert_failed",
+                                  "personal_data",
+                                  "personal_data_hidden"
                                 ]
                               },
                               "count": {
@@ -5138,6 +5455,79 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "personalData": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "listed",
+                                    "kept",
+                                    "hidden",
+                                    "refused"
+                                  ]
+                                },
+                                "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "deleteAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "found",
+                                "deleteAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -5160,7 +5550,8 @@
                         "updatedAt",
                         "documentId",
                         "folderId",
-                        "source"
+                        "source",
+                        "personalData"
                       ],
                       "additionalProperties": false
                     }
@@ -5351,6 +5742,7 @@
                           "enum": [
                             "uploading",
                             "processing",
+                            "held",
                             "ready",
                             "refused",
                             "failed"
@@ -5458,7 +5850,9 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
-                                  "reconvert_failed"
+                                  "reconvert_failed",
+                                  "personal_data",
+                                  "personal_data_hidden"
                                 ]
                               },
                               "count": {
@@ -5654,6 +6048,79 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "personalData": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "listed",
+                                    "kept",
+                                    "hidden",
+                                    "refused"
+                                  ]
+                                },
+                                "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "deleteAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "found",
+                                "deleteAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -5676,7 +6143,8 @@
                         "updatedAt",
                         "documentId",
                         "folderId",
-                        "source"
+                        "source",
+                        "personalData"
                       ],
                       "additionalProperties": false
                     }
@@ -5972,6 +6440,7 @@
                           "enum": [
                             "uploading",
                             "processing",
+                            "held",
                             "ready",
                             "refused",
                             "failed"
@@ -6079,7 +6548,9 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
-                                  "reconvert_failed"
+                                  "reconvert_failed",
+                                  "personal_data",
+                                  "personal_data_hidden"
                                 ]
                               },
                               "count": {
@@ -6275,6 +6746,79 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "personalData": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "listed",
+                                    "kept",
+                                    "hidden",
+                                    "refused"
+                                  ]
+                                },
+                                "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "deleteAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "found",
+                                "deleteAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -6297,7 +6841,8 @@
                         "updatedAt",
                         "documentId",
                         "folderId",
-                        "source"
+                        "source",
+                        "personalData"
                       ],
                       "additionalProperties": false
                     }
@@ -6358,6 +6903,11 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "keepPersonalData": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -8797,6 +9347,15 @@
                 }
               ]
             }
+          },
+          {
+            "name": "personalData",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "undecided"
+            }
           }
         ],
         "responses": {
@@ -8846,6 +9405,7 @@
                             "enum": [
                               "uploading",
                               "processing",
+                              "held",
                               "ready",
                               "refused",
                               "failed"
@@ -8953,7 +9513,9 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
-                                    "reconvert_failed"
+                                    "reconvert_failed",
+                                    "personal_data",
+                                    "personal_data_hidden"
                                   ]
                                 },
                                 "count": {
@@ -9149,6 +9711,79 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "personalData": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "listed",
+                                      "kept",
+                                      "hidden",
+                                      "refused"
+                                    ]
+                                  },
+                                  "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "deleteAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "found",
+                                  "deleteAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -9171,7 +9806,8 @@
                           "updatedAt",
                           "documentId",
                           "folderId",
-                          "source"
+                          "source",
+                          "personalData"
                         ],
                         "additionalProperties": false
                       }
@@ -9301,6 +9937,7 @@
                             "enum": [
                               "uploading",
                               "processing",
+                              "held",
                               "ready",
                               "refused",
                               "failed"
@@ -9408,7 +10045,9 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
-                                    "reconvert_failed"
+                                    "reconvert_failed",
+                                    "personal_data",
+                                    "personal_data_hidden"
                                   ]
                                 },
                                 "count": {
@@ -9605,6 +10244,79 @@
                               }
                             ]
                           },
+                          "personalData": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "listed",
+                                      "kept",
+                                      "hidden",
+                                      "refused"
+                                    ]
+                                  },
+                                  "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "deleteAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "found",
+                                  "deleteAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -9630,6 +10342,7 @@
                           "documentId",
                           "folderId",
                           "source",
+                          "personalData",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -10652,6 +11365,7 @@
                           "enum": [
                             "uploading",
                             "processing",
+                            "held",
                             "ready",
                             "refused",
                             "failed"
@@ -10759,7 +11473,9 @@
                                   "encoding_guessed",
                                   "cells_left_out",
                                   "formulas_left_out",
-                                  "reconvert_failed"
+                                  "reconvert_failed",
+                                  "personal_data",
+                                  "personal_data_hidden"
                                 ]
                               },
                               "count": {
@@ -10955,6 +11671,79 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "personalData": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "listed",
+                                    "kept",
+                                    "hidden",
+                                    "refused"
+                                  ]
+                                },
+                                "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "deleteAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "found",
+                                "deleteAt"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -10977,7 +11766,8 @@
                         "updatedAt",
                         "documentId",
                         "folderId",
-                        "source"
+                        "source",
+                        "personalData"
                       ],
                       "additionalProperties": false
                     }
@@ -11038,6 +11828,11 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "keepPersonalData": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -11195,7 +11990,9 @@
                                     "encoding_guessed",
                                     "cells_left_out",
                                     "formulas_left_out",
-                                    "reconvert_failed"
+                                    "reconvert_failed",
+                                    "personal_data",
+                                    "personal_data_hidden"
                                   ]
                                 },
                                 "count": {

@@ -25,6 +25,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
   Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
+  note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
+  refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
@@ -389,6 +392,8 @@ part by part, so a file with an English and a German half is found in both. How 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
+| Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
 | Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |

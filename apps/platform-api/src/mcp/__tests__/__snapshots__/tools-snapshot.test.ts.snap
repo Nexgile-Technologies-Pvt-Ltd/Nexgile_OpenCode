@@ -2271,6 +2271,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "enum": [
             "uploading",
             "processing",
+            "held",
             "ready",
             "refused",
             "failed",

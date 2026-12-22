@@ -2962,6 +2962,21 @@ anyone else gets 404, signed out 401.
   A file gives `languages` (found) and `language` (chosen, null for none); `PATCH /knowledge/:fileId` `{ language }`
   (`knowledge.write`, audit `specs.knowledge.file_language_set`) stores the choice and queues `knowledge.language`, which
   reads the chunks again and changes only those that differ. A later version keeps the choice.
+- **Personal data** (`personal-data/`, DSI-6, migrations `0168_knowledge_personal_data.sql` and `0169`). The converter
+  also answers what `scanFile` finds in the file's own bytes (`file.ts`; `markup.ts` for Word, PowerPoint and HTML,
+  `workbook.ts` for Excel, both without a tree, so what is not hidden keeps its bytes; `zip.ts` piece by piece), and the
+  ingest joins it with what the converted text holds. `judgePersonalData` (`policy.ts`) turns the findings, the
+  organisation's rules (`organizations.settings`, `specs.personalData`) and a person's decision into one verdict for every
+  way in: store, hide, hold or refuse. `held` files answer 409 (`reason: 'held'`) to downloads and previews, and are in no
+  search. The three session-only routes `specs.knowledge.personalData.get|examples|decide` serve the dialog; the examples are
+  covered in the converter's process and stored nowhere. Hiding runs in the converter too, the new file is scanned again,
+  takes the object's place and the old object is purged after the commit. Texts that come whole (`texts.ts`) are judged
+  before anything is stored: `checkText` for notes (422 `personal_data_found`, `personal_data_refused`), `enforceText`
+  for comments and questions, `refusePersonalData` for the MCP tools. Jobs (`jobs.ts`): `knowledge.personal_data_sweep` and
+  `knowledge.personal_data_review`. The kill switch `specs.personal_data` stops the looking. Audit:
+  `specs.knowledge.personal_data_found|decided|expired`, `org.personal_data_policy_changed`; no value is logged, audited
+  or counted in a metric. `__tests__/fixtures/make-personal-data.py` writes the made-up Office files of the tests. People
+  read [docs/specs/personal-data.md](../../docs/specs/personal-data.md).
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the

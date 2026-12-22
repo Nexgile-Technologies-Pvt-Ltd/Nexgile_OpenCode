@@ -135,6 +135,7 @@ import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
@@ -628,6 +629,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
+    registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // KB-3: a note written in the editor is checked and indexed from its document

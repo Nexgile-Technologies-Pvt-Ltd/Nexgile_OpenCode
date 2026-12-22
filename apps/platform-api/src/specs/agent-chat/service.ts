@@ -60,6 +60,7 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
+import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -425,10 +426,10 @@ type StoredSend =
  * streams, a message with `delivery` waits for it or goes into it instead (queue.ts).
  */
 export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string, opts: SendOptions = {}): Promise<SentMessage> {
-  const typed = text.replace(/\r\n?/g, '\n')
+  const written = text.replace(/\r\n?/g, '\n')
   if (!opts.answers) {
-    if (!typed.trim()) throw invalid('body.text', 'must not be empty')
-    if ([...typed].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
+    if (!written.trim()) throw invalid('body.text', 'must not be empty')
+    if ([...written].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
   }
   const stored = await env.db.withOrg(
     orgId,
@@ -436,6 +437,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
+      // DSI-6: what the organisation's policy refuses is refused, what it masks is hidden
+      const typed = await enforceText(tx, written, AGENT_CHAT_LIMITS.messageChars)
       // AGT-1: the question's context, checked as the person (404 for one they cannot read); the chat's own when none
       // is given and they may still read it
       const reader = readerOf(env, orgId, actor.userId, chat.projectId)

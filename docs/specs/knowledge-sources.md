@@ -338,6 +338,25 @@ none has.
 
 A request is done whole or not at all: after a 4xx answer to a push, none of its files was changed.
 
+## Personal data
+
+Each document is looked at for personal data before anyone can read it, by the organisation's rules
+([personal-data.md](personal-data.md)). A script has nobody to ask:
+
+- a kind under **Ask the person** or **Refuse**: the file shows **Refused** in the list with the kinds that were found, and
+  its bytes are deleted. The next run does not send the same bytes again while the rules stay as they are. When the rules
+  change, or the document does, it is asked for again.
+- a kind under **Always hide**: the file is stored with the values hidden. The next run finds the original unchanged by its
+  checksum and sends nothing.
+
+A complete run therefore still ends well: `POST …/complete` answers as for any file, and `GET …/knowledge/:fileId` says
+`refused` afterwards, with `personalData` holding the kinds and their numbers. A note that is made with a token
+(`POST …/knowledge/notes`) answers 422 `personal_data_refused` instead, with `details.found`; `keepPersonalData`, the
+reason a person gives, does not count there.
+
+If an organisation synchronises customer lists on purpose, an Owner sets those kinds to **Always hide** or **Don't look for
+them** first.
+
 ## Limits
 
 - 20 documents a request, and 600 files an hour for each source. Files whose bytes are here already do not count.

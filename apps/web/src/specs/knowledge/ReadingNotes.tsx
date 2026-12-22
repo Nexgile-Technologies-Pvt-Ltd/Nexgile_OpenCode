@@ -11,7 +11,8 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
-import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/platform-client'
+import type { KnowledgeReadingNote, KnowledgeReadingNoteCode, PersonalDataKind } from '@nexgile/platform-client'
+import { KIND_KEYS } from '../personal-data/model'
 
 /** A note's sentence and what to do about it. A sentence may say how many there are (`{{total}}`). */
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
@@ -28,6 +29,9 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   encoding_guessed: { said: 'specs.knowledge.reading.encodingGuessed', todo: 'specs.knowledge.reading.encodingGuessedTodo' },
   cells_left_out: { said: 'specs.knowledge.reading.cellsLeftOut', todo: 'specs.knowledge.reading.cellsLeftOutTodo' },
   formulas_left_out: { said: 'specs.knowledge.reading.formulasLeftOut', todo: 'specs.knowledge.reading.formulasLeftOutTodo' },
+  // DSI-6: a chat's file
+  personal_data: { said: 'specs.personalData.chat.found', todo: 'specs.personalData.chat.foundTodo' },
+  personal_data_hidden: { said: 'specs.personalData.chat.hidden', todo: 'specs.personalData.chat.hiddenTodo' },
   reconvert_failed: { said: 'specs.knowledge.reading.reconvertFailed', todo: 'specs.knowledge.reading.reconvertFailedTodo' },
 }
 const UNKNOWN_NOTE = { said: 'specs.knowledge.reading.unknown', todo: 'specs.knowledge.reading.unknownTodo' }
@@ -35,6 +39,12 @@ const UNKNOWN_NOTE = { said: 'specs.knowledge.reading.unknown', todo: 'specs.kno
 /** The words of a note's code, as catalogue keys (the general sentence for a code this page does not know). */
 export function readingNoteKeys(code: string): { said: string; todo: string } {
   return Object.hasOwn(NOTE_KEYS, code) ? NOTE_KEYS[code as KnowledgeReadingNoteCode] : UNKNOWN_NOTE
+}
+
+/** A note's places as text: where in the file, or for personal data its kinds, by their names. */
+function placesOf(t: (key: string) => string, note: KnowledgeReadingNote): string[] {
+  if (note.code !== 'personal_data' && note.code !== 'personal_data_hidden') return note.places
+  return note.places.map((kind) => (Object.hasOwn(KIND_KEYS, kind) ? t(KIND_KEYS[kind as PersonalDataKind].name) : kind))
 }
 
 /** The first note's sentence with its icon: under a file's name, in a search hit and in a chat file's chip. Nothing without notes. */
@@ -64,7 +74,7 @@ export function ReadingNoteList({ id, name, report }: { id: string; name: string
           <span className="text-foreground/80">{t(readingNoteKeys(note.code).todo)}</span>
           {note.places.length > 0 && (
             <span className="break-words text-foreground/80" data-knowledge-reading-places="">
-              {t('specs.knowledge.reading.places', { places: note.places.join(', ') })}
+              {t('specs.knowledge.reading.places', { places: placesOf(t, note).join(', ') })}
               {note.count > note.places.length && ` ${t('specs.knowledge.reading.more', { count: note.count - note.places.length })}`}
             </span>
           )}

@@ -16,6 +16,9 @@
  * document holds, for the note's page (`specs.document.read` on the document). New note makes the document at once
  * while `specs.knowledge_documents` is on.
  *
+ * DSI-6: `specs.knowledge.personalData.*`, what was found in a file, some values partly covered, and the decision
+ * (`knowledge.manage`: whoever may delete the file); a held file's bytes and text answer 409 to everyone.
+ *
  * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
  * `specs.knowledge_folders` stops the folder changes (the route gate) and filing (403 `feature_disabled` from the
@@ -28,6 +31,7 @@
  * be deleted, as can its files.
  */
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -49,10 +53,13 @@ import {
   knowledgeCallerOf,
   type KnowledgeCaller,
 } from './authz.ts'
-import { createNote, createUploads, deleteFile, fileDetail, listFiles, previewObject, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
-import { noteOfDocument, openNoteDocument } from './documents.ts'
+import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor, type PersonalDataExamples } from './extractor.ts'
+import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
+import { conversionPlaces, readAll } from './ingest.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
+import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
@@ -69,6 +76,8 @@ const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+/** Each reads and converts a whole file. */
+const EXAMPLES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 600 }
 
 /** A download link lives 5 minutes (PLT-17's `downloadUrl` default). */
 const DOWNLOAD_SECONDS = 300
@@ -107,6 +116,8 @@ function callerOf(ctx: RequestContext): KnowledgeCaller {
   return caller
 }
 
+const exampleList = (of: PersonalDataExamples) => PERSONAL_DATA_KINDS.flatMap((kind) => (of[kind]?.length ? [{ kind, values: of[kind] }] : []))
+
 export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   const context = (ctx: RequestContext): KnowledgeContext => ({
     audit: deps.auditSink,
@@ -137,6 +148,11 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   const logAdded = (ctx: RequestContext, projectId: string | null, files: Array<{ id: string; currentVersion: number }>) => {
     for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
   }
+
+  // DSI-6: the examples of a decision are read from the file when a person opens it
+  let converter: KnowledgeExtractor | null = null
+  const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
+  const examplePlaces = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
 
   /** The upload routes: files a person adds, or (SRC-1, each with its `source`) a script's push. */
   const upload = async (ctx: RequestContext, orgId: string, projectId: string | null, body: KnowledgeUploadBody): Promise<KnowledgeUploadResult> => {
@@ -208,7 +224,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const actor = knowledgeActor(ctx)
         checkFiling(ctx, params.orgId, body.folderId)
-        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null })
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null, personalData: { person: ctx.principal.kind !== 'api_token', keep: body.keepPersonalData ?? null } })
         logAdded(ctx, null, [file])
         return { file }
       },
@@ -222,7 +238,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         traceProject(ctx, params.projectId)
         const actor = knowledgeActor(ctx)
         checkFiling(ctx, params.orgId, body.folderId)
-        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null })
+        const file = await createNote(deps.db, context(ctx), deps.objects, actor, { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown, documents: documentsOn(params.orgId, actor.userId), now: clock, folderId: body.folderId ?? null, personalData: { person: ctx.principal.kind !== 'api_token', keep: body.keepPersonalData ?? null } })
         logAdded(ctx, params.projectId, [file])
         return { file }
       },
@@ -245,6 +261,80 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         return fileDetail(orgScope(ctx).tx, params.fileId)
+      },
+    },
+
+    'specs.knowledge.personalData.get': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const file = await findFile(tx, params.fileId)
+        const found = file && (await personalDataOf(tx, file))
+        if (!found) throw new ApiError('not_found')
+        return found
+      },
+    },
+
+    'specs.knowledge.personalData.examples': {
+      // Reads and converts the file for this answer; nothing of it is stored or logged.
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: EXAMPLES,
+      audit: null,
+      async handle(ctx, { params }) {
+        const source = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const file = await findFile(tx, params.fileId)
+            const found = file && (await personalDataOf(tx, file))
+            if (!file || !found || found.state === 'refused') return null
+            if (file.documentId) return { markdown: await noteMarkdown(tx, file.documentId) }
+            const rows = await tx.named('knowledge.personal_data.examples_object')<{ objectId: string | null }>`
+              select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId}`
+            const objectId = rows[0]?.objectId
+            return objectId ? { objectId, contentType: file.contentType as string, markdown: undefined } : null
+          },
+          { name: 'knowledge.personal_data.examples' },
+        )
+        if (!source) throw new ApiError('not_found')
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        if (source.markdown !== undefined) return { examples: exampleList(coveredExamples(source.markdown, scanPersonalData(source.markdown))) }
+        const release = await examplePlaces.take()
+        try {
+          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
+          return { examples: exampleList(await extractor().examples(bytes, source.contentType)) }
+        } catch (err) {
+          // the dialog works without them: a file whose text cannot be read, or a converter that does not answer
+          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: [] }
+          throw err
+        } finally {
+          release()
+        }
+      },
+    },
+
+    'specs.knowledge.personalData.decide': {
+      // Its own transaction: the bytes that go are deleted right after the commit, not when storage.delete runs.
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: CHANGES,
+      audit: { none: 'writes specs.knowledge.personal_data_decided (kinds and counts) in the transaction of the decision' },
+      async handle(ctx, { params, body }) {
+        const actor = knowledgeActor(ctx)
+        const done = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const file = await findFile(tx, params.fileId, { lock: true })
+            if (!file) throw new ApiError('not_found')
+            const { fileLeft, purge } = await decidePersonalData(tx, { objects: deps.objects, deleteFile }, file, body, { actor, audit: deps.auditSink, now: deps.now() })
+            const now = fileLeft ? await findFile(tx, params.fileId) : null
+            return { file: now && fileJson(now), purge }
+          },
+          { name: 'knowledge.personal_data.decide', userId: actor.userId },
+        )
+        for (const id of done.purge) await deps.objects.purge(params.orgId, id)
+        ctx.log.info('Personal data of a knowledge file decided', { event: 'knowledge.personal_data_decided', file_id: params.fileId, version: body.version, decision: body.decision })
+        return { file: done.file }
       },
     },
 
@@ -324,7 +414,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: DOWNLOADS,
       audit: null,
       async handle(ctx, { params }) {
-        const found = await deps.db.withOrg(params.orgId, (tx) => previewObject(tx, params.fileId, params.version), { name: 'knowledge.preview' })
+        const found = await deps.db.withOrg(params.orgId, (tx) => versionObject(tx, params.fileId, params.version), { name: 'knowledge.preview' })
         if (!knowledgePreviewKind(found.contentType)) throw new ApiError('unsupported_media_type', 'This type of file has no preview: download it instead.')
         if (found.sizeBytes > KNOWLEDGE_PREVIEW_MAX_BYTES) throw new ApiError('payload_too_large', 'This file is too large to preview: download it instead.', { details: { maxBytes: KNOWLEDGE_PREVIEW_MAX_BYTES, sizeBytes: found.sizeBytes } })
         const body = await deps.objects.read(params.orgId, found.objectId)

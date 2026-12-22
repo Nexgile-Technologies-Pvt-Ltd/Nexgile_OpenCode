@@ -51,6 +51,7 @@ import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { WithProject } from '../pages/ProjectHomePage'
+import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
 import { BugStatusBadge } from './bug-parts'
 import { BUG_STATUS_KEYS, bugFaults, bugHistoryLine, fieldMax } from './bugs-model'
@@ -583,6 +584,7 @@ export function TestBugView(props: TestBugViewProps) {
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
             <textarea id={id('comment')} className={AREA} value={comment} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => setComment(event.target.value)} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
+            <PersonalDataHint text={comment} onHide={setComment} />
             <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
             <div className="flex flex-wrap items-end gap-2">
               {people.length > 0 && (

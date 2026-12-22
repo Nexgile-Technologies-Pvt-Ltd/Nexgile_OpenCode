@@ -34,6 +34,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   anchor_not_found: 'The quoted text is not in the document.',
   anchor_ambiguous: 'The quoted text occurs more than once: add prefix or suffix.',
   secret_found: 'The text looks like it contains a credential, so it was not saved.',
+  personal_data_found: 'The text holds personal data the organisation looks for, so it was not saved: leave the values out.',
   too_large: 'The text is too long.',
   assigned_to_other: 'The item is assigned to someone else: pass takeOver to take it over.',
   run_active: "Another person's cloud run is working on this item.",
@@ -79,6 +80,7 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   limit_reached: 'limit_reached',
   // SPC-05's secret check, under the name the tools give it, and its mention checks (AGT-2: comment_on_document)
   secret_in_comment: 'secret_found',
+  personal_data_refused: 'personal_data_found',
   mention_not_member: 'invalid_input',
   too_many_mentions: 'invalid_input',
   // a kill switch (SAG-01's specs.agent_drafting refuses the agent's suggestions, AGT-2)

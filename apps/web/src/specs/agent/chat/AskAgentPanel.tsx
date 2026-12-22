@@ -48,6 +48,7 @@ import { MentionPickerDialog, type MentionPerson } from '../../design-docs/Menti
 import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { automationRunPath, workItemPath } from '../../paths'
@@ -1083,6 +1084,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {...(onChooseSkill ? { onChoose: onChooseSkill } : {})}
             {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
+          <PersonalDataHint text={state.draft} onHide={(next) => onQuestion(next, next.length)} />
           <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
               <p key={i} data-chat-notice={n.key}>

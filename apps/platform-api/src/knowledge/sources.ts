@@ -16,6 +16,9 @@
  * - `markSeen` takes the ids of a full run: the files it does not name are `withdrawn`, the ones it names `current`.
  *   Nothing is deleted by it. Deleting a source keeps its files, as files without one.
  * - Everything takes the organisation's knowledge lock (`lockKnowledge`), so two pushes of one new id make one file.
+ * - Personal data (DSI-6): nobody is there to ask, so the organisation's policy decides alone about a pushed file. The
+ *   bytes are compared with what the source sent, not with the file whose values were hidden, and a file the policy
+ *   refused is not asked for again until its bytes or the policy change.
  * - Files sent: 600 an hour a source (`SOURCE_FILES_PER_HOUR`), counted on the source's row in the push's own
  *   transaction (429 `rate_limited` with `Retry-After`; a refused push changes nothing). Unchanged files are free.
  * - Audit rows and activity events carry ids, kinds and counts, never a source's name, an original's id or an address.
@@ -30,6 +33,7 @@ import {
   type KnowledgeSource,
   type KnowledgeUploadBody,
   type KnowledgeUploadedFile,
+  type PersonalDataPolicy,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
@@ -58,6 +62,7 @@ import {
 import { createFolder } from './folders.ts'
 import type { KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
+import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 
 /** The kind of a source a script pushes to. */
 export const API_SOURCE = 'api'
@@ -306,21 +311,24 @@ interface PushedRow {
   currentVersion: number
   sourceUrl: string | null
   sourceState: string | null
-  /** The current version; null when it is gone (an upload that never came is removed after an hour). */
+  /** What the source sent as the current version; null when it is gone (an upload that never came is removed after an hour). */
   sha256: string | null
   contentType: string | null
   objectId: string | null
   objectState: string | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  /** DSI-6: `refused` when the policy refused it, for what was found. */
+  personalData: string | null
+  personalDataFound: unknown
 }
 
 /** The live file of the source with the original's id, locked, or null. */
 async function filePushed(tx: OrgTx, sourceId: string, externalId: string): Promise<PushedRow | null> {
   const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
     select f.id, f.kind, f.name, f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
-      v.sha256, v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
-      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt"
+      coalesce(v.sent_sha256, v.sha256) as sha256, v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
+      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
     from knowledge_files f
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -334,10 +342,12 @@ type PushFile = KnowledgeUploadBody['files'][number] & { source: NonNullable<Kno
 /** What a push does with one file: nothing to send, the address of its waiting upload again, or bytes to send. */
 type Plan = { file: PushFile; row: PushedRow | null; send: 'nothing' | 'again' | 'bytes' }
 
-function planOf(file: PushFile, row: PushedRow | null): Plan {
+function planOf(file: PushFile, row: PushedRow | null, policy: PersonalDataPolicy, refuses: boolean): Plan {
   const same = row !== null && row.sha256 === file.sha256 && row.contentType === file.contentType.trim().toLowerCase()
   if (same && (row.objectState === 'ready' || row.objectState === 'verifying')) return { file, row, send: 'nothing' }
   if (same && row.objectState === 'pending') return { file, row, send: 'again' }
+  // DSI-6: the policy refused these bytes, and would again
+  if (same && refuses && row.personalData === 'refused' && judgePersonalData(policy, parseFindings(row.personalDataFound), { person: false }).do === 'refuse') return { file, row, send: 'nothing' }
   return { file, row, send: 'bytes' }
 }
 
@@ -378,6 +388,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
   files.forEach(checkUploadFile)
   await lockKnowledge(tx)
   if (opts.folderId) await requirePlaceFolder(tx, projectId, opts.folderId)
+  const policy = await personalDataPolicy(tx)
   const plans: Plan[] = []
   const sources = new Map<string, { id: string; sentSince: Date | null; sentCount: number }>()
   for (const [i, given] of files.entries()) {
@@ -391,7 +402,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
       requireApiSource(source.kind)
       sources.set(sourceId, source)
     }
-    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId)))
+    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId), policy, personalDataOn(tx.orgId)))
   }
   for (const source of sources.values()) {
     const sent = plans.filter((p) => p.send !== 'nothing' && p.file.source.sourceId === source.id).length
@@ -443,6 +454,7 @@ async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<Objects
       sizeBytes: file.sizeBytes,
       sha256: file.sha256,
       uploadedBy: actor.userId,
+      ask: false,
       sourceVersion: source.version ?? null,
       sourceModifiedAt: source.modifiedAt ? new Date(source.modifiedAt) : null,
     })
@@ -470,10 +482,10 @@ async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<Objects
 
 /** The bytes of a version were sent (what `objects.complete` is for a person): its object goes to PLT-17's checks. */
 export async function completeVersion(tx: OrgTx, objects: Pick<ObjectsService, 'complete' | 'find'>, fileId: string, version: number): Promise<{ id: string; state: ObjectState }> {
-  const [found] = await tx.named('knowledge.versions.object')<{ objectId: string }>`
+  const [found] = await tx.named('knowledge.versions.object')<{ objectId: string | null }>`
     select v.object_id as "objectId" from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${version} and f.status <> 'deleted'`
-  const object = found ? await objects.find(tx, found.objectId) : null
+  const object = found?.objectId ? await objects.find(tx, found.objectId) : null
   if (!object?.createdBy) throw new ApiError('not_found')
   // `complete` is for the one who asked for the upload; whoever manages the file may finish it here
   return objects.complete(tx, object.id, object.createdBy)

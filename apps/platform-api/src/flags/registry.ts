@@ -450,6 +450,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets), the MCP tools search_knowledge and read_knowledge_file (nothing found) and specs/work-items/context.ts (WI-3: adding a knowledge file to a work item\'s Context answers 403; the other kinds keep working)',
   },
   {
+    key: 'specs.personal_data',
+    description:
+      "Personal data in knowledge files, notes, comments and chats (DSI-6): while off, nothing is looked at and everything is stored as it is, as before DSI-6; files that already wait for a decision keep waiting and can still be decided. Turning it on again checks what was stored meanwhile.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/personal-data/policy.ts (personalDataOn: the ingest and index jobs, notes, comments, chats, the MCP tools and the job over older files ask it, per organisation)',
+  },
+  {
     key: 'specs.knowledge_images',
     description:
       "Knowledge images for the agent (KB-1): while off, view_knowledge_image answers an image's name, size and description without the image (notShown: disabled). Uploading images, their previews and their search keep working (specs.knowledge governs those).",

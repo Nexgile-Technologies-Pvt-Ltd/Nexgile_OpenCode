@@ -63,6 +63,9 @@ import {
   ORG_ROLES,
   RELEASE_KINDS,
   RELEASE_STATES,
+  PERSONAL_DATA_KINDS,
+  PERSONAL_DATA_REASON_MAX_CHARS,
+  PERSONAL_DATA_RULES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
@@ -122,6 +125,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** DSI-6: kinds of personal data and how many of each. */
+const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
 const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
@@ -525,6 +530,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ enabled: z.boolean() }),
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
+  },
+  'org.personal_data_policy_changed': {
+    targetType: ORG,
+    details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
+    description: 'What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6).',
+    sample: { changes: [{ kind: 'iban', from: 'ask', to: 'refuse' }] },
   },
   'org.deleted': {
     targetType: ORG,
@@ -2643,6 +2654,35 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, rule: Code, line: Count }),
     description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  // DSI-6: personal data in knowledge files: kinds and counts, never a value.
+  'specs.knowledge.personal_data_found': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, state: z.enum(['held', 'listed', 'refused']), found: PersonalDataCounts }),
+    description:
+      'Personal data was found in a version, by kind and count: the file waits for a decision and nobody reads it (`held`), it was stored before and is listed for a decision (`listed`), or the policy refused it and its bytes are deleted (`refused`).',
+    sample: { version: 1, state: 'held', found: [{ kind: 'email', count: 2998 }] },
+  },
+  'specs.knowledge.personal_data_decided': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({
+      version: Count,
+      found: PersonalDataCounts,
+      decision: z.enum(['discard', 'hide', 'keep']),
+      hidden: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      kept: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      columns_left_out: Count,
+      reason: z.string().max(PERSONAL_DATA_REASON_MAX_CHARS).nullable(),
+    }),
+    description:
+      'A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused.',
+    sample: { version: 1, found: [{ kind: 'email', count: 2998 }], decision: 'keep', hidden: [], kept: ['email'], columns_left_out: 0, reason: 'Made-up addresses of our test system' },
+  },
+  'specs.knowledge.personal_data_expired': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, days: Count }),
+    description: 'A version that waited for a decision about its personal data was deleted, because nobody decided in time.',
+    sample: { version: 1, days: 7 },
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',

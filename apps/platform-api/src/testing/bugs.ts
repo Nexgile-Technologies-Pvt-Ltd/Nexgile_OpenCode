@@ -522,7 +522,7 @@ export function startTestBugs(deps: TestBugsEnv): () => void {
 
 /** A comment on a bug: TST-1's comment rules (no credential, 10 mentions of people who may read the tests, 30 a minute). */
 export async function addTestBugComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, input: { body: string }): Promise<CommentRow> {
-  const { body, mentions } = await checkTestComment(env, actor, input, { kind: 'bug', id: bugId })
+  const { body, mentions } = await checkTestComment(tx, env, actor, input, { kind: 'bug', id: bugId })
   const row = await readBug(tx, bugId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   await checkTestMentions(tx, row.projectId, mentions)

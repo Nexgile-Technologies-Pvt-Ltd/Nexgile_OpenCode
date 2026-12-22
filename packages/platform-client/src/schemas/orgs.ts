@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
+import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
@@ -192,6 +193,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: SpecsWebSearchSettings,
     response: SpecsWebSearchSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.personalData.get': defineRoute({
+    id: 'orgs.personalData.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/personal-data',
+    params: OrgParams,
+    response: PersonalDataSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.personalData.set': defineRoute({
+    id: 'orgs.personalData.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/personal-data',
+    params: OrgParams,
+    body: PersonalDataSettingsBody,
+    response: PersonalDataSettings,
     auth: 'session',
     scope: 'org',
   }),

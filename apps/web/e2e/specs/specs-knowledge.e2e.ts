@@ -650,6 +650,9 @@ test('DRD-10: an old text file names its encoding, and search shows its accents 
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Old files demo', key: 'OLDT' })
+  // the price list has a column of streets, which waits for a decision unless the organisation does not look for addresses (DSI-6)
+  const { policy } = await clientOf(team).call('orgs.personalData.get', { params: { orgId: team.orgId } })
+  await clientOf(team).call('orgs.personalData.set', { params: { orgId: team.orgId }, body: { policy: { ...policy, address: 'allow' } } })
   await page.goto(knowledgePath(team.orgSlug, project.key))
   const files = ['returns-windows-1252.txt', 'rates-semicolon.csv', 'excel-unicode-text.txt']
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))

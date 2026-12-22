@@ -52,6 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [],
     languages: [],
     language: null,
+    personalData: null,
     ...overrides,
   }
 }
@@ -115,7 +116,7 @@ describe('the rules and words', () => {
   })
 
   test('each status and each reason has its words; a refusal names the rule and line only', () => {
-    for (const status of ['uploading', 'processing', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
+    for (const status of ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
     const refused = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 } }))!
     expect(en(refused.key, refused.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it and upload the file again.')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'timeout' }))!.key)).toContain('took too long')
@@ -285,8 +286,8 @@ describe('the parts of the page', () => {
 
   test('versions, newest first, each with its download link through the session; one not stored has none', () => {
     const versions: KnowledgeVersion[] = [
-      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true },
-      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false },
+      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true, personalData: null },
+      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false, personalData: null },
     ]
     const html = render(<FileRow {...rowProps({ expanded: true, versions })} />)
     expect(html).toContain(`href="${knowledgeDownloadPath(ORG, FILE, 2)}"`)

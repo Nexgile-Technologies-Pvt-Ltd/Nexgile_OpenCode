@@ -29,7 +29,8 @@ interface ImageRow {
   contentType: KnowledgeContentType
   sizeBytes: number
   description: string | null
-  objectId: string
+  /** Null for a file whose bytes are gone (its personal data was refused). */
+  objectId: string | null
   objectState: string | null
 }
 
@@ -84,7 +85,7 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
   let bytes: Uint8Array | null = null
   if (!isKnowledgeImageType(file.contentType)) notShown = 'not_image'
   else if (!deps.app.flags.isEnabled('specs.knowledge_images', { orgId: found.org.id, userId: ctx.principal.userId })) notShown = 'disabled'
-  else if (file.objectState !== 'ready') notShown = 'not_ready'
+  else if (file.objectState !== 'ready' || !file.objectId) notShown = 'not_ready'
   else if (sizeBytes > SPECS_MCP_LIMITS.imageModelBytes) notShown = 'too_large'
   else {
     bytes = await readAtMost(await deps.app.objects.read(found.org.id, file.objectId), SPECS_MCP_LIMITS.imageModelBytes)

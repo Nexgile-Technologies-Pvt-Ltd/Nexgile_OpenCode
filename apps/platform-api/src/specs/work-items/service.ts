@@ -38,6 +38,7 @@ import {
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { renderedTemplateBytes, renderTemplate } from '@nexgile/spec-model/template-render'
 import { ApiError } from '../../http/errors.ts'
+import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
@@ -909,8 +910,8 @@ export const COMMENT_RATE = { limit: COMMENT_LIMITS.perMinute, windowSeconds: 60
  * like a credential, 422 `limit_reached` past 200 comments, 429 past 30 a minute; nothing is stored then.
  */
 export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, input: { body: string }): Promise<CommentRow> {
-  const body = input.body.trim()
-  const found = findSecretsInContent(body)
+  const written = input.body.trim()
+  const found = findSecretsInContent(written)
   if (found.length > 0) {
     const first = found[0]!
     c.logger?.info('Work item comment refused', { event: 'specs.work_items.comment_refused', reason: 'secret', item_id: itemId })
@@ -928,6 +929,8 @@ export async function addComment(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
   const [{ n }] = (await tx.named('specs.work_items.comment_count')<{ n: number }>`
     select count(*)::int as n from work_item_comments where org_id = ${tx.orgId} and item_id = ${row.id}`) as [{ n: number }]
   if (n >= COMMENT_LIMITS.commentsPerThread) throw limitReachedComments(c)
+  // DSI-6: what the organisation's policy refuses is refused, what it masks is hidden
+  const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
   await tx.named('specs.work_items.comment_insert')`

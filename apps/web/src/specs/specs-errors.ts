@@ -6,6 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { personalDataErrorKey } from './personal-data/model'
 
 export interface SpecsProblem {
   key: string
@@ -61,6 +62,9 @@ export function specsProblem(error: unknown): SpecsProblem {
       return { key: SPECS_CONFLICT_KEYS[reason]!, ...(reason === 'slug_taken' ? { field: 'name' as const } : {}), ...(suggestedSlug ? { suggestedSlug } : {}) }
     }
   }
+  // DSI-6: personal data in a text the page sends
+  const personalData = personalDataErrorKey(error)
+  if (personalData) return { key: personalData }
   if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true }
   if (code === 'rate_limited' || status === 429) {
     const seconds = retryAfterOf(error)

@@ -593,6 +593,9 @@ describe('previews (KB-1.3)', () => {
     ]
     for (const [name, bytes, type] of files) {
       const up = await uploaded(P.editor, projectFiles(), name, bytes, type)
+      // DSI-6: nobody reads a file before it was looked at (an image has no text to look at)
+      if (!type.startsWith('image/')) expect(await previewOf(P.viewer, preview(up.fileId)), name).toMatchObject({ status: 409, error: 'conflict' })
+      expect(await runIngest(up.fileId), name).toEqual(['ready'])
       // a Viewer of the project reads them, as the download
       const got = await previewOf(P.viewer, preview(up.fileId))
       expect(got.status, name).toBe(200)
@@ -609,6 +612,7 @@ describe('previews (KB-1.3)', () => {
 
   test("the organisation's own files preview for every member, a note too; another organisation gets 404", async () => {
     const up = await uploaded(P.admin, orgFiles(), 'preview-org-glossary.html', HTML, 'text/html')
+    await runIngest(up.fileId)
     const note = await w.call(P.admin, 'POST', `${orgFiles()}/notes`, { name: 'preview-org-note.md', markdown: '# Org note\n\nFor every member.' })
     expect(note.status).toBe(201)
     const noteId = note.body.file.id as string
@@ -627,6 +631,7 @@ describe('previews (KB-1.3)', () => {
     const v1 = await uploaded(P.editor, projectFiles(), 'preview-versions.md', text('# One\n\nThe first text.'), 'text/markdown')
     const v2 = await uploaded(P.editor, projectFiles(), 'preview-versions.md', text('# Two\n\nThe second text.'), 'text/markdown')
     expect(v2.fileId).toBe(v1.fileId)
+    await runIngest(v1.fileId)
     expect(new TextDecoder().decode((await previewOf(P.viewer, preview(v1.fileId, 1))).bytes)).toContain('The first text.')
     expect(new TextDecoder().decode((await previewOf(P.viewer, preview(v1.fileId, 2))).bytes)).toContain('The second text.')
     expect((await previewOf(P.viewer, preview(v1.fileId, 9))).status).toBe(404)
@@ -637,6 +642,7 @@ describe('previews (KB-1.3)', () => {
     const csv = await uploaded(P.editor, projectFiles(), 'preview-regions.csv', fixture('regions.csv'), 'text/csv')
     const txt = await uploaded(P.editor, projectFiles(), 'preview-plain.txt', text('plain words'), 'text/plain')
     for (const up of [docx, csv, txt]) {
+      expect(await runIngest(up.fileId)).toEqual(['ready'])
       const got = await previewOf(P.viewer, preview(up.fileId))
       expect([got.status, got.error]).toEqual([415, 'unsupported_media_type'])
       expect((await w.call(P.viewer, 'GET', `${file(up.fileId)}/versions/1/download`)).status).toBe(302)
@@ -645,6 +651,7 @@ describe('previews (KB-1.3)', () => {
     const big = new Uint8Array(20 * 1024 * 1024 + 1)
     big.set(text('%PDF-1.4\n'))
     const large = await uploaded(P.editor, projectFiles(), 'preview-large.pdf', big, 'application/pdf')
+    expect(await runIngest(large.fileId)).toEqual(['failed'])
     const got = await previewOf(P.viewer, preview(large.fileId))
     expect([got.status, got.error]).toEqual([413, 'payload_too_large'])
     expect(got.bytes.byteLength).toBeLessThan(1000)
@@ -673,6 +680,7 @@ describe('previews (KB-1.3)', () => {
 
   test('specs.knowledge_previews off: 403 feature_disabled; the download and the list keep working', async () => {
     const up = await uploaded(P.editor, projectFiles(), 'preview-switch.md', text('# Switch'), 'text/markdown')
+    await runIngest(up.fileId)
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_previews', { enabled: false }]])), logger: w.deps.logger })
     await flags.start()
     try {

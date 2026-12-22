@@ -11,6 +11,9 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes      specs.knowledge.project.createNote  knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search     specs.knowledge.search              knowledge.read (the project's files and the organisation's)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.get                 knowledge.read
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.get      knowledge.manage (what was found; DSI-6)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples      specs.knowledge.personalData.examples knowledge.manage (partly covered, read from the file)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.decide   knowledge.manage (hide, leave out, keep with a reason, or do not store; 202)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -72,6 +75,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { ObjectCompleted } from './objects.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -125,8 +129,75 @@ export const KNOWLEDGE_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
 export const KNOWLEDGE_PREVIEW_MEDIA_TYPE = 'application/octet-stream'
 
 /** What a person sees of a file (`deleted` files are gone from every answer). */
-export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'ready', 'refused', 'failed'] as const
+export const KNOWLEDGE_FILE_STATUSES = ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const
 export type KnowledgeFileStatus = (typeof KNOWLEDGE_FILE_STATUSES)[number]
+
+/** DSI-6: a file held for its personal data is deleted when nobody decided after this many days. */
+export const KNOWLEDGE_HELD_DAYS = 7
+
+/**
+ * DSI-6: what became of the personal data found in a file's current version:
+ * - `held`: the file waits for a person's decision; nobody reads or finds it, and it is deleted at `deleteAt`;
+ * - `listed`: the file was stored before it was looked at (or is a note written in the editor); a person can decide;
+ * - `kept`: a person kept it with a reason; `hidden`: the values were hidden, and only that file is stored;
+ * - `refused`: the organisation's policy refused it, and its bytes are gone.
+ */
+export const KNOWLEDGE_PERSONAL_DATA_STATES = ['held', 'listed', 'kept', 'hidden', 'refused'] as const
+export type KnowledgePersonalDataState = (typeof KNOWLEDGE_PERSONAL_DATA_STATES)[number]
+export const KnowledgePersonalDataSummary = z.strictObject({
+  state: z.enum(KNOWLEDGE_PERSONAL_DATA_STATES),
+  /** Kinds and how many, never a value. */
+  found: z.array(PersonalDataCount).max(PERSONAL_DATA_KINDS.length),
+  /** `held`: when the file is deleted if nobody decides. */
+  deleteAt: Timestamp.nullable(),
+})
+export type KnowledgePersonalDataSummary = z.infer<typeof KnowledgePersonalDataSummary>
+
+/** Why a `held` file is asked about again: this type of file cannot be changed (a PDF), or values were still found afterwards. */
+export const KNOWLEDGE_HIDE_FAILURES = ['cannot_hide', 'not_hidden'] as const
+
+/** What a person who may decide sees of the personal data in a file's current version. */
+export const KnowledgePersonalData = z.strictObject({
+  version: z.number().int().min(1),
+  state: z.enum(KNOWLEDGE_PERSONAL_DATA_STATES),
+  findings: z.array(PersonalDataFinding).max(PERSONAL_DATA_KINDS.length),
+  /** The organisation's rule for each kind now: `refuse` cannot be passed, `mask` is always hidden. */
+  policy: PersonalDataPolicy,
+  /** Whether values can be hidden in a file of this type (not in a PDF, nor in a note written in the editor). */
+  canHide: z.boolean(),
+  /** Hiding was tried and did not work. */
+  hideFailure: z.enum(KNOWLEDGE_HIDE_FAILURES).nullable(),
+  /** Earlier versions that go when values are hidden, because nobody looked at them or decided to keep them. */
+  earlierVersions: z.number().int().min(0),
+  deleteAt: Timestamp.nullable(),
+})
+export type KnowledgePersonalData = z.infer<typeof KnowledgePersonalData>
+
+/** Examples of each kind, partly covered (`a•••@m•••.com`), read from the file for this answer and stored nowhere. */
+export const KnowledgePersonalDataExamples = z.strictObject({
+  examples: z.array(z.strictObject({ kind: PersonalDataKindSchema, values: z.array(z.string().max(200)).max(5) })).max(PERSONAL_DATA_KINDS.length),
+})
+export type KnowledgePersonalDataExamples = z.infer<typeof KnowledgePersonalDataExamples>
+
+/**
+ * A decision about the personal data in one version: `store` for the current one (409 `conflict` when there is a newer
+ * one by now), `discard` for any.
+ */
+export const KnowledgePersonalDataDecision = z.discriminatedUnion('decision', [
+  /** Do not store it: the version goes (an earlier one is the current version again), or the file when it has no other. */
+  z.strictObject({ decision: z.literal('discard'), version: z.number().int().min(1) }),
+  z.strictObject({
+    decision: z.literal('store'),
+    version: z.number().int().min(1),
+    /** Kinds whose values are hidden, everywhere in the file. */
+    hide: z.array(PersonalDataKindSchema).max(PERSONAL_DATA_KINDS.length),
+    /** Columns whose values are left out, as `<table>:<column>` of a finding. */
+    leaveOut: z.array(z.string().regex(/^\d{1,6}:\d{1,6}$/)).max(PERSONAL_DATA_KINDS.length * PERSONAL_DATA_PLACES_MAX),
+    /** Required when a kind that was found stays in the file. */
+    reason: PersonalDataReason.optional(),
+  }),
+])
+export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalDataDecision>
 
 /** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, or an upload PLT-17 refused. */
 export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
@@ -146,9 +217,11 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
- * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
+ * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
+ * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
+ *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'reconvert_failed'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -372,6 +445,8 @@ export const KnowledgeFile = z.strictObject({
   folderId: Id.nullable(),
   /** SRC-1: where it comes from, or null for a file a person added. */
   source: KnowledgeFileSource.nullable(),
+  /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
+  personalData: KnowledgePersonalDataSummary.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -423,6 +498,8 @@ export const KnowledgeVersion = z.strictObject({
   uploadedAt: Timestamp,
   /** Whether its bytes are stored and checked, so the download route can hand out a link. */
   downloadable: z.boolean(),
+  /** DSI-6: the personal data found in this version, or null. */
+  personalData: KnowledgePersonalDataSummary.nullable(),
 })
 export type KnowledgeVersion = z.infer<typeof KnowledgeVersion>
 
@@ -524,6 +601,11 @@ export const KnowledgeNoteBody = z.strictObject({
   markdown: z.string().min(1).max(KNOWLEDGE_NOTE_MAX_BYTES),
   /** KB-2: the folder the note goes in; absent or null: none. */
   folderId: Id.nullable().optional(),
+  /**
+   * DSI-6: why the personal data in the text is kept. Without it a text with a kind the policy asks about answers 422
+   * `personal_data_found` (`details.found`), so that the person hides it or gives a reason.
+   */
+  keepPersonalData: PersonalDataReason.optional(),
 })
 export type KnowledgeNoteBody = z.infer<typeof KnowledgeNoteBody>
 
@@ -534,6 +616,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   query: z.string().min(1).max(KNOWLEDGE_NAME_MAX_CHARS).optional(),
   /** KB-2: only the files of this folder (not of the folders in it), or `none` for the files in no folder. */
   folderId: z.union([Id, z.literal('none')]).optional(),
+  /** DSI-6: only the files whose personal data waits for a decision (`held` and `listed`). */
+  personalData: z.literal('undecided').optional(),
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
@@ -761,6 +845,45 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFileDetail,
     auth: 'session_or_token',
     scopes: SEE_SCOPES,
+    scope: 'org',
+  }),
+  /**
+   * DSI-6: what was found in the current version (404 when nothing was), for a person who may decide. Never a value;
+   * `specs.knowledge.personalData.examples` reads some from the file, partly covered.
+   */
+  'specs.knowledge.personalData.get': defineRoute({
+    id: 'specs.knowledge.personalData.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data',
+    params: FileParams,
+    response: KnowledgePersonalData,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.personalData.examples': defineRoute({
+    id: 'specs.knowledge.personalData.examples',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples',
+    params: FileParams,
+    response: KnowledgePersonalDataExamples,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DSI-6: a person's decision about a `held` or `listed` file: `file` is null when it is gone. A kind the policy
+   * refuses answers 422 `personal_data_refused`, one that stays without a reason 422 `personal_data_reason`, a reason
+   * that holds personal data itself 422 `personal_data_found`; 409 `conflict` for a file with nothing to decide.
+   */
+  'specs.knowledge.personalData.decide': defineRoute({
+    id: 'specs.knowledge.personalData.decide',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/personal-data',
+    params: FileParams,
+    body: KnowledgePersonalDataDecision,
+    response: z.strictObject({ file: KnowledgeFile.nullable() }),
+    status: 202,
+    idempotency: 'supported',
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.update': defineRoute({

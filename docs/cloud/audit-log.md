@@ -281,6 +281,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
+| `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
@@ -562,6 +563,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.ingest_retried` | `knowledge_file` | `version` |  | A person asked to convert a failed knowledge file again. |
 | `specs.knowledge.file_downloaded` | `knowledge_file` | `version`, `size_bytes` |  | A download link of one version of a knowledge file was handed out (5 minutes, as an attachment). |
 | `specs.knowledge.file_refused` | `knowledge_file` | `version`, `rule`, `line` |  | The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable. |
+| `specs.knowledge.personal_data_found` | `knowledge_file` | `version`, `state`, `found` |  | Personal data was found in a version, by kind and count: the file waits for a decision and nobody reads it (`held`), it was stored before and is listed for a decision (`listed`), or the policy refused it and its bytes are deleted (`refused`). |
+| `specs.knowledge.personal_data_decided` | `knowledge_file` | `version`, `found`, `decision`, `hidden`, `kept`, `columns_left_out`, `reason` |  | A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused. |
+| `specs.knowledge.personal_data_expired` | `knowledge_file` | `version`, `days` |  | A version that waited for a decision about its personal data was deleted, because nobody decided in time. |
 | `specs.knowledge.file_failed` | `knowledge_file` | `version`, `reason` |  | The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable. |
 | `specs.knowledge.note_document_created` | `knowledge_file` | `project_id`, `document_id`, `migrated`, `size_bytes` |  | KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text. |
 | `specs.knowledge.folder_created` | `knowledge_folder` | `project_id`, `parent_id` |  | KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top. Its name is not recorded. |

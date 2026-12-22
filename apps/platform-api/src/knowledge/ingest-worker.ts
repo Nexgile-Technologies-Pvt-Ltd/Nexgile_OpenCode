@@ -5,6 +5,11 @@
  * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
  * the file's text).
  *
+ * DSI-6: before it converts, it looks for personal data in the file's own bytes and prints `{ personalData }` (kinds,
+ * counts and columns, never a value) on a line of its own; the answer's `personalData` adds what only the text shows.
+ * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
+ * one whose values cannot be), and `… examples` a few values of each kind, partly covered.
+ *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
  * environment, so a parser bug in a crafted file reaches no database URL, storage key or token; it kills it after
  * KNOWLEDGE_EXTRACT_TIMEOUT_MS, past KNOWLEDGE_EXTRACT_MAX_CHARS of output or above KNOWLEDGE_EXTRACT_MAX_RSS_MB,
@@ -18,8 +23,10 @@
  * HTML.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
-import type { ExtractResult } from './extractor.ts'
-import { isKnowledgeContentType } from './limits.ts'
+import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
+import { CANNOT_HIDE_EXIT, type ExtractResult, type HideRequest } from './extractor.ts'
+import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
+import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
 
 /** Exit code of a file the converter could not read (`convert_error`). */
@@ -37,9 +44,11 @@ async function convertPdf(bytes: Uint8Array): Promise<{ markdown: string; pages:
 }
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
-export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity): Promise<ExtractResult> {
+export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType)): Promise<ExtractResult> {
   const { markdown, pages, notes } = await read(bytes, contentType, maxChars)
-  return { markdown, report: [...readingReport({ markdown, contentType, pages }), ...(notes ?? [])], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+  // a text is its own conversion; for the others the text can show what the file's markup does not (a formatted number)
+  const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(markdown))
+  return { markdown, report: [...readingReport({ markdown, contentType, pages }), ...(notes ?? [])], converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData }
 }
 
 /** The file's text, a PDF's number of pages, and the notes its own reader found. */
@@ -50,6 +59,22 @@ async function read(bytes: Uint8Array, contentType: string, maxChars: number): P
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
   if (contentType.startsWith('text/') && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
+}
+
+/** The personal data in the file's own bytes; null for one that is looked at through its text only (a PDF, or one that cannot be read). */
+function lookAt(bytes: Uint8Array, contentType: string): PersonalDataFinding[] | null {
+  try {
+    return scanFile(bytes, contentType)
+  } catch {
+    // no Office file, no text, or a broken one: the converter says so
+    return null
+  }
+}
+
+/** A few values of each kind, partly covered, from the file's text. */
+async function examplesOf(bytes: Uint8Array, contentType: string, maxChars: number): Promise<ReturnType<typeof coveredExamples>> {
+  const text = isPlainText(contentType) ? decodeFile(bytes, contentType).text : (await read(bytes, contentType, maxChars)).markdown
+  return coveredExamples(text, scanPersonalData(text, { format: contentType === 'text/csv' ? 'csv' : 'text' }))
 }
 
 /** A web page, a CSV file, or text as it is. The note says when the encoding is a guess. */
@@ -65,7 +90,6 @@ const withNotes = (first: KnowledgeReadingNote[], { markdown, notes }: { markdow
 
 async function main(): Promise<void> {
   const contentType = process.argv[2] ?? ''
-  const maxChars = Number(process.argv[3]) || Infinity
   // Libraries that print go to stderr, so stdout holds only the answer.
   const toStderr = (...args: unknown[]) => process.stderr.write(`${args.map(String).join(' ').slice(0, 200)}\n`)
   console.log = toStderr
@@ -74,11 +98,23 @@ async function main(): Promise<void> {
   console.debug = toStderr
   const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
   try {
-    await Bun.write(Bun.stdout, JSON.stringify(await convertFile(bytes, contentType, maxChars)))
+    if (!isKnowledgeContentType(contentType) || isKnowledgeImageType(contentType)) throw new Error('unsupported content type')
+    if (process.argv[3] === 'hide') {
+      const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest
+      await Bun.write(Bun.stdout, hideInFile(bytes, contentType, { kinds: hide, leaveOut }).bytes)
+      return
+    }
+    if (process.argv[3] === 'examples') {
+      await Bun.write(Bun.stdout, JSON.stringify(await examplesOf(bytes, contentType, Number(process.argv[4]) || Infinity)))
+      return
+    }
+    const own = lookAt(bytes, contentType)
+    if (own) await Bun.write(Bun.stdout, `${JSON.stringify({ personalData: own })}\n`)
+    await Bun.write(Bun.stdout, JSON.stringify(await convertFile(bytes, contentType, Number(process.argv[3]) || Infinity, own)))
   } catch (err) {
     // The error's name only: a message can quote the file.
     process.stderr.write(`convert_error: ${err instanceof Error ? err.name : 'unknown'}\n`)
-    process.exitCode = CONVERT_ERROR_EXIT
+    process.exitCode = err instanceof HideError ? CANNOT_HIDE_EXIT : CONVERT_ERROR_EXIT
   }
 }
 
