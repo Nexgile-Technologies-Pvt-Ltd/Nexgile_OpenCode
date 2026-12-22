@@ -31,6 +31,8 @@
  *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
  * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
  *   never the hidden text.
+ * - DRD-10: an old text file names the encoding it was read in; search shows its accents, and a row of a CSV file under
+ *   its headings.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -597,4 +599,30 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   await expect(hit).toContainText('13,400 ISK | 21 |')
   await search(page, 'Assistant trips approved')
   await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
+})
+
+test('DRD-10: an old text file names its encoding, and search shows its accents and the rows of a CSV file', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Old files demo', key: 'OLDT' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['returns-windows-1252.txt', 'rates-semicolon.csv', 'excel-unicode-text.txt']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const old = row(page, 'returns-windows-1252.txt')
+  await expect(old.locator('[data-knowledge-reading-note]')).toContainText('This file does not say how its letters are stored.')
+  await old.locator('[data-knowledge-reading-toggle]').click()
+  await expect(old.locator('[data-knowledge-reading-item="encoding_guessed"]')).toContainText('Where: Windows-1252.')
+  await expect(row(page, 'excel-unicode-text.txt').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await search(page, 'Rückgabe')
+  await expect(hit('returns-windows-1252.txt')).toContainText('erhält den Kaufpreis innerhalb von 30 Tagen zurück')
+  await search(page, 'Käthe')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Row | Zone | Straße | Gebühr |')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
+  await search(page, 'Österreich')
+  await expect(hit('excel-unicode-text.txt')).toContainText('Wien')
 })

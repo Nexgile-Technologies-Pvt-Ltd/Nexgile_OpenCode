@@ -24,6 +24,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   hidden_cells: { said: 'specs.knowledge.reading.hiddenCells', todo: 'specs.knowledge.reading.hiddenCellsTodo' },
   hidden_text: { said: 'specs.knowledge.reading.hiddenText', todo: 'specs.knowledge.reading.hiddenTextTodo' },
   macros: { said: 'specs.knowledge.reading.macros', todo: 'specs.knowledge.reading.macrosTodo' },
+  encoding_guessed: { said: 'specs.knowledge.reading.encodingGuessed', todo: 'specs.knowledge.reading.encodingGuessedTodo' },
   cells_left_out: { said: 'specs.knowledge.reading.cellsLeftOut', todo: 'specs.knowledge.reading.cellsLeftOutTodo' },
   reconvert_failed: { said: 'specs.knowledge.reading.reconvertFailed', todo: 'specs.knowledge.reading.reconvertFailedTodo' },
 }

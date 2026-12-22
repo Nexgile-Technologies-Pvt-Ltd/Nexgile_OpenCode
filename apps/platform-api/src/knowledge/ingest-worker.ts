@@ -10,12 +10,12 @@
  * KNOWLEDGE_EXTRACT_TIMEOUT_MS, past KNOWLEDGE_EXTRACT_MAX_CHARS of output or above KNOWLEDGE_EXTRACT_MAX_RSS_MB,
  * and removes TMPDIR afterwards.
  *
- * Text types are read as they are (`text/plain`, `text/markdown`, `text/csv`). A PDF is read by pdf-parse (the reader
- * markitdown-js uses, called here for its number of pages too), a Word file by `convert/docx.ts`, an Excel file by
- * `convert/xlsx.ts`, which cuts its text to the number of characters, and a web page or a Confluence page by
- * `convert/html.ts`, which drops scripts and styles and loads nothing. PowerPoint files go through markitdown-js, which
- * converts a file path, so the bytes are written to TMPDIR first. The Markdown is data for search and prompts, never
- * rendered as HTML.
+ * The bytes of a text type are decoded by `convert/encoding.ts`; plain text and Markdown are then read as they are, a
+ * CSV file by `convert/csv.ts`, and a web page or a Confluence page by `convert/html.ts`, which drops scripts and styles
+ * and loads nothing. A PDF is read by pdf-parse (the reader markitdown-js uses, called here for its number of pages too),
+ * a Word file by `convert/docx.ts` and an Excel file by `convert/xlsx.ts`; it and `csv.ts` cut their text to the number
+ * of characters. PowerPoint files go through markitdown-js, which converts a file path, so the bytes are written to
+ * TMPDIR first. The Markdown is data for search and prompts, never rendered as HTML.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -30,7 +30,6 @@ export const CONVERT_ERROR_EXIT = 2
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv'])
 
 /** A PDF's text, each page after an empty line, and its number of pages. */
 async function convertPdf(bytes: Uint8Array): Promise<{ markdown: string; pages: number }> {
@@ -50,13 +49,23 @@ async function read(bytes: Uint8Array, contentType: string, dir: string, maxChar
   if (contentType === 'application/pdf') return convertPdf(bytes)
   if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
-  if (contentType === 'text/html') return (await import('./convert/html.ts')).convertHtml(new TextDecoder().decode(bytes))
+  if (contentType.startsWith('text/') && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   return { markdown: await convertToMarkdown(bytes, contentType, dir) }
 }
 
+/** A web page, a CSV file, or text as it is. The note says when the encoding is a guess. */
+async function readText(bytes: Uint8Array, contentType: string, maxChars: number): Promise<{ markdown: string; notes: KnowledgeReadingNote[] }> {
+  const { text, guessed } = (await import('./convert/encoding.ts')).decodeText(bytes, { isPage: contentType === 'text/html' })
+  const encoding: KnowledgeReadingNote[] = guessed ? [{ code: 'encoding_guessed', count: 1, places: [guessed] }] : []
+  if (contentType === 'text/html') return withNotes(encoding, (await import('./convert/html.ts')).convertHtml(text))
+  if (contentType === 'text/csv') return withNotes(encoding, (await import('./convert/csv.ts')).convertCsv(text, { maxChars }))
+  return { markdown: text, notes: encoding }
+}
+
+const withNotes = (first: KnowledgeReadingNote[], { markdown, notes }: { markdown: string; notes: KnowledgeReadingNote[] }) => ({ markdown, notes: [...first, ...notes] })
+
 async function convertToMarkdown(bytes: Uint8Array, contentType: string, dir: string): Promise<string> {
   if (!isKnowledgeContentType(contentType)) throw new Error('unsupported content type')
-  if (TEXT_TYPES.has(contentType)) return new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/^﻿/, '')
   const path = join(dir, `input${EXTENSION_OF[contentType]}`)
   await writeFile(path, bytes)
   const { MarkItDown } = await import('markitdown-js')

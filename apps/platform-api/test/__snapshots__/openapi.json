@@ -1831,6 +1831,7 @@
                                     "hidden_cells",
                                     "hidden_text",
                                     "macros",
+                                    "encoding_guessed",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -2273,6 +2274,7 @@
                                     "hidden_cells",
                                     "hidden_text",
                                     "macros",
+                                    "encoding_guessed",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -4423,6 +4425,7 @@
                                   "hidden_cells",
                                   "hidden_text",
                                   "macros",
+                                  "encoding_guessed",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -4929,6 +4932,7 @@
                                   "hidden_cells",
                                   "hidden_text",
                                   "macros",
+                                  "encoding_guessed",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -5442,6 +5446,7 @@
                                   "hidden_cells",
                                   "hidden_text",
                                   "macros",
+                                  "encoding_guessed",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -6060,6 +6065,7 @@
                                   "hidden_cells",
                                   "hidden_text",
                                   "macros",
+                                  "encoding_guessed",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -8931,6 +8937,7 @@
                                     "hidden_cells",
                                     "hidden_text",
                                     "macros",
+                                    "encoding_guessed",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -9383,6 +9390,7 @@
                                     "hidden_cells",
                                     "hidden_text",
                                     "macros",
+                                    "encoding_guessed",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -10731,6 +10739,7 @@
                                   "hidden_cells",
                                   "hidden_text",
                                   "macros",
+                                  "encoding_guessed",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -11164,6 +11173,7 @@
                                     "hidden_cells",
                                     "hidden_text",
                                     "macros",
+                                    "encoding_guessed",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]

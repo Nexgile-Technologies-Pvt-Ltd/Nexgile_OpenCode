@@ -2814,10 +2814,10 @@ anyone else gets 404, signed out 401.
   each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
   a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
   The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
-  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/xlsx-values.ts` writes a number as
-  its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and columns are marked (`hidden_cells`),
-  and notes and threaded comments follow the table of their cell (`comments`). `__tests__/excel-file.ts` writes the made-up
-  files of the tests.
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/table-text.ts` writes the tables,
+  `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
+  columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
+  `__tests__/excel-file.ts` writes the made-up files of the tests.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
@@ -2826,6 +2826,12 @@ anyone else gets 404, signed out 401.
   page is named in its place and in the note (`macros`). `convert/markdown-writer.ts` writes the Markdown with turndown's
   rules in one pass, because turndown needs half a minute for a page of 5 MB; a test compares both. Nothing is fetched
   (`__tests__/converters/no-network.ts` runs the converter without a way out).
+- **Text and CSV files** (DRD-10). `convert/encoding.ts` decodes the bytes of every text type: a byte order mark, valid
+  UTF-8, a page's own `<meta charset>`, then `chardet` with rules of ours for Central European languages and for short
+  lists of Chinese, Japanese and Korean names; what was guessed is named in the note `encoding_guessed`. Bytes that are no
+  text fail with `convert_error`. `convert/csv.ts` finds the separator and writes the rows with `convert/table-text.ts`,
+  which writes the tables of a workbook too, up to the same `MAX_FILLED_CELLS` (`cells_left_out`). The web app's preview
+  decodes a page or a Markdown file by its report (`KnowledgePreview.tsx`).
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and

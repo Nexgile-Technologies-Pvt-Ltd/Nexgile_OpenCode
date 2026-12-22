@@ -231,6 +231,27 @@ describe('upload, ready hook and ingest', () => {
       { code: 'macros', count: 1, places: ['drawio'] },
     ])
   }, 60_000)
+
+  test('DRD-10: words of an old text file and of a CSV file are found with their accents', async () => {
+    const reportOf = async (fileId: string) => (await t.admin`select reading_report from knowledge_versions where file_id = ${fileId}`)[0]?.reading_report
+    const txt = await upload('returns.txt', fixture('returns-windows-1252.txt'), 'text/plain')
+    const csv = await upload('rates.csv', fixture('rates-semicolon.csv'), 'text/csv')
+    for (const { fileId } of [txt, csv]) expect(await createIngestHandler(deps())({ fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect((await search('Rückgabe')).find((h) => h.file_id === txt.fileId)!.text).toContain('Ab einem Wert von 40 € trägt das Geschäft die Kosten, außer bei Maßanfertigungen.')
+    const hit = (await search('Süd')).find((h) => h.file_id === csv.fileId)!
+    expect(hit.text).toContain('| Row | Zone | Straße | Gebühr |')
+    expect(hit.text).toContain('| 2 | Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
+    for (const { fileId } of [txt, csv]) expect(await reportOf(fileId)).toEqual([{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }])
+
+    const japanese = await upload('returns-ja.txt', fixture('returns-shift-jis.txt'), 'text/plain')
+    expect(await createIngestHandler(deps())({ fileId: japanese.fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect((await chunksOf(japanese.fileId)).map((c) => c.text).join()).toContain('お届けから30日以内であれば返品できます。')
+
+    // a picture that only its name makes a text file
+    const picture = await upload('photo.txt', fixture('checkout-screen.png'), 'text/plain')
+    expect(await createIngestHandler(deps())({ fileId: picture.fileId, version: 1 }, jobCtx())).toBe('failed')
+    expect(await fileRow(picture.fileId)).toMatchObject({ status: 'failed', failed_reason: 'convert_error' })
+  }, 60_000)
 })
 
 describe('versions', () => {

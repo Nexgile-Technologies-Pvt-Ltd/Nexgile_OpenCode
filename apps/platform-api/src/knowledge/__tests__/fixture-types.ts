@@ -76,7 +76,26 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
   },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
-  { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },
+  { file: 'regions.csv', type: 'text/csv', expect: ['| Row | region | capital | launch |\n| --- | --- | --- | --- |\n| 2 | north | Oslo | 2027 |\n| 3 | south | Lisbon | 2028 |'] },
+  {
+    file: 'rates-semicolon.csv',
+    type: 'text/csv',
+    expect: ['| Row | Zone | Straße | Gebühr |', '| 2 | Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |\n| 3 | West |  | 8,00 |\n| 4 | Nord | Am Markt 1 / Hinterhaus | 9,90 |'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }],
+  },
+  {
+    file: 'returns-windows-1252.txt',
+    type: 'text/plain',
+    expect: ['Rückgabe und Umtausch', 'Ab einem Wert von 40 € trägt das Geschäft die Kosten, außer bei Maßanfertigungen.', 'Die „Übergabe“'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }],
+  },
+  {
+    file: 'returns-shift-jis.txt',
+    type: 'text/plain',
+    expect: ['返品と交換', '30日以内であれば返品できます。', 'オーダーメイドの品は返品できません。'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Shift_JIS'] }],
+  },
+  { file: 'excel-unicode-text.txt', type: 'text/plain', expect: ['Land\tHauptstadt\tBetrag', 'Österreich\tWien\t1.234,50 €', 'Polska\tŁódź\t99,00 zł', '日本\t東京\t¥500'] },
   { file: 'glossary.html', type: 'text/html', expect: ['# Glossary', '## Workspace', 'cloud computer that runs agents'], not: ['window.evil', '<script'] },
   {
     file: 'struck.html',

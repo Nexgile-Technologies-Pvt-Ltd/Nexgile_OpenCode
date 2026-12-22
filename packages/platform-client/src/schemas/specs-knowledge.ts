@@ -142,10 +142,11 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `hidden_sheets`, `hidden_cells`: sheets, rows and columns of a workbook that Excel does not show, marked in the text;
  * - `hidden_text`: parts of a web page that nobody who reads the page sees; they are left out of the text;
  * - `macros`: Confluence macros whose content is not in the page (tickets, a drawing, another page): one for each name, with the names as places;
- * - `cells_left_out`: a workbook is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
+ * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
+ * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_text', 'macros', 'cells_left_out', 'reconvert_failed'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'reconvert_failed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */

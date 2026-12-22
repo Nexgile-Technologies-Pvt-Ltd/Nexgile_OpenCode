@@ -285,6 +285,23 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
   picture is read as its description alone, and code keeps its lines.
 - **A raised number** after a number or a word is read with a sign before it: `500^1 EUR` is 500 with footnote 1.
 
+## How a text file or a CSV file is read
+
+- **Accents and other alphabets are kept**, also in files of old systems that are not stored as UTF-8. A file that begins
+  with a byte order mark says how it is stored; Excel's "Unicode text" does. A web page can name its encoding, and a file
+  that is valid UTF-8 is read as that. For any other file the encoding is worked out from its text, and the file says
+  which one was used ([below](#what-a-file-says-about-itself)): Windows-1252 (Western Europe), Windows-1250 and ISO-8859-2
+  (Central Europe), Windows-1251 and KOI8-R (Cyrillic), Greek, Turkish, Hebrew, Arabic and Baltic ones, Shift_JIS and
+  EUC-JP (Japanese), GB18030 and Big5 (Chinese), and EUC-KR (Korean).
+- **A guess can be wrong** in a file with only a few such letters. Code pages of DOS and of mainframes (EBCDIC) are not
+  recognized: save such a file as UTF-8 first.
+- **A CSV file** (`.csv`) is a table, like a sheet of [an Excel file](#how-an-excel-file-is-read): with its headings, the
+  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons and tabs are
+  recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line breaks;
+  its lines are read as one, with ` / ` between them. A file without a separator is read as plain text.
+- **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
+  `.txt`, [fails](#refused-and-failed-files).
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -303,7 +320,8 @@ to a chat with the agent, show the same words.
 | This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
 | This web page has hidden text (2). It was left out. | The page holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it on the page and upload the file again. |
 | This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
-| This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
+| This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
+| This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

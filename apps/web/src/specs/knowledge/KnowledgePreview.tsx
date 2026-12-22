@@ -16,7 +16,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type PlatformClient } from '@nexgile/platform-client'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { formatNumber } from '../../format'
 import { ensureWebFrames } from '../../host/frames'
@@ -69,7 +69,7 @@ export interface KnowledgePreviewProps {
   orgId: string
   /** The platform client (a test passes its own). */
   client?: KnowledgePreviewClient
-  file: Pick<KnowledgeFile, 'id' | 'name' | 'contentType' | 'sizeBytes' | 'currentVersion' | 'description'>
+  file: Pick<KnowledgeFile, 'id' | 'name' | 'contentType' | 'sizeBytes' | 'currentVersion' | 'description' | 'readingReport'>
   /** The version's download (the page's own link), offered when the preview cannot show it. */
   downloadHref: string
   locale: string
@@ -140,9 +140,29 @@ function Problem({ problem, downloadHref, name, onRetry }: { problem: PreviewPro
   )
 }
 
+/**
+ * The encoding a text is shown in: that of its byte order mark, UTF-8 where it is valid, the one its reading report
+ * names (`encoding_guessed`), or the one a web page names itself.
+ */
+function encodingOf(bytes: Uint8Array, report: readonly KnowledgeReadingNote[] | undefined): TextDecoder {
+  const mark = (bytes[0]! << 8) | bytes[1]!
+  if (mark === 0xfffe || mark === 0xfeff) return new TextDecoder(mark === 0xfffe ? 'utf-16le' : 'utf-16be')
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    const label = report?.find((note) => note.code === 'encoding_guessed')?.places[0] ?? /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w:.-]+)/i.exec(new TextDecoder().decode(bytes.subarray(0, 4_096)))?.[1]
+    try {
+      return new TextDecoder(label)
+    } catch {
+      // a name this browser does not know
+    }
+  }
+  return new TextDecoder()
+}
+
 /** A text's first PREVIEW_TEXT_MAX_CHARS characters, and whether it was cut. */
-export function previewText(bytes: Uint8Array): { text: string; cut: boolean } {
-  const all = new TextDecoder('utf-8').decode(bytes)
+export function previewText(bytes: Uint8Array, report?: readonly KnowledgeReadingNote[]): { text: string; cut: boolean } {
+  const all = encodingOf(bytes, report).decode(bytes)
   return all.length > PREVIEW_TEXT_MAX_CHARS ? { text: all.slice(0, PREVIEW_TEXT_MAX_CHARS), cut: true } : { text: all, cut: false }
 }
 
@@ -166,7 +186,7 @@ export function PreviewBody({ kind, bytes, file, downloadHref, locale }: { kind:
       </Suspense>
     )
   }
-  const { text, cut } = previewText(bytes)
+  const { text, cut } = previewText(bytes, file.readingReport)
   const note = cut ? (
     <p className="text-label-sm text-foreground/70" data-knowledge-preview-cut="">
       {t('specs.knowledge.preview.cut', { count: formatNumber(PREVIEW_TEXT_MAX_CHARS, { locale }) })}{' '}
