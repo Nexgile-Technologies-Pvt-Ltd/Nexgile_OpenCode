@@ -2499,7 +2499,7 @@ app's `specs-release.e2e.ts`.
 
 `src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
 [docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
-`0177_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+`0178_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
 so co-editing, versions, comments, suggestions, search and mentions are the document's own.
 
 - `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
