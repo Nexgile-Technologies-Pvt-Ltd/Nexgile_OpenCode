@@ -5,13 +5,9 @@ import { attribute, child, children, descendants, type XmlElement, type XmlNode 
 
 /** The two spellings of WordprocessingML's namespace (transitional and strict files). */
 const WORD = new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'http://purl.oclc.org/ooxml/wordprocessingml/main'])
-const RELATIONSHIPS = ['http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://purl.oclc.org/ooxml/officeDocument/relationships']
 
 export const isWord = (el: XmlElement, name: string) => el.localName === name && WORD.has(el.namespaceURI ?? '')
 export const allOf = (node: XmlNode, name: string): XmlElement[] => descendants(node).filter((el) => isWord(el, name))
-
-/** `r:id`, which names a relationship of the part. */
-export const relationshipId = (el: XmlElement): string => RELATIONSHIPS.map((ns) => el.getAttributeNS(ns, 'id')).find((id) => id) ?? ''
 
 /** `w:strike` and its like: there without a value, or with one that is not "off"; null when it is not there. */
 export function onOff(el: XmlElement | null): boolean | null {

@@ -4,7 +4,8 @@
  * not show (one for even pages or the first page that is switched off) is left out, and so are page numbers.
  */
 import { child, attribute, children, descendants, type XmlDocument, type XmlElement } from './xml.ts'
-import { allOf, isWord, onOff, relationshipId, runText } from './word-xml.ts'
+import { relationshipId } from './office-package.ts'
+import { allOf, isWord, onOff, runText } from './word-xml.ts'
 
 const KINDS = ['header', 'footer'] as const
 type Kind = (typeof KINDS)[number]

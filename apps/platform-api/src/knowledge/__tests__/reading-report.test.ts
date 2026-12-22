@@ -8,6 +8,7 @@ import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, 
 
 const PDF = 'application/pdf'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const codes = (input: Parameters<typeof readingReport>[0]) => readingReport(input).map((n) => n.code)
 
 describe('no_text', () => {
@@ -26,6 +27,11 @@ describe('no_text', () => {
     // the same words in a file somebody wrote are its text
     expect(contentCharacters('## slide1 - rId7', 'text/markdown')).toBe(10)
   })
+})
+
+test('DRD-3: a workbook of empty sheets has no text; the names of its sheets are none', () => {
+  expect(codes({ markdown: '## Rates\n\nThis sheet is empty.\n\n## Sheet2\n\nThis sheet is empty.', contentType: XLSX })).toEqual(['no_text'])
+  expect(codes({ markdown: '## Rates\n\n4711', contentType: XLSX })).toEqual([])
 })
 
 describe('little_text', () => {

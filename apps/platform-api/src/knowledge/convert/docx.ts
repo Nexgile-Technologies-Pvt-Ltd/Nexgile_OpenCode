@@ -22,8 +22,8 @@ import { Comments } from './docx-comments.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { openPackage, partText, relationships, type Parts, type Relationship } from './office-package.ts'
-import { allOf, hasWords, isWord, onOff, relationshipId, runsOf, runText, textRun, wordElement } from './word-xml.ts'
+import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, descendants, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
 const struckHere = (properties: XmlElement | null): boolean | null => {

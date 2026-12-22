@@ -139,9 +139,10 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `struck_text`: passages of a Word file that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
  * - `comments`: comments of a Word file, each written after its paragraph;
+ * - `cells_left_out`: a workbook is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'reconvert_failed'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'cells_left_out', 'reconvert_failed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */

@@ -2672,6 +2672,13 @@ anyone else gets 404, signed out 401.
   `comments`); page headers, footers and watermarks once at the top (`convert/docx-pages.ts`). Marks are characters no file can hold (`convert/marks.ts`)
   until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
   (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
+- **Excel files** (`convert/xlsx.ts`, DRD-3) are read with the functions the sheet artifact's import uses
+  (`packages/shared/src/artifact-types/sheet/xlsx-parts.ts`), not with the `xlsx` package. `convert/xlsx-sheets.ts` unpacks
+  each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
+  a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
+  The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `__tests__/excel-file.ts` writes the made-up
+  files of the tests.
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and

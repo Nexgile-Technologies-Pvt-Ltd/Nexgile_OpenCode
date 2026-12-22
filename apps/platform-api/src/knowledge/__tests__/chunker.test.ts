@@ -45,7 +45,7 @@ describe('heading paths', () => {
     expect(sectionsOf(md).map((s) => s.path)).toEqual([[], ['Shell']])
   })
 
-  test('the sheet heading markitdown writes for a spreadsheet', () => {
+  test('a table without a line between its bars, as an older reading of a spreadsheet has it', () => {
     const md = '## Pricing\n|Plan|Monthly price|Seats\n----|-------------|-----\n|Team | 4711 | 50|'
     expect(chunkMarkdown(md)).toEqual([{ ordinal: 0, headingPath: ['Pricing'], headingText: 'Pricing', text: '|Plan|Monthly price|Seats\n----|-------------|-----\n|Team | 4711 | 50|' }])
   })

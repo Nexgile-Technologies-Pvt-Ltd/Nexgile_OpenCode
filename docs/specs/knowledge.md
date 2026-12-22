@@ -223,6 +223,21 @@ the project's `Decision log` note.
   Word does not show is left out, and so are page numbers.
 - Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
 
+## How an Excel file is read
+
+- **Each value stays under its own heading.** A sheet is a section with its name, and its cells are tables. A blank cell
+  stays blank, and nothing beside it moves. The first column, **Row**, has the number of the sheet's row, so that a
+  person can find the value in Excel. A search hit shows the headings with the row it found.
+- **The headings** are the first row with at least two filled cells; what stands above it is read as text. A heading
+  merged over several columns stands over each of them, with the heading below it: `2026 / Q1`. A column without a heading
+  has its letter: `(column C)`.
+- **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
+  its headings.
+- **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read. Charts and
+  pictures are not read.
+- **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
+  ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -237,6 +252,7 @@ to a chat with the agent, show the same words.
 | This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

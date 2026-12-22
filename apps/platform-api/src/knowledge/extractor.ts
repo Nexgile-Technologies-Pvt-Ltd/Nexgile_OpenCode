@@ -122,7 +122,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
         }
       }
       try {
-        const cmd = options.command ? [...options.command, contentType] : [process.execPath, INGEST_WORKER_PATH, contentType]
+        const cmd = options.command ? [...options.command, contentType] : [process.execPath, INGEST_WORKER_PATH, contentType, String(options.maxChars)]
         child = Bun.spawn(cmd, {
           stdin: bytes,
           stdout: 'pipe',

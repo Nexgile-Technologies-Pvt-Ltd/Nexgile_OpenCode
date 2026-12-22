@@ -1827,6 +1827,7 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "cells_left_out",
                                     "reconvert_failed"
                                   ]
                                 },
@@ -2219,6 +2220,7 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "cells_left_out",
                                     "reconvert_failed"
                                   ]
                                 },
@@ -4319,6 +4321,7 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "cells_left_out",
                                   "reconvert_failed"
                                 ]
                               },
@@ -4775,6 +4778,7 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "cells_left_out",
                                   "reconvert_failed"
                                 ]
                               },
@@ -5215,6 +5219,7 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "cells_left_out",
                                   "reconvert_failed"
                                 ]
                               },
@@ -5783,6 +5788,7 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "cells_left_out",
                                   "reconvert_failed"
                                 ]
                               },
@@ -8604,6 +8610,7 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "cells_left_out",
                                     "reconvert_failed"
                                   ]
                                 },
@@ -9006,6 +9013,7 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "cells_left_out",
                                     "reconvert_failed"
                                   ]
                                 },
@@ -10304,6 +10312,7 @@
                                   "struck_text",
                                   "open_changes",
                                   "comments",
+                                  "cells_left_out",
                                   "reconvert_failed"
                                 ]
                               },
@@ -10687,6 +10696,7 @@
                                     "struck_text",
                                     "open_changes",
                                     "comments",
+                                    "cells_left_out",
                                     "reconvert_failed"
                                   ]
                                 },

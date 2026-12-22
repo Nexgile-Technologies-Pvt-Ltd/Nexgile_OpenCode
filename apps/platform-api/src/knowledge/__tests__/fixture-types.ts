@@ -1,7 +1,7 @@
 /**
  * The converter fixtures (fixtures/) with their content type, what their Markdown must and must not hold, and the notes
  * of their reading report (DRD-1; none unless named), one of each unless a number follows. word-*.docx are written by
- * word-file.ts.
+ * word-file.ts, excel-*.xlsx by excel-file.ts.
  */
 export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number]> }> = [
   { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit'] },
@@ -41,6 +41,21 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
   { file: 'scan-2-pages.pdf', type: 'application/pdf', expect: [], not: ['agreement'], notes: ['no_text'] },
   // one line on the first of ten pages, a frame on the others
   { file: 'one-line-10-pages.pdf', type: 'application/pdf', expect: ['signed pages follow as pictures'], notes: ['little_text'] },
+  {
+    file: 'excel-blanks.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['| Row | Country | Limit | Days | Rate |\n| --- | --- | --- | --- | --- |\n| 2 | France |  | 14 | 0.1 |', '| 4 | Spain | 700 |  | 0.2 |'],
+  },
+  {
+    file: 'excel-empty-sheet.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['## Draft\n\nThis sheet is empty.\n\n## Fees', '| 2 | Oslo | 4711 |'],
+  },
+  {
+    file: 'excel-two-tables.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
+  },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
   { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },

@@ -10212,6 +10212,8 @@
   "specs.knowledge.preview.showOf": "Preview {{name}}",
   "specs.knowledge.preview.tooLarge": "This file is too large to preview. Download it to open it.",
   "specs.knowledge.reading.about": "{{name}}:",
+  "specs.knowledge.reading.cellsLeftOut": "This workbook is larger than can be read. The rest was left out.",
+  "specs.knowledge.reading.cellsLeftOutTodo": "Search and the agent don't see the rows from the ones named here on. Split the workbook, or upload the part that matters as a file of its own.",
   "specs.knowledge.reading.comments": "This file has comments ({{total}}).",
   "specs.knowledge.reading.commentsTodo": "Search and the agent read each comment after its paragraph, without its author's name. Take out the ones that are settled and upload the file again.",
   "specs.knowledge.reading.hide": "Hide details",
