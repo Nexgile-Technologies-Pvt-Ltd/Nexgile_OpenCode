@@ -232,6 +232,7 @@ const EXPECTED_ADRS = [
   '0017-specs-agent-web-search.md',
   '0018-hosted-default-model.md',
   '0019-code-graph-engine.md',
+  '0020-personal-data-names.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -255,9 +256,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D17: ['AGT-8'],
   D18: ['ACC-5'],
   D19: [],
+  D20: ['DSI-6.2'],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D19 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D20 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -278,6 +280,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D17: "The Specs agent's browser stays on RUN-09's per-workspace allow-list (ADR 0012's option (a)), so Ask the agent does not search the web",
   D18: 'The hosted model off for every organisation until prices exist',
   D19: 'The engine ships in the product and runs in a helper process, on by default, with a setting and a kill switch that turn it off',
+  D20: 'No model: names and street addresses are looked for in the columns of tables only',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -304,7 +307,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the nineteen ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the twenty ADRs, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

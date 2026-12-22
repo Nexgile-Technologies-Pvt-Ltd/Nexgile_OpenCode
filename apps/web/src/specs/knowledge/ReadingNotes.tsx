@@ -17,6 +17,7 @@ import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/pl
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
   no_text: { said: 'specs.knowledge.reading.noText', todo: 'specs.knowledge.reading.noTextTodo' },
   little_text: { said: 'specs.knowledge.reading.littleText', todo: 'specs.knowledge.reading.littleTextTodo' },
+  reconvert_failed: { said: 'specs.knowledge.reading.reconvertFailed', todo: 'specs.knowledge.reading.reconvertFailedTodo' },
 }
 const UNKNOWN_NOTE = { said: 'specs.knowledge.reading.unknown', todo: 'specs.knowledge.reading.unknownTodo' }
 

@@ -144,9 +144,25 @@ describe('parseAdminArgs', () => {
     expect(usage(['oauth', 'revoke-client', 'ngc_abc', ...WHY, ...OP])).toBe('oauth revoke-client takes options only')
   })
 
+  test('knowledge reconvert (DRD-1): one organisation or all; --yes is read, and asked for when it runs', () => {
+    expect(parseAdminArgs(['knowledge', 'reconvert', '--org', ' acme '])).toEqual({ kind: 'knowledge.reconvert', org: 'acme', yes: false })
+    expect(parseAdminArgs(['knowledge', 'reconvert', '--all'])).toEqual({ kind: 'knowledge.reconvert', org: null, yes: false })
+    expect(parseAdminArgs(['knowledge', 'reconvert', '--all', '--yes'])).toEqual({ kind: 'knowledge.reconvert', org: null, yes: true })
+    const one = 'knowledge reconvert needs exactly one of --org <slug> and --all'
+    expect(usage(['knowledge', 'reconvert'])).toBe(one)
+    expect(usage(['knowledge', 'reconvert', '--yes'])).toBe(one)
+    expect(usage(['knowledge', 'reconvert', '--org', 'acme', '--all'])).toBe(one)
+    expect(usage(['knowledge', 'reconvert', '--org', ' '])).toBe('--org needs an organisation slug')
+    expect(usage(['knowledge', 'reconvert', '--org'])).toBe('--org needs a value')
+    expect(usage(['knowledge', 'reconvert', 'acme', '--all'])).toBe('knowledge reconvert takes options only')
+    expect(usage(['knowledge', 'reconvert', '--all', '--force'])).toBe('unknown option "--force"')
+    expect(usage(['knowledge'])).toBe('name a knowledge command (reconvert)')
+    expect(usage(['knowledge', 'purge'])).toBe('unknown knowledge command "purge"')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

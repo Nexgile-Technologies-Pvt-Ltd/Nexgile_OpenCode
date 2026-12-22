@@ -55,6 +55,7 @@ import {
   TEST_RUN_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -951,6 +952,14 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    {
+      what: 'Knowledge files read again after the converter improved (`knowledge.reconvert`)',
+      key: 'organisation',
+      limit: `${num(RECONVERT_BATCH)}, and none started after ${duration(RECONVERT_RUN_MS / 1000)}`,
+      window: '1 run',
+      over: 'the next run goes on',
+      owner: 'DRD-1',
+    },
     { what: 'Knowledge folders (KB-2)', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_FOLDERS_PER_PLACE), window: '—', over: reachedAt('knowledge_folders'), owner: 'KB-2' },
     { what: 'Levels of knowledge folders, the top one included', key: 'folder', limit: num(KNOWLEDGE_FOLDER_MAX_DEPTH), window: '—', over: '409 `tree_invalid` (`details.reason`: `too_deep`)', owner: 'KB-2' },
     { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },

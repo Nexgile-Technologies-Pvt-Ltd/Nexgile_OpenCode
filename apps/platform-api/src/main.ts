@@ -127,7 +127,8 @@ import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from 
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
-import { registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
@@ -595,14 +596,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
-    registerKnowledgeJobs(registry, {
+    const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
+    const knowledgeDeps = {
       objects: deps.objects,
       extractor: knowledgeExtractor,
       config: config.knowledge,
-      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       auditSink: deps.auditSink,
-      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes },
-    })
+    }
+    registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
+    registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

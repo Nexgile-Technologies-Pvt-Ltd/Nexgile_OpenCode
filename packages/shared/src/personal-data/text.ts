@@ -1,0 +1,319 @@
+/**
+ * Personal data in running text (DSI-6): each kind by its shape, its check digits and, where the shape is weak, a word
+ * that stands before it on the same line. Every pattern has bounded repeats and may start only where a word or number
+ * starts, so a long hostile text takes time in proportion to its length (`speed.test.ts`).
+ *
+ * WRONG FINDINGS COST TRUST. A technical document is full of numbers, versions and sample addresses, so these are left
+ * out here (a table's column is judged by its heading and its values instead, tables.ts):
+ * - email addresses of the domains reserved for examples (RFC 2606), shared mailboxes (`support@…`) and placeholders;
+ * - private, reserved and network IP addresses, version numbers and section numbers;
+ * - a national number whose shape many numbers have, a telephone number without its country and a date, unless a word
+ *   in front says what it is.
+ * Names and addresses in running text are not looked for: patterns cannot, and the small open models that were
+ * measured marked too much (docs/adr/0020-personal-data-names.md).
+ */
+
+import {
+  austrianIdValid,
+  belgianIdValid,
+  brazilianCpfValid,
+  cardValid,
+  dayExists,
+  dutchBsnValid,
+  frenchSocialSecurityValid,
+  germanPensionIdValid,
+  germanTaxIdValid,
+  IBAN_LENGTHS,
+  ibanValid,
+  indianAadhaarValid,
+  ipv4Parts,
+  italianTaxCodeValid,
+  nationalInsuranceNumberValid,
+  polishIdValid,
+  publicIpv4,
+  publicIpv6,
+  socialSecurityNumberValid,
+  spanishIdValid,
+  swedishIdValid,
+  swissIdValid,
+} from './checks.ts';
+import type { PersonalDataKind } from './kinds.ts';
+
+/** One finding in a text, by its characters: `text.slice(start, end)` is the value. */
+export interface TextHit {
+  kind: PersonalDataKind;
+  start: number;
+  end: number;
+}
+
+/** Characters before a value in which a word may say what it is. */
+const CONTEXT_CHARS = 60;
+
+/** What stands before `start` on its line, at most CONTEXT_CHARS. */
+function before(text: string, start: number, chars = CONTEXT_CHARS): string {
+  const part = text.slice(Math.max(0, start - chars), start);
+  return part.slice(part.lastIndexOf('\n') + 1);
+}
+
+const compact = (value: string) => value.replace(/[\s.\-/()]/g, '');
+
+// ── email ───────────────────────────────────────────────────────────────────
+
+const LOCAL_CHAR = /[\p{L}\p{N}._%+'-]/u;
+const DOMAIN = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,8}(\p{L}{2,24})/u;
+/** Names that end like a domain and are none: a picture's file name (`logo@2x.png`), a unit of a service manager. */
+const NOT_A_TLD = /^(?:png|jpe?g|gif|svg|webp|ico|js|ts|tsx|jsx|css|json|service|socket|timer|target|local|internal|lan|corp|home)$/i;
+/** Domains nobody has (RFC 2606 and 6761). */
+const RESERVED_DOMAIN = /(?:^|\.)(?:example\.(?:com|net|org|edu)|example|test|invalid|localhost)$/i;
+/** Accounts of a machine that are written like a mailbox. */
+const MACHINE_DOMAIN = /(?:^|\.)(?:gserviceaccount\.com|noreply\.github\.com|calendar\.google\.com)$/i;
+/** Mailboxes of a team or a machine, and the names people write in a sample. */
+const SHARED_MAILBOX =
+  /^(?:info|kontakt|contact|hello|hallo|office|sales|vertrieb|support|help|helpdesk|service|kundenservice|team|admin|administrator|root|webmaster|postmaster|hostmaster|abuse|secur(?:ity|e)|privacy|datenschutz|legal|press|presse|jobs|careers|karriere|billing|accounting|buchhaltung|invoices?|rechnung(?:en)?|orders?|bestellung(?:en)?|marketing|newsletter|news|feedback|no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|bot|ops|operations|oss|open-?source|opencode|community|conduct|reports?|ci|build|deploy|releases?|git|hg|svn|ssh|ftp|www|api|user|username|usuario|name|your[._-]?name|you|me|someone|somebody|nobody|email|e-?mail|test|tester|testing|example|sample|demo|foo|bar|baz|first(?:name)?[._-]?last(?:name)?|vorname[._-]nachname|john[._-]?doe|jane[._-]?doe|max[._-]?mustermann|erika[._-]?mustermann)$/i;
+
+/** The bounds of an email address around the `@` at `at`, or null. */
+function emailAround(text: string, at: number): { start: number; end: number; local: string; domain: string } | null {
+  let start = at;
+  while (start > 0 && at - start < 64 && LOCAL_CHAR.test(text[start - 1]!)) start--;
+  while (start < at && /[.%+'-]/.test(text[start]!)) start++;
+  if (start === at) return null;
+  const m = DOMAIN.exec(text.slice(at + 1, at + 254));
+  // `package@3.3.3.patch`: a version, whatever stands behind it
+  if (!m || NOT_A_TLD.test(m[1]!) || /^\d+\.\d+\./.test(m[0])) return null;
+  const end = at + 1 + m[0].length;
+  if (/[\p{L}\p{N}_@]/u.test(text[end] ?? '') || (text[end] === '-' && /[\p{L}\p{N}]/u.test(text[end + 1] ?? ''))) return null;
+  return { start, end, local: text.slice(start, at), domain: m[0] };
+}
+
+/** Whether the whole of `value` has the shape of an email address, of any domain (a cell of a column). */
+export function isEmailAddress(value: string): boolean {
+  const at = value.indexOf('@');
+  if (at < 1 || value.length > 254) return false;
+  const found = emailAround(value, at);
+  return found !== null && found.start === 0 && found.end === value.length;
+}
+
+function findEmails(text: string, out: TextHit[]): void {
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    const found = emailAround(text, at);
+    if (!found || RESERVED_DOMAIN.test(found.domain) || MACHINE_DOMAIN.test(found.domain) || SHARED_MAILBOX.test(found.local)) continue;
+    // `ssh://deploy@host.name`, `https://user:word@host.name`: a login of a machine, not a mailbox
+    if (/:\/\/(?:[^\s/@]{0,40}:)?$/.test(before(text, found.start))) continue;
+    out.push({ kind: 'email', start: found.start, end: found.end });
+  }
+}
+
+// ── bank accounts and cards ─────────────────────────────────────────────────
+
+const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?=[ -]?[A-Za-z0-9])/gu;
+
+function findIbans(text: string, out: TextHit[]): void {
+  for (const m of text.matchAll(IBAN_START)) {
+    const length = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
+    if (!length) continue;
+    // exactly the country's length, with single spaces or dashes between
+    let value = m[0].toUpperCase();
+    let end = m.index + 4;
+    while (value.length < length) {
+      if (/[ -]/.test(text[end] ?? '') && /[A-Za-z0-9]/.test(text[end + 1] ?? '')) end++;
+      const c = text[end] ?? '';
+      if (!/[A-Za-z0-9]/.test(c)) break;
+      value += c.toUpperCase();
+      end++;
+    }
+    if (value.length === length && !/[\p{L}\p{N}]/u.test(text[end] ?? '') && ibanValid(value)) out.push({ kind: 'iban', start: m.index, end });
+  }
+}
+
+const CARD = /(?<![\p{L}\p{N}_.,+-])\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_]|[.,-]\d)/gu;
+
+function findCards(text: string, out: TextHit[]): void {
+  for (const m of text.matchAll(CARD)) if (cardValid(compact(m[0]))) out.push({ kind: 'card', start: m.index, end: m.index + m[0].length });
+}
+
+/** Whether the whole of `value` is an IBAN or a card number that passes its check digits. */
+export const isIban = (value: string) => value.length <= 50 && ibanValid(value.replace(/[ -]/g, '').toUpperCase());
+export const isCardNumber = (value: string) => value.length <= 40 && /^\d[\d -]*\d$/.test(value) && cardValid(compact(value));
+
+// ── national numbers ────────────────────────────────────────────────────────
+
+export interface NationalNumber {
+  /** ISO 3166-1 alpha-2. */
+  country: string;
+  name: string;
+  pattern: RegExp;
+  valid(compacted: string): boolean;
+  /** A shape many other numbers have: counted in running text only behind one of `words`. */
+  weak?: true;
+  words: RegExp;
+}
+
+const START = String.raw`(?<![\p{L}\p{N}_.,+/-])`;
+const END = String.raw`(?![\p{L}\p{N}_]|[.,/-]\p{N})`;
+const number = (body: string) => new RegExp(`${START}${body}${END}`, 'gu');
+
+/** The countries whose rule is public, those the first customers need first. */
+export const NATIONAL_NUMBERS: readonly NationalNumber[] = [
+  { country: 'DE', name: 'Steuer-ID', pattern: number(String.raw`[1-9]\d(?: ?\d{3}){3}`), valid: germanTaxIdValid, weak: true, words: /steuer-?\s?id|steueridentifikation|identifikationsnummer|\bid-?nr|\btax\s?(?:id|number)|\btin\b/i },
+  { country: 'DE', name: 'Rentenversicherungsnummer', pattern: number(String.raw`\d{2} ?\d{6} ?[A-Z] ?\d{3}`), valid: germanPensionIdValid, words: /versicherungs-?(?:nummer|nr)|\bsv-?(?:nummer|nr)/i },
+  { country: 'US', name: 'Social security number', pattern: number(String.raw`\d{3}-\d{2}-\d{4}`), valid: socialSecurityNumberValid, words: /\bssn\b|social\s?security/i },
+  { country: 'GB', name: 'National insurance number', pattern: number(String.raw`[A-Z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-D]`), valid: nationalInsuranceNumberValid, weak: true, words: /\bnino?\b|\bni\s?(?:no|number)|national\s?insurance/i },
+  { country: 'FR', name: 'NIR', pattern: number(String.raw`[1-478] ?\d{2} ?\d{2} ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3} ?\d{2}`), valid: frenchSocialSecurityValid, words: /\bnir\b|s[ée]curit[ée]\s?sociale|\binsee\b/i },
+  { country: 'ES', name: 'DNI or NIE', pattern: number(String.raw`(?:\d{8}|[XYZ]-?\d{7})-?[A-Z]`), valid: spanishIdValid, words: /\bdni\b|\bnie\b|\bnif\b/i },
+  { country: 'IT', name: 'Codice fiscale', pattern: number(String.raw`[A-Z]{6}[0-9LMNP-V]{2}[ABCDEHLMPRST][0-9LMNP-V]{2}[A-Z][0-9LMNP-V]{3}[A-Z]`), valid: italianTaxCodeValid, words: /codice\s?fiscale/i },
+  { country: 'NL', name: 'BSN', pattern: number(String.raw`(?:\d{9}|\d{4}[. ]\d{2}[. ]\d{3})`), valid: dutchBsnValid, weak: true, words: /\bbsn\b|burgerservice|sofi-?nummer/i },
+  { country: 'BE', name: 'Rijksregisternummer', pattern: number(String.raw`\d{2}\.\d{2}\.\d{2}-\d{3}\.\d{2}`), valid: belgianIdValid, words: /rijksregister|registre\s?national|\binsz\b|\bniss\b/i },
+  { country: 'AT', name: 'Sozialversicherungsnummer', pattern: number(String.raw`[1-9]\d{3} ?\d{6}`), valid: austrianIdValid, weak: true, words: /versicherungs-?(?:nummer|nr)|\bsv-?(?:nummer|nr)/i },
+  { country: 'CH', name: 'AHV number', pattern: number(String.raw`756\.?\d{4}\.?\d{4}\.?\d{2}`), valid: swissIdValid, words: /\bahv\b|\bavs\b/i },
+  { country: 'PL', name: 'PESEL', pattern: number(String.raw`\d{11}`), valid: polishIdValid, weak: true, words: /\bpesel\b/i },
+  { country: 'SE', name: 'Personnummer', pattern: number(String.raw`(?:19|20)?\d{6}[-+]?\d{4}`), valid: id => swedishIdValid(id.slice(-10)), weak: true, words: /personnummer|personal\s?(?:identity\s?)?number/i },
+  { country: 'IN', name: 'Aadhaar', pattern: number(String.raw`[2-9]\d{3} ?\d{4} ?\d{4}`), valid: indianAadhaarValid, weak: true, words: /aa?dhaa?r|\buidai\b/i },
+  { country: 'BR', name: 'CPF', pattern: number(String.raw`\d{3}\.\d{3}\.\d{3}-\d{2}`), valid: brazilianCpfValid, words: /\bcpf\b/i },
+];
+
+function findNationalNumbers(text: string, out: TextHit[]): void {
+  for (const n of NATIONAL_NUMBERS) {
+    // a weak shape is looked at only when its word stands in the text at all
+    if (n.weak && !n.words.test(text)) continue;
+    for (const m of text.matchAll(n.pattern)) {
+      if (!n.valid(m[0].replace(/[ .+-]/g, ''))) continue;
+      if (n.weak && !n.words.test(before(text, m.index))) continue;
+      out.push({ kind: 'national_id', start: m.index, end: m.index + m[0].length });
+    }
+  }
+}
+
+/** Whether the whole of `value` is a national number; `strong` leaves the weak shapes out. */
+export function isNationalNumber(value: string, strong = false): boolean {
+  if (value.length > 30) return false;
+  const id = value.replace(/[ .+/-]/g, '').toUpperCase();
+  return NATIONAL_NUMBERS.some(n => {
+    if (strong && n.weak) return false;
+    n.pattern.lastIndex = 0;
+    const m = n.pattern.exec(value.toUpperCase());
+    n.pattern.lastIndex = 0;
+    return m !== null && m[0].length === value.length && n.valid(id);
+  });
+}
+
+// ── telephone numbers ───────────────────────────────────────────────────────
+
+const PHONE_WITH_COUNTRY = /(?<![\p{L}\p{N}_+.,/=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_AMERICAN = /(?<![\p{L}\p{N}_+.,/=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_NATIONAL = /(?<![\p{L}\p{N}_+.,/=-])\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{L}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_WORDS = /(?<!\p{L})(?:tel|telefon|telefonnummer|telephone|phone|phone number|mobile?|mobilnummer|handy|handynummer|fax|cell|call|rufnummer|durchwahl|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu;
+
+const digitsOf = (value: string) => value.replace(/\D/g, '');
+/** `+12 000 000`: an amount, not a number to call. */
+const AMOUNT = /^\+ ?\d{1,3}(?:[ .,]\d{3})+$/;
+
+function findPhones(text: string, out: TextHit[]): void {
+  for (const m of text.matchAll(PHONE_WITH_COUNTRY)) {
+    const digits = digitsOf(m[0]);
+    // `+2026-11-01` is a date, `+132/-16760` a change
+    if (isDate(m[0].slice(1)) || m[0].includes('/-')) continue;
+    // `00 63 72 65 61` is a list of bytes
+    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !PHONE_WORDS.test(before(text, m.index))) continue;
+    if (digits.length < 8 || digits.length > 17 || (AMOUNT.test(m[0]) && digits.endsWith('000'))) continue;
+    // `0049 30 …` is a number with its country, `0012345678` a serial number
+    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !PHONE_WORDS.test(before(text, m.index))) continue;
+    out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+  }
+  for (const m of text.matchAll(PHONE_AMERICAN)) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+  for (const m of text.matchAll(PHONE_NATIONAL)) {
+    if (PHONE_WORDS.test(before(text, m.index))) out.push({ kind: 'phone', start: m.index, end: m.index + m[0].length });
+  }
+}
+
+/** Whether the whole of `value` can be a telephone number of any country (a cell under the heading "Phone"). */
+export function isPhoneNumber(value: string): boolean {
+  if (value.length > 30 || !/^[+(]?\d[\d ()./-]*\d$/.test(value)) return false;
+  const digits = digitsOf(value);
+  return digits.length >= 6 && digits.length <= 17 && !isDate(value);
+}
+
+/** Whether the whole of `value` is a telephone number written with its country (a cell under any heading). */
+export function isPhoneWithCountry(value: string): boolean {
+  return /^\+ ?[1-9]/.test(value) && isPhoneNumber(value) && digitsOf(value).length >= 8;
+}
+
+// ── dates of birth ──────────────────────────────────────────────────────────
+
+const MONTH = String.raw`(?:jan(?:uary|uar|vier)?|feb(?:ruary|ruar)?|f[ée]vrier|mar(?:ch|s)?|m[äa]rz|apr(?:il)?|avril|may|mai|june?|juni|juin|july?|juli|juillet|aug(?:ust)?|ao[ûu]t|sep(?:t(?:ember|embre)?)?|o[ck]t(?:ober|obre)?|nov(?:ember|embre)?|de[cz](?:ember|embre)?|d[ée]cembre)\.?`;
+const DATE = String.raw`(?:(?:19|20)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-](?:(?:19|20)\d{2}|\d{2})|\d{1,2}(?:\.|st|nd|rd|th|er)? (?:of )?${MONTH},? (?:19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:19|20)\d{2})`;
+const WHOLE_DATE = new RegExp(`^${DATE}$`, 'iu');
+const BIRTH_DATE = new RegExp(
+  String.raw`(?<!\p{L})(?:date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am)?|geb\.(?: am)?|geburtsdatum|geburtstag|date de naissance|n[ée]e? le)[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{L}\p{N}])`,
+  'giu',
+);
+
+/** Whether the whole of `value` is a date with a day, a month and a year of this century or the last. */
+export function isDate(value: string): boolean {
+  if (value.length > 40 || !WHOLE_DATE.test(value)) return false;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (iso) return dayExists(Number(iso[3]), Number(iso[2])) && Number(iso[1]) <= new Date().getFullYear();
+  const parts = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(value);
+  // day first or month first
+  if (parts) return dayExists(Number(parts[1]), Number(parts[2])) || dayExists(Number(parts[2]), Number(parts[1]));
+  return true;
+}
+
+function findBirthDates(text: string, out: TextHit[]): void {
+  for (const m of text.matchAll(BIRTH_DATE)) {
+    if (!isDate(m[1]!)) continue;
+    const end = m.index + m[0].length;
+    out.push({ kind: 'birth_date', start: end - m[1]!.length, end });
+  }
+}
+
+// ── IP addresses ────────────────────────────────────────────────────────────
+
+const IPV4 = /(?<![\p{L}\p{N}_.-])(?:\d{1,3}\.){3}\d{1,3}(?![\p{L}\p{N}_]|[.-]\p{N}|\/\d)/gu;
+const IPV6 = /(?<![\p{L}\p{N}_:.])[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}(?![\p{L}\p{N}_:]|\/\d)/giu;
+const VERSION_WORD = /(?:\bv|versions?|\bver\.?|releases?|build|assembly|section|chapter|kapitel|abschnitt|§)[\s=:"'`(]*$/i;
+
+function findIpAddresses(text: string, out: TextHit[]): void {
+  for (const m of text.matchAll(IPV4)) {
+    const parts = ipv4Parts(m[0]);
+    if (!parts || !publicIpv4(parts)) continue;
+    // `4.2.1.3` is a section, `6.0.36.2` a version: an address has nearly always one part of 64 or more
+    if (Math.max(...parts) < 64 || VERSION_WORD.test(before(text, m.index, 20))) continue;
+    out.push({ kind: 'ip_address', start: m.index, end: m.index + m[0].length });
+  }
+  for (const m of text.matchAll(IPV6)) if (publicIpv6(m[0])) out.push({ kind: 'ip_address', start: m.index, end: m.index + m[0].length });
+}
+
+/** Whether the whole of `value` is a public IP address (a cell under the heading "IP"). */
+export function isPublicIp(value: string): boolean {
+  const parts = value.length <= 45 ? ipv4Parts(value) : null;
+  return parts ? publicIpv4(parts) : value.length <= 45 && value.includes(':') && publicIpv6(value);
+}
+
+// ── all kinds ───────────────────────────────────────────────────────────────
+
+/** The surer kind wins where two overlap (a tax number that also looks like a telephone number). */
+const RANK: Readonly<Record<PersonalDataKind, number>> = {
+  email: 0, iban: 1, national_id: 2, card: 3, birth_date: 4, phone: 5, ip_address: 6, person_name: 7, address: 8,
+};
+
+/** Every finding in `text`, in its order, without overlaps. */
+export function findInText(text: string): TextHit[] {
+  const found: TextHit[] = [];
+  findEmails(text, found);
+  if (/\d/.test(text)) {
+    findIbans(text, found);
+    findNationalNumbers(text, found);
+    findCards(text, found);
+    findBirthDates(text, found);
+    findPhones(text, found);
+    findIpAddresses(text, found);
+  }
+  found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind]);
+  const out: TextHit[] = [];
+  for (const hit of found) {
+    const last = out[out.length - 1];
+    if (!last || hit.start >= last.end) out.push(hit);
+    else if (RANK[hit.kind] < RANK[last.kind]) out[out.length - 1] = hit;
+  }
+  return out;
+}

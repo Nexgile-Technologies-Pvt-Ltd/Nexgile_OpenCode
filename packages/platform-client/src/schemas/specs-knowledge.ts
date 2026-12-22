@@ -118,9 +118,10 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 /**
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
  * - `no_text`: no letter and no digit was found (a scan, or an empty file);
- * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average.
+ * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
+ * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'reconvert_failed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */

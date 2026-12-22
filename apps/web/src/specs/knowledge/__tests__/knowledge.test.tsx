@@ -10,7 +10,7 @@
  * something out says so in words with an icon, and its details list each note once with its places.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_READING_NOTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
@@ -341,7 +341,7 @@ describe('the parts of the page', () => {
     const list = textOf(render(<ReadingNoteList id="notes" name="a.pdf" report={report} />))
     expect(list).toContain('Open the file and check that nothing important is missing')
     expect(list).toContain('Where: page 2. And 2 more.')
-    for (const code of ['no_text', 'little_text', 'other']) for (const key of Object.values(readingNoteKeys(code))) expect(en(key)).not.toBe(key)
+    for (const code of [...KNOWLEDGE_READING_NOTES, 'other']) for (const key of Object.values(readingNoteKeys(code))) expect(en(key)).not.toBe(key)
   })
 
   test("DRD-1: a search hit shows its file's note", () => {

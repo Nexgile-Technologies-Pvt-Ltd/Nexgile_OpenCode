@@ -215,6 +215,7 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
 - **The agent is told too.** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer `readingNotes`
@@ -223,7 +224,9 @@ to a chat with the agent, show the same words.
   question instead of drafting as if the file were not there.
 - **A note never quotes the file**, except the name of a spreadsheet's sheet.
 - **Images have no such notes**: people describe them ([Adding files](#adding-files)).
-- A file converted before December 2026 has no notes until it is converted again.
+- **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
+  stay Ready, and search finds their earlier text until the new one is there.
+- A file added before December 2026 has no notes until it is read again.
 
 ## Refused and failed files
 

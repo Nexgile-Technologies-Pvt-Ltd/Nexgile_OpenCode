@@ -22,6 +22,7 @@
  *   bun run admin feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
+ *   bun run admin knowledge reconvert --org <slug> | --all [--yes]
  *   bun run admin subprocessors list
  *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
@@ -42,7 +43,9 @@
  * `feedback.submitter_erased` in each organisation. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
  * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
  * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
- * per grant). `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * per grant). `knowledge reconvert` (DRD-1, knowledge/reconvert.ts, docs/runbooks/specs-knowledge.md) prints how many
+ * knowledge files an older converter read, then queues the job that reads them again in the organisation; with `--all`
+ * it only counts, until `--yes` is there too. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
  * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
  * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
  * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
@@ -77,6 +80,8 @@ import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
 import { eraseFeedbackSubmitter, findFeedbackByEmail } from '../feedback/privacy.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
+import { KNOWLEDGE_CONVERTER_VERSION } from '../knowledge/reading-report.ts'
+import { planReconvert, RECONVERT_BATCH, ReconvertOrgNotFound, startReconvert } from '../knowledge/reconvert.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
@@ -103,6 +108,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
       --operator <email> [--send]
   oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
   oauth enable-client --client <client id> --reason "<text>" --operator <email>
+  knowledge reconvert --org <slug> | --all [--yes]
   subprocessors list
   subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
@@ -139,6 +145,7 @@ export type AdminCommand =
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
+  | { kind: 'knowledge.reconvert'; org: string | null; yes: boolean }
   | { kind: 'subprocessors.list' }
   | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
@@ -229,6 +236,17 @@ function parseSubprocessors(command: string | undefined, args: readonly string[]
   return { kind: 'subprocessors.notify', provider, purpose, startsOn, operator: requireOperator(o.one), send: o.flags.has('send') }
 }
 
+/** `knowledge reconvert` (DRD-1): one organisation, or all of them with `--yes`. */
+function parseKnowledge(command: string | undefined, args: readonly string[]): AdminCommand {
+  if (command !== 'reconvert') throw new AdminUsageError(command ? `unknown knowledge command "${command.slice(0, 40)}"` : 'name a knowledge command (reconvert)')
+  const o = readOptions(args, { org: 'one', all: 'flag', yes: 'flag' })
+  if (o.positional.length > 0) throw new AdminUsageError('knowledge reconvert takes options only')
+  const org = o.one.get('org')?.trim()
+  if ((org !== undefined) === o.flags.has('all')) throw new AdminUsageError('knowledge reconvert needs exactly one of --org <slug> and --all')
+  if (org !== undefined && !org) throw new AdminUsageError('--org needs an organisation slug')
+  return { kind: 'knowledge.reconvert', org: org ?? null, yes: o.flags.has('yes') }
+}
+
 /** `breach-notice` (OPS-07, docs/runbooks/data-breach.md step 4): organisations by id, the incident, its time and data. */
 function parseBreachNotice(args: readonly string[]): AdminCommand {
   const o = readOptions(args, { org: 'many', incident: 'one', detected: 'one', data: 'one', operator: 'one', send: 'flag' })
@@ -258,6 +276,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
   if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
   if (area === 'subprocessors') return parseSubprocessors(command, rest)
+  if (area === 'knowledge') return parseKnowledge(command, rest)
   if (area === 'feedback-find') {
     const o = readOptions(argv.slice(1), { email: 'one', erase: 'flag', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError('feedback-find takes options only')
@@ -409,7 +428,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -564,7 +583,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
-    if (e instanceof AbuseListOrgNotFound) {
+    if (e instanceof AbuseListOrgNotFound || e instanceof ReconvertOrgNotFound) {
       io.err(`admin: ${e.message}`)
       return 1
     }
@@ -767,6 +786,22 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
         io.out(`client ${r.clientId}: ${r.grantsRevoked} grant(s) revoked; their tokens stop working on the next request`)
         if (action === 'disable') io.out(`client ${r.clientId} is turned off: authorize shows the error page and the token endpoint refuses it`)
       }
+      return 0
+    }
+    case 'knowledge.reconvert': {
+      const plan = await planReconvert(db, cmd.org)
+      const files = `${plan.files} knowledge ${plan.files === 1 ? 'file' : 'files'}`
+      const where = cmd.org === null ? ` in ${plan.orgs.length} ${plan.orgs.length === 1 ? 'organisation' : 'organisations'}` : ''
+      io.out(`${files}${where} ${plan.files === 1 ? 'was' : 'were'} read by a converter older than version ${KNOWLEDGE_CONVERTER_VERSION}`)
+      if (plan.files === 0) return 0
+      if (cmd.org === null && !cmd.yes) {
+        io.out('nothing was started; run it again with --yes to read them again')
+        return 0
+      }
+      const r = await startReconvert(db, plan, now ? now() : new Date())
+      logger.info('Reading knowledge files again was started', { event: 'knowledge.reconvert_started', files: plan.files, organisations: r.started })
+      if (r.already > 0) io.out(`${r.already === 1 ? 'one organisation has' : `${r.already} organisations have`} a job for this already; it goes on`)
+      if (r.started > 0) io.out(`started: the worker reads them again, ${RECONVERT_BATCH} files a run (knowledge.reconvert); search finds their old text until then`)
       return 0
     }
     case 'subprocessors.list': {

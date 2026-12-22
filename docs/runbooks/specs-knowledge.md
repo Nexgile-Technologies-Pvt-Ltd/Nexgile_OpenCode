@@ -1,6 +1,6 @@
 ---
 owner: SAG-02
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-22
 alerts: [SpecsKnowledgeIngestFailing, SpecsKnowledgeExtractUnavailable, SpecsKnowledgeJobsDead]
 ---
 # Knowledge files failing, the extract service down, or knowledge jobs dead
@@ -29,7 +29,8 @@ The converter also says what it found while reading (DRD-1, `reading-report.ts`)
 no letter and no digit (a scan, or an empty file); `little_text`: a PDF with fewer than 40 letters and digits a page on
 average. Such a file is `ready`: it is not an outage, but the agent has little or nothing to read in it. The API and the
 extract service can be deployed in either order: an answer without a report is an empty one, and a code the API does not
-know yet is left out.
+know yet is left out. After the converter improved, an operator has the files of before read again
+([below](#reading-files-again-after-the-converter-improved)).
 
 KB-3: a note written in the editor is a spec document of kind `knowledge` (`knowledge_files.document_id`). Its text is
 not converted by `knowledge.ingest`: each new revision the editor stores queues `knowledge.document_index` (once per
@@ -55,8 +56,8 @@ A file ends in one of these states; only the first two are outages:
 - **`SpecsKnowledgeExtractUnavailable`**: in `service` mode, the extract service answered an error (5xx, 401) or did
   not answer for more than 5% of the files sent in the last 30 minutes. New files stay Processing while their jobs
   are retried; search keeps working on the files already ready.
-- **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest` or `knowledge.purge` job failed its last attempt in the last
-  hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
+- **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest`, `knowledge.purge`, `knowledge.document_index` or
+  `knowledge.reconvert` job failed its last attempt in the last hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
 
 ## Dashboard
 
@@ -66,6 +67,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `refused`, `failed`).
 - What reading found: `sum by (code) (increase(knowledge_reading_notes_total{job="nexgile-platform-api"}[1d]))`, each
   code once a file.
+- Files read again: `sum by (result) (increase(knowledge_reconvert_total{job="nexgile-platform-api"}[1h]))`
+  (`converted`; `kept`: the file could not be read again and keeps its text; `skipped`: it changed meanwhile;
+  `postponed`: the converter or the store did not answer, so it is tried again).
 - Conversion time: `histogram_quantile(0.95, sum by (le, content_type) (rate(knowledge_ingest_seconds_bucket[1h])))`.
 - The extract service: `sum by (result) (increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))`
   (`ok`, `refused` for a 422 with a reason, `error`).
@@ -80,6 +84,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     the reading report when it has any),
     `knowledge.ingest_refused` (`rule`, `line`), `knowledge.ingest_gave_up` (`error`, after the last attempt),
     `knowledge.ingest_waiting` (the kill switch is off), `knowledge.ingest_skipped`;
+  - `knowledge.reconvert_started` (the command: `organisations`, `files`), `knowledge.reconvert_finished` (one run:
+    `status`, the four counts above, `duration_ms`), `knowledge.reconvert_kept` (`file_id`, `reason`, and `rule` and
+    `line` when the secret check refused the new text), `knowledge.reconvert_postponed` (`file_id`, `error`),
+    `knowledge.reconvert_waiting` (`switch_off` or `busy`), `knowledge.reconvert_gave_up`; `knowledge.reconverted` for
+    each file at level debug;
   - `knowledge.file_added`, `knowledge.file_deleted`, `knowledge.purge_finished` (`objects`), `knowledge.purge_skipped`;
   - `knowledge.extract_unisolated` (once at start-up: `process` mode outside development and test),
     `knowledge.chunks_count_failed`; the worker's `job_failed` and `job_dead` lines for `knowledge.*` kinds.
@@ -147,6 +156,40 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Falling back to `process` mode (`KNOWLEDGE_EXTRACT_MODE=process`) works, but converts files inside platform-api's
   network: only for a short outage, with the security owner's agreement, and switched back once the service runs.
 
+### Reading files again after the converter improved
+
+A change of the converter that gives a file another text or report raises `KNOWLEDGE_CONVERTER_VERSION`
+(`reading-report.ts`). New uploads are read by the new converter; a file of before keeps its text until someone uploads
+it again or an operator starts the job `knowledge.reconvert` (DRD-1, `reconvert.ts`). This is work for a quiet hour, not
+for an incident.
+
+1. Deploy the new release of platform-api and, in `service` mode, of the extract service. While the service is the
+   older one the job changes nothing: it logs `knowledge.reconvert_postponed` with `error: older_converter` and waits.
+2. See how many files there are, in one organisation or in all: `bun run admin knowledge reconvert --all` prints the
+   numbers and starts nothing.
+3. Start with one organisation: `bun run admin knowledge reconvert --org <slug>`. It prints the number, then queues the
+   job. When its files look right, `bun run admin knowledge reconvert --all --yes` queues one job for each organisation
+   that has files left, their first runs spread by one second a file.
+4. Follow it with the query "Files read again" above. The same command prints 0 files when it is done.
+
+- **What it takes**: the Ready files whose current version an older converter read. Not images, not notes of the
+  editor, not Failed or Refused files (Retry reads a failed one with the new converter).
+- **What people see**: a file is Ready all the time, and search finds its old text until the new one is stored. The
+  file list's "updated" time does not change.
+- **One run** reads up to 50 files, starts none after 4 minutes, and queues the next. It waits for the same
+  conversion places as uploads (`KNOWLEDGE_INGEST_CONCURRENCY`) and one instance runs one at a time, so uploads go on.
+- **A file that cannot be read any more**, or whose new text holds what looks like a secret, keeps its earlier text and
+  shows the note "This file could not be read again after an improvement". It is not tried again until the next version
+  of the converter. A person uploads it again, or removes it.
+- **The converter or the store does not answer**: after three such files in a row the run stops, and the next one comes
+  after 10 minutes, then 20, 40, 80 and 160. When none of these runs read a file, the job ends with
+  `knowledge.reconvert_gave_up`. Fix the converter ([the extract service](#the-extract-service)), then start the command
+  again: it goes on with the files that are left.
+- **To stop it**: `begin; set local app.org_id = '<org>'; delete from jobs where kind = 'knowledge.reconvert' and status
+  = 'queued'; commit;` once for each organisation. The files read so far stay as they are. The kill switch
+  `specs.knowledge` makes it wait too, but it also stops uploads.
+- Starting it twice does no harm: an organisation whose job is queued or running gets no second one.
+
 ### Dead jobs
 
 - **`knowledge.purge`** (a deleted file whose bytes are still stored): read `last_error`. A store outage resolves
@@ -160,6 +203,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - **`knowledge.document_index`** (KB-3, a note of the editor stays Processing or keeps text it no longer has): read
   `last_error`; once the cause is fixed, queue it the same way (`kind = 'knowledge.document_index'`). The note's next
   edit queues a new one too. The job reads the document as it is when it runs, so a second run does no harm.
+- **`knowledge.reconvert`** (DRD-1, files keep the text of an older converter): read `last_error`; once the cause is
+  fixed, start the command again ([above](#reading-files-again-after-the-converter-improved)). It goes on with the files
+  that are left.
 
 It is over when the failed share stays under 20% for an hour, the extract service's errors under 5% for 30 minutes,
 no knowledge job is dead, and the files people reported are Ready (or Refused for a secret).
