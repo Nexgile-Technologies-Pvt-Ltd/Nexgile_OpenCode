@@ -329,6 +329,10 @@ export type CheckReport = z.infer<typeof CheckReport>
 /** SYNC-6: the changed files a drift check's report lists by path (the rest are counted). */
 export const DRIFT_UNCOVERED_LISTED_MAX = 50
 
+/** DSI-1: the API contracts a drift check compares with the repository's API files, and the changes it lists of each. */
+export const DRIFT_CONTRACTS_MAX = 10
+export const DRIFT_CONTRACT_CHANGES_MAX = 10
+
 /** SAG-06: a drift check's verdict on one work item. */
 export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
 
@@ -358,6 +362,34 @@ export const DriftReport = z.object({
        * Absent when they could not be read, and on checks made before.
        */
       uncovered: z.object({ paths: z.array(z.string().max(1000)).max(DRIFT_UNCOVERED_LISTED_MAX), total: z.number().int().min(0), truncated: z.boolean() }).optional(),
+      /**
+       * DSI-1: the project's API contracts that name an API file of this repository, against that file at the head
+       * commit. `breaking` is what a client that follows the contract does not find; `changed` says that the pull request
+       * changes the file (only then is a difference part of the conclusion). Absent when there is none, or when the files
+       * could not be read.
+       */
+      contracts: z
+        .object({
+          items: z
+            .array(
+              z.object({
+                documentId: Id,
+                /** The spec's slug and the contract's file name. */
+                spec: z.string().max(100),
+                name: z.string().max(100),
+                /** The file in the repository. */
+                path: z.string().max(1000),
+                changed: z.boolean(),
+                state: z.enum(['compared', 'file_missing', 'file_unreadable', 'contract_unreadable', 'other_format']),
+                breaking: z.number().int().min(0),
+                notes: z.number().int().min(0),
+                changes: z.array(z.object({ breaking: z.boolean(), message: z.string().max(500) })).max(DRIFT_CONTRACT_CHANGES_MAX),
+              }),
+            )
+            .max(DRIFT_CONTRACTS_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
     })
     .optional(),
   counts: z.record(z.string(), z.number().int().min(0)),

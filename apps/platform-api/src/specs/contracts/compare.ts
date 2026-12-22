@@ -149,6 +149,42 @@ async function versionRow(tx: OrgTx, versionId: string): Promise<VersionRow | nu
   return rows[0] ?? null
 }
 
+/** What a drift check finds between a contract and the API file of the repository at one commit. */
+export interface ContractAgainstFile {
+  state: 'compared' | 'file_missing' | 'file_unreadable' | 'contract_unreadable' | 'other_format'
+  breaking: number
+  notes: number
+  changes: ContractChangeJson[]
+}
+
+/**
+ * The repository's file `path` at `commitSha` against the contract `documentId` as it is now: a breaking change is what
+ * a client that follows the contract does not find in the code's API. Null when the contract is gone.
+ */
+export async function contractAgainstFile(env: ContractsEnv & { host: RepositoryHost }, orgId: string, documentId: string, repositoryId: string, path: string, commitSha: string): Promise<ContractAgainstFile | null> {
+  const work = env.work ?? contractWork()
+  const query: Query = (run) => env.db.withOrg(orgId, run, { name: 'specs.contracts.drift' })
+  const found = await query(async (tx) => {
+    const contract = await comparedContract(tx, documentId)
+    return contract ? { contract, repo: await connectedRepository(tx, contract.projectId, repositoryId) } : null
+  })
+  if (!found) return null
+  const { contract, repo } = found
+  const read = await repositoryContract(env.host, orgId, repo, path, commitSha)
+  const nothing = { breaking: 0, notes: 0, changes: [] }
+  const file = read.file
+  if (!file) return { state: 'file_missing', ...nothing }
+  if ((await file.text()) === null) return { state: 'file_unreadable', ...nothing }
+  return contractRun(env, documentId, async () => {
+    const before = await withReferences(work, contractFile(query, contract), projectFiles(query, contract.projectId))
+    const after = await withReferences(work, file, read.files)
+    const result = await comparison(work, before, after)
+    if (!result) return null
+    if (!result.ok) return { state: ({ before_unreadable: 'contract_unreadable', after_unreadable: 'file_unreadable', other_format: 'other_format' } as const)[result.failure], ...nothing }
+    return { state: 'compared', breaking: result.counts.breaking, notes: result.counts.notes, changes: [...result.breaking, ...result.notes].map(changeJson) }
+  })
+}
+
 /** The contract `documentId` against `base`: its last approved version, its file in the repository, or a version of it. */
 export async function compareContract(env: ContractsEnv, orgId: string, userId: string, documentId: string, base: string): Promise<{ projectId: string; result: ContractComparisonResult }> {
   const work = env.work ?? contractWork()

@@ -70,6 +70,8 @@ export const DriftCounts = z.strictObject({
   suggestions: z.number().int().min(0),
   /** SYNC-6: changed files that no document's code link covers (information only); absent on checks made before. */
   uncovered: z.number().int().min(0).optional(),
+  /** DSI-1: breaking differences between the project's API contracts and the repository's API files; absent when no contract names a file of the repository, and on checks made before. */
+  contractChanges: z.number().int().min(0).optional(),
 })
 export type DriftCounts = z.infer<typeof DriftCounts>
 

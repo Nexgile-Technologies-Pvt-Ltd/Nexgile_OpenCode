@@ -9381,6 +9381,8 @@
   "specs.drift.costLimit": "The organisation's agent jobs reached their daily cost limit, so the check could not run.",
   "specs.drift.costLimit_personalSpace": "Your personal space's agent jobs reached their daily cost limit, so the check could not run.",
   "specs.drift.couldNotRun": "The drift check could not run ({{code}}).",
+  "specs.drift.counts.contractChanges_one": "{{count}} breaking difference from an API contract",
+  "specs.drift.counts.contractChanges_other": "{{count}} breaking differences from an API contract",
   "specs.drift.counts.differs_one": "{{count}} differs",
   "specs.drift.counts.differs_other": "{{count}} differ",
   "specs.drift.counts.matches_one": "{{matches}} of 1 item matches",

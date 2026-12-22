@@ -100,6 +100,32 @@ export async function githubChangedFiles(env: DriftEnv, orgId: string, repo: { i
   return { files, truncated: true }
 }
 
+/** The files the pull request (or merge request) of a check changes. Throws when the repository is gone or the host does not answer. */
+export async function readChangedFiles(env: DriftEnv, orgId: string, check: { repositoryId: string; prNumber: number }): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+  const repo = await env.db.withOrg(orgId, (tx) => checkedRepository(tx, check.repositoryId), { name: 'drift.changed_repository' })
+  if (!repo) throw new Error('repository_gone')
+  return changedFilesOf(env, orgId, repo, check)
+}
+
+interface CheckedRepository {
+  installationId: string
+  fullName: string
+  provider: string
+}
+
+async function checkedRepository(tx: OrgTx, repositoryId: string): Promise<CheckedRepository | null> {
+  const [repo] = await tx.named('drift.uncovered_repository')<{ installationId: string | null; fullName: string; provider: string; removed: boolean }>`
+    select installation_id as "installationId", full_name as "fullName", provider, removed_at is not null as removed
+    from repositories where org_id = ${tx.orgId} and id = ${repositoryId}`
+  return repo && !repo.removed && repo.installationId ? { installationId: repo.installationId, fullName: repo.fullName, provider: repo.provider } : null
+}
+
+async function changedFilesOf(env: DriftEnv, orgId: string, repo: CheckedRepository, check: { repositoryId: string; prNumber: number }): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+  if (repo.provider === 'github') return githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
+  if (repo.provider === 'gitlab' && env.gitlab) return env.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId }).listMergeRequestFiles(check.prNumber)
+  throw new Error('provider_not_supported')
+}
+
 /**
  * The uncovered files of a check (see the file comment), or null when they could not be read: the repository or its
  * connection is gone, or the host did not answer.
@@ -109,23 +135,16 @@ export async function readUncoveredFiles(env: DriftEnv, orgId: string, check: { 
     const found = await env.db.withOrg(
       orgId,
       async (tx) => {
-        const repo = (
-          await tx.named('drift.uncovered_repository')<{ installationId: string | null; fullName: string; provider: string; removed: boolean }>`
-            select installation_id as "installationId", full_name as "fullName", provider, removed_at is not null as removed
-            from repositories where org_id = ${tx.orgId} and id = ${check.repositoryId}`
-        )[0]
-        if (!repo || repo.removed || !repo.installationId) return null
-        const links = await coverageLinksOf(tx, check.projectId, check.repositoryId)
-        return links ? { repo: { ...repo, installationId: repo.installationId }, links } : null
+        const repo = await checkedRepository(tx, check.repositoryId)
+        const links = repo ? await coverageLinksOf(tx, check.projectId, check.repositoryId) : null
+        return repo && links ? { repo, links } : null
       },
       { name: 'drift.uncovered_read' },
     )
     if (!found) return null
     const { repo, links } = found
-    let changed: { files: ChangedFile[]; truncated: boolean }
-    if (repo.provider === 'github') changed = await githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
-    else if (repo.provider === 'gitlab' && env.gitlab) changed = await env.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId }).listMergeRequestFiles(check.prNumber)
-    else return null
+    if (repo.provider !== 'github' && !(repo.provider === 'gitlab' && env.gitlab)) return null
+    const changed = await changedFilesOf(env, orgId, repo, check)
     return uncoveredFilesOf(changed.files, links, changed.truncated)
   } catch (err) {
     env.logger.warn('The changed files of a drift check could not be read', { event: 'drift.uncovered_unread', org_id: orgId, repository_id: check.repositoryId, pr_number: check.prNumber, error: err instanceof Error ? err.name : 'unknown' })

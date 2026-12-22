@@ -1,6 +1,6 @@
 /**
  * The API file of a connected repository a contract is compared with (DSI-1), read from the head of the repository's
- * default branch with the files it refers to. The read uses the project's connection (`repository_read` tokens of the
+ * default branch (or, for a drift check, from the commit it checks) with the files it refers to. The read uses the project's connection (`repository_read` tokens of the
  * GitHub App, or the GitLab connection), never a person's own rights; the caller checked those for the project.
  */
 import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
@@ -32,8 +32,8 @@ export function textOfBytes(bytes: Uint8Array): string | null {
 
 const folderOf = (path: string) => path.split('/').slice(0, -1).join('/')
 
-/** Reads `path` at the head of the default branch. Throws the API's refusal when the host cannot be read now. */
-export async function repositoryContract(host: RepositoryHost, orgId: string, repo: ConnectedRepository, path: string): Promise<RepositoryContract> {
+/** Reads `path` at the head of the default branch, or at `commitSha`. Throws the API's refusal when the host cannot be read now. */
+export async function repositoryContract(host: RepositoryHost, orgId: string, repo: ConnectedRepository, path: string, commitSha?: string): Promise<RepositoryContract> {
   const branch = repo.defaultBranch ?? 'main'
   const guarded = async <T>(read: () => Promise<T>): Promise<T> => {
     try {
@@ -44,7 +44,7 @@ export async function repositoryContract(host: RepositoryHost, orgId: string, re
   }
   const client = await guarded(async () => host(orgId, repo))
   const ref = repoRefOf(orgId, repo)
-  const head = await guarded(() => client.getBranchHead(ref, branch))
+  const head = await guarded(() => (commitSha === undefined ? client.getBranchHead(ref, branch) : client.getCommit(ref, commitSha)))
   const entries = new Map<string, GitTreeEntry>()
   const listed = new Set<string>()
   const load = async (paths: readonly string[]) => {
