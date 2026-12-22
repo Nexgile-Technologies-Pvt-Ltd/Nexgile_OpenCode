@@ -17,6 +17,9 @@
  *   (DRD-5): 200 with one JSON object a line, as soon as a page is read: `{ page, text, confidence }`, or
  *   `{ page, failed }` for one that cannot be read. 422 `{ reason }` when the file cannot be opened. The pictures of the
  *   pages are drawn in memory and never leave the service.
+ * - `POST /v1/embed` (LNG-1.2, `embed/service.ts`), with the same token: vectors of passages and questions, from the model
+ *   in KNOWLEDGE_EMBED_MODEL_DIR; 503 without one. Its processes and their queue are its own, so a file being converted
+ *   and passages being computed do not wait for each other.
  * - `GET /healthz`: 200.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
@@ -28,6 +31,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { isPersonalDataKind } from '@nexgile/shared/personal-data'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
+import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
+import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
 import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { parsePageNumbers, type PageResult } from './recognise/pages.ts'
@@ -48,6 +53,8 @@ export interface ExtractServiceOptions {
   token: string
   maxBytes: number
   extractor: KnowledgeExtractor
+  /** Null: this service has no model, and `/v1/embed` answers 503. */
+  embedder?: KnowledgeEmbedder | null
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
@@ -61,7 +68,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/recognise'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -110,6 +117,14 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
     if (!hasToken(req.headers.get('authorization'), options.token)) {
       await req.body?.cancel().catch(() => undefined)
       return json(401, { error: 'unauthenticated' })
+    }
+    if (url.pathname === '/v1/embed') {
+      if (Number(req.headers.get('content-length') ?? '0') > EMBED_MAX_BODY_BYTES) {
+        await req.body?.cancel().catch(() => undefined)
+        return json(413, { error: 'payload_too_large' })
+      }
+      const answer = await answerEmbed(await req.json().catch(() => null), options.embedder ?? null, req.signal)
+      return json(answer.status, answer.body)
     }
     const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
     if (!isKnowledgeContentType(contentType)) {
@@ -162,6 +177,9 @@ const ServiceEnv = z.object({
   KNOWLEDGE_OCR_LANGUAGES: KNOWLEDGE_ENV.KNOWLEDGE_OCR_LANGUAGES,
   KNOWLEDGE_OCR_LANGUAGE_DIR: KNOWLEDGE_ENV.KNOWLEDGE_OCR_LANGUAGE_DIR,
   KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
+  KNOWLEDGE_EMBED_MODEL_DIR: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MODEL_DIR,
+  KNOWLEDGE_EMBED_THREADS: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_THREADS,
+  KNOWLEDGE_EMBED_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MAX_RSS_MB,
 })
 
 /** Bun closes a connection on which nothing was sent for this many seconds; a slow page says nothing for longer than its default of 10. */
@@ -185,15 +203,19 @@ async function main(): Promise<void> {
     process.stderr.write(`extract service: ${problems.join('; ')}\n`)
     process.exit(78)
   }
+  const modelDir = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
+  const embedder = modelDir ? processEmbedder({ modelDir, threads: e.KNOWLEDGE_EMBED_THREADS, maxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB }) : null
   const handler = createExtractService({
+    embedder,
     token: e.KNOWLEDGE_EXTRACT_TOKEN,
     maxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
-  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: e.KNOWLEDGE_FILE_MAX_BYTES + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(e.KNOWLEDGE_FILE_MAX_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()
+    void embedder?.close()
     process.exit(0)
   }
   process.on('SIGTERM', stop)

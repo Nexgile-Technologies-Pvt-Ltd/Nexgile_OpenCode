@@ -57,6 +57,14 @@ export {
   type StableRequirementId,
 } from './requirement-ids.ts';
 export {
+  compareRequirements,
+  requirementItemsOf,
+  type CriterionChange,
+  type RequirementChange,
+  type RequirementChangeKind,
+  type RequirementItem,
+} from './requirement-changes.ts';
+export {
   SOURCE_ANCHOR_MAX_CHARS,
   SOURCE_ANCHOR_TEXT_MAX_CHARS,
   compareAnchorIds,

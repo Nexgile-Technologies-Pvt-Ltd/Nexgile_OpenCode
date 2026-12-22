@@ -147,14 +147,14 @@ export function resolveSourceAnchor(written: string, anchors: readonly SourceAnc
 }
 
 /** The words of a place, for comparing: lower case, without Markdown marks, punctuation kept inside numbers. */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   return text.normalize('NFKC').toLowerCase().match(/\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
 }
 
 const sameWords = (a: string) => wordsOf(a).join(' ');
 
 /** How much two lists of words share, from 0 to 1 (Dice, counting repeated words). */
-function overlap(a: readonly string[], b: readonly string[]): number {
+export function wordOverlap(a: readonly string[], b: readonly string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
   const counts = new Map<string, number>();
   for (const w of a) counts.set(w, (counts.get(w) ?? 0) + 1);
@@ -221,7 +221,7 @@ export function followSourceAnchors(before: readonly SourceAnchor[], after: read
       for (const a of lost) {
         const own = wordsOf(a.text);
         free.forEach((b, i) => {
-          const score = overlap(own, freeWords[i]!);
+          const score = wordOverlap(own, freeWords[i]!);
           if (score >= SAME_PLACE) pairs.push({ a, b, score: score + (a.id === b.id && !doubled(a, b) ? 0.25 : 0) });
         });
       }
@@ -327,12 +327,12 @@ export function placeAcceptedSource(id: string, text: string, before: readonly S
   const words = wordsOf(text);
   let best: { anchor: SourceAnchor; score: number } | null = null;
   for (const anchor of written) {
-    const score = overlap(words, wordsOf(anchor.text)) + (anchor.id === id ? 0.25 : 0);
+    const score = wordOverlap(words, wordsOf(anchor.text)) + (anchor.id === id ? 0.25 : 0);
     if (!best || score > best.score) best = { anchor, score };
   }
   if (best && best.score > 0) return best.anchor;
   const own = after.find((a) => a.id === id) ?? null;
-  return own && overlap(words, wordsOf(own.text)) >= SAME_PLACE ? own : null;
+  return own && wordOverlap(words, wordsOf(own.text)) >= SAME_PLACE ? own : null;
 }
 
 /**

@@ -59,15 +59,17 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
   `NEXGILE_IMAGE_RUNNER` and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
-- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent
-  (814 MB). The issue proposed 400 MB; most of the image is the runtime dependencies `@nexgile/shared` brings in, so
-  reaching that needs those trimmed or the service bundled. The runner: RUN-02's record in
+- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent,
+  and 394 MB for the model of the search by meaning and its runtime since LNG-1.2 (1,208 MB). The issue proposed 400 MB;
+  most of the rest is the runtime dependencies `@nexgile/shared` brings in, so reaching that needs those trimmed or the
+  service bundled. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
   plus 10 percent (1,002 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a
   password made for the run), runs the migrations as a one-off task of the image from its `WORKDIR apps/platform-api`
   (`bun ../../packages/db/src/migrate.ts up`), the way deploys run them, then the service with development settings:
   it must turn healthy by its own `HEALTHCHECK` within 60 s, answer `GET /healthz` with 200, run as a non-root uid,
+  compute one vector with the model it holds,
   and report the image's revision as its version (`NEXGILE_VERSION` comes from `GIT_SHA`).
 
 ## Migration rules

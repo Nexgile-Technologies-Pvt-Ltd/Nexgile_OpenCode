@@ -12,6 +12,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { strFromU8, unzipSync } from 'fflate'
 import { BacklinkList, ContractComparisonResult, ContractName, MentionTargetList, ProjectContractList, SpecChecksResult, SpecContract, SpecContractList } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeSpecsChecks } from '../../checks/handlers.ts'
@@ -422,6 +423,18 @@ describe('comparing', () => {
     // the held shared contract is found by the name it had, also after it was renamed
     expect((await x.call(x.owner, 'PATCH', `/contracts/${shared.id}`, { name: 'forms.yaml' })).status).toBe(200)
     expect((await compare(made.id, `release:${june.id}`)).base?.release?.name).toBe('June "2"')
+
+    // the release reads, compares and exports it as the file it was
+    const heldText = `/spec-releases/${june.id}/documents/${shared.id}`
+    const read = await x.call(viewer, 'GET', heldText)
+    expect(read.body).toMatchObject({ kind: 'contract', name: 'shapes.yaml', path: `.nexgile/specs/${slug}/api/shapes.yaml`, markdown: shapes('amount: { type: integer }, currency: { type: string }') })
+    const beside = (await x.call(viewer, 'GET', `/spec-releases/${june.id}/compare?to=current`)).body
+    expect(beside.documents.find((d: { documentId: string }) => d.documentId === shared.id)).toMatchObject({ change: 'changed', kind: 'contract', title: 'forms.yaml', fromTitle: 'shapes.yaml', text: true })
+    expect((await x.call(viewer, 'GET', `/spec-releases/${june.id}/compare/${shared.id}?to=current`)).body.stats).toMatchObject({ changedLines: 1, addedLines: 0, removedLines: 0 })
+    const res = await x.w.app().fetch(`http://localhost:8080/api/v1/orgs/${x.A}/spec-releases/${june.id}/export.zip`, { headers: { cookie: viewer.cookie } })
+    const files = unzipSync(new Uint8Array(await res.arrayBuffer()))
+    expect(strFromU8(files[`.nexgile/specs/${slug}/api/shapes.yaml`]!)).toBe(read.body.markdown)
+    expect(strFromU8(files['CONTENTS.md']!)).toContain('shapes.yaml (API contract)')
 
     const later = await added(specId, { name: 'later.yaml' })
     for (const [who, id, base, answer] of [

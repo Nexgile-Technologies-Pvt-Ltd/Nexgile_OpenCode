@@ -819,7 +819,7 @@ export const FLAGS = [
   {
     key: 'specs.releases',
     description:
-      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, and every release route (list, read, plan, change, check, freeze, policy, delete) answers 403 feature_disabled. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
+      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, every release route (list, read, plan, change, check, freeze, policy, delete, compare, export) answers 403 feature_disabled, the MCP tool read_spec_document refuses a release name, and the project's Releases tab is hidden. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -834,6 +834,12 @@ export const FLAGS = [
         'specs.releases.update',
         'specs.releases.freeze',
         'specs.releases.delete',
+        'specs.releases.contents',
+        'specs.releases.document',
+        'specs.releases.states',
+        'specs.releases.compare',
+        'specs.releases.compareDocument',
+        'specs.releases.export',
       ],
     },
   },
@@ -847,6 +853,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: [] },
     enforcedIn: 'knowledge/retrieve.ts and specs/search/query.ts (the configurations a question is asked in) and text-search/rebuild.ts (the job search.languages)',
+  },
+  {
+    key: 'specs.knowledge_meaning',
+    description:
+      'Search Knowledge by meaning (LNG-1): while off, no vectors are computed for its passages, by the job knowledge.embed. The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'knowledge/embed/fill.ts (the job knowledge.embed)',
   },
   {
     key: 'specs.tests',

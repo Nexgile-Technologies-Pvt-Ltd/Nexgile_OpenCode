@@ -10,6 +10,15 @@
  * POST   /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze             specs.releases.freeze     releases.write
  * DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId                    specs.releases.delete     releases.delete
  *
+ * What a frozen release holds (all `releases.read`; 409 `release_not_frozen` for a planned one):
+ *
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/contents               specs.releases.contents
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/documents/:documentId  specs.releases.document
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/states                 specs.releases.states
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/compare                specs.releases.compare
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/compare/:documentId    specs.releases.compareDocument
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip             specs.releases.export (a signed-in person's)
+ *
  * Every role of the project reads (`releases.read`); Owners and Admins plan, freeze and set what stops a freeze
  * (`releases.write`); only an Owner deletes (`releases.delete`). API tokens and OAuth clients with `specs:read` read;
  * changing is a signed-in person's.
@@ -22,7 +31,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { SPECS_ROLES } from './specs.ts'
+import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
+import { VersionCompare } from './specs-versions.ts'
+import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 
 export const RELEASE_LIMITS = {
   nameChars: 100,
@@ -38,6 +49,16 @@ export const RELEASE_LIMITS = {
   refChars: 255,
   /** Releases one person makes, and planned ones they freeze, in a minute. */
   freezesPerMinute: 10,
+  /** Comparisons one person asks for, and exports they download, in a minute. */
+  comparesPerMinute: 30,
+  exportsPerMinute: 10,
+  /** Entries of one answer of `specs.releases.states`. */
+  statesPage: 1000,
+  /** Documents and requirements a comparison lists (its counts are always the whole numbers). */
+  comparedDocuments: 2000,
+  comparedRequirements: 2000,
+  /** Characters of a criterion a comparison shows. */
+  comparedChars: 1000,
   pageMax: 100,
 } as const
 
@@ -241,6 +262,205 @@ export type DeleteReleaseBody = z.input<typeof DeleteReleaseBody>
 export const ReleaseCheckBody = z.strictObject({ scope: ReleaseScope.optional() })
 export type ReleaseCheckBody = z.input<typeof ReleaseCheckBody>
 
+// ---- what a frozen release holds ----
+
+const Title = z.string().max(200)
+
+/** A document in a frozen release, as it was called and where it stood then. */
+export const ReleaseDocument = z.strictObject({
+  documentId: Id,
+  kind: SpecDocumentKindSchema,
+  /** A project document's name; null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  title: Title,
+  /** The spec it belonged to; null for a document of the project itself. */
+  spec: z.strictObject({ id: Id, slug: z.string().max(64), title: Title, type: z.enum(['feature', 'bugfix']) }).nullable(),
+  /** Its file in the repository's layout, as links between documents name it and as the export writes it. */
+  path: z.string().max(600),
+  /** The feature above it in the feature tree. */
+  parentId: Id.nullable(),
+  /** Its place among the features beside it. */
+  position: z.string().max(64).nullable(),
+  /** Whether the document was approved (locked) then. */
+  approved: z.boolean(),
+  revision: z.number().int().min(0),
+  versionId: Id,
+  sizeBytes: z.number().int().min(0),
+})
+export type ReleaseDocument = z.infer<typeof ReleaseDocument>
+
+/** A spec's state in that moment. */
+export const ReleaseSpec = z.strictObject({
+  id: Id,
+  slug: z.string().max(64),
+  title: Title,
+  type: z.enum(['feature', 'bugfix']),
+  flow: z.string().max(40).optional(),
+  /** The phases that take an approval, each with whether it had it. */
+  phases: z.array(z.strictObject({ phase: z.string().max(40), approved: z.boolean() })).max(20),
+  finishedAt: Timestamp.optional(),
+})
+export type ReleaseSpec = z.infer<typeof ReleaseSpec>
+
+/** An approval of a phase that counted then. */
+export const ReleaseApproval = z.strictObject({
+  specId: Id,
+  phase: z.string().max(40),
+  /** The step of the approval policy it was given in, as it was called; null for a policy without steps. */
+  step: z.string().max(60).nullable(),
+  userId: Id.nullable(),
+  /** Null once the person's account is gone. */
+  name: z.string().max(200).nullable(),
+  approvedAt: Timestamp,
+})
+export type ReleaseApproval = z.infer<typeof ReleaseApproval>
+
+export const ReleaseContents = z.strictObject({
+  release: Release,
+  allowed: Allowed,
+  /** By spec and project document; the features in the order of their tree. */
+  documents: z.array(ReleaseDocument),
+  specs: z.array(ReleaseSpec),
+  approvals: z.array(ReleaseApproval),
+  /** Which spec changed which feature. */
+  featureLinks: z.array(z.strictObject({ specId: Id, documentId: Id })),
+})
+export type ReleaseContents = z.infer<typeof ReleaseContents>
+
+export const ReleaseDocumentText = ReleaseDocument.extend({
+  releaseId: Id,
+  releaseName: z.string().max(RELEASE_LIMITS.nameChars),
+  frozenAt: Timestamp,
+  markdown: z.string().max(524_288),
+  markdownSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  /** When the held version was written; its text is the document's in the moment of the freeze. */
+  versionCreatedAt: Timestamp,
+})
+export type ReleaseDocumentText = z.infer<typeof ReleaseDocumentText>
+
+export const ReleaseWorkItem = z.strictObject({
+  id: Id,
+  key: z.string().max(20),
+  title: z.string().max(1_200),
+  type: z.string().max(40),
+  status: z.string().max(40),
+  /** The project's own name of the status. */
+  statusName: z.string().max(200).optional(),
+  specId: Id.optional(),
+  requirementIds: z.array(z.string().max(100)).optional(),
+})
+export type ReleaseWorkItem = z.infer<typeof ReleaseWorkItem>
+
+export const ReleaseTestCase = z.strictObject({
+  id: Id,
+  number: z.number().int().min(1),
+  title: z.string().max(1_200),
+  status: z.string().max(40),
+  version: z.number().int().min(1),
+  criteria: z.array(z.strictObject({ specId: Id, criterion: z.string().max(100) })).optional(),
+  /** The last result recorded before the freeze; absent when there was none. */
+  result: z.string().max(40).optional(),
+  resultAt: z.string().max(40).optional(),
+  runId: Id.optional(),
+})
+export type ReleaseTestCase = z.infer<typeof ReleaseTestCase>
+
+/** An open comment thread. What it says is read where it is, and only while it is there. */
+export const ReleaseOpenPoint = z.strictObject({ id: Id, kind: z.string().max(40), documentId: Id, specId: Id.optional(), openedAt: z.string().max(40) })
+export type ReleaseOpenPoint = z.infer<typeof ReleaseOpenPoint>
+
+export const RELEASE_STATE_SECTIONS = ['workItems', 'testCases', 'openPoints'] as const
+export type ReleaseStateSection = (typeof RELEASE_STATE_SECTIONS)[number]
+
+export const ReleaseStatesQuery = z.strictObject({ section: z.enum(RELEASE_STATE_SECTIONS), part: z.coerce.number().int().min(0).max(10_000).default(0) })
+export type ReleaseStatesQuery = z.input<typeof ReleaseStatesQuery>
+
+const NextPart = z.number().int().min(1).nullable()
+export const ReleaseStates = z.discriminatedUnion('section', [
+  z.strictObject({ section: z.literal('workItems'), items: z.array(ReleaseWorkItem).max(RELEASE_LIMITS.statesPage), nextPart: NextPart }),
+  z.strictObject({ section: z.literal('testCases'), items: z.array(ReleaseTestCase).max(RELEASE_LIMITS.statesPage), nextPart: NextPart }),
+  z.strictObject({ section: z.literal('openPoints'), items: z.array(ReleaseOpenPoint).max(RELEASE_LIMITS.statesPage), nextPart: NextPart }),
+])
+export type ReleaseStates = z.infer<typeof ReleaseStates>
+
+// ---- comparing ----
+
+/** The other side of a comparison: a frozen release of the same project, or the project now. */
+export const ReleaseCompareQuery = z.strictObject({ to: z.union([z.literal('current'), Id]).default('current') })
+export type ReleaseCompareQuery = z.input<typeof ReleaseCompareQuery>
+
+/** One side: `releaseId` null is the project now. */
+export const ReleaseCompareSide = z.strictObject({ releaseId: Id.nullable(), name: z.string().max(RELEASE_LIMITS.nameChars).nullable(), at: Timestamp })
+export type ReleaseCompareSide = z.infer<typeof ReleaseCompareSide>
+
+export const ReleaseDocumentChange = z.strictObject({
+  documentId: Id,
+  /** `changed`: at least one of `text`, `renamed` and `moved`. */
+  change: z.enum(['added', 'removed', 'changed']),
+  kind: SpecDocumentKindSchema,
+  /** What it is called in `to`, or was called when it was removed. */
+  title: Title,
+  spec: z.strictObject({ id: Id, title: Title }).nullable(),
+  /** Its words are other ones. */
+  text: z.boolean(),
+  /** Its title or its spec's, or its name, is another one; what it was called before. */
+  renamed: z.boolean(),
+  fromTitle: Title.nullable(),
+  fromSpecTitle: Title.nullable(),
+  /** Under another feature in the feature tree. */
+  moved: z.boolean(),
+})
+export type ReleaseDocumentChange = z.infer<typeof ReleaseDocumentChange>
+
+export const REQUIREMENT_CHANGE_KINDS = ['added', 'removed', 'changed', 'renumbered'] as const
+const RequirementId = z.string().max(100)
+const ComparedText = z.string().max(RELEASE_LIMITS.comparedChars + 1)
+
+export const ReleaseRequirementChange = z.strictObject({
+  documentId: Id,
+  spec: z.strictObject({ id: Id, title: Title }).nullable(),
+  change: z.enum(REQUIREMENT_CHANGE_KINDS),
+  id: RequirementId,
+  /** Its ID before; null when it was added. */
+  fromId: RequirementId.nullable(),
+  title: ComparedText,
+  fromTitle: ComparedText.nullable(),
+  /** Its user story or another text that is not a criterion changed. */
+  textChanged: z.boolean(),
+  criteria: z.array(z.strictObject({ change: z.enum(REQUIREMENT_CHANGE_KINDS), id: RequirementId, fromId: RequirementId.nullable(), from: ComparedText.nullable(), to: ComparedText.nullable() })).max(500),
+})
+export type ReleaseRequirementChange = z.infer<typeof ReleaseRequirementChange>
+
+export const ReleaseApprovalChange = z.strictObject({
+  change: z.enum(['gained', 'lost']),
+  spec: z.strictObject({ id: Id, title: Title }),
+  phase: z.string().max(40),
+  step: z.string().max(60).nullable(),
+  userId: Id.nullable(),
+  name: z.string().max(200).nullable(),
+  approvedAt: Timestamp,
+})
+export type ReleaseApprovalChange = z.infer<typeof ReleaseApprovalChange>
+
+export const ReleaseCompare = z.strictObject({
+  projectId: Id,
+  from: ReleaseCompareSide,
+  to: ReleaseCompareSide,
+  /** The two releases do not hold the same part of the project: a document outside one of them reads as added or removed. */
+  otherScope: z.boolean(),
+  counts: z.strictObject({
+    documents: z.strictObject({ added: Count, removed: Count, changed: Count, unchanged: Count }),
+    requirements: z.strictObject({ added: Count, removed: Count, changed: Count, renumbered: Count }),
+    approvals: z.strictObject({ gained: Count, lost: Count }),
+  }),
+  documents: z.array(ReleaseDocumentChange).max(RELEASE_LIMITS.comparedDocuments),
+  requirements: z.array(ReleaseRequirementChange).max(RELEASE_LIMITS.comparedRequirements),
+  approvals: z.array(ReleaseApprovalChange).max(RELEASE_LIMITS.comparedDocuments),
+  /** False when a list above is shorter than its counts say. */
+  complete: z.boolean(),
+})
+export type ReleaseCompare = z.infer<typeof ReleaseCompare>
+
 /** The project roles that may freeze and delete, for the pages that say who can (`docs/specs/releases.md`). */
 export const RELEASE_ROLES: Readonly<Record<ReleasesAction, readonly (typeof SPECS_ROLES)[number][]>> = {
   'releases.read': SPECS_ROLES,
@@ -250,6 +470,7 @@ export const RELEASE_ROLES: Readonly<Record<ReleasesAction, readonly (typeof SPE
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ReleaseParams = z.strictObject({ orgId: Id, releaseId: Id })
+const ReleaseDocumentParams = z.strictObject({ orgId: Id, releaseId: Id, documentId: Id })
 
 export const SPECS_RELEASES_ROUTES = {
   'specs.releases.list': defineRoute({
@@ -333,6 +554,72 @@ export const SPECS_RELEASES_ROUTES = {
     params: ReleaseParams,
     body: DeleteReleaseBody,
     response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.releases.contents': defineRoute({
+    id: 'specs.releases.contents',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/contents',
+    params: ReleaseParams,
+    response: ReleaseContents,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  /** One document as it was, also when it was renamed or deleted since. */
+  'specs.releases.document': defineRoute({
+    id: 'specs.releases.document',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/documents/:documentId',
+    params: ReleaseDocumentParams,
+    response: ReleaseDocumentText,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.releases.states': defineRoute({
+    id: 'specs.releases.states',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/states',
+    params: ReleaseParams,
+    query: ReleaseStatesQuery,
+    response: ReleaseStates,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  /** The release (`from`) against another one or the project now (`to`). */
+  'specs.releases.compare': defineRoute({
+    id: 'specs.releases.compare',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/compare',
+    params: ReleaseParams,
+    query: ReleaseCompareQuery,
+    response: ReleaseCompare,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  /** One document of both sides, as the compare view of two versions shows it; a side without it is empty. */
+  'specs.releases.compareDocument': defineRoute({
+    id: 'specs.releases.compareDocument',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/compare/:documentId',
+    params: ReleaseDocumentParams,
+    query: ReleaseCompareQuery,
+    response: VersionCompare,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  /** Every text as a file, with a list of contents and a SHA-256 sum of each file (`<project key>-<release>.zip`). */
+  'specs.releases.export': defineRoute({
+    id: 'specs.releases.export',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip',
+    params: ReleaseParams,
+    response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',
   }),

@@ -53,6 +53,89 @@ Before it, `POST …/releases/check` says what a freeze would hold and what is s
 By default these only warn, and the release keeps the numbers. An Owner or Admin can make each of them a **stop** for
 the project; a freeze then answers 409 `release_blocked` and leaves nothing.
 
+## In the web app
+
+**Releases** in the project's tabs lists them: the planned ones first, then the frozen ones, newest first, and what was
+deleted, with who, when and why. **New release or baseline** asks for a name, what it holds and, if you like, a day, a
+note and the code; it says at once how much it would hold and what is still open. **Plan it** (or Enter) keeps it for
+later, **Freeze now** freezes it. **What stops a freeze** is the project's rule for each warning. Everyone on the project
+reads, compares and downloads; the buttons that change something are there for those who may.
+
+### Reading a frozen release
+
+A frozen release opens as the project was: its documents by feature and spec, the approvals, the work items, the test
+cases with their last result, and the comment threads that were open. A banner on each page says which release it is, who
+froze it and when.
+
+- Nothing in it can be changed: a document is shown without an editor, suggestions, comments or statuses.
+- **Links stay inside.** A link to another document opens that document as the release holds it, at the same heading,
+  also when it was renamed or deleted since. A link to a work item or a test case shows the state the release recorded.
+- A link to something the release does not hold (a spec made later, a knowledge file, a file of the code) is underlined
+  with dashes. Pressing it says so, and offers the page as it is now where there is one, in a new tab. A link to another
+  site opens there.
+- Images, prototypes and videos show as they were, also those of a document that was deleted since.
+
+An address can be shared: it opens the same release, document and heading for everyone who may read the project.
+
+### What changed
+
+**Compare** puts a frozen release beside the project now, or beside another frozen release:
+
+- **Documents**: added, removed, renamed (with the name before), moved under another feature, or with a new text. A
+  document is the same one by its identity, not by its name, so a renamed one is never one removed and one added. One
+  opens in the view that [compares two versions](versions.md).
+- **Requirements** by their ID: new, changed, removed, or only with a new number, with each criterion's words before and
+  after. `REQ-PAY-003` is the same requirement wherever it stands. A numbered one (`Requirement 3`) is looked for by its
+  words when the document was numbered again: taking out requirement 2 is one removed, and the rest only have another
+  number.
+- **Approvals** given and lost.
+
+The counts are always whole; a list ends at 2,000 entries and says so. Two releases of 300 documents compare in well
+under a second in the test; 5 seconds is the most it may take. Two releases that do not hold the same part of the
+project say so: a document outside one of them reads as added or removed.
+
+## The download
+
+**Download** gives one zip for somebody who has no account, now or in ten years:
+
+| File | What it is |
+|---|---|
+| `.nexgile/specs/<spec>/requirements.md`, … | Each document as a file, at the path a [repository sync](repository.md) writes it to; the images its text shows are in `assets/` beside it |
+| `.nexgile/specs/<spec>/api/orders.yaml`, … | Each [API contract](api-contracts.md) as the file it is, byte for byte |
+| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals and the counts, to read |
+| `release.json` | The same for a program, with the ids, and the recorded work items, test cases and open comment threads |
+| `SHA256SUMS` | The SHA-256 sum of every other file |
+
+To check that no file changed, unpack the zip, open a terminal in its folder and run:
+
+| System | Command |
+|---|---|
+| Linux | `sha256sum -c SHA256SUMS` |
+| macOS | `shasum -a 256 -c SHA256SUMS` |
+| Windows (PowerShell) | see below |
+
+```powershell
+Get-Content SHA256SUMS -Encoding utf8 | ForEach-Object {
+  $sum, $file = $_ -split '  ', 2
+  $now = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+  if ($now -eq $sum) { "${file}: OK" } else { "${file}: CHANGED" }
+}
+```
+
+Every line must say `OK`. The files of the documents are the same bytes in every download of a release, so their sums can
+be written down once and compared years later. `CONTENTS.md` and `release.json` name people as they are called today:
+those two can differ in a later download after somebody was renamed or deleted their account.
+
+A text that holds what looks like a password or a key stops the download and names the file (422 `secret_in_export`), as
+for every download of a project. A download is at most 2,000 files and 50 MB, and each one is in the audit log
+(`specs.release.exported`).
+
+## Coding agents
+
+`read_spec_document` ([MCP](mcp.md#read_spec_document)) takes `release`, the name of a frozen release: the
+agent reads the document as it was agreed, also one that was deleted since. Without it, it reads the document as it is
+now.
+
 ## How long it is kept
 
 For as long as the release is there:
@@ -77,14 +160,15 @@ a signed approval names cannot be deleted (409 `release_signed`).
 | Delete (`releases.delete`) | yes | | |
 
 An organisation owner or admin acts as an Admin of every project ([roles](roles.md)). Without a role on the project a
-release does not exist (404). API tokens and OAuth clients with `specs:read` read; planning, freezing and deleting is
-done signed in.
+release does not exist (404). API tokens and OAuth clients with `specs:read` read; planning, freezing,
+deleting and downloading are for a signed-in person.
 
 ## Limits
 
 At most 200 frozen and 200 planned releases a project (422 `limit_reached`; a deleted one makes room), names of 100, notes
-of 2,000 and reasons of 1,000 characters, 500 specs or features named in one scope, 20 repositories, and 10 releases made
-or frozen a minute by one person. All limits: [limits.md](../cloud/limits.md).
+of 2,000 and reasons of 1,000 characters, 500 specs or features named in one scope, 20 repositories. In a minute one
+person makes or freezes at most 10 releases, asks for 30 comparisons and downloads 10 times (429 `rate_limited`). All
+limits: [limits.md](../cloud/limits.md).
 
 ## The API
 
@@ -98,6 +182,14 @@ or frozen a minute by one person. All limits: [limits.md](../cloud/limits.md).
 | `PATCH …/spec-releases/:releaseId` | change a planned one (`version`) |
 | `POST …/spec-releases/:releaseId/freeze` | freeze a planned one (`version`) |
 | `DELETE …/spec-releases/:releaseId` | delete it (`reason`) |
+| `GET …/spec-releases/:releaseId/contents` | what a frozen one holds: its documents, specs and approvals |
+| `GET …/spec-releases/:releaseId/documents/:documentId` | one document's text as it was |
+| `GET …/spec-releases/:releaseId/states?section=workItems` | the recorded work items (`testCases`, `openPoints`), 1,000 at a time (`part`, `nextPart`) |
+| `GET …/spec-releases/:releaseId/compare?to=current` | what changed until now, or until another frozen release (`to`: its id) |
+| `GET …/spec-releases/:releaseId/compare/:documentId?to=current` | the same for one document's text |
+| `GET …/spec-releases/:releaseId/export.zip` | the download (signed in only) |
+
+The last six answer 409 `release_not_frozen` for a planned release.
 
 The kill switch is `specs.releases` ([kill switches](../runbooks/kill-switches.md#specsreleases)); while it is off, what
 releases hold stays held.

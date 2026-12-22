@@ -1,0 +1,23 @@
+/** Two made-up rules, of money paid back and of backups, in 20 languages. */
+export const LANGUAGE_SAMPLES: Readonly<Record<string, { refund: string; backup: string }>> = {
+  English: { refund: 'Meals on a business trip are paid back up to 40 euros a day.', backup: 'Backups of the database are kept for 35 days.' },
+  German: { refund: 'Mahlzeiten auf einer Dienstreise werden bis zu 40 Euro am Tag erstattet.', backup: 'Sicherungen der Datenbank werden 35 Tage aufbewahrt.' },
+  French: { refund: 'Les repas lors d’un déplacement professionnel sont remboursés jusqu’à 40 euros par jour.', backup: 'Les sauvegardes de la base de données sont conservées 35 jours.' },
+  Spanish: { refund: 'Las comidas en un viaje de trabajo se reembolsan hasta 40 euros al día.', backup: 'Las copias de seguridad de la base de datos se guardan 35 días.' },
+  Italian: { refund: 'I pasti durante un viaggio di lavoro sono rimborsati fino a 40 euro al giorno.', backup: 'I backup del database sono conservati per 35 giorni.' },
+  Portuguese: { refund: 'As refeições numa viagem de trabalho são reembolsadas até 40 euros por dia.', backup: 'As cópias de segurança da base de dados são guardadas durante 35 dias.' },
+  Dutch: { refund: 'Maaltijden tijdens een zakenreis worden vergoed tot 40 euro per dag.', backup: 'Back-ups van de database worden 35 dagen bewaard.' },
+  Polish: { refund: 'Posiłki w podróży służbowej są zwracane do 40 euro dziennie.', backup: 'Kopie zapasowe bazy danych są przechowywane przez 35 dni.' },
+  Czech: { refund: 'Jídlo na služební cestě se proplácí do 40 eur denně.', backup: 'Zálohy databáze se uchovávají 35 dní.' },
+  Swedish: { refund: 'Måltider på en tjänsteresa ersätts med upp till 40 euro per dag.', backup: 'Säkerhetskopior av databasen sparas i 35 dagar.' },
+  Turkish: { refund: 'İş seyahatindeki yemekler günde en fazla 40 euroya kadar geri ödenir.', backup: 'Veritabanı yedekleri 35 gün saklanır.' },
+  Russian: { refund: 'Питание в командировке возмещается до 40 евро в день.', backup: 'Резервные копии базы данных хранятся 35 дней.' },
+  Ukrainian: { refund: 'Харчування у відрядженні відшкодовується до 40 євро на день.', backup: 'Резервні копії бази даних зберігаються 35 днів.' },
+  Greek: { refund: 'Τα γεύματα σε επαγγελματικό ταξίδι αποζημιώνονται έως 40 ευρώ την ημέρα.', backup: 'Τα αντίγραφα ασφαλείας της βάσης δεδομένων φυλάσσονται για 35 ημέρες.' },
+  Arabic: { refund: 'تُسدَّد تكاليف الوجبات في رحلة العمل حتى 40 يورو في اليوم.', backup: 'تُحفظ النسخ الاحتياطية لقاعدة البيانات لمدة 35 يومًا.' },
+  Hindi: { refund: 'व्यावसायिक यात्रा के भोजन का खर्च प्रतिदिन 40 यूरो तक लौटाया जाता है।', backup: 'डेटाबेस के बैकअप 35 दिनों तक रखे जाते हैं।' },
+  Chinese: { refund: '出差期间的餐费每天最多报销40欧元。', backup: '数据库备份保留35天。' },
+  Japanese: { refund: '出張中の食事代は1日40ユーロまで払い戻されます。', backup: 'データベースのバックアップは35日間保存されます。' },
+  Korean: { refund: '출장 중 식사비는 하루 40유로까지 환급됩니다.', backup: '데이터베이스 백업은 35일 동안 보관됩니다.' },
+  Thai: { refund: 'ค่าอาหารระหว่างเดินทางไปทำงานเบิกคืนได้ไม่เกิน 40 ยูโรต่อวัน', backup: 'ข้อมูลสำรองของฐานข้อมูลเก็บไว้ 35 วัน' },
+}

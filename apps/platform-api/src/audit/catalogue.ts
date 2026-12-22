@@ -1876,6 +1876,12 @@ export const AUDIT_ACTIONS = {
       "A project owner or admin froze a release: how many documents, specs, feature documents, approvals, work items and test cases it holds, what it warned about (pending suggestions, open points, phases without approval), and how many document versions were written for it.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, specs: 12, features: 8, approvals: 9, workItems: 64, testCases: 30, pendingSuggestions: 0, openPoints: 2, unapprovedPhases: 3, versions_written: 5 },
   },
+  'specs.release.exported': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, documents: Count, files: Count, bytes: Count }),
+    description: 'Somebody downloaded a frozen release as a zip: how many documents and files it holds and its size.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, files: 51, bytes: 183_204 },
+  },
   'specs.release.deleted': {
     targetType: 'release',
     details: z.strictObject({ projectId: Uuid, releaseId: Uuid, state: z.enum(RELEASE_STATES), documents: Count, reason_chars: Count }),

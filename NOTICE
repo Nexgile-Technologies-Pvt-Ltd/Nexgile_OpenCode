@@ -35,3 +35,10 @@ Its flag art comes from Twemoji (https://github.com/twitter/twemoji),
 Copyright Twitter, Inc. and other contributors, licensed under CC-BY 4.0
 (https://creativecommons.org/licenses/by/4.0/); TalkJS made it into a font of
 the flag characters only. Nexgile Code uses that font unchanged.
+
+---
+
+The container image of the platform API holds the model
+"granite-embedding-311m-multilingual-r2" (https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2),
+made by IBM and licensed under the Apache License, Version 2.0. It turns the passages of Knowledge into vectors for the
+search by meaning. Its files are used unchanged.

@@ -200,7 +200,13 @@ document, `rules` has each rule that a spec changes: `today` (what holds now), `
 spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
 criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
 with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
-Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
+[releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
+since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
+today. A name that no frozen release holding the document has answers `not_found` with the newest names there are, and
+while the kill switch `specs.releases` is off every one answers `feature_disabled`. Errors: `not_found`,
+`ambiguous_item` (releases of several projects: pass `project`), `invalid_input`, `feature_disabled`.
 
 ### `search_specs`
 
@@ -1291,6 +1297,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DSI-4):** `list_terms`, a read tool of every client (`specs:read`): the words a project agreed on, one for
   each thing, and with `meanings` the words its documents define themselves; and `propose_terms`, a write tool of the
   Ask the agent chat only: words for that list, which wait until a person agrees.
+- **2026-12 (SCP-4):** `read_spec_document` takes an optional `release`, the name of a frozen release or baseline, and
+  then answers the document as it was, with `release` (its name and when it was frozen).
 - **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature
   that a spec changes, with today's words and the planned ones, and whether the spec is planned or in work), and its
   description says so; a result of `search_specs` may have `specState`. The instructions say that planned rules are not

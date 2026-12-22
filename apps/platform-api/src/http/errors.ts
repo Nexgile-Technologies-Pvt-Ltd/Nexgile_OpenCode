@@ -79,6 +79,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   suggestions_paused: 'Too many suggestions from this source in this document in the last hour. Try again later.',
   release_name_taken: 'Another release of the project has this name.',
   release_frozen: 'The release is frozen: nothing of it can change.',
+  release_not_frozen: 'The release is only planned: it holds nothing until it is frozen.',
   release_blocked: "The project's policy stops this freeze: see details.blockedBy.",
   release_signed: 'A signed approval names this release: it cannot be deleted.',
   release_scope_invalid: 'The scope holds no document, or names a spec or feature the project does not have.',

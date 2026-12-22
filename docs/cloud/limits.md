@@ -440,12 +440,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.releases.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases/check) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.compare` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.compareDocument` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare/:documentId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.contents` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/contents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.delete` (DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.document` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.export` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.freeze` (POST /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.get` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.setPolicy` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/release-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.states` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/states) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.update` (PATCH /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repoStatus.get` (GET /api/v1/orgs/:orgId/specs/:specId/repo-status) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.repositories.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1040,6 +1046,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
+| Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
+| Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
@@ -1093,6 +1101,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |
 | Specs or features the scope of a release names, and its repositories | release | 500 and 20 | — | 400 `validation_failed` | SCP-4 |
+| Documents, requirements and approvals a comparison of two releases lists | answer | 2,000, 2,000 and 2,000 | — | the list ends there (`complete: false`); the counts are whole | SCP-4 |
+| Recorded work items, test cases or open points of a release | answer | 1,000 | — | the rest under `nextPart` | SCP-4 |
 | Test cases (not deleted) | spec project | 5,000 | — | 422 `limit_reached` (`details.limit`: `cases_per_project`) | TST-1 |
 | A test case's title, description and preconditions | test case | 300, 20,000 and 20,000 characters | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
 | A test case's steps (an action and an expected result each) | test case | 50 steps of 4,000 characters each | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |

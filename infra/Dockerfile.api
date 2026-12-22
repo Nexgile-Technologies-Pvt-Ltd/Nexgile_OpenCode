@@ -63,6 +63,22 @@ RUN set -eu; cd node_modules; \
       @hyzyla/pdfium/dist/*base64* @hyzyla/pdfium/dist/index.cjs @hyzyla/pdfium/dist/index.esm.browser.js \
       @hyzyla/pdfium/dist/index.esm.cdn.js @hyzyla/pdfium/dist/index.esm.worker.js @hyzyla/pdfium/dist/worker @hyzyla/pdfium/dist/vendor; \
     test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
+# LNG-1.2: onnxruntime-node brings its library for every system and processor, 290 MB of them; the image keeps its own.
+RUN set -eu; \
+    case "$(uname -m)" in x86_64) cpu=x64 ;; aarch64) cpu=arm64 ;; *) echo "no onnxruntime for $(uname -m)" >&2; exit 1 ;; esac; \
+    cd node_modules/onnxruntime-node/bin/napi-v6; \
+    test -f "linux/$cpu/onnxruntime_binding.node"; \
+    find . -mindepth 2 -maxdepth 2 -type d ! -path "./linux/$cpu" -exec rm -rf {} +
+
+# LNG-1.2: the model of Knowledge's search by meaning (docs/adr/0021-search-by-meaning.md), two files of its publisher
+# by revision and checksum. A stage of its own, so that only another model downloads them again.
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS model
+WORKDIR /src/apps/platform-api
+COPY apps/platform-api/src/knowledge/embed/model.ts src/knowledge/embed/
+COPY apps/platform-api/scripts/fetch-embedding-model.ts scripts/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun scripts/fetch-embedding-model.ts /models/embedding
 
 # OPS-14: the notices (infra/tests/image-notices.test.ts): LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt,
 # every npm package of the install above with its licence texts, checked against scripts/licenses/policy.json (a
@@ -87,7 +103,11 @@ RUN set -eu; \
 WORKDIR /app
 ENV NODE_ENV=production \
     PLATFORM_HOST=0.0.0.0 \
-    PLATFORM_PORT=8080
+    PLATFORM_PORT=8080 \
+    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding
+
+# LNG-1.2: before the sources, so that a code change does not copy it again
+COPY --from=model /models /app/models
 
 COPY --from=deps /app /app
 # Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package

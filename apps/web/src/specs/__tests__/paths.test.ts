@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -81,6 +81,11 @@ describe('matchSpecsRoute', () => {
     // DSI-2: the company's standards, a page of the organisation (no project has such a key), and a project's own tab
     ['standards', { page: 'standards' }],
     ['NEX/settings/standards', { page: 'settings', key: 'NEX', tab: 'standards' }],
+    // SCP-4: the releases, a frozen one, a document of it and its comparison
+    ['NEX/releases', { page: 'releases', key: 'NEX' }],
+    ['NEX/releases/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'release', key: 'NEX', releaseId: '01a2273d-97a2-7000-9e62-918f72541cb0', documentId: null }],
+    ['NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01A2273D-97a2-7000-9e62-918f72541cb1', { page: 'release', key: 'NEX', releaseId: '01a2273d-97a2-7000-9e62-918f72541cb0', documentId: '01a2273d-97a2-7000-9e62-918f72541cb1' }],
+    ['NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare', { page: 'releaseCompare', key: 'NEX', releaseId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -91,6 +96,8 @@ describe('matchSpecsRoute', () => {
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
     'standards/x', 'standards/', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
+    'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
+    'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
@@ -168,6 +175,12 @@ describe('paths', () => {
     expect(testBugsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/bugs')
     expect(testBugsPath('acme-dev', 'NEX', '?status=unresolved')).toBe('/o/acme-dev/specs/NEX/tests/bugs?status=unresolved')
     expect(testBugPath('acme-dev', 'NEX', 3)).toBe('/o/acme-dev/specs/NEX/tests/bugs/3')
+    expect(releasesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/releases')
+    expect(releasePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1')
+    expect(releasePath('acme-dev', 'NEX', 'r1', 'items', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/releases/r1?view=items&item=NEX-7')
+    expect(releaseDocumentPath('acme-dev', 'NEX', 'r1', 'd1', 'a b')).toBe('/o/acme-dev/specs/NEX/releases/r1/d1#a%20b')
+    expect(releaseComparePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1/compare')
+    expect(releaseComparePath('acme-dev', 'NEX', 'r1', 'r2', 'd1')).toBe('/o/acme-dev/specs/NEX/releases/r1/compare?to=r2&document=d1')
   })
 
   test("the public feedback form is outside the area, at WEB-01's /f/:orgId/:token, and its parts are encoded", () => {

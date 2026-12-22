@@ -164,6 +164,9 @@
     "optional": false,
     "counts": false
   },
+  "knowledge_chunk_vectors": {
+    "optional": true
+  },
   "knowledge_chunks": {
     "optional": true
   },

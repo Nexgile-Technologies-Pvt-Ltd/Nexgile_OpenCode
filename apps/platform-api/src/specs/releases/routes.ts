@@ -16,7 +16,11 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { OrgTx } from '@nexgile/db'
 import { actorOf, OWN_AUDIT, READS, traceProject, WRITES } from '../http.ts'
+import { archiveEnv, zipAnswer } from '../repo-sync/routes.ts'
 import { allowedReleasesActions, releaseResource, releasesProjectResource } from './authz.ts'
+import { compareReleaseDocument, compareReleases } from './compare.ts'
+import { readFrozen, releaseContents, releaseDocument, releaseStates } from './contents.ts'
+import { exportRelease } from './export.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
 import { checkScope, cleanScope, readReleasePolicy } from './scope.ts'
 import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
@@ -25,6 +29,10 @@ type R = typeof SPECS_RELEASES_ROUTES
 
 /** A freeze reads and locks a whole project: a few in a minute are a person's, more are not. */
 const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
+
+/** A comparison reads two whole projects, and an export writes one. */
+const COMPARES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.comparesPerMinute, windowSeconds: 60 }
+const EXPORTS: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.exportsPerMinute, windowSeconds: 60 }
 
 export function releasesEnv(deps: AppDeps): ReleasesEnv {
   return { audit: deps.auditSink, now: deps.now, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }
@@ -133,6 +141,77 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason)
         return { deleted: true as const }
+      },
+    },
+
+    'specs.releases.contents': {
+      authz: read,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const release = await readFrozen(tx, params.releaseId)
+        return { ...(await answer(ctx, tx, release)), ...(await releaseContents(tx, release)) }
+      },
+    },
+
+    'specs.releases.document': {
+      authz: read,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const release = await readFrozen(tx, params.releaseId)
+        traceProject(ctx, release.projectId)
+        return releaseDocument(tx, release, params.documentId)
+      },
+    },
+
+    'specs.releases.states': {
+      authz: read,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const release = await readFrozen(tx, params.releaseId)
+        traceProject(ctx, release.projectId)
+        return releaseStates(tx, release, query.section, query.part)
+      },
+    },
+
+    'specs.releases.compare': {
+      authz: read,
+      rateLimit: COMPARES,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const release = await readFrozen(tx, params.releaseId)
+        traceProject(ctx, release.projectId)
+        return compareReleases(tx, deps.now(), release, query.to)
+      },
+    },
+
+    'specs.releases.compareDocument': {
+      authz: read,
+      rateLimit: COMPARES,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const release = await readFrozen(tx, params.releaseId)
+        traceProject(ctx, release.projectId)
+        return compareReleaseDocument(tx, release, query.to, params.documentId)
+      },
+    },
+
+    'specs.releases.export': {
+      // a stream route: the decision has its own transaction, and the export opens one as the caller
+      authz: { ...read, transaction: 'authz-only' },
+      rateLimit: EXPORTS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const archive = await exportRelease(archiveEnv(deps), params.orgId, actorOf(ctx), params.releaseId)
+        traceProject(ctx, archive.projectId)
+        return zipAnswer(ctx.responseHeaders, archive)
       },
     },
   }

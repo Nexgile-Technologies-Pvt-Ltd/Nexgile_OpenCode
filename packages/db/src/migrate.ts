@@ -24,7 +24,7 @@ import type { Db } from './db.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
-import { readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
+import { ensureVectorIndexes, readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
 import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
 
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
@@ -173,6 +173,8 @@ export interface MigrationEvent {
     | 'migrations_up_to_date'
     | 'database_created'
     | 'vector_created'
+    | 'vector_index_created'
+    | 'vector_index_failed'
     | 'vector_missing'
     | 'migrate_error'
   msg: string
@@ -313,6 +315,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     if (relaxed) await setDevAppPassword(conn)
     const advice = vectorAdvice(await readVectorSupport(conn))
     if (advice) report({ level: 'warn', event: 'vector_missing', msg: `note: ${advice}` })
+    else await makeVectorIndexes(conn, report)
     return { code: 0, applied }
   } catch (err) {
     fail(describe(err))
@@ -394,6 +397,26 @@ async function createVectorExtension(conn: SQL, report: (e: MigrationEvent) => v
     report({ level: 'info', event: 'vector_created', msg: `created the extension vector ${support.offered}` })
   } catch {
     // reported at the end by vectorAdvice
+  }
+}
+
+/**
+ * The indexes of search by meaning (LNG-1.2), which no migration can make, with the lock and time rules of a
+ * `no-transaction` file. A failure stops nothing: the search reads the vectors one by one until the next run made them.
+ */
+async function makeVectorIndexes(conn: SQL, report: (e: MigrationEvent) => void): Promise<void> {
+  try {
+    // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
+    for (const name of await ensureVectorIndexes(conn)) report({ level: 'info', event: 'vector_index_created', msg: `created the index ${name}` })
+  } catch (err) {
+    report({ level: 'warn', event: 'vector_index_failed', msg: `note: the index of search by meaning could not be made, the next run tries again: ${describe(err)}` })
+  } finally {
+    await conn.unsafe('reset lock_timeout').catch(() => {})
+    await conn.unsafe('reset statement_timeout').catch(() => {})
   }
 }
 

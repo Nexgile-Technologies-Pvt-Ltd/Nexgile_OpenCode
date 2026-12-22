@@ -2474,19 +2474,31 @@ behind the kill switch `specs.releases`. Migration `0163_specs_releases.sql`; ro
   a kept document (no text, no spec, deleted from the start, named `frozen-<id>`), which the purge takes once no release
   holds it. **A new job that deletes versions or documents must leave out what `spec_release_documents` names**; the
   foreign key makes its transaction fail otherwise.
+- `contents.ts` reads a frozen release: its documents (`heldDocuments`), specs and approvals, one document's text, and the
+  recorded states part by part. `heldPath` is the path a document had, for links and the export. A file of a deleted
+  document is served while a release holds the document (`onlyInRelease` in `attachments.ts`).
+- `compare.ts` compares two releases, or one with the project now (its documents and requirements through
+  `compareRequirements` of `@nexgile/spec-model`, which pairs requirements by ID and, once a document was numbered again, by
+  their words). One document's comparison is the version comparison's own (`VersionCompare`).
+- `export.ts` writes the zip: documents at their repository paths, `CONTENTS.md`, `release.json` and `SHA256SUMS`, with
+  the limits, the secret check and the stream of the repository download (`repo-sync/archive.ts`).
+- `read_spec_document` of the MCP server takes `release` (`mcp/tools/read-spec-document.ts`).
 
-Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.deleted` and `specs.release_policy.changed` (ids,
-counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
+Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.exported`, `.deleted` and
+`specs.release_policy.changed` (ids, counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
 time) and `specs.release.freeze_retried`. Versions written count in `specs_versions_written_total{kind="baseline"}`.
 
 Tests: `releases.integration.ts` (PostgreSQL: 300 documents frozen while five people type, what a release holds after
-everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log).
+everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log),
+`releases-read.integration.ts` (reading after renames, deletes and a purge, comparing two releases of 300 documents, the
+zip's sums, rights), `compare-export.test.ts` (paths, sums and lists), `test/mcp-releases.integration.ts`, and the web
+app's `specs-release.e2e.ts`.
 
 ## API contracts
 
 `src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
 [docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
-`0175_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+`0177_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
 so co-editing, versions, comments, suggestions, search and mentions are the document's own.
 
 - `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
@@ -3243,18 +3255,36 @@ anyone else gets 404, signed out 401.
   Tests: `test/mcp-agent-writes.integration.ts` ("KB-4"), `agent-chat/__tests__/chat.integration.ts`, the skill
   harness's scripted runs (`test/skill-harness/builtin-skills.test.ts`) and, on the local stack with runner
   containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts`.
+- **Vectors** (LNG-1.2, `src/knowledge/embed/`, migrations `0175`, `0176`; [ADR 0021](../../docs/adr/0021-search-by-meaning.md)).
+  `knowledge_chunk_vectors` holds 384 numbers a passage and model, computed on our own servers.
+  - *The model* (`model.ts`): Granite 311M by revision and checksum. `bun run models:fetch` brings it to a developer's
+    machine (347 MB, `infra/.data/models/`); the image holds it. Another model is another `EMBEDDING_MODEL.id`: the job
+    computes every file again and drops the old vectors file by file.
+  - *Where it runs* (`embedder.ts`, `worker.ts`): a process each for passages and for questions, because the runtime
+    computes on the thread that asks: a question would wait for a passage. They get no credentials, answer on lines of
+    JSON, are killed over their memory cap and started again. In `service` mode the extract service has them
+    (`POST /v1/embed`, `service.ts`), beside its converter, with a queue of their own.
+  - *The job* `knowledge.embed` (`fill.ts`, every 15 s, up to 50 s a run, `db.system('knowledge.embed')`): the file that
+    changed last first, 16 passages at a time, held by `vectors_until`. `replaceChunks` keeps the vectors of passages
+    whose text stayed (`keep.ts`), so an edited note is computed for what changed. An empty passage gets none.
+  - It is off without the extension pgvector, without a model, or with the kill switch `specs.knowledge_meaning` off;
+    Knowledge is then searched by words. Tests: `embed/__tests__/`; `worker.test.ts` runs the real model when it is there.
+    `scripts/knowledge-embed-bench.ts [passages]` measures time and memory.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
-  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EMBED_MODEL_DIR`,
+  `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
+  `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
+  `knowledge_chunks` and `knowledge_passages_waiting`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
   `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in

@@ -11,8 +11,13 @@
  *   route), at KNOWLEDGE_EXTRACT_URL with KNOWLEDGE_EXTRACT_TOKEN.
  * Unset, staging and production use `service` when KNOWLEDGE_EXTRACT_URL is set and `process` otherwise (whether
  * production may launch with `process` is an open decision of the issue); development and test use `process`.
+ *
+ * Search by meaning (LNG-1) computes its vectors in the same place: beside platform-api when KNOWLEDGE_EMBED_MODEL_DIR
+ * names the folder of the model (platform-api's image sets it; in development the folder `bun run models:fetch` fills is
+ * taken), or in the extract service. Without either it is off, and Knowledge is searched by words.
  */
 import { z } from 'zod'
+import { devModelDir, hasModelFiles } from './embed/model.ts'
 import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
 
 export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
@@ -54,6 +59,17 @@ export interface KnowledgeConfig {
   extractToken: string | null
   /** Whether `extractMode` was chosen without the variable (for the start-up log). */
   extractModeDefaulted: boolean
+  /** KNOWLEDGE_EMBED_MODEL_DIR: the folder of the embedding model; null: this process computes no vectors itself. */
+  embedModelDir: string | null
+  /** KNOWLEDGE_EMBED_THREADS: threads the model computes with. */
+  embedThreads: number
+  /** KNOWLEDGE_EMBED_MAX_RSS_MB: a process of the model is killed above this resident memory. */
+  embedMaxRssMb: number
+  /**
+   * KNOWLEDGE_EMBED_FILL_PERCENT: the part of the time files from before may take the processor to get their vectors; a
+   * file just uploaded never waits for it. Less for a machine that shares its processor.
+   */
+  embedFillPercent: number
 }
 
 export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
@@ -74,6 +90,10 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   extractUrl: null,
   extractToken: null,
   extractModeDefaulted: true,
+  embedModelDir: null,
+  embedThreads: 2,
+  embedMaxRssMb: 1536,
+  embedFillPercent: 50,
 }
 
 /** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
@@ -108,6 +128,10 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
   KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
   KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
+  KNOWLEDGE_EMBED_MODEL_DIR: z.string().max(4096).optional(),
+  KNOWLEDGE_EMBED_THREADS: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.embedThreads),
+  KNOWLEDGE_EMBED_MAX_RSS_MB: int(512, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.embedMaxRssMb),
+  KNOWLEDGE_EMBED_FILL_PERCENT: int(1, 100).default(DEFAULT_KNOWLEDGE_CONFIG.embedFillPercent),
 } as const
 
 const KnowledgeEnvSchema = z.object(KNOWLEDGE_ENV)
@@ -141,6 +165,10 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
   const languageDir = e.KNOWLEDGE_OCR_LANGUAGE_DIR?.trim() || null
   // In service mode the languages are the extract service's own business
   if (mode === 'process') problems.push(...languageProblems(e.KNOWLEDGE_OCR_LANGUAGES, languageDir))
+  // in development the folder that `bun run models:fetch` fills, once it did; an empty variable keeps it off
+  const named = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
+  const modelDir = named || (named === undefined && env === 'development' && hasModelFiles(devModelDir()) ? devModelDir() : null)
+  if (modelDir && mode === 'process' && !hasModelFiles(modelDir)) problems.push('KNOWLEDGE_EMBED_MODEL_DIR: the folder does not hold the embedding model; bring it with `bun run models:fetch <folder>`, or leave the variable out to search by words only')
   return {
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
@@ -159,6 +187,10 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     extractUrl: url,
     extractToken: token,
     extractModeDefaulted: e.KNOWLEDGE_EXTRACT_MODE === undefined,
+    embedModelDir: modelDir,
+    embedThreads: e.KNOWLEDGE_EMBED_THREADS,
+    embedMaxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB,
+    embedFillPercent: e.KNOWLEDGE_EMBED_FILL_PERCENT,
   }
 }
 

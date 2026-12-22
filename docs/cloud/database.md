@@ -754,13 +754,13 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
-- `0175_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
+- `0177_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
   contracts: `spec_documents.kind` may be `contract`, the first documents with both a spec and a name (a file name). Their
   text may take 2 MB, in `spec_documents`, `spec_document_versions` and `spec_sync_states`; every other document stays at
   512 KB. `repository_path` says which file of the connected repository a contract is compared with, `approved_version_id`
   which of its versions was approved last, and `spec_phase_approvals.contracts` what an approval said about its breaking
   changes. The checks of `spec_release_documents` let a release hold a contract. Each new check allows every row the old
-  one did; it is added `not valid` and then validated. Expand only. `0176_specs_contracts_indexes.sql` (no transaction)
+  one did; it is added `not valid` and then validated. Expand only. `0178_specs_contracts_indexes.sql` (no transaction)
   makes the unique index on a spec's documents leave contracts out, keeps a contract's name unique in its spec whatever
   its case, and indexes the two new references.
 - `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
@@ -902,6 +902,23 @@ Only a superuser may create the extension; a managed service lets its admin user
 and no migration tries to. `infra/db/bootstrap-roles.sql` creates it where the server offers a version that is new
 enough, says `search_by_meaning` in its last line, and never fails because of it. So a new environment needs nothing
 more than that file; for a database that is already in use, run it again or run the one statement below.
+
+**What is stored.** `knowledge_chunk_vectors` (migration `0175_knowledge_vectors.sql`) has a row a passage and model:
+384 numbers as `real[]`, a type every server has, so the table exists without the extension too. The index that finds the
+nearest ones needs pgvector's types: `migrate.ts up` makes it after the migrations, on every run in which the extension is
+there and the index is missing or broken (`ensureVectorIndexes` in `packages/db/src/vector.ts`; event
+`vector_index_created`, or `vector_index_failed`, which is a note and fails no deploy). A row and its index entry take about
+4 kB. Deleting a passage deletes its rows.
+
+**Where they are computed.** On the worker, by a model that platform-api's image holds
+(`KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding`), or by the extract service when `KNOWLEDGE_EXTRACT_MODE=service`, which
+then needs the same variable; the image is the same. Nothing leaves the machine. Plan for:
+
+- **memory**: about 700 MB for each process of the model, of which there are at most two in the service that computes, one
+  for passages and one for questions;
+- **time**: about half a second of two processor cores a passage. The files from before are filled in in the background,
+  newest first, in the part of the time that `KNOWLEDGE_EMBED_FILL_PERCENT` allows (50 when it is not set): 10,000 passages
+  take about three hours at 50 %. New files do not wait for them. Lower it on a machine that shares its processor.
 
 ### An own server
 

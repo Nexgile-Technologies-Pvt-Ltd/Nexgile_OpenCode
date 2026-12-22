@@ -1,6 +1,7 @@
-/** SCP-4.1: what the release schemas take and refuse, and the routes' rights. */
+/** SCP-4: what the release schemas take and refuse, and the routes' rights. */
 import { describe, expect, test } from 'bun:test'
-import { CreateReleaseBody, DeleteReleaseBody, RELEASE_LIMITS, RELEASE_ROLES, ReleaseName, ReleaseNote, ReleaseRepositoryInput, ReleaseScope, SPECS_RELEASES_ROUTES, UpdateReleaseBody } from '../src/index.ts'
+import { CreateReleaseBody, DeleteReleaseBody, RELEASE_LIMITS, RELEASE_ROLES, ReleaseCompareQuery, ReleaseName, ReleaseNote, ReleaseRepositoryInput, ReleaseScope, ReleaseStatesQuery, SPECS_RELEASES_ROUTES, UpdateReleaseBody } from '../src/index.ts'
+import { SPECS_MCP_TOOLS } from '../src/mcp-tools.ts'
 
 const id = '01a2273d-97a2-7000-9e62-918f72541c90'
 
@@ -39,11 +40,27 @@ describe('repositories and scopes', () => {
   })
 })
 
-test('reads take a token with specs:read, everything else a signed-in person; creates and freezes take an Idempotency-Key', () => {
+describe('reading and comparing', () => {
+  test('a comparison is with the project now unless it names a release; the states are asked for by section and part', () => {
+    expect(ReleaseCompareQuery.parse({})).toEqual({ to: 'current' })
+    expect(ReleaseCompareQuery.parse({ to: id })).toEqual({ to: id })
+    for (const to of ['', 'now', 'x', 3]) expect(ReleaseCompareQuery.safeParse({ to }).success).toBe(false)
+    expect(ReleaseStatesQuery.parse({ section: 'workItems' })).toEqual({ section: 'workItems', part: 0 })
+    expect(ReleaseStatesQuery.parse({ section: 'openPoints', part: '2' })).toEqual({ section: 'openPoints', part: 2 })
+    for (const bad of [{}, { section: 'documents' }, { section: 'workItems', part: -1 }, { section: 'workItems', part: '1.5' }]) expect(ReleaseStatesQuery.safeParse(bad).success).toBe(false)
+  })
+  test("the agent's reading tool takes the name of a release", () => {
+    const input = SPECS_MCP_TOOLS.read_spec_document.input
+    expect(input.safeParse({ document: id, release: 'June 東京' }).success).toBe(true)
+    for (const release of ['', 'a\nb', 'x'.repeat(RELEASE_LIMITS.nameChars + 1), 3]) expect(input.safeParse({ document: id, release }).success).toBe(false)
+  })
+})
+
+test('reads take a token with specs:read, everything else and the zip a signed-in person; creates and freezes take an Idempotency-Key', () => {
   const routes = Object.values(SPECS_RELEASES_ROUTES) as Array<{ id: string; method: string; auth: string; scopes?: readonly string[]; idempotency?: unknown; path: string }>
   for (const r of routes) {
     expect(r.path.startsWith('/api/v1/orgs/:orgId/')).toBe(true)
-    expect([r.id, r.auth, r.scopes ?? null]).toEqual(r.method === 'GET' ? [r.id, 'session_or_token', ['specs:read']] : [r.id, 'session', null])
+    expect([r.id, r.auth, r.scopes ?? null]).toEqual(r.method === 'GET' && r.id !== 'specs.releases.export' ? [r.id, 'session_or_token', ['specs:read']] : [r.id, 'session', null])
   }
   expect(routes.filter((r) => r.idempotency === 'supported').map((r) => r.id)).toEqual(['specs.releases.create', 'specs.releases.freeze'])
   expect(RELEASE_ROLES['releases.delete']).toEqual(['owner'])

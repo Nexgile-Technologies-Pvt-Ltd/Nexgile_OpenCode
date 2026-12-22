@@ -1,0 +1,96 @@
+/** Small pieces the pages of releases share (SCP-4): badges, facts, and Download with its words while it runs. */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { PlatformClient, Release, ReleaseKind } from '@nexgile/platform-client'
+import { Download } from 'lucide-react'
+import { SecondaryButton } from '../../pages/page-parts'
+import { saveBlobAs } from '../../settings/audit-export'
+import { platform } from '../../shell/platform'
+import { SpecsProblemNotice } from '../components/parts'
+import { RELEASE_KIND_KEYS, releaseProblem, type ReleaseProblem } from './model'
+
+export type ReleasesClient = Pick<PlatformClient, 'call' | 'download'>
+
+export function ReleaseKindBadge({ kind }: { kind: ReleaseKind }) {
+  const { t } = useTranslation()
+  return <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-release-kind={kind}>{t(RELEASE_KIND_KEYS[kind])}</span>
+}
+
+/** "Yes" or "Not yet" about an approval, never by colour alone. */
+export function ApprovedMark({ approved }: { approved: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <span className={`shrink-0 rounded px-1.5 py-0.5 text-label-sm ${approved ? 'bg-accent-tint text-accent' : 'border border-border text-foreground/70'}`} data-approved={approved}>
+      {approved ? t('specs.releases.view.approved') : t('specs.releases.view.notApproved')}
+    </span>
+  )
+}
+
+/** What a frozen release holds, in one line ("42 documents, 7 specs, 120 work items, 60 test cases"). */
+export function useHolds() {
+  const { t } = useTranslation()
+  return (r: Pick<Release, 'counts'>): string => {
+    const c = r.counts
+    if (!c) return ''
+    return [
+      t('specs.releases.counts.documents', { count: c.documents }),
+      t('specs.releases.counts.specs', { count: c.specs }),
+      ...(c.workItems > 0 ? [t('specs.releases.counts.workItems', { count: c.workItems })] : []),
+      ...(c.testCases > 0 ? [t('specs.releases.counts.testCases', { count: c.testCases })] : []),
+    ].join(', ')
+  }
+}
+
+/** The name in an answer's `Content-Disposition`; `release.zip` when it says none this app would write. */
+export function exportName(disposition: string | null): string {
+  return /filename="([A-Za-z0-9][\w.-]{0,150}\.zip)"/.exec(disposition ?? '')?.[1] ?? 'release.zip'
+}
+
+export function DownloadRelease({ orgId, release, client = platform, save = saveBlobAs }: { orgId: string; release: Pick<Release, 'id' | 'name'>; client?: ReleasesClient; save?(blob: Blob, fileName: string): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<ReleaseProblem | null>(null)
+  const running = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  async function download() {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      const res = await client.download('specs.releases.export', { params: { orgId, releaseId: release.id } })
+      save(await res.blob(), exportName(res.headers.get('content-disposition')))
+    } catch (error) {
+      if (mounted.current) setProblem(releaseProblem(error))
+    } finally {
+      running.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <SecondaryButton className="gap-1.5" onClick={() => void download()} disabled={busy} aria-disabled={busy} aria-busy={busy} aria-label={t('specs.releases.download.of', { name: release.name })} data-release-download={release.id}>
+        <Download aria-hidden="true" className="size-4 shrink-0" />
+        {busy ? t('specs.releases.download.busy') : t('specs.releases.download.button')}
+      </SecondaryButton>
+      {problem && <div className="basis-full empty:hidden"><SpecsProblemNotice problem={problem} /></div>}
+    </>
+  )
+}
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-label-sm text-foreground/70">{label}</dt>
+      <dd className="min-w-0 text-label-sm font-medium wrap-anywhere">{children}</dd>
+    </div>
+  )
+}

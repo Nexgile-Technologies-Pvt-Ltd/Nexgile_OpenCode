@@ -769,6 +769,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.search_languages`, then `set specs.search_languages --enabled true`. The job goes
   on where it stopped within a minute. Runbook: [specs-search-slow.md](specs-search-slow.md).
 
+### specs.knowledge_meaning
+
+- **When**: computing the vectors of the search by meaning (LNG-1) takes too much: the job `knowledge.embed` keeps the
+  processor or the memory of a worker busy, or its table grows faster than the database's disk allows. To make it
+  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`.
+- **What people see**: no message. New files and those from before get no vectors. **Keeps working**: uploads, and the
+  search by words, in which a new file is found as before; the vectors that are there stay.
+- **Command and back on**: `kill specs.knowledge_meaning`, then `set specs.knowledge_meaning --enabled true`. A run that
+  is going on stops before its next 16 passages; when it is back on, the job goes on with the files added meanwhile,
+  newest first. Runbook: [specs-knowledge.md](specs-knowledge.md#vectors-for-the-search-by-meaning).
+
 ### specs.knowledge_folders
 
 - **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the
@@ -921,10 +932,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   release shows what it should not, or the routes endanger the service or the database.
 - **What people see**: the project's **Releases** page is hidden and every release route
   (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
-  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
-  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
-  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
-  switch.
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read,
+  compared, downloaded or deleted, and `read_spec_document` of the MCP server refuses its argument `release` (a coding
+  agent still reads every document as it is now). **Keeps working**: everything else in Specs, the version history of
+  each document included. What frozen releases hold stays held while it is off: `specs.versions.prune` and
+  `specs.purge` read the releases' rows, not the switch.
 - **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
   `set specs.releases --enabled true`; every release comes back as it was. Guide:
   [../specs/releases.md](../specs/releases.md).

@@ -32,6 +32,8 @@ import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-run
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
+import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
+import { embedderFor } from '../knowledge/embed/service.ts'
 import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -120,6 +122,8 @@ export interface AppDeps {
   objects: ObjectsService
   /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
+  embedder: KnowledgeEmbedder | null
   /**
    * Feature flags and kill switches (OPS-16): `isEnabled(key, { orgId, userId })` from rules read every 10 s
    * (`start()` in main.ts). Without a database the definitions' defaults apply.
@@ -277,6 +281,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       metrics: storageMetrics,
     })
   const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now })
+  const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
     config,
@@ -335,6 +340,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
     objectStore,
     objects,
+    embedder,
     flags,
     objectReplica,
     storageDeletion,
