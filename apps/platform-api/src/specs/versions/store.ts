@@ -322,8 +322,18 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
   )
 }
 
-/** `<kind>-<yyyy-mm-dd-hhmm>.md` (UTC) for a download. */
-export function versionFileName(v: Pick<DocumentVersionSummary, 'kind' | 'createdAt'>): string {
+/** The file name of the API contract a version is of (DSI-1); null for a version of a Markdown document. */
+export async function versionContractName(tx: OrgTx, documentId: string): Promise<string | null> {
+  const rows = await tx.named('specs.versions.contract_name')<{ name: string }>`
+    select name from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and kind = 'contract'`
+  return rows[0]?.name ?? null
+}
+
+/** `<kind>-<yyyy-mm-dd-hhmm>.md` (UTC) for a download; an API contract's is `<its name>-<kind>-….yaml`, as its file ends. */
+export function versionFileName(v: Pick<DocumentVersionSummary, 'kind' | 'createdAt'>, contractName: string | null = null): string {
   const t = v.createdAt
-  return `${v.kind}-${t.slice(0, 10)}-${t.slice(11, 13)}${t.slice(14, 16)}.md`
+  const made = `${v.kind}-${t.slice(0, 10)}-${t.slice(11, 13)}${t.slice(14, 16)}`
+  if (contractName === null) return `${made}.md`
+  const dot = contractName.lastIndexOf('.')
+  return `${contractName.slice(0, dot)}-${made}${contractName.slice(dot)}`
 }
