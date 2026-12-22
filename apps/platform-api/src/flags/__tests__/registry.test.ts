@@ -173,6 +173,14 @@ describe('the registry', () => {
       'specs.terms.update': 'specs.terms',
       'specs.terms.delete': 'specs.terms',
       'specs.terms.meanings': 'specs.terms',
+      'specs.standards.settings': 'specs.company_standards',
+      'specs.standards.add': 'specs.company_standards',
+      'specs.standards.update': 'specs.company_standards',
+      'specs.standards.updateRule': 'specs.company_standards',
+      'specs.standards.check': 'specs.company_standards',
+      'specs.standards.setKinds': 'specs.company_standards',
+      'specs.standards.ask': 'specs.company_standards',
+      'specs.standards.decide': 'specs.company_standards',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
@@ -183,6 +191,10 @@ describe('the registry', () => {
       'specs.themeCases.result': 'specs.theme_cases',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
+      // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
+      'specs.documentFiles.createForDocument': 'specs.document_files',
+      'specs.documentFiles.create': 'specs.document_files',
+      'specs.wordTemplate.put': 'specs.document_files',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

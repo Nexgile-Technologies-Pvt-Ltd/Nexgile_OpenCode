@@ -28,6 +28,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { WordFileButton } from '../doc-files'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
@@ -300,6 +301,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           {(hasDocuments || mayCreate) && (
             <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-10">
               {hasDocuments && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" />}
+              {hasDocuments && <WordFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['design'] }} />}
               {mayCreate && (
                 <PrimaryButton className="gap-2" onClick={() => setCreating(true)} data-new-design-doc="">
                   <Plus aria-hidden="true" className="size-4 shrink-0" />

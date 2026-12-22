@@ -55,6 +55,7 @@ import { SpecDocumentEditor } from './SpecDocumentEditor'
 import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+import '../standards'
 // SPC-17: Insert image
 import './attachments'
 // EDT-4: Insert table
@@ -69,6 +70,8 @@ import '../approvals'
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
+// SGN-3: Download as Word in the document toolbar
+import '../doc-files'
 // EDT-7: Share in the document toolbar
 import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code

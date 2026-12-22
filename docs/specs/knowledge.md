@@ -219,6 +219,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
 
+A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
+then checks the designs of every project against its rules.
+
 ## Notes the agent writes
 
 Ask the agent proposes notes, and the person creates them with **Create** on the proposal (AGT-2.2). Four built-in

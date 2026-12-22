@@ -32,6 +32,7 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -417,8 +418,19 @@ test.describe('a person’s chat history (AGT-5)', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(320)
     await noSidewaysScroll(page)
+    // a scroll or a resize from before it opened, told late, leaves it open: its button has not moved
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('scroll'))
+      window.dispatchEvent(new Event('resize'))
+    })
+    await steady(() => menu(page, second.chat.id).count(), 300, { what: 'the menu' })
+    await expect(menu(page, second.chat.id)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(menuButton(drawer(page), second.chat.id)).toBeFocused()
+    // one that moves the button closes it
+    await openMenu(page, drawer(page), second.chat.id)
+    await page.setViewportSize({ width: 400, height: 640 })
+    await expect(menu(page, second.chat.id)).toHaveCount(0)
   })
 })
 

@@ -622,6 +622,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
   then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
 
+### specs.document_files
+
+- **When**: Word files (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
+  hold what they should not, or an uploaded template does.
+- **What people see**: **Download as Word** and the upload of a Word template answer "This feature is turned off for
+  now."; a file that was waiting is shown as failed. **Keeps working**: downloading a file that is made (until its seven
+  days are over), taking the Word template away, and the Markdown and repository downloads.
+- **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
+  organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
@@ -635,6 +645,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.architecture_standards` (or `set specs.architecture_standards --deny-org <slug>`
   for one organisation), then `set specs.architecture_standards --enabled true`; the next edit runs again. Docs:
   [automations.md](../specs/automations.md#architecture-standards-sync-5).
+
+### specs.company_standards
+
+- **When**: the checks of designs against the company's standards (DSI-2) misbehave: they report rules that a design
+  keeps, write too many comments, cost too much, or a standards file is read wrongly.
+- **What people see**: **Check now** and every change on the Standards page (settings, files, rules, owners) and in a
+  project's Standards settings (kinds, asking for and deciding an exception) answer 403 `feature_disabled`; no design
+  is checked by itself or for a review, and a changed standards file is not read again. **Keeps working**: the rules,
+  the last results on each design, comments already made, exceptions (one that was approved counts until its last
+  day), taking a file off the standards and taking an exception back. Approving a Design phase never waits for a check.
+- **For one organisation**: an Owner or Admin of it can turn **Check designs** off on its Standards page instead.
+- **Command and back on**: `kill specs.company_standards` (or `set specs.company_standards --deny-org <slug>` for one
+  organisation), then `set specs.company_standards --enabled true`; the designs and files that changed meanwhile are
+  taken up within a minute. Docs: [standards.md](../specs/standards.md).
 
 ### specs.knowledge_automations
 

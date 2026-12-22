@@ -62,7 +62,7 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
               <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-sunken sm:size-8">
                 <img src="/favicon.svg" alt="" width="22" height="22" />
               </span>
-              <span className="max-w-32 truncate max-[30rem]:group-has-[[data-product-nav]]/header:hidden sm:max-w-52">{productName}</span>
+              <span className="max-w-32 truncate max-[30rem]:group-has-[.product-nav]/header:hidden sm:max-w-52">{productName}</span>
             </a>
             <BetaBadge />
           </div>

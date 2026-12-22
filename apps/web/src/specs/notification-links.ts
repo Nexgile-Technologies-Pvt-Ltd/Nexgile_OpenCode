@@ -19,6 +19,9 @@
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
+ * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
+ *   decides without a role on the project; a decided or ending one the project's Standards settings;
+ * - Word file types (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -31,7 +34,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -71,11 +74,19 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const findingId = payloadString(item, 'findingId')
     return findingId && isSecurityFindingId(findingId) ? securityFindingPath(org.slug, key, findingId.toLowerCase()) : securityFindingsPath(org.slug, key)
   }
+  // SGN-3: a Word file is ready, or could not be made
+  if (item.type.startsWith('specs.document_file.')) {
+    const fileId = payloadString(item, 'fileId')
+    return fileId && isDocumentFileId(fileId) ? documentFilePath(org.slug, key, fileId.toLowerCase()) : home
+  }
   // SCP-8: a case that waits for a decision again, or whose value to look at
   if (item.type.startsWith('specs.theme_case.')) {
     const themeKey = payloadString(item, 'themeKey')
     return themeKey && isThemeKey(themeKey) ? `${themePath(org.slug, key, themeKey)}#case` : themesPath(org.slug, key)
   }
+  // DSI-2: the rule's owner decides on the organisation's page
+  if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
+  if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')

@@ -386,6 +386,38 @@ async function aSharedDocument(ctx: TwoOrgContext): Promise<ASpecProject> {
   return p
 }
 
+/**
+ * DSI-2: a fixture of a route of the standards. A's organisation has a standards file of its owner with one rule, and a
+ * request for an exception from it for A's project; a file of the organisation that is not a standard waits beside it.
+ */
+function standardsFixture(
+  make: (s: { projectId: string; documentId: string; standardId: string; ruleId: string; exceptionId: string; fileId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const orgId = ctx.orgA.id
+      const owner = ctx.members.A.owner.userId
+      const admin = ctx.world.t.admin
+      const at = new Date(ctx.world.clock.now)
+      const [standardId, ruleId, exceptionId, markedId, fileId] = Array.from({ length: 5 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string]
+      const documentId = ((await admin`select id from spec_documents where spec_id = ${p.specId} and kind = 'design'`) as [{ id: string }])[0].id
+      for (const id of [markedId, fileId]) {
+        await admin`insert into knowledge_files (id, org_id, name, kind, current_version, status, created_by, created_at) values (${id}, ${orgId}, ${`a-secret-standard-${id}.md`}, 'file', 1, 'processing', ${owner}, ${at})`
+      }
+      // one organisation keeps ten: the ones of the requests before make room
+      await admin`delete from design_standards where org_id = ${orgId}`
+      await admin`insert into design_standards (id, org_id, file_id, owner_id, status, created_by, created_at) values (${standardId}, ${orgId}, ${markedId}, ${owner}, 'ready', ${owner}, ${at})`
+      await admin`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${ruleId}, ${orgId}, ${standardId}, '1', 0, 'A secret rule', 'must', ${at}, ${at})`
+      await admin`insert into design_standard_exceptions (id, org_id, project_id, rule_id, reason, until, requested_by, requested_at) values (${exceptionId}, ${orgId}, ${p.projectId}, ${ruleId}, 'A secret reason', '2999-01-01', ${owner}, ${at})`
+      const input = make({ projectId: p.projectId, documentId, standardId, ruleId, exceptionId, fileId }, ctx)
+      // the page, its settings and the file to mark name the organisation only: B's own answer to B
+      const named = Object.keys(input.params).length > 1
+      return { input, ids: [...p.ids, standardId, ruleId, exceptionId, markedId, fileId, 'A secret rule', 'A secret reason'], ...(named ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** A fixture of a route that names A's shared document (EDT-7). */
 function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
   return {
@@ -1324,6 +1356,35 @@ function attachmentFixture(): IsolationFixture {
     setup: async (ctx) => {
       const a = await anAttachment(ctx)
       return { input: { params: { orgId: A(ctx), attachmentId: a.id } }, ids: a.ids, mixed: { params: { orgId: B(ctx), attachmentId: a.id } } }
+    },
+  }
+}
+
+/** SGN-3: a Word file A's owner asked for, with its name (the title of A's document). */
+function documentFileFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const name = `a-secret-file-${++n}.docx`
+      await ctx.world.t.admin`
+        insert into spec_document_files (id, org_id, project_id, document_id, request, status, object_id, file_name, size_bytes, documents, requested_by, expires_at)
+        values (${id}, ${ctx.orgA.id}, ${p.projectId}, ${p.documentIds[0] as string}, ${{ format: 'docx', include: [], timeZone: 'UTC', of: { documentId: p.documentIds[0] } }}::jsonb, 'ready', ${Bun.randomUUIDv7()}, ${name}, 10, 1,
+                ${ctx.members.A.owner.userId}, now() + interval '7 days')`
+      return { input: { params: { orgId: A(ctx), fileId: id } }, ids: [...p.ids, id, name], mixed: { params: { orgId: B(ctx), fileId: id } } }
+    },
+  }
+}
+
+/** SGN-3: A's Word template, by its name. */
+function wordTemplateFixture(input: { query?: Record<string, string> } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const name = `a-secret-template-${++n}.dotx`
+      await ctx.world.t.admin`
+        insert into org_word_templates (org_id, object_id, name, found, updated_by) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${name}, ${{ styles: 1, missingStyles: [], header: false, footer: false, pictures: 0 }}::jsonb, ${ctx.members.A.owner.userId})
+        on conflict (org_id) do update set name = excluded.name`
+      return { input: { params: { orgId: A(ctx) }, ...input }, ids: [name] }
     },
   }
 }
@@ -2293,6 +2354,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
   'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
+  // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
+  'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.standards.settings': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) }, body: { version: 1, enabled: true, dailyCostUsd: 5, kinds: [] } })),
+  'specs.standards.add': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx) }, body: { fileId: s.fileId } })),
+  'specs.standards.update': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), standardId: s.standardId }, body: { ownerId: ctx.members.A.admin.userId } })),
+  'specs.standards.remove': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), standardId: s.standardId } })),
+  'specs.standards.updateRule': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), ruleId: s.ruleId }, body: { level: 'should' } })),
+  'specs.standards.overview': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.standards.design': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.standards.check': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: {} })),
+  'specs.standards.project': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
+  'specs.standards.setKinds': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { kinds: [] } })),
+  'specs.standards.ask': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { ruleId: s.ruleId, documentId: s.documentId, reason: 'By B', until: '2027-01-15' } })),
+  'specs.standards.decide': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId }, body: { version: 1, approve: true } })),
+  'specs.standards.withdraw': standardsFixture((s, ctx) => ({ params: { orgId: A(ctx), exceptionId: s.exceptionId } })),
+
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.
   'me.notifications.list': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx), limit: '100' } }, ids: [await aNotification(ctx)], expect: 200 }) },
@@ -2727,6 +2804,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.attachments.info': attachmentFixture(),
   'specs.attachments.html': attachmentFixture(),
   'specs.attachments.delete': attachmentFixture(),
+  // SGN-3: Word files of A's documents and A's template for them; B's members get 404 and no file is asked for
+  'specs.documentFiles.createForDocument': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { format: 'docx' } })),
+  'specs.documentFiles.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { format: 'docx', of: { specId: p.specId } } })),
+  'specs.documentFiles.get': documentFileFixture(),
+  'specs.documentFiles.download': documentFileFixture(),
+  'specs.wordTemplate.get': wordTemplateFixture(),
+  'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
+  'specs.wordTemplate.delete': wordTemplateFixture(),
   'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),

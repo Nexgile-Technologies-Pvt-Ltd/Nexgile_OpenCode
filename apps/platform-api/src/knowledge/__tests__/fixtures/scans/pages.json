@@ -1,0 +1,86 @@
+[
+ {
+  "file": "contract-en.pdf",
+  "page": 1,
+  "language": "en",
+  "clean": true,
+  "text": "SERVICE AGREEMENT\n\nbetween Larkfield Logistics Limited, 14 Harbour Road, Bristol (the \"Customer\"), and Nordbridge Software GmbH, Lindenallee 7, Hamburg (the \"Supplier\").\n\n1. Subject of the agreement\n\n1.1 The Supplier builds and maintains a web shop for the Customer. The shop shows the stock of three warehouses and takes orders in English and German.\n\n1.2 The Supplier delivers the source code, the build scripts and the operating manual with each release.\n\n1.3 Work that is not named in Annex A is ordered in writing. An email from the project manager of the Customer is enough.\n\n2. Term\n\n2.1 This agreement starts on 1 February 2027 and runs for 36 months. It is extended by 12 months each time unless one party ends it in writing three months before the end."
+ },
+ {
+  "file": "contract-en.pdf",
+  "page": 2,
+  "language": "en",
+  "clean": true,
+  "text": "3. Fees and payment\n\n3.1 The Customer pays a monthly fee of 8,450.00 EUR plus VAT. Work ordered under section 1.3 is charged at 112.50 EUR an hour.\n\n3.2 The Supplier sends its invoice by the fifth working day of each month. An invoice is due within 30 days after the Customer received it.\n\n3.3 If the Customer pays late, the Supplier may charge interest of 5 percent a year on the open amount. It must first send a reminder that gives another 10 days.\n\n4. Availability\n\n4.1 The shop is available for 99.5 percent of each calendar month. Planned maintenance on Sundays between 02:00 and 06:00 does not count.\n\n4.2 For each full hour below that figure the monthly fee is reduced by 2 percent, but never by more than 20 percent."
+ },
+ {
+  "file": "contract-en.pdf",
+  "page": 3,
+  "language": "en",
+  "clean": true,
+  "text": "5. Support\n\n5.1 The Supplier answers a fault that stops orders within one hour, day and night. It answers every other fault within one working day.\n\n5.2 The Customer reports faults through the support page. It names what happened, when, and which order was concerned.\n\n6. Data protection\n\n6.1 The Supplier stores the data of buyers in the European Union only.\n\n6.2 Personal data of buyers is deleted 24 months after their last order, unless tax law asks for a longer time.\n\n6.3 The Supplier tells the Customer about a loss of data within 24 hours after it knew of it."
+ },
+ {
+  "file": "contract-en.pdf",
+  "page": 4,
+  "language": "en",
+  "clean": true,
+  "text": "7. Liability\n\n7.1 Each party is liable without limit for damage that it caused on purpose or by gross negligence.\n\n7.2 In every other case the liability of the Supplier is limited to the fees of the last twelve months.\n\n7.3 The Supplier keeps a daily copy of the shop database in a second data centre at least 200 kilometres away.\n\n8. Ending the agreement early\n\n8.1 Either party may end this agreement at once if the other party breaks a main duty and does not repair this within 21 days after a written warning.\n\n8.2 After the end the Supplier hands over all data in a common format and helps the next supplier for up to 40 hours."
+ },
+ {
+  "file": "contract-en.pdf",
+  "page": 5,
+  "language": "en",
+  "clean": true,
+  "text": "9. Final terms\n\n9.1 Changes of this agreement must be made in writing. This is also true for a change of this sentence.\n\n9.2 If one term is not valid, the others stay in force.\n\n9.3 The courts of Bristol decide any dispute.\n\nAnnex A lists the first release: product pages, search, basket, payment by card and by invoice, and the export of orders to the warehouse system.\n\nBristol, 11 January 2027\n\nFor the Customer: Maren Holloway, Head of Purchasing\n\nFor the Supplier: Tobias Reiter, Managing Director"
+ },
+ {
+  "file": "pages-de.pdf",
+  "page": 1,
+  "language": "de",
+  "clean": true,
+  "text": "Richtlinie für Rücksendungen\n\n1. Kundinnen und Kunden können Ware innerhalb von 30 Tagen nach Erhalt zurückgeben. Die Frist beginnt am Tag nach der Zustellung.\n\n2. Der Kaufpreis wird spätestens zehn Werktage nach Eingang der Rücksendung erstattet. Die Überweisung erfolgt auf das Konto, von dem bezahlt wurde.\n\n3. Größere Stücke über 40 Kilogramm holt eine Spedition ab. Die Kosten dafür trägt das Geschäft, außer die Ware wurde beschädigt zurückgegeben.\n\n4. Von der Rückgabe ausgeschlossen sind Maßanfertigungen, geöffnete Pflegemittel und persönliche Gravuren.\n\n5. Bei Verzögerungen erhält die Kundschaft eine Nachricht mit dem voraussichtlichen Termin."
+ },
+ {
+  "file": "pages-de.pdf",
+  "page": 2,
+  "language": "de",
+  "clean": true,
+  "text": "Dienstanweisung Wareneingang\n\nJede Lieferung wird am Tor geprüft, bevor sie ins Lager kommt. Geprüft werden Menge, Zustand und Mindesthaltbarkeit.\n\nFehlt der Lieferschein, bleibt die Ware in der gelben Zone, bis der Einkauf sie freigibt. Das gilt auch für Teillieferungen.\n\nBeschädigte Packstücke werden fotografiert. Das Foto gehört zur Meldung im Lagersystem und wird sechs Monate aufbewahrt.\n\nKühlware muss innerhalb von 20 Minuten eingelagert sein. Liegt die Temperatur über 7 Grad, wird die Annahme verweigert.\n\nFür Rückfragen ist die Schichtleitung zuständig, nachts der Bereitschaftsdienst."
+ },
+ {
+  "file": "pages-de.pdf",
+  "page": 3,
+  "language": "de",
+  "clean": true,
+  "text": "Prüfprotokoll Notstromanlage\n\nDatum der Prüfung: 14. Oktober 2026\nOrt: Rechenzentrum Süd, Gebäude 3\n\nDer Motor startete nach 9 Sekunden. Die Umschaltung dauerte 12 Sekunden und lag unter dem Grenzwert von 15 Sekunden.\n\nDer Tank war zu 82 Prozent gefüllt. Das reicht für 31 Stunden Betrieb bei voller Last.\n\nEin Kühlschlauch zeigt Risse. Er muss vor der nächsten Prüfung im März ausgetauscht werden."
+ },
+ {
+  "file": "rotated-en.pdf",
+  "page": 1,
+  "language": "en",
+  "clean": true,
+  "text": "Fire safety inspection\n\nThe inspector walked through all four floors on 3 September 2026. Two of the emergency exits on the second floor were blocked by boxes. They were cleared during the visit.\n\nEvery extinguisher was checked in the last twelve months. The alarm was heard in every room except the archive in the basement, where a second siren must be installed by the end of November.\n\nThe assembly point behind the car park is marked and lit. The next inspection takes place in one year."
+ },
+ {
+  "file": "stamped-en.pdf",
+  "page": 1,
+  "language": "en",
+  "clean": false,
+  "text": "Order confirmation 2026-1187\n\nWe confirm your order of 24 November 2026. We will deliver 120 desk lamps and 45 office chairs to your branch in Leeds.\n\nThe goods leave our warehouse in week 51. The carrier calls your reception one hour before the delivery.\n\nPlease check the goods within five working days and write to us if something is missing or broken. After that time we can no longer accept a complaint about visible damage.\n\nThe agreed price is 14,310.00 GBP including delivery. It is due 30 days after the date of the invoice."
+ },
+ {
+  "file": "blurred-en.pdf",
+  "page": 1,
+  "language": "en",
+  "clean": false,
+  "text": "Meeting notes of the steering group\n\nThe group met on 9 December 2026 and agreed on three points. The new price list starts in March. The old portal is switched off at the end of June. Each branch names one person who answers questions about the change.\n\nThe budget for training was not decided. The group asks for a second offer before the end of January."
+ },
+ {
+  "file": "mixed-10-pages.pdf",
+  "page": 6,
+  "language": "en",
+  "clean": true,
+  "text": "Chapter 6: Emergency stop\n\nPress the red button beside the door. The pump stops within two seconds and the valve closes.\n\nCall the shift leader before you start the pump again. Write the time and the reason into the pump book."
+ }
+]

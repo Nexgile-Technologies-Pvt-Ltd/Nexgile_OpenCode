@@ -95,7 +95,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # against scripts/licenses/policy.json (a denied or unreviewed licence fails the build). /prod itself is unchanged.
 FROM prod-deps AS notices
 COPY LICENSE NOTICE TRADEMARK.md /prod/
-COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json /prod/scripts/licenses/
+COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /prod/scripts/licenses/
+COPY scripts/licenses/texts/ /prod/scripts/licenses/texts/
 # Run from /: the root bunfig.toml's preload (the network interceptor, whose source this stage does not have) applies
 # to a run from /prod only
 WORKDIR /

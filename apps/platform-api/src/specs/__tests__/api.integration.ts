@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_APPROVAL_POLICY } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
@@ -859,6 +859,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
   // EDT-6: a page's documents as one Markdown file (its other cases: src/specs/repo-sync/__tests__/combined.integration.ts)
   'specs.downloads.combined': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/download/combined?module=requirements`) },
+  // SGN-3: Word files (get and download are the person's who asked: src/specs/doc-files/__tests__/files.integration.ts) and
+  // the organisation's template: an upload that is no Word file is refused, after the caller's role was checked
+  'specs.documentFiles.createForDocument': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/files`, { format: 'docx' }) },
+  'specs.documentFiles.create': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/document-files`, { format: 'docx', of: { specId: s.specId } }) },
+  'specs.wordTemplate.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/word-template`) },
+  'specs.wordTemplate.put': { action: 'org.manage', ok: 422, call: (_s, who) => api(who, 'PUT', `${org()}/word-template?name=a.docx`, undefined, { 'content-type': DOCX_CONTENT_TYPE }) },
+  'specs.wordTemplate.delete': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/word-template`) },
   'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
   // the import (src/specs/repo-sync/__tests__/apply.integration.ts): preview and apply answer 503 here too
   'specs.imports.create': { action: 'repo.import', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/imports`, { repositoryId: crypto.randomUUID() }) },
@@ -1206,7 +1213,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1224,9 +1231,20 @@ describe('the permission matrix over HTTP', () => {
             // EDT-7: one document shared with the caller answers 200 to whoever it is shared with (any project role or
             // none) and 404 to everyone else, so no project role decides it (src/specs/__tests__/shares.integration.ts)
             id !== 'specs.shares.mineGet' &&
+            // SGN-3: a made file is its person's, whatever their role (src/specs/doc-files/__tests__/files.integration.ts)
+            id !== 'specs.documentFiles.get' &&
+            id !== 'specs.documentFiles.download' &&
+            // DSI-6: the decision about a file's personal data, with its own (src/knowledge/__tests__/personal-data.integration.ts)
+            !id.startsWith('specs.knowledge.personalData.') &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
+            // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
+            !(id in SPECS_THEME_CASES_ROUTES) &&
             // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)
             !(id in SPECS_FINDING_ROUTES) &&
+            // DSI-4: the terms of a project and of its organisation, with their own (src/specs/__tests__/terms.integration.ts)
+            !(id in SPECS_TERM_ROUTES) &&
+            // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
+            !(id in SPECS_STANDARDS_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&

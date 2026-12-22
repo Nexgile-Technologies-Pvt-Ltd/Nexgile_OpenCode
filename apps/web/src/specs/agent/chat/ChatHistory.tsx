@@ -94,7 +94,7 @@ export interface ChatMenuProps {
 /** The chat's menu: Rename…, Pin, Archive, Download (see the module's comment). */
 export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }: ChatMenuProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<{ top: number; left: number; up: boolean } | null>(null)
+  const [open, setOpen] = useState<{ top: number; left: number; up: boolean; button: { top: number; left: number } } | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLUListElement>(null)
   const menuId = useId()
@@ -116,7 +116,7 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
     const height = items.length * 36 + 8
     const up = at.bottom + height > window.innerHeight && at.top > height
     const left = Math.max(8, Math.min(at.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))
-    setOpen({ top: up ? at.top - 4 : at.bottom + 4, left, up })
+    setOpen({ top: up ? at.top - 4 : at.bottom + 4, left, up, button: { top: at.top, left: at.left } })
     focusWhenOpen.current = focus
   }
   const focusWhenOpen = useRef<'first' | 'last'>('first')
@@ -128,7 +128,8 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
     target?.focus()
   }, [open])
 
-  // a press outside, a scroll or a resize closes it (it stands where its button was)
+  // a press outside closes it, and a scroll or a resize that moves its button (it stands where the button was). One
+  // from before it opened may be told after it, in WebKit some frames later: the button is still in its place then
   useEffect(() => {
     if (!open) return
     const onDown = (e: PointerEvent) => {
@@ -137,15 +138,14 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
     }
     const onMove = (e: Event) => {
       if (e.target instanceof Node && menu.current?.contains(e.target)) return
+      const now = button.current?.getBoundingClientRect()
+      if (now && now.top === open.button.top && now.left === open.button.left) return
       close(false)
     }
     document.addEventListener('pointerdown', onDown, true)
-    // from the next frame on: the browser still tells about a scroll made just before the menu opened (the focus
-    // brought its button into view), and the menu stands where the button is after it
-    const frame = requestAnimationFrame(() => window.addEventListener('scroll', onMove, true))
+    window.addEventListener('scroll', onMove, true)
     window.addEventListener('resize', onMove)
     return () => {
-      cancelAnimationFrame(frame)
       document.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('scroll', onMove, true)
       window.removeEventListener('resize', onMove)

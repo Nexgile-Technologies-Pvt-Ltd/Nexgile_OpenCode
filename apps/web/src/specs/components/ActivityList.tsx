@@ -83,6 +83,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
+  // SGN-3: a Word file made from documents
+  'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',

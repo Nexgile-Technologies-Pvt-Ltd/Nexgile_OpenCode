@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, DSI-1's `contracts/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, DSI-1's `contracts/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, SGN-3's `doc-files/`, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -14,10 +14,12 @@ import type {
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
+  SPECS_DOCUMENT_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
+  SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
@@ -51,10 +53,12 @@ import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
+import { documentFileHandlers } from './doc-files/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
+import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
@@ -105,11 +109,13 @@ export function specsHandlers(
     typeof SPECS_VIEW_ROUTES &
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
+    typeof SPECS_DOCUMENT_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
-    typeof SPECS_FINDING_ROUTES
+    typeof SPECS_FINDING_ROUTES &
+    typeof SPECS_STANDARDS_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -143,11 +149,13 @@ export function specsHandlers(
     ...savedViewHandlers(deps),
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
+    ...documentFileHandlers(deps),
     ...templateHandlers(deps),
     ...termHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
+    ...standardsHandlers(deps),
   })
 }
 

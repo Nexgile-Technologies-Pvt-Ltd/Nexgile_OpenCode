@@ -462,6 +462,29 @@ describe('the sheets of outside systems (DSI-3)', () => {
   })
 })
 
+describe('links that name their repository (RPO-1)', () => {
+  test('export and import keep the form in a design document and a spec, brackets and lines included', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'orders', title: 'Orders', scope: 'service' }), { userId: P.owner.userId })
+    const line = 'The API is #[[file:octo-org/api//src/orders.ts#L3-L9]] (its folder: #[[folder:octo-org/api//src]]), the page #[[file:octo-org/web//app/[id]/page.tsx]]; here: #[[file:src/a.ts]].'
+    const text = await edit(made.id, (md) => `${md.trimEnd()}\n\n${line}\n`)
+    const design = await edit(m.docs.design!, (md) => `${md.trimEnd()}\n\n${line}\n`)
+    for (const stored of [text, design]) expect(stored).toContain(line)
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    const paths = { document: '.nexgile/steering/design-orders.md', design: `.nexgile/specs/${m.slug}/design.md` }
+    expect(host.fileAt('main', paths.document)).toBe(text)
+    expect(host.fileAt('main', paths.design)).toContain(line)
+    const other = await newProject()
+    const read = await preview(other)
+    // the other project has a spec of this name: its design takes the file's text
+    await apply(read.id, Object.fromEntries(read.files.filter((f) => f.status === 'conflict').map((f) => [f.path, { take: 'theirs' }])))
+    const copies = (await w.t.admin`
+      select d.id, d.markdown from spec_documents d where d.project_id = ${other.projectId} and d.deleted_at is null and d.markdown like ${'%octo-org/api//%'} order by d.kind`) as Array<{ id: string; markdown: string }>
+    expect(copies.map((c) => c.markdown.includes(line))).toEqual([true, true])
+  })
+})
+
 describe('skills (SSK-1)', () => {
   test('export writes .nexgile/skills/<name>/SKILL.md with its front matter; another project imports it back; a change in the repository comes back; other files of the folder are left alone', async () => {
     const m = await newProject()

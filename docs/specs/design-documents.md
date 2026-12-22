@@ -327,6 +327,11 @@ read is recorded beside the others' results, and they are checked all the same. 
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
 `paused`.
 
+## Checking against the company's standards
+
+The side panel's **Standards** tab says which of the organisation's rules the document breaks, when the organisation
+checks its designs ([standards.md](standards.md)).
+
 ## Linking a document to its code with the agent
 
 The built-in skill **Link design to code** (BRN-3, [skills.md](skills.md#link-design-to-code)) links a spec's design, a

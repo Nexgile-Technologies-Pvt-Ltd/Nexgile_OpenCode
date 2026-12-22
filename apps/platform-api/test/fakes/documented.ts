@@ -1,0 +1,173 @@
+/**
+ * The answers Microsoft and Atlassian document for the calls the fakes answer (SRC-2.2, #895), with made-up names and
+ * ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
+ * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
+ *
+ * Read on 22 December 2026. When a page changes, change the example and the fake together.
+ */
+export interface Documented {
+  name: string
+  /** The page the example is from. */
+  source: string
+  /** Fields of the answer that the example leaves out, and where they are documented: `path: page`. */
+  also?: Record<string, string>
+  example: unknown
+}
+
+const LEARN = 'https://learn.microsoft.com/en-us/graph/api'
+const CLOUD_V2 = 'https://developer.atlassian.com/cloud/confluence/rest/v2'
+const CLOUD_V1 = 'https://developer.atlassian.com/cloud/confluence/rest/v1'
+/** The pages show no example answers: these follow the fields of the OpenAPI file they are made from. */
+const DATA_CENTER = 'https://developer.atlassian.com/server/confluence/rest/v10213'
+
+const DRIVE_ITEM = `${LEARN}/resources/driveitem?view=graph-rest-1.0`
+const ODATA = 'https://learn.microsoft.com/en-us/graph/paging'
+const app = { application: { id: '89ea5c94-7736-4e25-95ad-3fa95f62b66e', displayName: 'Rules reader' } }
+const itemFields = (at: string) => Object.fromEntries(['@microsoft.graph.downloadUrl', 'createdBy', 'createdDateTime', 'eTag', 'cTag', 'lastModifiedBy', 'lastModifiedDateTime', 'parentReference', 'webUrl', 'fileSystemInfo', 'size', 'folder', 'file', 'root', 'name'].map((k) => [`${at}${k}`, DRIVE_ITEM]))
+
+export const GRAPH_ANSWERS = {
+  token: {
+    name: 'a token for an app', source: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow',
+    also: { ext_expires_in: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow' },
+    example: { token_type: 'Bearer', expires_in: 3599, access_token: 'eyJ0eXAi...' },
+  },
+  tokenError: {
+    name: 'a refused token', source: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow',
+    example: { error: 'invalid_scope', error_description: "AADSTS70011: The provided value for the input parameter 'scope' is not valid.", error_codes: [70011], timestamp: '2026-01-09 02:02:12Z', trace_id: '0000aaaa-11bb-cccc-dd22-eeeeee333333', correlation_id: 'aaaa0000-bb11-2222-33cc-444444dddddd' },
+  },
+  site: {
+    name: 'a site by its path', source: `${LEARN}/site-get?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, siteCollection: `${LEARN}/resources/site?view=graph-rest-1.0`, root: `${LEARN}/resources/site?view=graph-rest-1.0` },
+    example: { id: 'fabrikam.sharepoint.com,2C712604-1370-44E7-A1F5-426573FDA80A,2D2244C3-251A-49EA-93A8-39E1C3A060FE', isPersonalSite: false, displayName: 'Finance', name: 'finance', createdDateTime: '2026-05-09T20:56:00Z', lastModifiedDateTime: '2026-05-09T20:56:01Z', webUrl: 'https://fabrikam.sharepoint.com/sites/finance' },
+  },
+  sitePermissions: {
+    name: 'who has a role on a site', source: `${LEARN}/site-list-permissions?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA },
+    example: { value: [{ id: '1', roles: ['read'], grantedToIdentities: [app], grantedToIdentitiesV2: [app] }] },
+  },
+  drives: {
+    name: "a site's libraries", source: `${LEARN}/drive-list?view=graph-rest-1.0`,
+    also: { 'value.lastModifiedBy.user.email': `${LEARN}/drive-list?view=graph-rest-1.0`, 'value.owner.group': `${LEARN}/resources/drive?view=graph-rest-1.0` },
+    example: { '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#drives', value: [{ createdDateTime: '2026-07-27T02:41:36Z', description: '', id: 'b!-RIj2DuyvEyV1T4NlOaMHk8XkS_I8MdFlUCq1BlcjgmhRfAj3-Z8RY2VpuvV_tpd', lastModifiedDateTime: '2026-03-27T07:34:38Z', name: 'Documents', webUrl: 'https://fabrikam.sharepoint.com/sites/finance/Documents', driveType: 'documentLibrary', createdBy: { user: { displayName: 'System Account' } }, lastModifiedBy: { user: { id: '48d31887-5fad-4d73-a9f5-3c356e68a038', displayName: 'Mia Member' } }, owner: {}, quota: { deleted: 0, remaining: 1_099_217_021_300, state: 'normal', total: 1_099_511_627_776, used: 294_606_476 } }] },
+  },
+  children: {
+    name: 'what is in a folder', source: `${LEARN}/driveitem-list-children?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.id': DRIVE_ITEM, ...itemFields('value.') },
+    example: { value: [{ name: 'Rates.xlsx', size: 2048, file: {} }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/...' },
+  },
+  delta: {
+    name: 'what changed, with another page', source: `${LEARN}/driveitem-delta?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, ...itemFields('value.') },
+    // no `cTag` and no `parentReference.path`: the page says that the change list leaves them out in SharePoint
+    example: { value: [{ id: '0123456789abc', name: 'Rules', folder: {} }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/drives/b!abc/root/delta?token=1230919asd190410jlka' },
+  },
+  deltaEnd: {
+    name: 'what changed, the last page', source: `${LEARN}/driveitem-delta?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.parentReference': DRIVE_ITEM, 'value.size': DRIVE_ITEM, 'value.deleted.state': `${LEARN}/resources/deleted?view=graph-rest-1.0` },
+    // the example has a name; the page's table says that OneDrive for Business and SharePoint leave it out
+    example: { value: [{ id: '2353010204ddgg', file: {}, deleted: {} }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/drives/b!abc/root/delta?token=1230919asd190410jlka' },
+  },
+  versions: {
+    name: "a file's versions, newest first", source: `${LEARN}/driveitem-list-versions?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.lastModifiedBy.user.email': `${LEARN}/drive-list?view=graph-rest-1.0` },
+    example: { value: [{ id: '3.0', lastModifiedBy: { user: { id: 'CE251278-EF9E-4FE5-833C-1D89EEAE68E0', displayName: 'Mia Member' } }, lastModifiedDateTime: '2026-09-14T12:34:53.912Z', size: 123 }] },
+  },
+  publication: {
+    name: 'the published state of a file', source: `${LEARN}/resources/publicationfacet?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { publication: { level: 'published', versionId: '1.0' } },
+  },
+  permissionPerson: {
+    name: 'a permission of a person, from a folder above', source: `${LEARN}/driveitem-list-permissions?view=graph-rest-1.0`,
+    also: { 'grantedToV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedTo.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
+    example: { id: '2', roles: ['write'], grantedTo: { user: { id: '5D33DD65C6932946', displayName: 'Eddie Editor' } }, grantedToV2: { user: { id: '5D33DD65C6932946', displayName: 'Eddie Editor' }, siteUser: { id: '1', displayName: 'Eddie Editor', loginName: 'Eddie Editor' } }, inheritedFrom: { driveId: '1234567890ABD', id: '1234567890ABC!123', path: '/drive/root:/Documents' } },
+  },
+  permissionLink: {
+    name: 'a link for named people', source: `${LEARN}/resources/permission?view=graph-rest-1.0`,
+    also: { 'link.scope': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.type': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.preventsDownload': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, hasPassword: `${LEARN}/resources/permission?view=graph-rest-1.0`, 'grantedToIdentities.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
+    example: { id: '3', grantedToIdentities: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' } }], grantedToIdentitiesV2: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' }, siteUser: { id: '1', displayName: 'Mia Member', loginName: 'Mia Member' } }], roles: ['write'], link: { webUrl: 'https://fabrikam.sharepoint.com/:w:/t/design/a577ghg9hgh737613bmbjf839026561fmzhsr85ng9f3hjck2t5s' }, shareId: '!LKj1lkdlals90j1nlkascl' },
+  },
+  groupMembers: {
+    name: 'the members of a group, also of groups in it', source: `${LEARN}/group-list-transitivemembers?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
+    example: { value: [{ '@odata.type': '#microsoft.graph.user', id: '11111111-2222-3333-4444-555555555555', mail: 'mia@fabrikam.test' }] },
+  },
+  error: {
+    name: 'an error', source: 'https://learn.microsoft.com/en-us/graph/errors',
+    also: { 'error.innerError.client-request-id': 'https://learn.microsoft.com/en-us/graph/errors' },
+    example: { error: { code: 'badRequest', message: 'Uploaded fragment overlaps with existing data.', innerError: { 'request-id': 'request-id', date: 'date-time' } } },
+  },
+  throttled: {
+    name: 'asked to wait (429)', source: 'https://learn.microsoft.com/en-us/graph/throttling',
+    example: { error: { code: 'TooManyRequests', innerError: { code: '429', date: '2026-08-18T12:51:51', message: 'Please retry after', 'request-id': '94fb3b52-452a-4535-a601-69e0a90e3aa2', status: '429' }, message: 'Please retry again later.' } },
+  },
+} satisfies Record<string, Documented>
+
+const versionV2 = { createdAt: '2026-01-09T02:02:12.000Z', message: '', number: 2, minorEdit: false, authorId: '712020:0000aaaa' }
+const pageV2 = { id: '65600', status: 'current', title: 'Refunds', spaceId: '65568', parentId: '65536', parentType: 'page', position: 0, authorId: '712020:0000aaaa', ownerId: '712020:0000aaaa', lastOwnerId: null, createdAt: '2026-01-09T02:02:12.000Z', version: versionV2, body: { storage: { representation: 'storage', value: '<p>…</p>' } }, _links: { webui: '/spaces/RULES/pages/65600/Refunds', editui: '/pages/resumedraft.action?draftId=65600', tinyui: '/x/abc' } }
+const listLinks = { next: '/wiki/api/v2/spaces?limit=1&cursor=abc', base: 'https://fabrikam.atlassian.net/wiki' }
+const lastLinks = { base: 'https://fabrikam.atlassian.net/wiki' }
+const picture = { path: '/wiki/default.svg', width: 48, height: 48, isDefault: true }
+const personV1 = { type: 'known', accountId: '712020:0000aaaa', accountType: 'atlassian', email: 'mia@fabrikam.test', publicName: 'Mia', profilePicture: picture, displayName: 'Mia', isExternalCollaborator: false, _expandable: { operations: '', personalSpace: '' }, _links: {} }
+const SELF = { self: `${CLOUD_V1}/intro/` }
+
+export const CLOUD_ANSWERS = {
+  spaces: {
+    name: 'the spaces, with another page', source: `${CLOUD_V2}/api-group-space/#api-spaces-get`,
+    example: { results: [{ id: '65568', key: 'RULES', name: 'Rules', type: 'global', status: 'current', authorId: '712020:0000aaaa', spaceOwnerId: '712020:0000aaaa', currentActiveAlias: 'RULES', createdAt: '2026-01-09T02:02:12.000Z', homepageId: '65600', description: null, icon: null, _links: { webui: '/spaces/RULES' } }], _links: listLinks },
+  },
+  pages: { name: "a space's pages", source: `${CLOUD_V2}/api-group-page/#api-spaces-id-pages-get`, example: { results: [pageV2], _links: lastLinks } },
+  page: {
+    name: 'one page, with its labels', source: `${CLOUD_V2}/api-group-page/#api-pages-id-get`, also: { '_links.webui': `${CLOUD_V2}/api-group-page/#api-pages-id-get`, '_links.editui': `${CLOUD_V2}/api-group-page/#api-pages-id-get`, '_links.tinyui': `${CLOUD_V2}/api-group-page/#api-pages-id-get` },
+    example: { ...pageV2, labels: { results: [{ id: '65632', name: 'approved', prefix: 'global' }], meta: { hasMore: false, cursor: '' }, _links: { self: 'https://…' } }, _links: { base: 'https://fabrikam.atlassian.net/wiki' } },
+  },
+  descendants: { name: 'the pages below a page', source: `${CLOUD_V2}/api-group-descendants/#api-pages-id-descendants-get`, example: { results: [{ id: '65600', status: 'current', title: 'Refunds', type: 'page', parentId: '65568', depth: 1, childPosition: 0 }], _links: lastLinks } },
+  attachments: {
+    name: "a page's attachments", source: `${CLOUD_V2}/api-group-attachment/#api-pages-id-attachments-get`,
+    example: { results: [{ id: 'att65632', status: 'current', title: 'rates.xlsx', createdAt: '2026-01-09T02:02:12.000Z', pageId: '65600', mediaType: 'application/pdf', mediaTypeDescription: 'File', comment: '', fileId: '0000aaaa', fileSize: 12, webuiLink: '/pages/viewpageattachments.action', downloadLink: '/download/attachments/65600/rates.xlsx', version: versionV2, _links: { webui: '/pages/viewpageattachments.action', download: '/download/attachments/65600/rates.xlsx' } }], _links: lastLinks },
+  },
+  labels: { name: 'the pages with a label', source: `${CLOUD_V2}/api-group-label/#api-labels-get`, example: { results: [{ id: '65632', name: 'approved', prefix: 'global' }], _links: lastLinks } },
+  pagePermissions: { name: "a page's own restrictions", source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { results: [{ operation: 'read', principal: { principalType: 'user', principalId: '712020:0000aaaa' }, createdAt: '2026-01-09T02:02:12.000Z', createdBy: '712020:0000aaaa', createdByAaid: '712020:0000aaaa' }], _links: lastLinks } },
+  restrictionState: { name: 'whether a page is restricted', source: `${CLOUD_V2}/api-group-content-permissions/`, example: { state: 'VIEW_RESTRICTED' } },
+  spacePermissions: { name: 'who may read a space', source: `${CLOUD_V2}/api-group-space-permissions/#api-spaces-id-permissions-get`, example: { results: [{ id: '1', principal: { type: 'user', id: '712020:0000aaaa' }, operation: { key: 'read', targetType: 'space' } }], _links: lastLinks } },
+  roleAssignments: { name: 'the roles on a space, anonymous access among them', source: `${CLOUD_V2}/api-group-space-roles/#api-spaces-id-role-assignments-get`, example: { results: [{ principal: { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' }, roleId: '0000aaaa' }], _links: lastLinks } },
+  errorV2: { name: 'an error of version 2', source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { errors: [{ status: 404, code: 'NOT_FOUND', title: 'Not Found', detail: null }] } },
+  currentUser: { name: "the token's account", source: `${CLOUD_V1}/api-group-users/#api-wiki-rest-api-user-current-get`, also: { '_links.self': SELF.self }, example: personV1 },
+  groupMembers: { name: 'the members of a group', source: `${CLOUD_V1}/api-group-group/#api-wiki-rest-api-group-groupid-membersbygroupid-get`, also: { '_links.self': SELF.self, '_links.base': SELF.self, '_links.context': SELF.self, 'results._links.self': SELF.self }, example: { results: [personV1], start: 0, limit: 200, size: 1, _links: {} } },
+  search: {
+    name: 'a search', source: `${CLOUD_V1}/api-group-content/#api-wiki-rest-api-content-search-get`,
+    also: Object.fromEntries(['space', 'version', 'extensions', '_expandable', '_links.webui', '_links.edit', '_links.tinyui', '_links.self'].map((k) => [`results.${k}`, `${CLOUD_V1}/api-group-content/`])),
+    example: { results: [{ id: '65600', type: 'page', status: 'current', title: 'Refunds', _links: {} }], start: 0, limit: 25, size: 1, _links: { base: 'https://…', context: '/wiki', next: '/rest/api/content/search?cql=type=page&limit=25&cursor=abc', self: 'https://…' } },
+  },
+} satisfies Record<string, Documented>
+
+const personDc = { type: 'known', displayName: 'Mia', profilePicture: picture, _links: { self: 'https://…' }, _expandable: {} }
+const personDcAlso = (at: string) => ({ [`${at}username`]: 'https://docs.atlassian.com/ConfluenceServer/rest/7.19.18/', [`${at}userKey`]: 'https://docs.atlassian.com/ConfluenceServer/rest/7.19.18/', [`${at}_expandable.status`]: `${DATA_CENTER}/api-group-user/` })
+const contentDc = { id: '65600', type: 'page', status: 'current', title: 'Refunds' }
+/** The older reference has the fields of `_links`, `_expandable` and `extensions`, which the OpenAPI file calls `links`. */
+const EXAMPLES = 'https://developer.atlassian.com/server/confluence/confluence-rest-api-examples/'
+const contentDcAlso = (at: string) => Object.fromEntries(['extensions', '_links', '_expandable'].map((k) => [`${at}${k}`, EXAMPLES]))
+const dcLinks = { base: 'https://…', context: '', self: 'https://…' }
+
+export const DATA_CENTER_ANSWERS = {
+  spaces: {
+    name: 'the spaces, with another page', source: `${DATA_CENTER}/api-group-space/`,
+    also: { 'results._links': EXAMPLES, 'results._expandable': EXAMPLES },
+    example: { results: [{ id: 65_568, key: 'RULES', name: 'Rules', status: 'current', type: 'global' }], start: 0, limit: 1, size: 1, _links: { ...dcLinks, next: '/rest/api/space?limit=1&start=1' } },
+  },
+  pages: { name: "a space's pages", source: `${DATA_CENTER}/api-group-space/`, also: contentDcAlso('results.'), example: { results: [contentDc], start: 0, limit: 25, size: 1, _links: dcLinks } },
+  page: {
+    name: 'one page with its text, place and version', source: EXAMPLES,
+    also: { ...contentDcAlso(''), ...personDcAlso('version.by.'), 'space._links': EXAMPLES, 'space._expandable': EXAMPLES, 'ancestors.extensions': EXAMPLES, 'ancestors._links': EXAMPLES, 'ancestors._expandable': EXAMPLES },
+    example: { ...contentDc, space: { id: 65_568, key: 'RULES', name: 'Rules', type: 'global', status: 'current' }, version: { by: personDc, when: '2026-01-09T02:02:12.000Z', message: '', number: 2, minorEdit: false }, ancestors: [contentDc], body: { storage: { value: '<p>blah blah</p>', representation: 'storage' } } },
+  },
+  attachments: { name: "a page's attachments", source: `${DATA_CENTER}/api-group-attachments/`, also: { ...contentDcAlso('results.'), 'results.version': EXAMPLES, 'results.metadata': EXAMPLES }, example: { results: [{ id: 'att65632', type: 'attachment', status: 'current', title: 'rates.xlsx' }], start: 0, limit: 50, size: 1, _links: dcLinks } },
+  spacePermissions: {
+    name: 'who may read a space', source: `${DATA_CENTER}/api-group-space-permissions/`,
+    also: { ...personDcAlso('subject.'), 'subject.profilePicture': `${DATA_CENTER}/api-group-user/`, 'subject._links': `${DATA_CENTER}/api-group-user/`, 'subject._expandable': `${DATA_CENTER}/api-group-user/` },
+    example: [{ operation: { targetType: 'space', operationKey: 'read' }, subject: { displayName: 'Mia', type: 'known' }, spaceKey: 'RULES', spaceId: 65_568 }],
+  },
+  currentUser: { name: "the token's account", source: `${DATA_CENTER}/api-group-user/`, also: personDcAlso(''), example: personDc },
+  groupMembers: { name: 'the members of a group', source: `${DATA_CENTER}/api-group-group/`, also: personDcAlso('results.'), example: { results: [personDc], start: 0, limit: 200, size: 1, _links: dcLinks } },
+  error: { name: 'an error', source: `${DATA_CENTER}/api-group-content-resource/`, example: { statusCode: 404, data: { successful: false, allowedInReadOnlyMode: true, authorized: true, valid: true, errors: [] }, message: 'No content found with id', reason: 'Not Found' } },
+} satisfies Record<string, Documented>

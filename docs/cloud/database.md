@@ -754,15 +754,29 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
-- `0173_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
+- `0175_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
   contracts: `spec_documents.kind` may be `contract`, the first documents with both a spec and a name (a file name). Their
   text may take 2 MB, in `spec_documents`, `spec_document_versions` and `spec_sync_states`; every other document stays at
   512 KB. `repository_path` says which file of the connected repository a contract is compared with, `approved_version_id`
   which of its versions was approved last, and `spec_phase_approvals.contracts` what an approval said about its breaking
   changes. The checks of `spec_release_documents` let a release hold a contract. Each new check allows every row the old
-  one did; it is added `not valid` and then validated. Expand only. `0174_specs_contracts_indexes.sql` (no transaction)
+  one did; it is added `not valid` and then validated. Expand only. `0176_specs_contracts_indexes.sql` (no transaction)
   makes the unique index on a spec's documents leave contracts out, keeps a contract's name unique in its spec whatever
   its case, and indexes the two new references.
+- `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
+  convention: `design_standard_settings` (whether an organisation checks its designs, what a day of checks may cost, its
+  kinds of project), `design_standards` (a knowledge file marked as Standards, its owner, and which state of the file was
+  read), `design_standard_rules` (its numbered rules: a rule keeps its row while its number stays in the file, new words
+  raise `revision`, and one that went gets `retired_at`), `design_standard_checks` (each check: which rules, the SHA-256
+  of the text, the agent job; one at a time for a design), `design_standard_results` (the last answer for each design and
+  rule, which counts while text and revision are the same) and `design_standard_exceptions` (a rule a project or one
+  design may break until a day; one request and one approved exception at a time for the same rule and place). Rows go
+  with the organisation, file, project and design; people are set to null once they are deleted. `spec_projects` gets
+  `standards_kinds`. Expand only.
+- `0174_sgn3_document_files.sql` (SGN-3, [../specs/word-and-pdf.md](../specs/word-and-pdf.md)) adds `spec_document_files`
+  (a Word file someone asked for: what it is made from, how far it is, and the object with the file; deleted after seven
+  days and with its document, spec, project or person) and `org_word_templates` (at most one per organisation: the cleaned
+  file's object and what was found in it), on the tenant convention. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -13,6 +13,7 @@
  * production may launch with `process` is an open decision of the issue); development and test use `process`.
  */
 import { z } from 'zod'
+import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from './recognise/languages.ts'
 
 export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
 export type KnowledgeExtractMode = (typeof KNOWLEDGE_EXTRACT_MODES)[number]
@@ -40,6 +41,12 @@ export interface KnowledgeConfig {
   extractMaxRssMb: number
   /** KNOWLEDGE_INGEST_CONCURRENCY: ingest jobs at a time per platform-api instance. */
   ingestConcurrency: number
+  /** KNOWLEDGE_OCR_LANGUAGES: the languages text recognition reads in scans, as Tesseract's codes (recognise/languages.ts). */
+  ocrLanguages: readonly string[]
+  /** KNOWLEDGE_OCR_LANGUAGE_DIR: a folder with the operator's own language files; null for only those that come with the product. */
+  ocrLanguageDir: string | null
+  /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is not read. */
+  ocrPageTimeoutMs: number
   extractMode: KnowledgeExtractMode
   /** KNOWLEDGE_EXTRACT_URL: the extract service (`service` mode). */
   extractUrl: string | null
@@ -60,6 +67,9 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   extractMaxChars: 2_000_000,
   extractMaxRssMb: 1024,
   ingestConcurrency: 2,
+  ocrLanguages: BUILT_IN_LANGUAGES,
+  ocrLanguageDir: null,
+  ocrPageTimeoutMs: 30_000,
   extractMode: 'process',
   extractUrl: null,
   extractToken: null,
@@ -88,6 +98,13 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_EXTRACT_MAX_CHARS: int(1000, 100_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxChars),
   KNOWLEDGE_EXTRACT_MAX_RSS_MB: int(64, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxRssMb),
   KNOWLEDGE_INGEST_CONCURRENCY: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.ingestConcurrency),
+  KNOWLEDGE_OCR_LANGUAGES: z
+    .string()
+    .transform((v) => [...new Set(v.split(',').map((code) => code.trim()))])
+    .pipe(z.array(z.string().regex(LANGUAGE_CODE, 'must be codes of Tesseract such as eng,deu')).min(1).max(10))
+    .default([...DEFAULT_KNOWLEDGE_CONFIG.ocrLanguages]),
+  KNOWLEDGE_OCR_LANGUAGE_DIR: z.string().max(1024).optional(),
+  KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: int(1000, 600_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs),
   KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
   KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
   KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
@@ -95,6 +112,10 @@ export const KNOWLEDGE_ENV = {
 
 const KnowledgeEnvSchema = z.object(KNOWLEDGE_ENV)
 export type KnowledgeEnv = z.output<typeof KnowledgeEnvSchema>
+
+/** What is wrong with the languages of text recognition, in words for the operator. */
+export const languageProblems = (languages: readonly string[], dir: string | null): string[] =>
+  missingLanguages(languages, dir).map((code) => `KNOWLEDGE_OCR_LANGUAGES: there is no ${code}.traineddata${dir ? '' : '; put it into a folder and name that in KNOWLEDGE_OCR_LANGUAGE_DIR'} (docs/specs/knowledge.md)`)
 
 /** The settings from the parsed variables; each problem is pushed to `problems` (start-up then stops). */
 export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string[]): KnowledgeConfig {
@@ -117,6 +138,9 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     }
     if (!token || token.length < 32) problems.push('KNOWLEDGE_EXTRACT_TOKEN: must be set to at least 32 characters when KNOWLEDGE_EXTRACT_MODE is service')
   }
+  const languageDir = e.KNOWLEDGE_OCR_LANGUAGE_DIR?.trim() || null
+  // In service mode the languages are the extract service's own business
+  if (mode === 'process') problems.push(...languageProblems(e.KNOWLEDGE_OCR_LANGUAGES, languageDir))
   return {
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
@@ -128,6 +152,9 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     extractMaxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS,
     extractMaxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
     ingestConcurrency: e.KNOWLEDGE_INGEST_CONCURRENCY,
+    ocrLanguages: e.KNOWLEDGE_OCR_LANGUAGES,
+    ocrLanguageDir: languageDir,
+    ocrPageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
     extractMode: mode,
     extractUrl: url,
     extractToken: token,

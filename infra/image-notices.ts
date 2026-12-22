@@ -38,7 +38,7 @@ export function noticeDockerfileProblems(text: string, app: string): string[] {
     if (!/--out \/licenses\b/.test(args)) problems.push(`line ${collect.line}: the collector does not write to /licenses (--out /licenses)`)
     const stage = instructions.filter(i => i.stage === collect.stage && i.line < collect.line)
     const copied = stage.filter(i => i.keyword === 'COPY').map(i => i.args).join(' ')
-    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json']) {
+    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json', 'scripts/licenses/binaries.json', 'scripts/licenses/texts/']) {
       if (!new RegExp(`(^|\\s)${file.replace(/\./g, '\\.')}(\\s|$)`).test(copied)) problems.push(`the ${collect.stage} stage does not copy ${file}`)
     }
   }

@@ -1,0 +1,375 @@
+/**
+ * What a file is made from (SGN-3), collected with the rights of the person who asked for it and written into the
+ * maker's folder: `job.json`, one file for each document and one for each picture (`content.ts`). One document at a time,
+ * so a set of 50 MB is never in memory here.
+ *
+ * - The text is the document's stored Markdown, which holds its accepted text. With comments or open suggestions it is
+ *   the shared document as it is stored now, because they point into that one.
+ * - Comments are the open threads with their answers. One whose words are gone stands on the document's first block,
+ *   under the words it was about.
+ * - Pictures come from the document's attachments, those the person may read now; any other picture, one at another
+ *   address included, is named only: nothing is loaded from anywhere else.
+ * - A link to another document leads to its place in the file when it is in it, and to its page in the web app when not.
+ * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
+ *   source they may not open is said to be one.
+ */
+import { join } from 'node:path'
+import type { Db, OrgTx } from '@nexgile/db'
+import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttachmentVideoType, type CommentAnchor, type DocumentFileFormat, type DocumentFilePart, type DocumentFileSet, type RequirementSource } from '@nexgile/platform-client'
+import { placeOfPosition, textBlocks, yjsAdapter } from '@nexgile/spec-editor'
+import type { JSONContent } from '@tiptap/core'
+import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
+import { commentAuthor } from '@nexgile/shared/specs/comment-author'
+import { ApiError } from '../../http/errors.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import { readApprovals } from '../approvals.ts'
+import { readableAttachment } from '../attachments.ts'
+import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
+import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
+import { listThreads, type ThreadView } from '../comments.ts'
+import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
+import { listSources } from '../requirement-sources.ts'
+import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
+import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
+import { fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
+
+/** What a file is made of: `spec_document_files.request`. */
+export interface DocumentFileRequest {
+  format: DocumentFileFormat
+  include: DocumentFilePart[]
+  timeZone: string
+  of: { documentId: string } | DocumentFileSet
+}
+
+export interface CollectEnv {
+  db: Db
+  objects: Pick<ObjectsService, 'read'>
+  check: SpecsCheck
+  publicUrl: string
+  now: () => number
+}
+
+export interface Collected {
+  /** The file's name without its extension. */
+  name: string
+  documents: number
+  picturesLeftOut: number
+}
+
+interface Project {
+  id: string
+  key: string
+  name: string
+  orgSlug: string
+}
+
+export interface FileScope {
+  project: Project
+  parts: CombinedPart[]
+  /** The title, and the file's name. */
+  title: string
+  name: string
+}
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+
+export const textLimit = () => new ApiError('limit_reached', 'The file would hold more than 50 MB of text: choose fewer documents.', { details: { limit: 'document_file_bytes', max: DOCUMENT_FILE_LIMITS.textBytes } })
+
+/** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
+export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentFileRequest['of'], t: Translate): Promise<FileScope> {
+  const [project] = await tx.named('specs.document_files.project')<Project>`
+    select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+    where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
+  if (!project) throw new ApiError('not_found')
+  const actor = { userId, source: 'person' as const }
+  if ('documentId' in of) {
+    await check(tx, actor, 'document.read', { projectId, documentId: of.documentId, shared: true })
+    const [d] = await tx.named('specs.document_files.document')<CombinedEntry & { specTitle: string | null; specSlug: string | null; flow: SpecFlow | null }>`
+      select d.id, d.spec_id as "specId", d.kind, d.title, d.name, d.revision::float8 as revision, d.lock = 'approved' as approved,
+        s.title as "specTitle", s.slug as "specSlug", s.workflow ->> 'flow' as flow
+      from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = ${of.documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+    // DSI-1: an API contract is YAML or JSON for other tools, and is downloaded as the file it is
+    if (!d || d.kind === 'contract') throw new ApiError('not_found')
+    const { specTitle, specSlug, flow, ...entry } = d
+    if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ?? `${project.key.toLowerCase()}-${entry.kind}` }
+    const spec = { id: entry.specId, title: specTitle ?? '', gated: flow !== null && isGatedFlow(flow) }
+    return { project, parts: [{ spec, documents: [entry] }], title: `${spec.title}: ${combinedTitle(entry)}`, name: `${specSlug}-${entry.kind}` }
+  }
+  await check(tx, actor, 'document.read', { projectId })
+  const parts = 'specId' in of ? await combinedParts(tx, projectId, 'specs', [of.specId]) : await combinedParts(tx, projectId, of.module, of.specIds)
+  const ids = parts.flatMap((part) => part.documents.map((d) => d.id))
+  const [size] = await tx.named('specs.document_files.size')<{ bytes: number }>`
+    select coalesce(sum(size_bytes), 0)::float8 as bytes from spec_documents where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[])`
+  if (size!.bytes > DOCUMENT_FILE_LIMITS.textBytes) throw textLimit()
+  if ('specId' in of) {
+    const spec = parts[0]?.spec
+    if (!spec) throw new ApiError('not_found')
+    const [row] = await tx.named('specs.document_files.spec')<{ slug: string }>`select slug from specs where org_id = ${tx.orgId} and id = ${spec.id}`
+    return { project, parts, title: spec.title, name: row!.slug }
+  }
+  const words = { requirements: t('specs.docFiles.file.of.requirements'), specs: t('specs.docFiles.file.of.specs'), product: t('specs.docFiles.file.of.product'), design: t('specs.docFiles.file.of.design') }
+  return { project, parts, title: `${project.name}: ${words[of.module]}`, name: `${project.key.toLowerCase()}-${of.module}` }
+}
+
+/** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. */
+export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentFileRequest, folder: string, t: Translate): Promise<Collected> {
+  const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
+  const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request.of, t))
+  const entries = scope.parts.flatMap((part) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0 })))
+  const one = entries.length === 1 && 'documentId' in request.of
+  const inFile = new Set(entries.map((e) => e.document.id))
+  const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
+  const pictures = new PictureFolder(env, orgId, folder)
+
+  const items: DocFileItem[] = []
+  const sources: DocFileAppendix['groups'] = []
+  let sample = ''
+  for (const [i, { document, spec, first }] of entries.entries()) {
+    const file = `document-${i + 1}.json`
+    const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, t))
+    if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
+    const attached = await pictures.take(userId, 'markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
+    content.pictures = attached.pictures
+    content.videos = attached.videos
+    content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
+    await Bun.write(join(folder, file), JSON.stringify(content))
+    if (request.include.includes('sources')) {
+      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, t))
+      if (rows.length > 0) sources.push({ title: one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document), columns: sourceColumns(t), rows, empty: '' })
+    }
+    items.push({
+      id: document.id,
+      group: !one && spec && first ? spec.title : null,
+      title: combinedTitle(document),
+      kind: document.kind,
+      revision,
+      line: one ? null : versionLine({ ...document, revision }, spec, t),
+      file,
+    })
+  }
+
+  const appendices: DocFileAppendix[] = []
+  if (request.include.includes('approvals')) appendices.push({ title: t('specs.docFiles.file.approvals.title'), groups: await approvalGroups(inOrg, scope, userId, one, dates, t) })
+  if (request.include.includes('sources')) appendices.push({ title: t('specs.docFiles.file.sources.title'), groups: sources.length > 0 ? sources : [{ title: null, columns: sourceColumns(t), rows: [], empty: t('specs.docFiles.file.sources.none') }] })
+
+  const only = one ? { version: t('specs.docFiles.file.revision', { revision: items[0]!.revision }), state: stateOf(entries[0]!.document, entries[0]!.spec, t) } : { version: '', state: '' }
+  const date = dates.format(new Date(env.now()))
+  const job: DocFileJob = {
+    format: request.format,
+    head: {
+      title: scope.title,
+      subtitles: [scope.project.name, [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · ')],
+      ...only,
+      project: scope.project.name,
+      date,
+      label: null,
+      language: languageTag(sample),
+      words: fileWords(t),
+      appendices,
+    },
+    items,
+    template: null,
+  }
+  await Bun.write(join(folder, 'job.json'), JSON.stringify(job))
+  return { name: scope.name, documents: items.length, picturesLeftOut: pictures.leftOut }
+}
+
+// ── a document ──────────────────────────────────────────────────────────────
+
+const stateOf = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => (d.approved ? t('specs.docFiles.file.approved') : spec?.gated ? t('specs.docFiles.file.notApproved') : '')
+
+const versionLine = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => [t('specs.docFiles.file.revision', { revision: d.revision }), stateOf(d, spec, t)].filter(Boolean).join(' · ')
+
+async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string }> {
+  const rest = { pictures: {}, links: {}, videos: [] }
+  if (!include.includes('comments') && !include.includes('suggestions')) {
+    const [row] = await tx.named('specs.document_files.text')<{ markdown: string; revision: number }>`
+      select markdown, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and id = ${document.id} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return { content: { text: { markdown: row.markdown }, changes: null, comments: [], ...rest }, revision: row.revision, words: row.markdown }
+  }
+  const loaded = await loadDocumentInTx(tx, document.id)
+  if (!loaded) throw new ApiError('not_found')
+  const live = docOf(loaded)
+  try {
+    const node = yjsAdapter.read(live, loaded.kind)
+    const content: DocFileDocument = {
+      text: { json: node.toJSON() as JSONContent },
+      changes: include.includes('suggestions') ? await openSuggestions(tx, document.id, t) : null,
+      comments: [],
+      ...rest,
+    }
+    if (include.includes('comments')) {
+      const threads = await openThreads(tx, userId, document.id)
+      const ranges = threads.map((thread) => thread.anchor as CommentAnchor)
+      const found = yjsAdapter.resolveAnchors(live, loaded.kind, ranges.filter((a) => a.type === 'range'))
+      const blocks = textBlocks(node)
+      let next = 0
+      content.comments = threads.flatMap((thread, i) => {
+        const at = ranges[i]!.type === 'range' ? (found[next++] ?? null) : undefined
+        return commentOf(thread, at, blocks, t) ?? []
+      })
+    }
+    return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n') }
+  } finally {
+    live.destroy()
+  }
+}
+
+async function openSuggestions(tx: OrgTx, documentId: string, t: Translate): Promise<DocFileChanges> {
+  const rows = await tx.named('specs.document_files.suggestions')<{ id: string; authorUserId: string | null; authorName: string | null; source: string; sourceRef: Record<string, unknown> | null; createdAt: Date }>`
+    select s.id, s.author_user_id as "authorUserId", u.display_name as "authorName", s.source, s.source_ref as "sourceRef", s.created_at as "createdAt"
+    from spec_suggestions s left join users u on u.id = s.author_user_id
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'pending'`
+  return Object.fromEntries(rows.map((r) => [r.id, { author: commentAuthor({ ...r, sourceRef: r.sourceRef ?? {} }, t), at: r.createdAt.toISOString() }]))
+}
+
+async function openThreads(tx: OrgTx, userId: string, documentId: string): Promise<ThreadView[]> {
+  const threads: ThreadView[] = []
+  let cursor: string | undefined
+  do {
+    const page = await listThreads(tx, userId, documentId, { status: 'open', limit: 500, cursor })
+    threads.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return threads
+}
+
+/** A thread as the file shows it; null when all its comments were deleted. `at`: undefined for one on the whole document, null when its words are gone. */
+function commentOf(thread: ThreadView, at: { from: number; to: number } | null | undefined, blocks: ReturnType<typeof textBlocks>, t: Translate): DocFileComment | null {
+  const entries = thread.comments.flatMap((c) => {
+    if (c.deletedAt) return []
+    const text = [c.body.replace(COMMENT_MENTION, '@$1'), ...c.attachments.map((a) => t('specs.docFiles.file.attached', { name: a.name }))].join('\n')
+    return [{ author: commentAuthor(c, t), at: c.createdAt, text }]
+  })
+  const [first, ...answers] = entries
+  if (!first) return null
+  const start = at ? placeOfPosition(blocks, at.from) : null
+  const end = at && start ? (placeOfPosition(blocks, at.to) ?? start) : null
+  if (start && end) {
+    return { place: start.place, from: start.offset, to: end.offset, ...(end.place > start.place ? { endPlace: end.place } : {}), entries }
+  }
+  const words = thread.anchor.type === 'range' ? thread.anchor.quote.exact.trim() : ''
+  return { place: null, from: null, to: null, entries: [words ? { ...first, text: `${t('specs.docFiles.file.wordsGone', { words })}\n${first.text}` } : first, ...answers] }
+}
+
+// ── pictures and links ──────────────────────────────────────────────────────
+
+/** Puts the attachments a text shows into the folder, each once, up to `DOCUMENT_FILE_LIMITS.pictureBytes`. */
+class PictureFolder {
+  private readonly files = new Map<string, string | 'video' | null>()
+  private bytes = 0
+  leftOut = 0
+
+  constructor(
+    private readonly env: CollectEnv,
+    private readonly orgId: string,
+    private readonly folder: string,
+  ) {}
+
+  async take(userId: string, text: string): Promise<{ pictures: Record<string, string>; videos: string[] }> {
+    const pictures: Record<string, string> = {}
+    const videos: string[] = []
+    const address = new RegExp(`((?:https?://[^\\s()<>"'\\\\/]+)?)/api/v1/orgs/${this.orgId}/attachments/(${UUID})`, 'gi')
+    for (const [src, origin, id] of text.matchAll(address)) {
+      if (origin && origin !== new URL(this.env.publicUrl).origin) continue
+      const key = id!.toLowerCase()
+      if (!this.files.has(key)) this.files.set(key, await this.fetch(userId, key))
+      const file = this.files.get(key)!
+      if (file === 'video') videos.push(src)
+      else if (file) pictures[src] = file
+    }
+    return { pictures, videos }
+  }
+
+  private async fetch(userId: string, id: string): Promise<string | 'video' | null> {
+    const { db, check, objects } = this.env
+    const a = await db.withOrg(this.orgId, (tx) => readableAttachment(tx, userId, id, check), { userId, name: 'specs.document_files.attachment' })
+    if (!a?.objectId) return null
+    if (isAttachmentVideoType(a.contentType)) return 'video'
+    if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(a.contentType)) return null
+    if (this.bytes + a.sizeBytes > DOCUMENT_FILE_LIMITS.pictureBytes) {
+      this.leftOut++
+      return null
+    }
+    const name = `picture-${this.files.size + 1}`
+    try {
+      await Bun.write(join(this.folder, name), new Response(await objects.read(this.orgId, a.objectId)))
+    } catch (err) {
+      // its file is gone (an attachment is deleted before its row)
+      if (err instanceof ApiError) return null
+      throw err
+    }
+    this.bytes += a.sizeBytes
+    return name
+  }
+}
+
+/** The document's links that lead into the app: to another document of the file, or to a page of the web app. */
+async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId: string, inFile: ReadonlySet<string>): Promise<Record<string, string>> {
+  const rows = await tx.named('specs.document_files.links')<{ href: string; id: string; kind: string; name: string | null; specSlug: string | null }>`
+    select l.href, d.id, d.kind, d.name, s.slug as "specSlug" from spec_document_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.target_document_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and d.project_id = ${project.id}`
+  const home = `${env.publicUrl}/o/${project.orgSlug}/specs/${project.key}`
+  const pages: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
+  return Object.fromEntries(
+    rows.flatMap(({ href, id, kind, name, specSlug }) => {
+      if (inFile.has(id)) return [[href, `document:${id}`]]
+      if (specSlug) return [[href, `${home}/s/${specSlug}/${kind === 'contract' ? `contract/${id}` : kind}`]]
+      return pages[kind] && name ? [[href, `${home}/${pages[kind]}/${encodeURIComponent(name)}`]] : []
+    }),
+  )
+}
+
+// ── approvals and sources ───────────────────────────────────────────────────
+
+/** Whether the person has a role on the project: one who was only shared a document sees none of its approvals. */
+export async function hasRole(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  const project = await findLiveDocumentProject(tx, projectId)
+  return project !== null && (await effectiveRole(tx, { userId }, project)) !== null
+}
+
+async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Promise<T>, scope: FileScope, userId: string, one: boolean, dates: Intl.DateTimeFormat, t: Translate): Promise<DocFileAppendix['groups']> {
+  const columns = [t('specs.docFiles.file.approvals.phase'), t('specs.docFiles.file.approvals.person'), t('specs.docFiles.file.approvals.date'), t('specs.docFiles.file.approvals.revision'), t('specs.docFiles.file.approvals.note')]
+  const empty = t('specs.docFiles.file.approvals.none')
+  const groups: DocFileAppendix['groups'] = []
+  if (await inOrg((tx) => hasRole(tx, userId, scope.project.id))) {
+    for (const part of scope.parts) {
+      if (!part.spec?.gated) continue
+      const specId = part.spec.id
+      const kinds = new Set<string>(part.documents.map((d) => d.kind))
+      const { phases } = await inOrg((tx) => readApprovals(tx, { userId, source: 'person' }, specId))
+      const rows = phases
+        .filter((p) => kinds.has(p.phase))
+        .flatMap((p) =>
+          [...p.approvals]
+            .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+            .map((a) => [
+              a.step?.name ? `${phaseWord(p.phase, t)}: ${a.step.name}` : phaseWord(p.phase, t),
+              a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? t('specs.comments.someone')),
+              dates.format(new Date(a.createdAt)),
+              a.outdated ? t('specs.docFiles.file.approvals.outdated', { revision: a.revision }) : String(a.revision),
+              a.note ?? '',
+            ]),
+        )
+      if (rows.length > 0 || one) groups.push({ title: one ? null : part.spec.title, columns, rows, empty })
+    }
+  }
+  return groups.length > 0 ? groups : [{ title: null, columns, rows: [], empty }]
+}
+
+const sourceColumns = (t: Translate): string[] => [t('specs.docFiles.file.sources.requirement'), t('specs.docFiles.file.sources.kind'), t('specs.docFiles.file.sources.source'), t('specs.docFiles.file.sources.words')]
+
+async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, t: Translate): Promise<string[][]> {
+  const all: RequirementSource[] = []
+  let cursor: string | undefined
+  do {
+    const page = await listSources(tx, { userId }, document, { cursor })
+    all.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? ''])
+}

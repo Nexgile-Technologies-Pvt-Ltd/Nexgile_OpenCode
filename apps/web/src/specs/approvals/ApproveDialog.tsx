@@ -6,7 +6,8 @@
  * save of the text moves the revision without a project event). When the document changed since (409
  * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
  * has looked again. Finish completes a phase whose open approvals already
- * reach a lowered `required`. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
+ * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
+ * which never keeps anyone from approving. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
@@ -23,6 +24,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
+import { ApproveNotice } from '../standards/ApproveNotice'
 import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, stepsToApprove, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
@@ -166,6 +168,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}
+      {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>
         <textarea

@@ -116,6 +116,20 @@ export const SpecsSecurityFindingPayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   findingId: Id,
 })
+/** DSI-2: which exception from which numbered rule, and its last day; never the rule's words, the reason or a design's title. */
+export const SpecsStandardExceptionPayload = z.strictObject({
+  exceptionId: Id,
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  ruleNumber: z.string().regex(/^[0-9]{1,4}([.][0-9]{1,3}){0,3}$/),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+})
+/** SGN-3: a file made from a page's documents (ids and the project's key; never a title). */
+export const SpecsDocumentFilePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  fileId: Id,
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -499,6 +513,46 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsSecurityFindingPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
+  },
+  // DSI-2: exceptions from the company's standards. `exception_requested`: somebody asked to break a rule the recipient
+  // owns (the organisation's Owners and Admins, for a rule without an owner), who decide whether they have a role on the
+  // project or not, so nothing but membership is asked; `exception_decided`: to who asked; `exception_ending`: one ends
+  // soon, to who asked for it and the project's Owners. The last two while they may see the project.
+  'specs.standards.exception_requested': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload,
+    defaults: { inApp: true, email: true },
+  },
+  'specs.standards.exception_decided': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.standards.exception_ending': {
+    category: 'specs',
+    owner: 'DSI-2',
+    payload: SpecsStandardExceptionPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-3: the file of a page's documents that the recipient asked for is made, or could not be. To them alone, while
+  // they may still read the project's documents; no email by default, since they started it themselves.
+  'specs.document_file.ready': {
+    category: 'specs',
+    owner: 'SGN-3',
+    payload: SpecsDocumentFilePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.document_file.failed': {
+    category: 'specs',
+    owner: 'SGN-3',
+    payload: SpecsDocumentFilePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

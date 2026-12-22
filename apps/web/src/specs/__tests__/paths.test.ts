@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -72,10 +72,15 @@ describe('matchSpecsRoute', () => {
     // TST-5.2: the bugs (the filters are the query string) and one bug by its number
     ['NEX/tests/bugs', { page: 'testBugs', key: 'NEX' }],
     ['NEX/tests/bugs/7', { page: 'testBug', key: 'NEX', number: 7 }],
+    // SGN-3: a Word file the person asked for
+    ['NEX/files/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'documentFile', key: 'NEX', fileId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     // IMP-10: the findings the person may see, and one by its id
     ['NEX/security', { page: 'securityFindings', key: 'NEX' }],
     ['NEX/security/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'securityFinding', key: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     ['NEX/settings/security-contacts', { page: 'settings', key: 'NEX', tab: 'security-contacts' }],
+    // DSI-2: the company's standards, a page of the organisation (no project has such a key), and a project's own tab
+    ['standards', { page: 'standards' }],
+    ['NEX/settings/standards', { page: 'settings', key: 'NEX', tab: 'standards' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -84,7 +89,8 @@ describe('matchSpecsRoute', () => {
     'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
-    'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
+      'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
+    'standards/x', 'standards/', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
@@ -126,6 +132,8 @@ describe('paths', () => {
     expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')
     expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
+    expect(standardsPath('acme-dev')).toBe('/o/acme-dev/specs/standards')
+    expect(orgKnowledgePath('acme-dev')).toBe('/o/acme-dev/settings/knowledge')
     expect(skillsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/skills')
     expect(skillPath('acme-dev', 'NEX', 'write-api-errors')).toBe('/o/acme-dev/specs/NEX/skills/write-api-errors')
     expect(featuresPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/features')

@@ -306,6 +306,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
   'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
   'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
+  'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
+  'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
+  'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
+  'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
+  'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -423,6 +428,19 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
   }
 }
 
+/** SGN-3: the page of a file made from a page's documents (never their titles). */
+function documentFileEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.document_file.ready'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.document_file.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.document_file.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.document_file.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/files/${enc(data.fileId)}` },
+    reason: reason(ctx),
+  }
+}
+
 /** TST-5: the bug's page (`/specs/<KEY>/tests/bugs/<n>`; `BUG-3` is 3). */
 export function testBugPath(ctx: RenderContext, data: { projectKey: string; bugKey: string }): string {
   const number = /^BUG-([1-9][0-9]{0,8})$/.exec(data.bugKey)?.[1]
@@ -442,6 +460,21 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
   }
 }
 
+
+/** DSI-2: the rule's number, the project's key and the last day; the reason and the rule's words are on the page. */
+function standardExceptionEmail(kind: 'exception_requested' | 'exception_approved' | 'exception_rejected' | 'exception_ending', data: NotificationPayload<'specs.standards.exception_requested'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, ruleNumber: data.ruleNumber, until: data.until }
+  const subject: Msg = { key: `${P}.specs.standards.${kind}.subject`, params }
+  // the rule's owner decides on the organisation's page: they may have no role on the project
+  const page = kind === 'exception_requested' ? `${orgPath(ctx)}/specs/standards` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/standards`
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.standards.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.standards.action` }, href: page },
+    reason: reason(ctx),
+  }
+}
 
 /** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
 function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {

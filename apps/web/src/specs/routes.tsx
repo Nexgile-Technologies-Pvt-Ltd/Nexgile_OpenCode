@@ -27,6 +27,7 @@ import ThemesPage from './feedback/ThemesPage'
 import KnowledgePage from './knowledge/KnowledgePage'
 import LibrarySkillPage from './skills-library/LibrarySkillPage'
 import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
+import StandardsPage from './standards/StandardsPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -48,6 +49,8 @@ import TestBugPage from './tests/TestBugPage'
 import TestBugsPage from './tests/TestBugsPage'
 import TestRunPage from './tests/TestRunPage'
 import TestRunsPage from './tests/TestRunsPage'
+import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
+import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -63,7 +66,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
@@ -72,6 +75,7 @@ export function SpecsArea({ params }: ShellPageProps) {
           <SpecsPage route={route} />
         </div>
         <AgentDrawerHost />
+        <DocumentFileDialogHost place={params['*'] ?? ''} />
       </div>
     </ScrollDialogBodyContext.Provider>
   )
@@ -91,6 +95,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ConnectAgentPage />
     case 'skillsLibrary':
       return <SkillsLibraryPage />
+    case 'standards':
+      return <StandardsPage />
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
@@ -151,6 +157,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
     case 'testBug':
       return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'documentFile':
+      return <DocumentFilePage key={`${route.key}/files/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
     case 'securityFindings':
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':

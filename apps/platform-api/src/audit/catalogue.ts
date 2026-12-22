@@ -44,6 +44,8 @@ import {
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   COMBINED_DOWNLOAD_MODULES,
+  DOCUMENT_FILE_FORMATS,
+  DOCUMENT_FILE_PARTS,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
   FEEDBACK_SOURCES,
@@ -1696,6 +1698,26 @@ export const AUDIT_ACTIONS = {
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
+  // SGN-3: Word files of documents. Never a title, a text or a file's name.
+  'specs.document_file.made': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes }),
+    description: "A file was made from a document, a spec or a page's documents for the person who asked for it (the target): its format, what it holds besides the accepted text, and how many documents and bytes.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'docx', include: ['approvals', 'comments'], documents: 3, bytes: 84_213 },
+  },
+  'specs.word_template.changed': {
+    targetType: 'organization',
+    details: z.strictObject({ bytes: Bytes, styles: Count, missing_styles: Count, header: z.boolean(), footer: z.boolean() }),
+    description: "An owner or admin uploaded the organisation's Word template: the size of the upload, how many styles it has and lacks, and whether it has a header and a footer.",
+    sample: { bytes: 48_213, styles: 164, missing_styles: 2, header: true, footer: true },
+  },
+  'specs.word_template.removed': {
+    targetType: 'organization',
+    details: z.strictObject({}),
+    description: "The organisation's Word template was taken away: Word files have the built-in look again.",
+    sample: {},
+  },
+
   // SGN-1: templates of approval policies. Never a name of one, or of a step or a person.
   'specs.approval_default.changed': {
     targetType: 'spec_project',
@@ -1987,6 +2009,60 @@ export const AUDIT_ACTIONS = {
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
   },
   // IMP-10: security findings named people see: who reported, saw and changed which one, by its id; never its words.
+  'specs.standards.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ enabled: z.boolean(), dailyCostUsd: z.number(), kinds: z.number().int() }),
+    description: "An Owner or Admin changed how the organisation checks its designs against its standards: on or off, what a day's checks may cost, and how many kinds of project it names.",
+    sample: { enabled: true, dailyCostUsd: 5, kinds: 2 },
+  },
+  'specs.standards.file_added': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid, ownerId: Uuid }),
+    description: 'An Owner or Admin made a knowledge file of the organisation one of its standards (its numbered rules are what designs are checked against), and said who owns its rules.',
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11', ownerId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.standards.file_removed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid }),
+    description: 'An Owner or Admin took a file off the standards: its rules, their results and their exceptions are gone; the file itself stays.',
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11' },
+  },
+  'specs.standards.owner_changed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid, ownerId: Uuid }),
+    description: "An Owner or Admin gave a standards file's rules another owner, who decides about their exceptions.",
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', fileId: '01a2273d-97a2-7000-9e62-918f72541d11', ownerId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.standards.rule_changed': {
+    targetType: 'design_standard',
+    details: z.strictObject({ standardId: Uuid, ruleId: Uuid, level: z.enum(['must', 'should']).optional(), kinds: z.number().int().optional(), ownerId: Uuid.nullable().optional() }),
+    description: "An Owner or Admin changed one rule: must or should, how many kinds of project it is for (0: every project), or its owner (null: the file's). A rule's words change with its file only.",
+    sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', level: 'should' },
+  },
+  'specs.standards.project_kinds_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, kinds: z.number().int() }),
+    description: "An Admin or Owner of a project changed which of the organisation's kinds of project it is (how many now), and so which standards its designs are checked against.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', kinds: 1 },
+  },
+  'specs.standards.exception_requested': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, documentId: Uuid.optional(), until: z.string().max(10) }),
+    description: 'Someone asked for an exception from a rule of the standards, for one design (documentId) or the whole project, until a day.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', until: '2027-03-31' },
+  },
+  'specs.standards.exception_decided': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, decision: z.enum(['approved', 'rejected']), until: z.string().max(10) }),
+    description: "The rule's owner approved or rejected an exception (for a rule without an owner in the organisation, an Owner or Admin of it).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', decision: 'approved', until: '2027-03-31' },
+  },
+  'specs.standards.exception_ended': {
+    targetType: 'design_standard_exception',
+    details: z.strictObject({ projectId: Uuid, exceptionId: Uuid, ruleId: Uuid, was: z.enum(['requested', 'approved']) }),
+    description: 'Someone took a request for an exception back, or ended an approved one before its last day. (One whose last day passes ends by itself, without a row.)',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', exceptionId: '01a2273d-97a2-7000-9e62-918f72541d13', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', was: 'approved' },
+  },
   'specs.security_contacts.changed': {
     targetType: 'spec_project',
     details: z.strictObject({ projectId: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100) }),

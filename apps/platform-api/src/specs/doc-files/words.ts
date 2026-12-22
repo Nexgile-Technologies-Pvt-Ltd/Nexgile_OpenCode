@@ -1,0 +1,80 @@
+/** The strings a made file adds to the documents (SGN-3), from en.json like the emails' (its one language today). */
+import type { SpecApprovals, RequirementSourceKind } from '@nexgile/platform-client'
+import { emailTranslator } from '../../notifications/email/templates/layout.ts'
+import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '../../text-search/language.ts'
+import type { DocFileWords } from '../../doc-files/content.ts'
+
+export type Translate = (key: string, values?: Record<string, unknown>) => string
+
+export const translator = (): Translate => emailTranslator() as Translate
+
+export function fileWords(t: Translate): DocFileWords {
+  return {
+    contents: t('specs.docFiles.file.contents'),
+    prototype: t('specs.docFiles.file.prototype'),
+    video: t('specs.docFiles.file.video'),
+    diagram: t('specs.docFiles.file.diagram'),
+    pictureMissing: t('specs.docFiles.file.pictureMissing', { name: '{{name}}' }),
+    picture: t('specs.docFiles.file.picture'),
+    taskOptional: t('specs.docFiles.file.taskOptional'),
+    taskDoing: t('specs.docFiles.file.taskDoing'),
+    taskQueued: t('specs.docFiles.file.taskQueued'),
+    component: t('specs.designDocs.blocks.kind.component'),
+    model: t('specs.designDocs.blocks.kind.model'),
+    integrationName: t('specs.designDocs.blocks.kind.integration'),
+    responsibility: t('specs.designDocs.blocks.responsibility'),
+    interfaces: t('specs.designDocs.blocks.interfaces'),
+    dependsOn: t('specs.designDocs.blocks.dependsOn'),
+    owner: t('specs.designDocs.blocks.owner'),
+    integration: {
+      purpose: t('specs.designDocs.integration.purpose'),
+      owner: t('specs.designDocs.integration.owner'),
+      contact: t('specs.designDocs.integration.contact'),
+      contract: t('specs.designDocs.integration.contract'),
+      signIn: t('specs.designDocs.integration.signIn'),
+      testSystem: t('specs.designDocs.integration.testSystem'),
+      testData: t('specs.designDocs.integration.testData'),
+      limits: t('specs.designDocs.integration.limits'),
+      personalData: t('specs.designDocs.integration.personalData'),
+      whenSlow: t('specs.designDocs.integration.whenSlow'),
+      whenWrong: t('specs.designDocs.integration.whenWrong'),
+      whenDown: t('specs.designDocs.integration.whenDown'),
+      costs: t('specs.designDocs.integration.costs'),
+      contractEnd: t('specs.designDocs.integration.contractEnd'),
+      found: t('specs.designDocs.integration.found'),
+    },
+    page: t('specs.docFiles.file.page', { page: '{{page}}', pages: '{{pages}}' }),
+  }
+}
+
+type Phase = SpecApprovals['history']['approvals'][number]['phase']
+
+export const phaseWord = (phase: Phase, t: Translate): string =>
+  ({
+    requirements: t('specs.docFiles.file.phase.requirements'),
+    bugfix: t('specs.docFiles.file.phase.bugfix'),
+    design: t('specs.docFiles.file.phase.design'),
+    tasks: t('specs.docFiles.file.phase.tasks'),
+  })[phase]
+
+export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): string =>
+  ({
+    knowledge: t('specs.docFiles.file.sourceKind.knowledge'),
+    web: t('specs.docFiles.file.sourceKind.web'),
+    attachment: t('specs.docFiles.file.sourceKind.attachment'),
+    work_item: t('specs.docFiles.file.sourceKind.workItem'),
+    comment: t('specs.docFiles.file.sourceKind.comment'),
+    statement: t('specs.docFiles.file.sourceKind.statement'),
+  })[kind]
+
+/** Word spells and hyphenates by region, so a language needs one. */
+const TAGS: Record<TextLanguage, string> = { en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', nl: 'nl-NL', pt: 'pt-PT', ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR', th: 'th-TH' }
+
+/** The language a text is in, as a tag (BCP 47); English where the text does not say. */
+export function languageTag(text: string): string {
+  const found = detectLanguage(text)
+  if (found) return TAGS[found]
+  const start = text.slice(0, DETECT_MAX_CHARS)
+  const share = (letters: RegExp) => (start.match(letters)?.length ?? 0) / Math.max(1, start.match(/\p{L}/gu)?.length ?? 0)
+  return share(/\p{Script=Arabic}/gu) > 0.33 ? 'ar-SA' : share(/\p{Script=Hebrew}/gu) > 0.33 ? 'he-IL' : 'en-US'
+}

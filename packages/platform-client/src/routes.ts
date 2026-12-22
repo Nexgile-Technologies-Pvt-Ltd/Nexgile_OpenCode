@@ -56,6 +56,7 @@ import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
+import { SPECS_DOCUMENT_FILE_ROUTES } from './schemas/specs-document-files.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
@@ -67,6 +68,7 @@ import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
+import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
@@ -132,6 +134,7 @@ export const ROUTES = {
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,
+  ...SPECS_DOCUMENT_FILE_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,
   ...HANDOFF_ROUTES,
   ...SPECS_VERSIONS_ROUTES,
@@ -146,6 +149,7 @@ export const ROUTES = {
   ...SPECS_MIGRATION_ROUTES,
   ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,
+  ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,

@@ -1,0 +1,924 @@
+/**
+ * A Microsoft for tests and the local stack (SRC-2.2, #895): the token endpoint of Entra ID, and the parts of Microsoft
+ * Graph v1.0 that the document connections use. Everything in it is made up. `serveSources([graph])` serves it
+ * (`source-server.ts`); the shapes of its answers are compared with Microsoft's documented ones in
+ * `test/fake-documents-shapes.test.ts` (`documented.ts` has the page of each).
+ *
+ * - **Sign-in:** `POST https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token` with a client secret or a client
+ *   assertion (`client_credentials`). A token carries the app's permissions in `roles`, as Microsoft's do.
+ * - **Rights:** `Sites.Selected` alone opens nothing: `site.grant(clientId, 'read')` gives the role on one site, and
+ *   the sites cannot be listed with it (`/sites?search=` is empty). `Sites.Read.All` and the like open every site.
+ * - **Files:** sites, libraries, folders and files by id and by path, pages of 200, versions (major, or major and
+ *   minor), the file's bytes behind a short-lived address of the site's host that needs no sign-in.
+ * - **Changes:** `delta` of a library or a folder, with a marker for the next page and one for the next time. An item
+ *   that changed while the list is read comes again. `library.expireMarkers()` makes the markers given so far answer
+ *   410 with a new start address.
+ * - **Permissions** of an item, inherited or its own: people, Entra groups, groups of the site, links, and "Everyone
+ *   except external users". Only an app with full control of the site gets all of them; another one gets none.
+ * - **Groups:** members, also of groups in groups, for an app that may read them.
+ * - **Writing:** an upload session, a new file and a changed name, for an app that may write; 403 for one that may not.
+ *
+ * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
+ */
+import { createHash, createHmac, createPublicKey, verify, X509Certificate } from 'node:crypto'
+import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
+
+const LOGIN_HOST = 'login.microsoftonline.com'
+const GRAPH_HOST = 'graph.microsoft.com'
+const GRAPH = `https://${GRAPH_HOST}/v1.0`
+const PAGE = 200
+/** "The URLs are valid for a limited time and may expire within minutes." */
+const DOWNLOAD_LIFETIME_MS = 5 * 60_000
+
+export type SiteRole = 'read' | 'write' | 'owner' | 'fullcontrol'
+const ROLE_ORDER: readonly SiteRole[] = ['read', 'write', 'owner', 'fullcontrol']
+
+/** Bytes, text, or a file made when it is read; `size` may say more than the bytes hold (a preview of large files). */
+export type FileContent = string | Uint8Array | { size?: number; bytes: () => Uint8Array }
+
+export interface FakePerson {
+  id: string
+  name: string
+  email: string
+  /** A guest's sign-in name differs from their address. */
+  signInName: string
+  guest: boolean
+}
+export interface FakeGroup {
+  id: string
+  name: string
+  /** People and groups. */
+  members: Array<FakePerson | FakeGroup>
+  /** A rule fills it (`groupTypes: ['DynamicMembership']`). */
+  dynamic: boolean
+}
+const isGroup = (x: FakePerson | FakeGroup): x is FakeGroup => 'members' in x
+
+export type ItemGrant =
+  | { person: FakePerson; role?: 'read' | 'write' | 'owner' }
+  | { group: FakeGroup; role?: 'read' | 'write' | 'owner' }
+  | { siteGroup: string; role?: 'read' | 'write' | 'owner' }
+  | { everyoneExceptExternal: true; role?: 'read' | 'write' | 'owner' }
+  | { link: 'anonymous' | 'organization' | 'users'; people?: Array<FakePerson | FakeGroup>; type?: 'view' | 'edit' }
+  /** A kind of permission this product does not know yet. */
+  | { unknown: Record<string, unknown>; role?: string }
+
+interface Version {
+  id: string
+  content: FileContent
+  size: number
+  at: number
+  by: FakePerson
+}
+interface Item {
+  id: string
+  name: string
+  parent: Item | null
+  /** By lower-case name; null for a file. */
+  children: Map<string, Item> | null
+  mimeType: string
+  createdAt: number
+  modifiedAt: number
+  createdBy: FakePerson
+  modifiedBy: FakePerson
+  /** Newest last. */
+  versions: Version[]
+  checkedOutBy: FakePerson | null
+  grants: ItemGrant[] | null
+  edits: number
+  /** The place of its last change in the library's list of changes. */
+  seq: number
+  /** The same for a change of who may read it. */
+  sharedSeq: number
+  deleted: boolean
+}
+
+export interface AddFile {
+  by?: FakePerson
+  mimeType?: string
+  /** A library with drafts: publish it at once (true) or leave it a draft that was never published. */
+  published?: boolean
+}
+
+export interface FillLibrary {
+  files: number
+  /** Folders in a folder and how deep they go: `{ perFolder: 40, levels: 3 }` by default. */
+  perFolder?: number
+  levels?: number
+  /** Endings, taken in turn (`md`, `txt`, `csv`). */
+  types?: readonly string[]
+  /** Files among them with another ending or size: `[{ files: 90, type: 'heic' }, { files: 30, size: 60_000_000 }]`. */
+  among?: ReadonlyArray<{ files: number; type?: string; size?: number }>
+  /** The size each file says it has; its text's own length by default. */
+  size?: number
+  text?: (index: number) => string
+}
+
+export interface FakeLibrary {
+  readonly id: string
+  readonly name: string
+  readonly site: FakeSite
+  /** The ids of its files, folders not counted. */
+  fileIds(): string[]
+  addFolder(path: string): string
+  /** Adds a file with its folders; answers its id. */
+  addFile(path: string, content: FileContent, options?: AddFile): string
+  /** Thousands of files in one call; answers their ids. */
+  fill(options: FillLibrary): string[]
+  /** A new version. */
+  change(path: string, content: FileContent, by?: FakePerson): void
+  /** Makes the newest draft a published version (`1.0`, `2.0`, …), in a library with drafts. */
+  publish(path: string): void
+  checkOut(path: string, by: FakePerson): void
+  rename(path: string, name: string): void
+  /** Moves it under another folder, which is made when it is missing. */
+  move(path: string, folder: string): void
+  remove(path: string): void
+  idOf(path: string): string
+  /** Gives the item its own permissions; `null` takes them away, so that it inherits again. `''` is the library. */
+  permissions(path: string, grants: ItemGrant[] | null): void
+  /** Every marker given so far answers 410. */
+  expireMarkers(code?: 'resyncChangesApplyDifferences' | 'resyncChangesUploadDifferences'): void
+}
+
+export interface FakeSite {
+  readonly id: string
+  readonly path: string
+  readonly name: string
+  readonly address: string
+  /** The role of an app with `Sites.Selected` on this site; null takes it away. */
+  grant(clientId: string, role: SiteRole | null): void
+  library(name: string, options?: { drafts?: boolean }): FakeLibrary
+  libraries(): FakeLibrary[]
+}
+
+export interface FakeGraphApp {
+  clientId: string
+  name?: string
+  secret?: string
+  /** Milliseconds; a secret past it is refused as expired. */
+  secretExpiresAt?: number
+  /** The certificate (PEM) whose private key signs the client assertions. */
+  certificate?: string
+  /** Application permissions with admin consent, such as `Sites.Selected`. */
+  permissions: string[]
+}
+
+export interface FakeGraph extends SourceFake {
+  readonly tenantId: string
+  readonly tenantName: string
+  /** The host of its sites. */
+  readonly host: string
+  app(app: FakeGraphApp): void
+  /** Forgets an app: its tokens and its secret stop working. */
+  removeApp(clientId: string): void
+  site(path: string, name: string): FakeSite
+  removeSite(path: string): void
+  person(name: string, email: string, options?: { guest?: boolean }): FakePerson
+  group(name: string, members: Array<FakePerson | FakeGroup>, options?: { dynamic?: boolean }): FakeGroup
+  /** Tokens given so far stop working. */
+  revokeTokens(): void
+}
+
+const hex = (text: string, length: number) => createHash('sha256').update(text).digest('hex').slice(0, length)
+/** A GUID that is the same for the same text. */
+export function guidOf(text: string): string {
+  const h = hex(text, 32)
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`
+}
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+const itemIdOf = (library: string, n: number) => `01${[...createHash('sha256').update(`${library}:${n}`).digest()].map((b) => BASE32[b & 31]).join('')}`
+const b64 = (value: unknown) => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url')
+const iso = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+const MIME: Record<string, string> = {
+  md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', html: 'text/html', json: 'application/json', pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  png: 'image/png', jpg: 'image/jpeg', heic: 'image/heic',
+}
+export const mimeTypeOf = (name: string) => MIME[name.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'application/octet-stream'
+
+export const bytesOf = (content: FileContent): Uint8Array => (typeof content === 'string' ? new TextEncoder().encode(content) : content instanceof Uint8Array ? content : content.bytes())
+const sizeOf = (content: FileContent): number => (typeof content === 'object' && !(content instanceof Uint8Array) && content.size !== undefined ? content.size : bytesOf(content).byteLength)
+
+/** `https://learn.microsoft.com/en-us/graph/errors`: `code`, `message`, `innerError` with the request's id and date. */
+function graphError(status: number, code: string, message: string, at: number, headers: Record<string, string> = {}): SourceAnswer {
+  return { status, headers, body: { error: { code, message, innerError: { date: iso(at).slice(0, 19), 'request-id': guidOf(`request:${at}:${code}`), 'client-request-id': guidOf(`request:${at}:${code}`) } } } }
+}
+
+export function createFakeGraph(options: { tenantName?: string; host?: string; now?: () => number } = {}): FakeGraph {
+  const now = options.now ?? Date.now
+  const tenantName = options.tenantName ?? 'fabrikam.onmicrosoft.test'
+  const tenantId = guidOf(`tenant:${tenantName}`)
+  const host = options.host ?? 'fabrikam.sharepoint.com'
+  const signingKey = hex(`key:${tenantName}`, 32)
+
+  const apps = new Map<string, FakeGraphApp>()
+  const sites = new Map<string, SiteState>()
+  const drives = new Map<string, LibraryState>()
+  const people = new Map<string, FakePerson>()
+  const groups = new Map<string, FakeGroup>()
+  let tokensFrom = 0
+  let tokenCount = 0
+
+  const system: FakePerson = { id: guidOf('person:system'), name: 'System Account', email: `system@${tenantName}`, signInName: `system@${tenantName}`, guest: false }
+
+  // ── libraries ────────────────────────────────────────────────────────────
+
+  interface LibraryState extends FakeLibrary {
+    drafts: boolean
+    root: Item
+    items: Map<string, Item>
+    /** Every change in order: `[seq, item id]`. Only an item's last entry counts. */
+    feed: Array<{ seq: number; item: Item; shared: boolean }>
+    seq: number
+    /** Markers given before this count are too old. */
+    markerFrom: number
+    markerCount: number
+    expiredCode: string
+    description: string
+  }
+  interface SiteState extends FakeSite {
+    grants: Map<string, SiteRole>
+    libs: LibraryState[]
+    createdAt: number
+  }
+
+  function pathOf(item: Item): string {
+    const parts: string[] = []
+    for (let i: Item | null = item; i?.parent; i = i.parent) parts.unshift(i.name)
+    return parts.join('/')
+  }
+
+  function makeLibrary(site: SiteState, name: string, drafts: boolean): LibraryState {
+    const id = `b!${b64(hex(`drive:${site.id}:${name}`, 48)).slice(0, 64)}`
+    let made = 0
+    const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
+      id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
+      versions: [], checkedOutBy: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false,
+    })
+    const root = newItem(null, 'root', true, system)
+    root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
+    const changed = (item: Item) => {
+      item.seq = ++lib.seq
+      lib.feed.push({ seq: item.seq, item, shared: false })
+    }
+    const find = (path: string): Item => {
+      let at: Item | undefined = root
+      for (const part of path.split('/').filter(Boolean)) at = at?.children?.get(part.toLowerCase())
+      if (!at) throw new Error(`the fake library ${name} has no ${path}`)
+      return at
+    }
+    const folderAt = (path: string): Item => {
+      let at = root
+      for (const part of path.split('/').filter(Boolean)) {
+        let next = at.children!.get(part.toLowerCase())
+        if (!next) {
+          next = newItem(at, part, true, system)
+          at.children!.set(part.toLowerCase(), next)
+          lib.items.set(next.id, next)
+          changed(next)
+        }
+        if (!next.children) throw new Error(`${part} is a file in the fake library ${name}`)
+        at = next
+      }
+      return at
+    }
+    const nextVersion = (item: Item, published: boolean): string => {
+      const last = item.versions.at(-1)?.id ?? '0.0'
+      const [major, minor] = last.split('.').map(Number) as [number, number]
+      return published ? `${major + 1}.0` : `${major}.${minor + 1}`
+    }
+    const split = (path: string): [string, string] => {
+      const at = path.lastIndexOf('/')
+      return at < 0 ? ['', path] : [path.slice(0, at), path.slice(at + 1)]
+    }
+
+    const lib: LibraryState = {
+      id, name, site, drafts, root, items: new Map([[root.id, root]]), feed: [], seq: 0, markerFrom: 0, markerCount: 0, expiredCode: 'resyncChangesApplyDifferences', description: '',
+      fileIds: () => [...lib.items.values()].filter((i) => !i.children && !i.deleted).map((i) => i.id),
+      addFolder: (path) => folderAt(path).id,
+      addFile(path, content, o = {}) {
+        const [folder, file] = split(path)
+        const parent = folderAt(folder)
+        if (parent.children!.has(file.toLowerCase())) throw new Error(`the fake library ${name} has ${path} already`)
+        const by = o.by ?? system
+        const item = newItem(parent, file, false, by, o.mimeType ?? mimeTypeOf(file))
+        item.versions.push({ id: nextVersion(item, !drafts || o.published !== false), content, size: sizeOf(content), at: now(), by })
+        parent.children!.set(file.toLowerCase(), item)
+        lib.items.set(item.id, item)
+        changed(item)
+        return item.id
+      },
+      fill(o) {
+        const perFolder = o.perFolder ?? 40
+        const levels = o.levels ?? 3
+        const types = o.types ?? ['md', 'txt', 'csv']
+        const special = (o.among ?? []).flatMap((a) => Array.from({ length: a.files }, () => a))
+        const text = o.text ?? ((i: number) => `# Rule ${i + 1}\n\nMade-up rule number ${i + 1} of ${name}: orders of group ${i % 17} leave within ${(i % 9) + 1} days.\n`)
+        // the other files are spread over the library, not all at its end
+        const every = special.length > 0 ? Math.max(1, Math.floor(o.files / special.length)) : 0
+        const ids: string[] = []
+        for (let i = 0; i < o.files; i++) {
+          const other = every > 0 && i % every === 0 ? special[i / every] : undefined
+          const type = other?.type ?? types[i % types.length]!
+          const folderNumber = Math.floor(i / perFolder)
+          const parts = Array.from({ length: Math.min(levels, 1 + (folderNumber % levels)) }, (_, l) => `Folder ${Math.floor(folderNumber / 10 ** (levels - 1 - l)) + 1}`)
+          const size = other?.size ?? o.size
+          const content: FileContent = { ...(size === undefined ? {} : { size }), bytes: () => new TextEncoder().encode(text(i)) }
+          ids.push(lib.addFile(`${parts.join('/')}/Rule ${String(i + 1).padStart(5, '0')}.${type}`, content))
+        }
+        return ids
+      },
+      change(path, content, by = system) {
+        const item = find(path)
+        item.versions.push({ id: nextVersion(item, !drafts), content, size: sizeOf(content), at: now(), by })
+        item.modifiedAt = now()
+        item.modifiedBy = by
+        item.edits++
+        changed(item)
+      },
+      publish(path) {
+        const item = find(path)
+        const last = item.versions.at(-1)!
+        item.versions.push({ ...last, id: nextVersion(item, true), at: now() })
+        item.edits++
+        item.checkedOutBy = null
+        changed(item)
+      },
+      checkOut(path, by) {
+        const item = find(path)
+        item.checkedOutBy = by
+        changed(item)
+      },
+      rename(path, newName) {
+        const item = find(path)
+        item.parent!.children!.delete(item.name.toLowerCase())
+        item.name = newName
+        item.parent!.children!.set(newName.toLowerCase(), item)
+        item.edits++
+        changed(item)
+      },
+      move(path, folder) {
+        const item = find(path)
+        const target = folderAt(folder)
+        item.parent!.children!.delete(item.name.toLowerCase())
+        item.parent = target
+        target.children!.set(item.name.toLowerCase(), item)
+        item.edits++
+        changed(item)
+      },
+      remove(path) {
+        const gone = (item: Item) => {
+          for (const child of item.children?.values() ?? []) gone(child)
+          item.deleted = true
+          changed(item)
+        }
+        const item = find(path)
+        item.parent!.children!.delete(item.name.toLowerCase())
+        gone(item)
+      },
+      idOf: (path) => find(path).id,
+      permissions(path, grants) {
+        const item = find(path)
+        item.grants = grants
+        item.sharedSeq = ++lib.seq
+        lib.feed.push({ seq: item.sharedSeq, item, shared: true })
+      },
+      expireMarkers(code = 'resyncChangesApplyDifferences') {
+        lib.markerFrom = lib.markerCount
+        lib.expiredCode = code
+      },
+    }
+    changed(root)
+    drives.set(id, lib)
+    return lib
+  }
+
+  function makeSite(path: string, name: string): FakeSite {
+    const clean = `/${path.replace(/^\/+|\/+$/g, '')}`
+    const known = sites.get(clean.toLowerCase())
+    if (known) return known
+    const site: SiteState = {
+      id: `${host},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`,
+      path: clean, name, address: `https://${host}${clean === '/' ? '' : clean}`, grants: new Map(), libs: [], createdAt: now(),
+      grant(clientId, role) {
+        if (role) site.grants.set(clientId, role)
+        else site.grants.delete(clientId)
+      },
+      library(libraryName, o = {}) {
+        const existing = site.libs.find((l) => l.name === libraryName)
+        if (existing) return existing
+        const lib = makeLibrary(site, libraryName, o.drafts ?? false)
+        site.libs.push(lib)
+        return lib
+      },
+      libraries: () => [...site.libs],
+    }
+    sites.set(clean.toLowerCase(), site)
+    return site
+  }
+
+  // ── tokens ───────────────────────────────────────────────────────────────
+
+  const sign = (payload: string) => createHmac('sha256', signingKey).update(payload).digest('base64url')
+
+  /** Microsoft's error body of the token endpoint, `AADSTS…` in the description. */
+  function tokenError(status: number, error: string, number: number, text: string): SourceAnswer {
+    const at = now()
+    const trace = guidOf(`trace:${at}`)
+    return {
+      status,
+      body: { error, error_description: `AADSTS${number}: ${text} Trace ID: ${trace} Correlation ID: ${trace} Timestamp: ${iso(at).replace('T', ' ')}`, error_codes: [number], timestamp: iso(at).replace('T', ' '), trace_id: trace, correlation_id: trace },
+    }
+  }
+
+  /** A client assertion: `aud` the token endpoint, `iss` and `sub` the app, signed by the certificate's key. */
+  function assertionHolds(app: FakeGraphApp, assertion: string): boolean {
+    const [header, payload, signature] = assertion.split('.')
+    if (!app.certificate || !header || !payload || !signature) return false
+    try {
+      const certificate = new X509Certificate(app.certificate)
+      const head = JSON.parse(Buffer.from(header, 'base64url').toString()) as { alg?: string; x5t?: string; 'x5t#S256'?: string }
+      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { aud?: string; iss?: string; sub?: string; exp?: number; nbf?: number }
+      const der = certificate.raw
+      const known = head['x5t#S256'] === createHash('sha256').update(der).digest('base64url') || head.x5t === createHash('sha1').update(der).digest('base64url')
+      const pss = head.alg === 'PS256'
+      if (!known || (!pss && head.alg !== 'RS256')) return false
+      if (claims.iss !== app.clientId || claims.sub !== app.clientId || !claims.aud?.startsWith(`https://${LOGIN_HOST}/`) || !(claims.exp! * 1000 > now())) return false
+      const key = createPublicKey(certificate.publicKey.export({ type: 'spki', format: 'pem' }))
+      return verify('sha256', Buffer.from(`${header}.${payload}`), pss ? { key, padding: 6, saltLength: 32 } : key, Buffer.from(signature, 'base64url'))
+    } catch {
+      return false
+    }
+  }
+
+  function token(request: SourceRequest): SourceAnswer {
+    const tenant = decodeURIComponent(request.url.pathname.split('/')[1] ?? '').toLowerCase()
+    const form = new URLSearchParams(Buffer.from(request.body).toString())
+    if (request.method !== 'POST' || !/\/oauth2\/v2\.0\/token$/.test(request.url.pathname)) return { status: 404, body: '' }
+    if (tenant !== tenantId && tenant !== tenantName) return tokenError(400, 'invalid_request', 90002, `Tenant '${tenant}' not found. Check to make sure you have the correct tenant ID and are signing into the correct cloud.`)
+    if (form.get('grant_type') !== 'client_credentials') return tokenError(400, 'unsupported_grant_type', 70003, 'The app requested an unsupported grant type.')
+    const app = apps.get((form.get('client_id') ?? '').toLowerCase())
+    if (!app) return tokenError(400, 'unauthorized_client', 700016, `Application with identifier '${form.get('client_id')}' was not found in the directory '${tenantName}'.`)
+    if (form.get('scope') !== `https://${GRAPH_HOST}/.default`) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
+    if (form.has('client_assertion')) {
+      if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !assertionHolds(app, form.get('client_assertion')!)) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
+    } else {
+      if (!app.secret || form.get('client_secret') !== app.secret) return tokenError(401, 'invalid_client', 7000215, 'Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.')
+      if (app.secretExpiresAt !== undefined && app.secretExpiresAt <= now()) return tokenError(401, 'invalid_client', 7000222, 'The provided client secret keys for app are expired.')
+    }
+    const issued = Math.floor(now() / 1000)
+    const payload = `${b64({ typ: 'JWT', alg: 'RS256' })}.${b64({ aud: `https://${GRAPH_HOST}`, iss: `https://sts.windows.net/${tenantId}/`, iat: issued, nbf: issued, exp: issued + 3599, appid: app.clientId, app_displayname: app.name ?? 'Test app', idtyp: 'app', roles: app.permissions, tid: tenantId, uti: String(++tokenCount) })}`
+    return { status: 200, headers: { 'cache-control': 'no-store' }, body: { token_type: 'Bearer', expires_in: 3599, ext_expires_in: 3599, access_token: `${payload}.${sign(payload)}` } }
+  }
+
+  /** The app of a request, or the documented 401. */
+  function signedIn(request: SourceRequest): FakeGraphApp | SourceAnswer {
+    const bearer = /^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1]
+    const refused = (message: string) => graphError(401, 'InvalidAuthenticationToken', message, now(), { 'www-authenticate': 'Bearer' })
+    if (!bearer) return refused('Access token is empty.')
+    const at = bearer.lastIndexOf('.')
+    if (at < 0 || sign(bearer.slice(0, at)) !== bearer.slice(at + 1)) return refused('CompactToken validation failed.')
+    const claims = JSON.parse(Buffer.from(bearer.split('.')[1]!, 'base64url').toString()) as { appid: string; exp: number; uti: string }
+    const app = apps.get(claims.appid.toLowerCase())
+    if (!app || Number(claims.uti) <= tokensFrom) return refused('Access token validation failure.')
+    if (claims.exp * 1000 <= now()) return refused('Lifetime validation failed, the token is expired.')
+    return app
+  }
+
+  const isAnswer = (x: object): x is SourceAnswer => 'status' in x
+  const has = (app: FakeGraphApp, ...permissions: string[]) => permissions.some((p) => app.permissions.includes(p))
+
+  /** The app's role on a site: from its tenant-wide permissions, or from the site's own grant with `Sites.Selected`. */
+  function roleOn(app: FakeGraphApp, site: SiteState): SiteRole | null {
+    const roles: SiteRole[] = []
+    if (has(app, 'Sites.FullControl.All')) roles.push('fullcontrol')
+    if (has(app, 'Sites.ReadWrite.All', 'Files.ReadWrite.All', 'Sites.Manage.All')) roles.push('write')
+    if (has(app, 'Sites.Read.All', 'Files.Read.All')) roles.push('read')
+    const granted = has(app, 'Sites.Selected') ? site.grants.get(app.clientId) : undefined
+    if (granted) roles.push(granted)
+    return roles.sort((a, b) => ROLE_ORDER.indexOf(b) - ROLE_ORDER.indexOf(a))[0] ?? null
+  }
+  const mayWrite = (role: SiteRole | null) => role !== null && role !== 'read'
+
+  // ── answers ──────────────────────────────────────────────────────────────
+
+  const identity = (p: FakePerson) => ({ user: { email: p.email, id: p.id, displayName: p.name } })
+
+  function siteJson(site: SiteState) {
+    return { '@odata.context': `${GRAPH}/$metadata#sites/$entity`, id: site.id, createdDateTime: iso(site.createdAt), lastModifiedDateTime: iso(site.createdAt), name: site.path.split('/').at(-1), displayName: site.name, webUrl: site.address, isPersonalSite: false, siteCollection: { hostname: host }, root: {} }
+  }
+
+  function driveJson(lib: LibraryState) {
+    const used = [...lib.items.values()].reduce((sum, i) => sum + (i.deleted ? 0 : (i.versions.at(-1)?.size ?? 0)), 0)
+    return {
+      createdDateTime: iso(lib.root.createdAt), description: lib.description, id: lib.id, lastModifiedDateTime: iso(lib.root.modifiedAt), name: lib.name,
+      webUrl: `${lib.site.address}/${encodeURIComponent(lib.name)}`, driveType: 'documentLibrary', createdBy: { user: { displayName: system.name } }, lastModifiedBy: identity(system),
+      owner: { group: { displayName: `${lib.site.name} Owners`, id: guidOf(`owners:${lib.site.id}`), email: `owners@${tenantName}` } },
+      quota: { deleted: 0, remaining: 1_099_511_627_776 - used, state: 'normal', total: 1_099_511_627_776, used },
+    }
+  }
+
+  function downloadUrl(lib: LibraryState, item: Item, version: string): string {
+    const auth = `${lib.id}|${item.id}|${version}|${now() + DOWNLOAD_LIFETIME_MS}`
+    return `${lib.site.address}/_layouts/15/download.aspx?UniqueId=${guidOf(item.id)}&Translate=false&tempauth=${b64(auth)}.${sign(auth)}`
+  }
+
+  function itemJson(lib: LibraryState, item: Item, select: string[] | null, sharedChanged = false): Record<string, unknown> {
+    const last = item.versions.at(-1)
+    const full: Record<string, unknown> = {
+      ...(last && !item.deleted ? { '@microsoft.graph.downloadUrl': downloadUrl(lib, item, last.id) } : {}),
+      createdBy: identity(item.createdBy), createdDateTime: iso(item.createdAt), eTag: `"{${guidOf(item.id).toUpperCase()}},${item.edits}"`, id: item.id,
+      lastModifiedBy: identity(item.modifiedBy), lastModifiedDateTime: iso(item.modifiedAt), name: item.name,
+      parentReference: item.parent
+        ? { driveType: 'documentLibrary', driveId: lib.id, id: item.parent.id, name: item.parent.name, path: `/drives/${lib.id}/root:${pathOf(item.parent) ? `/${pathOf(item.parent)}` : ''}`, siteId: lib.site.id.split(',')[1] }
+        : { driveType: 'documentLibrary', driveId: lib.id },
+      webUrl: `${lib.site.address}/${encodeURIComponent(lib.name)}${pathOf(item) ? `/${pathOf(item).split('/').map(encodeURIComponent).join('/')}` : ''}`,
+      fileSystemInfo: { createdDateTime: iso(item.createdAt), lastModifiedDateTime: iso(item.modifiedAt) }, size: last?.size ?? 0,
+    }
+    if (item.children) full.folder = { childCount: item.children.size }
+    else {
+      full.cTag = `"c:{${guidOf(item.id).toUpperCase()}},${item.versions.length}"`
+      full.file = { mimeType: item.mimeType, hashes: { quickXorHash: createHash('sha256').update(`${item.id}:${last!.id}`).digest().subarray(0, 20).toString('base64') } }
+    }
+    if (!item.parent) full.root = {}
+    if (item.deleted) {
+      // "Properties omitted by delta query: Delete: ctag, name" (OneDrive for Business)
+      return { id: item.id, parentReference: full.parentReference, ...(item.children ? { folder: {} } : { file: {} }), size: 0, deleted: { state: 'deleted' } }
+    }
+    if (sharedChanged) full['@microsoft.graph.sharedChanged'] = 'True'
+    if (!select) return full
+    // "This property isn't returned by default". Not documented: the level of a draft; its version's number (`0.3`) says it
+    if (select.includes('publication') && last) full.publication = item.checkedOutBy ? { level: 'checkout', versionId: last.id, checkedOutBy: identity(item.checkedOutBy) } : { level: last.id.endsWith('.0') ? 'published' : 'draft', versionId: last.id }
+    if (select.includes('sharepointIds')) full.sharepointIds = { listId: guidOf(`list:${lib.id}`), listItemId: String(item.seq), listItemUniqueId: guidOf(item.id), siteId: lib.site.id.split(',')[1], siteUrl: lib.site.address, tenantId, webId: lib.site.id.split(',')[2] }
+    return Object.fromEntries(Object.entries(full).filter(([key]) => select.includes(key) || (key === '@microsoft.graph.downloadUrl' && select.includes('content.downloadUrl')) || key === '@microsoft.graph.sharedChanged'))
+  }
+
+  const everyone = () => ({ id: `c:0-.f|rolemanager|spo-grid-all-users/${tenantId}`, displayName: 'Everyone except external users', loginName: `c:0-.f|rolemanager|spo-grid-all-users/${tenantId}` })
+  const siteUser = (p: FakePerson) => ({ id: String((Number.parseInt(hex(p.id, 6), 16) % 900) + 10), displayName: p.name, loginName: `i:0#.f|membership|${p.signInName}`, email: p.email })
+  const who = (x: FakePerson | FakeGroup): Record<string, unknown> =>
+    isGroup(x)
+      ? { group: { id: x.id, displayName: x.name, email: `${x.name.toLowerCase().replace(/\W+/g, '-')}@${tenantName}` }, siteUser: { id: '8', displayName: x.name, loginName: `c:0o.c|federateddirectoryclaimprovider|${x.id}` } }
+      : { user: { id: x.id, displayName: x.name, email: x.email }, siteUser: siteUser(x) }
+
+  function permissionJson(lib: LibraryState, holder: Item, grant: ItemGrant, index: number, inherited: boolean): Record<string, unknown> {
+    const id = b64(`${holder.id}:${index}`)
+    const from = inherited ? { inheritedFrom: { driveId: lib.id, id: holder.id, path: `/drives/${lib.id}/root:${pathOf(holder) ? `/${pathOf(holder)}` : ''}` } } : {}
+    const old = (set: Record<string, unknown>) => Object.fromEntries(Object.entries(set).filter(([k]) => k === 'user' || k === 'group'))
+    if ('link' in grant) {
+      const type = grant.type ?? 'view'
+      return {
+        id, roles: [type === 'edit' ? 'write' : 'read'], shareId: `u!${b64(id)}`, hasPassword: false,
+        ...(grant.link === 'users' ? { grantedToIdentitiesV2: (grant.people ?? []).map(who), grantedToIdentities: (grant.people ?? []).map((p) => old(who(p))) } : {}),
+        link: { scope: grant.link, type, webUrl: `https://${host}/:t:/s/${id}`, preventsDownload: false }, ...from,
+      }
+    }
+    if ('unknown' in grant) return { id, roles: [grant.role ?? 'read'], ...grant.unknown, ...from }
+    const set = 'person' in grant ? who(grant.person) : 'group' in grant ? who(grant.group) : 'siteGroup' in grant ? { siteGroup: { id: '5', displayName: grant.siteGroup, loginName: grant.siteGroup } } : { siteUser: everyone(), user: { displayName: everyone().displayName, id: everyone().id } }
+    return { id, roles: [grant.role ?? 'read'], grantedToV2: set, grantedTo: old(set), ...from }
+  }
+
+  function permissionsOf(lib: LibraryState, item: Item): Record<string, unknown>[] {
+    let holder: Item | null = item
+    while (holder && holder.grants === null) holder = holder.parent
+    return holder ? holder.grants!.map((g, i) => permissionJson(lib, holder!, g, i, holder !== item)) : []
+  }
+
+  // ── markers of the change list ───────────────────────────────────────────
+
+  /** `after`: changes later than this; `start`: where the list was when its reading began (deletions before it are not told). */
+  interface Marker {
+    drive: string
+    folder: string
+    after: number
+    start: number
+    n: number
+  }
+  const markerText = (lib: LibraryState, m: Omit<Marker, 'n' | 'drive'>) => b64({ drive: lib.id, ...m, n: lib.markerCount++ } satisfies Marker)
+
+  function deltaAddress(lib: LibraryState, folder: Item, query: string): string {
+    return folder === lib.root ? `${GRAPH}/drives/${encodeURIComponent(lib.id)}/root/delta${query}` : `${GRAPH}/drives/${encodeURIComponent(lib.id)}/items/${folder.id}/delta${query}`
+  }
+
+  /** "The parentReference property on items won't include a value for path", and `cTag` is left out in SharePoint. */
+  function inDelta({ cTag: _, ...item }: Record<string, unknown>): Record<string, unknown> {
+    const { path: _path, ...parent } = (item.parentReference ?? {}) as Record<string, unknown>
+    return { ...item, ...(item.parentReference ? { parentReference: parent } : {}) }
+  }
+
+  function delta(lib: LibraryState, folder: Item, request: SourceRequest, inPath: string | null, role: SiteRole | null): SourceAnswer {
+    const q = request.url.searchParams
+    const size = countOf(q.get('$top'), PAGE, 1000)
+    const select = q.get('$select')?.split(',').map((s) => s.trim()) ?? null
+    const keep = [...(q.has('$top') ? [`$top=${size}`] : []), ...(select ? [`$select=${select.join(',')}`] : [])]
+    const text = inPath ?? q.get('token')
+    const context = `${GRAPH}/$metadata#Collection(driveItem)`
+    const addressOf = (marker: string) => deltaAddress(lib, folder, `?${[...keep, `token=${encodeURIComponent(marker)}`].join('&')}`)
+    if (text === 'latest') return { status: 200, body: { '@odata.context': context, value: [], '@odata.deltaLink': addressOf(markerText(lib, { folder: folder.id, after: lib.seq, start: lib.seq })) } }
+    let marker: Marker = { drive: lib.id, folder: folder.id, after: 0, start: lib.seq, n: Number.POSITIVE_INFINITY }
+    if (text) {
+      try {
+        marker = JSON.parse(Buffer.from(text, 'base64url').toString()) as Marker
+      } catch {
+        return graphError(400, 'invalidRequest', 'The provided token is not valid.', now())
+      }
+      if (marker.drive !== lib.id || marker.folder !== folder.id) return graphError(400, 'invalidRequest', 'The provided token is not valid for this resource.', now())
+      if (marker.n < lib.markerFrom) return gone(lib, folder, keep)
+    }
+    const prefer = (request.headers.prefer ?? '').toLowerCase()
+    const withSharing = prefer.includes('deltashowsharingchanges') && role === 'fullcontrol'
+    const inFolder = (item: Item) => {
+      for (let i: Item | null = item; i; i = i.parent) if (i === folder) return true
+      return false
+    }
+    // the list holds each item once, at its latest change
+    let low = 0
+    let high = lib.feed.length
+    while (low < high) {
+      const mid = (low + high) >> 1
+      if (lib.feed[mid]!.seq <= marker.after) low = mid + 1
+      else high = mid
+    }
+    const value: Array<Record<string, unknown>> = []
+    let after = marker.after
+    let at = low
+    for (; at < lib.feed.length && value.length < size; at++) {
+      const entry = lib.feed[at]!
+      after = entry.seq
+      const item = entry.item
+      if (entry.shared ? !withSharing || entry.seq !== item.sharedSeq || item.deleted : entry.seq !== item.seq) continue
+      if (item.deleted && entry.seq <= marker.start) continue
+      if (!inFolder(item)) continue
+      value.push(inDelta(itemJson(lib, item, select, entry.shared)))
+    }
+    let more = false
+    for (; at < lib.feed.length && !more; at++) {
+      const e = lib.feed[at]!
+      more = (e.shared ? withSharing && e.seq === e.item.sharedSeq : e.seq === e.item.seq) && inFolder(e.item)
+    }
+    const next = more
+      ? { '@odata.nextLink': addressOf(markerText(lib, { folder: folder.id, after, start: marker.start })) }
+      : { '@odata.deltaLink': addressOf(markerText(lib, { folder: folder.id, after: Math.max(after, lib.feed.at(-1)?.seq ?? 0), start: lib.seq })) }
+    return { status: 200, body: { '@odata.context': context, value, ...next } }
+  }
+
+  /** "an HTTP 410 Gone error … and a Location header containing a new nextLink that starts a fresh delta enumeration". */
+  function gone(lib: LibraryState, folder: Item, keep: string[] = []): SourceAnswer {
+    return graphError(410, lib.expiredCode, 'Resync required. Replace any local items with the server\'s version (including deletes).', now(), { location: deltaAddress(lib, folder, keep.length ? `?${keep.join('&')}` : '') })
+  }
+
+  // ── routes ───────────────────────────────────────────────────────────────
+
+  const notFound = () => graphError(404, 'itemNotFound', 'The resource could not be found.', now())
+  const denied = () => graphError(403, 'accessDenied', 'Access denied', now())
+
+  /** `value` in pages of `$top` (200 by default), with `@odata.nextLink`. */
+  function listOf(request: SourceRequest, context: string, items: readonly unknown[], max = 999, fallback = PAGE): SourceAnswer {
+    const q = request.url.searchParams
+    const start = Number(Buffer.from(q.get('$skiptoken') ?? '', 'base64url').toString() || 0)
+    const { page, next } = pageOf(items, start, countOf(q.get('$top'), fallback, max))
+    const link = new URL(request.url)
+    if (next !== null) link.searchParams.set('$skiptoken', b64(String(next)))
+    return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#${context}`, value: page, ...(next === null ? {} : { '@odata.nextLink': link.href }) } }
+  }
+
+  const byPath = (lib: LibraryState, path: string): Item | null => {
+    let at: Item | undefined = lib.root
+    for (const part of path.split('/').filter(Boolean)) at = at?.children?.get(decodeURIComponent(part).toLowerCase())
+    return at ?? null
+  }
+
+  function itemRoutes(request: SourceRequest, lib: LibraryState, item: Item | null, rest: string, role: SiteRole | null, wanted: string): SourceAnswer {
+    const select = request.url.searchParams.get('$select')?.split(',').map((s) => s.trim()) ?? null
+    const { method } = request
+    if (method === 'POST' && rest === '/createUploadSession') {
+      if (!mayWrite(role)) return denied()
+      const session = b64(`${lib.id}|${wanted}|${now()}`)
+      return { status: 200, body: { uploadUrl: `${lib.site.address}/_api/v2.0/drives/${lib.id}/uploadSession?guid=${session}`, expirationDateTime: iso(now() + 3_600_000), nextExpectedRanges: ['0-'] } }
+    }
+    if (method === 'PUT' && rest === '/content') {
+      if (!mayWrite(role)) return denied()
+      const by = system
+      if (item) lib.change(pathOf(item), request.body, by)
+      else lib.addFile(wanted.split('/').map(decodeURIComponent).join('/'), request.body, { by })
+      return { status: item ? 200 : 201, body: itemJson(lib, byPath(lib, wanted)!, null) }
+    }
+    if (!item || item.deleted) return notFound()
+    if (method === 'PATCH' && rest === '') {
+      if (!mayWrite(role)) return denied()
+      const name = (JSON.parse(Buffer.from(request.body).toString() || '{}') as { name?: string }).name
+      if (name && name !== item.name) lib.rename(pathOf(item), name)
+      return { status: 200, body: itemJson(lib, item, null) }
+    }
+    if (method === 'DELETE' && rest === '') {
+      if (!mayWrite(role)) return denied()
+      lib.remove(pathOf(item))
+      return { status: 204 }
+    }
+    if (method !== 'GET') return graphError(405, 'invalidRequest', 'The HTTP method is not allowed on this resource.', now())
+    if (rest === '') return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#drives('${lib.id}')/items/$entity`, ...itemJson(lib, item, select) } }
+    if (rest === '/children') {
+      const children = [...(item.children?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en'))
+      return listOf(request, `drives('${lib.id}')/items('${item.id}')/children`, children.map((c) => itemJson(lib, c, select)))
+    }
+    const change = /^\/(?:microsoft\.graph\.)?delta(?:\((?:token='([^']*)')?\))?$/.exec(rest)
+    if (change) return item.children ? delta(lib, item, request, change[1] === undefined ? null : decodeURIComponent(change[1]), role) : graphError(400, 'invalidRequest', 'Delta is for a folder.', now())
+    if (rest === '/permissions') {
+      // "For a non-owner caller, only the sharing permissions that apply to the caller are returned": none name an app
+      return listOf(request, `drives('${lib.id}')/items('${item.id}')/permissions`, role === 'fullcontrol' || role === 'owner' ? permissionsOf(lib, item) : [])
+    }
+    if (item.children) return rest === '/content' ? graphError(400, 'invalidRequest', 'A folder has no content.', now()) : notFound()
+    if (rest === '/content') return { status: 302, headers: { location: downloadUrl(lib, item, item.versions.at(-1)!.id) } }
+    if (rest === '/versions') {
+      // "Versions are returned newest to oldest"
+      return listOf(request, `drives('${lib.id}')/items('${item.id}')/versions`, [...item.versions].reverse().map((v) => ({ id: v.id, lastModifiedBy: identity(v.by), lastModifiedDateTime: iso(v.at), size: v.size })))
+    }
+    const version = /^\/versions\/([^/]+)\/content$/.exec(rest)
+    if (version) return item.versions.some((v) => v.id === version[1]) ? { status: 302, headers: { location: downloadUrl(lib, item, version[1]!) } } : notFound()
+    return notFound()
+  }
+
+  function driveRoutes(request: SourceRequest, app: FakeGraphApp, driveId: string, rest: string): SourceAnswer {
+    const lib = drives.get(driveId)
+    if (!lib) return notFound()
+    const role = roleOn(app, lib.site as SiteState)
+    // Not documented: which error a site without a role answers. "The application doesn't have access" reads as 403.
+    if (!role) return denied()
+    if (rest === '') return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#drives/$entity`, ...driveJson(lib) } }
+    const byId = /^\/items\/([^/:]+)(:\/[^:]*:?)?(\/.*)?$/.exec(rest)
+    if (byId) {
+      const item = byId[1] === 'root' ? lib.root : (lib.items.get(decodeURIComponent(byId[1]!)) ?? null)
+      if (!byId[2]) return itemRoutes(request, lib, item, byId[3] ?? '', role, '')
+      const path = `${item ? pathOf(item) : ''}${byId[2].slice(1).replace(/:$/, '')}`
+      return itemRoutes(request, lib, byPath(lib, path), byId[3] ?? '', role, path)
+    }
+    const path = /^\/root:(\/[^:]*)(?::(\/.*)?)?$/.exec(rest)
+    if (path) return itemRoutes(request, lib, byPath(lib, path[1]!), path[2] ?? '', role, path[1]!)
+    const root = /^\/root(\/.*)?$/.exec(rest)
+    if (root) return itemRoutes(request, lib, lib.root, root[1] ?? '', role, '')
+    return notFound()
+  }
+
+  function siteRoutes(request: SourceRequest, app: FakeGraphApp, rest: string): SourceAnswer {
+    if (rest === '' || rest === '/getAllSites') {
+      // With `Sites.Selected` nothing can be listed: https://learn.microsoft.com/en-us/answers/questions/2085378
+      const all = has(app, 'Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.FullControl.All') ? [...sites.values()] : []
+      const search = (request.url.searchParams.get('search') ?? '*').replace(/\*/g, '').toLowerCase()
+      return listOf(request, 'sites', all.filter((s) => s.name.toLowerCase().includes(search) || s.path.toLowerCase().includes(search)).map(siteJson))
+    }
+    let site: SiteState | undefined
+    let after: string
+    const path = /^\/([^/:]+):(\/[^:]*)(?::(\/.*)?)?$/.exec(rest)
+    if (path) {
+      site = decodeURIComponent(path[1]!).toLowerCase() === host ? sites.get(decodeURIComponent(path[2]!).replace(/\/+$/, '').toLowerCase() || '/') : undefined
+      after = path[3] ?? ''
+    } else {
+      const m = /^\/([^/]+)(\/.*)?$/.exec(rest)!
+      const id = decodeURIComponent(m[1]!)
+      site = id === 'root' || id.toLowerCase() === host ? sites.get('/') : [...sites.values()].find((s) => s.id.toLowerCase() === id.toLowerCase())
+      after = m[2] ?? ''
+    }
+    if (!site) return notFound()
+    const role = roleOn(app, site)
+    if (!role) return denied()
+    if (after === '') return { status: 200, body: siteJson(site) }
+    if (after === '/drives') return listOf(request, 'drives', site.libs.map(driveJson))
+    if (after === '/drive' || after.startsWith('/drive/')) return site.libs[0] ? driveRoutes(request, app, site.libs[0].id, after.slice('/drive'.length)) : notFound()
+    if (after === '/permissions') {
+      if (role !== 'fullcontrol' && role !== 'owner') return denied()
+      const grantOf = ([clientId, r]: [string, SiteRole]) => ({ id: b64(`site:${clientId}`), roles: [r], grantedToIdentitiesV2: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }], grantedToIdentities: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }] })
+      return listOf(request, 'permissions', [...site.grants].map(grantOf))
+    }
+    return notFound()
+  }
+
+  const personJson = (p: FakePerson) => ({ '@odata.type': '#microsoft.graph.user', id: p.id, displayName: p.name, mail: p.email, userPrincipalName: p.signInName, userType: p.guest ? 'Guest' : 'Member' })
+  const groupJson = (g: FakeGroup) => ({ '@odata.type': '#microsoft.graph.group', id: g.id, displayName: g.name, mail: `${g.name.toLowerCase().replace(/\W+/g, '-')}@${tenantName}`, groupTypes: g.dynamic ? ['DynamicMembership'] : [], securityEnabled: true })
+
+  function directoryRoutes(request: SourceRequest, app: FakeGraphApp, kind: 'groups' | 'users', rest: string): SourceAnswer {
+    const refused = () => graphError(403, 'Authorization_RequestDenied', 'Insufficient privileges to complete the operation.', now())
+    const missing = (id: string) => graphError(404, 'Request_ResourceNotFound', `Resource '${id}' does not exist or one of its queried reference-property objects are not present.`, now())
+    const [, id = '', sub = ''] = rest.split('/')
+    if (kind === 'users') {
+      if (!has(app, 'User.Read.All', 'User.ReadBasic.All', 'Directory.Read.All')) return refused()
+      const wanted = decodeURIComponent(id).toLowerCase()
+      const person = [...people.values()].find((p) => p.id === wanted || p.signInName.toLowerCase() === wanted)
+      return person ? { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#users/$entity`, ...personJson(person) } } : missing(id)
+    }
+    if (!has(app, 'GroupMember.Read.All', 'Group.Read.All', 'Directory.Read.All')) return refused()
+    const group = groups.get(id)
+    if (!group) return missing(id)
+    if (sub === '') return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#groups/$entity`, ...groupJson(group) } }
+    // "The default and maximum page size is 100 and 999"
+    if (sub === 'members') return listOf(request, 'directoryObjects', group.members.map((m) => (isGroup(m) ? groupJson(m) : personJson(m))), 999, 100)
+    if (sub.startsWith('transitiveMembers')) {
+      const found = new Map<string, FakePerson | FakeGroup>()
+      const walk = (g: FakeGroup) => {
+        for (const m of g.members) {
+          if (found.has(m.id)) continue
+          found.set(m.id, m)
+          if (isGroup(m)) walk(m)
+        }
+      }
+      walk(group)
+      found.delete(group.id)
+      const onlyUsers = rest.endsWith('/microsoft.graph.user')
+      return listOf(request, 'directoryObjects', [...found.values()].filter((m) => !onlyUsers || !isGroup(m)).map((m) => (isGroup(m) ? groupJson(m) : personJson(m))), 999, 100)
+    }
+    return missing(id)
+  }
+
+  /** The site's own host: the bytes behind a download address (no sign-in), and the end of an upload session. */
+  function siteHost(request: SourceRequest): SourceAnswer {
+    if (request.url.pathname.includes('/uploadSession')) return { status: request.method === 'DELETE' ? 204 : 202, body: request.method === 'DELETE' ? undefined : { nextExpectedRanges: ['0-'] } }
+    const [payload, signature] = (request.url.searchParams.get('tempauth') ?? '').split('.')
+    const auth = Buffer.from(payload ?? '', 'base64url').toString()
+    const [driveId, itemId, version, until] = auth.split('|')
+    if (!payload || sign(auth) !== signature || Number(until) <= now()) return { status: 401, headers: { 'content-type': 'text/plain' }, body: 'Unauthorized' }
+    const item = drives.get(driveId!)?.items.get(itemId!)
+    const found = item?.versions.find((v) => v.id === version)
+    if (!item || item.deleted || !found) return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'Not Found' }
+    const bytes = bytesOf(found.content)
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
+    if (range) {
+      const from = Number(range[1])
+      const to = Math.min(range[2] ? Number(range[2]) : bytes.byteLength - 1, bytes.byteLength - 1)
+      return { status: 206, headers: { 'content-type': item.mimeType, 'content-range': `bytes ${from}-${to}/${bytes.byteLength}` }, body: bytes.subarray(from, to + 1) }
+    }
+    return { status: 200, headers: { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` }, body: bytes }
+  }
+
+  return {
+    tenantId,
+    tenantName,
+    host,
+    answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host,
+    handle(request) {
+      if (request.host === LOGIN_HOST) return token(request)
+      if (request.host === host) return siteHost(request)
+      const app = signedIn(request)
+      if (isAnswer(app)) return app
+      const m = /^\/v1\.0\/(sites|drives|groups|users)(\/.*)?$/.exec(request.url.pathname)
+      if (!m) return graphError(400, 'BadRequest', `Resource not found for the segment '${request.url.pathname.split('/')[2] ?? ''}'.`, now())
+      const rest = m[2] ?? ''
+      if (m[1] === 'sites') return siteRoutes(request, app, rest)
+      if (m[1] === 'drives') {
+        const d = /^\/([^/]+)(\/.*)?$/.exec(rest)
+        return d ? driveRoutes(request, app, decodeURIComponent(d[1]!), d[2] ?? '') : notFound()
+      }
+      return directoryRoutes(request, app, m[1] as 'groups' | 'users', rest)
+    },
+    failure(status, request) {
+      if (request.host === LOGIN_HOST && status < 500 && status !== 429) return tokenError(status, 'invalid_client', 7000215, 'Invalid client secret provided.')
+      const at = now()
+      switch (status) {
+        case 401:
+          return graphError(401, 'InvalidAuthenticationToken', 'Access token validation failure.', at, { 'www-authenticate': 'Bearer' })
+        case 403:
+          return denied()
+        case 404:
+          return notFound()
+        case 410: {
+          const d = /^\/v1\.0\/drives\/([^/]+)\/(?:root|items\/([^/]+))\//.exec(request.url.pathname)
+          const lib = d ? drives.get(decodeURIComponent(d[1]!)) : undefined
+          return lib ? gone(lib, (d![2] && lib.items.get(d![2])) || lib.root) : graphError(410, 'resyncChangesApplyDifferences', 'Resync required.', at)
+        }
+        case 429:
+          return { status, headers: { 'retry-after': '10' }, body: { error: { code: 'TooManyRequests', innerError: { code: '429', date: iso(at).slice(0, 19), message: 'Please retry after', 'request-id': guidOf(`request:${at}`), status: '429' }, message: 'Please retry again later.' } } }
+        case 503:
+          return graphError(503, 'serviceNotAvailable', 'The service is not available. Try the request again after a delay.', at, { 'retry-after': '10' })
+        default:
+          return graphError(status, status >= 500 ? 'generalException' : 'invalidRequest', 'The request could not be completed.', at)
+      }
+    },
+    app(app) {
+      apps.set(app.clientId.toLowerCase(), { ...app })
+    },
+    removeApp(clientId) {
+      apps.delete(clientId.toLowerCase())
+    },
+    site: makeSite,
+    removeSite(path) {
+      const key = `/${path.replace(/^\/+|\/+$/g, '')}`.toLowerCase()
+      for (const lib of sites.get(key)?.libs ?? []) drives.delete(lib.id)
+      sites.delete(key)
+    },
+    person(name, email, o = {}) {
+      const signInName = o.guest ? `${email.replace('@', '_')}#EXT#@${tenantName}` : email
+      const person: FakePerson = { id: guidOf(`person:${email.toLowerCase()}`), name, email, signInName, guest: o.guest ?? false }
+      people.set(person.id, person)
+      return person
+    },
+    group(name, members, o = {}) {
+      const group: FakeGroup = { id: guidOf(`group:${name}`), name, members: [...members], dynamic: o.dynamic ?? false }
+      groups.set(group.id, group)
+      return group
+    },
+    revokeTokens() {
+      tokensFrom = tokenCount
+    },
+  }
+}

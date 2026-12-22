@@ -817,7 +817,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const tc = state.testCase
   if (state.status === 'notFound') return <NotFoundPage />
   const title = tc ? (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">
+    <span className="case-heading flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5" data-case-heading="">
       <span className="font-mono text-label-sm font-semibold tracking-normal text-accent">{tc.key}</span>
       <span className="order-last min-w-0 basis-full wrap-anywhere text-xl font-semibold leading-snug tracking-tight" {...nameProps(tc.title, 300)} />
       <CaseStatusBadge status={tc.status} />

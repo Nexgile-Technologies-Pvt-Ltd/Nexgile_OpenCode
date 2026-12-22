@@ -73,6 +73,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.search.verify',
       'specs.skills.seed',
       'specs.sources.from_notes',
+      'specs.standards.sweep',
       'specs.theme_cases.due',
       'specs.work_items.count',
       'specs.work_items.seed',

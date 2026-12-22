@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Library, ListTodo, Plug, Plus } from 'lucide-react'
+import { FolderOpen, Library, ListTodo, Plug, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -31,7 +31,7 @@ import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
-import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath } from '../paths'
+import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -188,6 +188,10 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
               <ShellLink href={skillsLibraryPath(orgSlug)} className={SHORTCUT} data-skills-library-link="">
                 <Library aria-hidden="true" className={SHORTCUT_ICON} />
                 {t('specs.skillsLibrary.title')}
+              </ShellLink>
+              <ShellLink href={standardsPath(orgSlug)} className={SHORTCUT} data-standards-link="">
+                <Scale aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.standards.title')}
               </ShellLink>
               {mayCreate && projects.length > 0 && newButton}
             </div>

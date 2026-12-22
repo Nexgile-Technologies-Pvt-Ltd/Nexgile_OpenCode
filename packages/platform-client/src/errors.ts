@@ -268,6 +268,7 @@ export const ERROR_CODES = {
   case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
+  word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.

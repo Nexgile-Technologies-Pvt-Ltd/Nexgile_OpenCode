@@ -1,0 +1,117 @@
+/**
+ * The file maker (SGN-3): a process of its own, `bun maker.ts <folder> <operation>`, started by `run-maker.ts` with only
+ * PATH and TMPDIR in its environment. It reads what it needs from the folder and writes its result there, opens no
+ * connection and knows no secret. Documents, pictures and templates are other people's: what makes it fail, or use up
+ * its memory or time, ends this process and never the service.
+ *
+ * - `make`: makes `out` from `job.json` (`DocFileJob`) and the files it names, and prints a `DocFileMade`;
+ * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
+ *   file is refused.
+ *
+ * What it prints is one line of JSON: `{ "ok": … }`, or `{ "refused": "<reason>" }`. An exit code other than 0 says that
+ * the file could not be made; the reason on stderr may quote a document, so nobody logs it.
+ */
+import { join } from 'node:path'
+import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
+import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade } from './content.ts'
+import { DiagramDrawer, type Diagram } from './diagrams.ts'
+import { pictureOf, type Picture } from './pictures.ts'
+import type { TemplateFound, TemplateRefusal } from './word-template.ts'
+
+export type MakerOperation = 'make' | 'template'
+
+/** A comment's words where they are once the suggestions' insertions are left out. */
+export function acceptedComments(blocks: readonly TreeBlock[], comments: readonly DocFileComment[]): DocFileComment[] {
+  if (comments.length === 0) return []
+  const inline = inlineByPlace(blocks)
+  const moved = (place: number, offset: number) => {
+    const text = inline.get(place)
+    return text ? acceptedOffset(text, offset) : offset
+  }
+  return comments.map((c) => (c.place === null || c.from === null || c.to === null ? c : { ...c, from: moved(c.place, c.from), to: moved(c.endPlace ?? c.place, c.to) }))
+}
+
+/** One document of the folder: its blocks, and with them what the file needs of its comments and pictures. */
+class FolderDocument {
+  private comments: readonly DocFileComment[] = []
+
+  constructor(
+    private readonly folder: string,
+    private readonly item: DocFileItem,
+    private readonly drawer: DiagramDrawer,
+  ) {}
+
+  private read = async (): Promise<DocFileDocument> => JSON.parse(await Bun.file(join(this.folder, this.item.file)).text()) as DocFileDocument
+
+  blocks = async (): Promise<readonly TreeBlock[]> => {
+    const document = await this.read()
+    const blocks = documentTree('json' in document.text ? document.text.json : parseSpecMarkdown(document.text.markdown, this.item.kind).doc)
+    this.comments = document.changes ? document.comments : acceptedComments(blocks, document.comments)
+    return document.changes ? blocks : acceptedTree(blocks)
+  }
+
+  parts = async (blocks: readonly TreeBlock[]) => {
+    const { changes, links, videos, pictures: files } = await this.read()
+    const pictures = new Map<string, Picture>()
+    for (const [src, file] of Object.entries(files)) {
+      const picture = await pictureOf(await Bun.file(join(this.folder, file)).bytes())
+      if (picture) pictures.set(src, picture)
+    }
+    const diagrams = new Map<string, Diagram>()
+    for (const source of diagramsOf(blocks)) {
+      const drawn = await this.drawer.draw(source)
+      if (drawn) diagrams.set(source, drawn)
+    }
+    return { comments: this.comments, changes, pictures, diagrams, links, videos: new Set(videos) }
+  }
+}
+
+function diagramsOf(blocks: readonly TreeBlock[]): string[] {
+  return blocks.flatMap((b): string[] => {
+    if (b.type === 'diagram') return [b.text]
+    if (b.type === 'quote') return diagramsOf(b.blocks)
+    if (b.type === 'list') return b.items.flatMap(diagramsOf)
+    if (b.type === 'tasks') return b.lines.flatMap((line) => (line.type === 'code' ? diagramsOf([line.block]) : []))
+    return []
+  })
+}
+
+async function make(folder: string): Promise<DocFileMade> {
+  const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as DocFileJob
+  const drawer = new DiagramDrawer()
+  try {
+    const items = job.items.map((item) => {
+      const document = new FolderDocument(folder, item, drawer)
+      return { ...item, blocks: document.blocks, parts: document.parts }
+    })
+    const template = job.template === null ? null : await Bun.file(join(folder, job.template)).bytes()
+    const { makeWord } = await import('./word.ts')
+    const { bytes, headings, comments } = await makeWord(job.head, items, template)
+    await Bun.write(join(folder, 'out'), bytes)
+    return { headings, comments }
+  } finally {
+    drawer.close()
+  }
+}
+
+async function template(folder: string): Promise<{ ok: TemplateFound } | { refused: TemplateRefusal }> {
+  const { cleanTemplate, TemplateRefused } = await import('./word-template.ts')
+  try {
+    const { file, found } = cleanTemplate(await Bun.file(join(folder, 'in')).bytes())
+    await Bun.write(join(folder, 'out'), file)
+    return { ok: found }
+  } catch (err) {
+    if (err instanceof TemplateRefused) return { refused: err.reason }
+    throw err
+  }
+}
+
+if (import.meta.main) {
+  const [folder, operation] = process.argv.slice(2)
+  if (!folder || (operation !== 'make' && operation !== 'template')) {
+    console.error('usage: bun maker.ts <folder> make|template')
+    process.exit(2)
+  }
+  const answer = operation === 'make' ? { ok: await make(folder) } : await template(folder)
+  process.stdout.write(`${JSON.stringify(answer)}\n`)
+}

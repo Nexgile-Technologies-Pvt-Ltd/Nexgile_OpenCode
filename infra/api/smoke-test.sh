@@ -3,7 +3,8 @@
 #   1. a PostgreSQL 16 container (the image infra/compose.yaml pins) with a password made for this run only;
 #   2. the migrations as a one-off task of the image, from its WORKDIR apps/platform-api, as deploys run them;
 #   3. the service (development settings and a throwaway master key): healthy within 60 s by its own HEALTHCHECK,
-#      GET /healthz answers 200, and it runs as a non-root uid.
+#      GET /healthz answers 200, and it runs as a non-root uid;
+#   4. it reads the text of a scanned page (DRD-5): the engine, its languages and the PDF reader are in the image.
 #
 #   bash infra/api/smoke-test.sh                       tests nexgile/platform-api:dev
 #   NEXGILE_IMAGE_API=<image> bash infra/api/smoke-test.sh
@@ -87,6 +88,15 @@ revision="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.
 case "$body" in
   *"\"version\":\"$revision\""*) echo "reports version $revision (the image's revision label)" ;;
   *) fail "/healthz does not report the image's revision $revision as its version" ;;
+esac
+
+echo "== a scanned page, without a network"
+scan="$ROOT/apps/platform-api/src/knowledge/__tests__/fixtures/scans/rotated-en.pdf"
+read_page="$(docker run --rm -i --network none "$IMAGE" bun src/knowledge/recognise/worker.ts application/pdf '{"pages":[1],"languages":["eng","deu"],"languageDir":null}' < "$scan")" \
+  || fail "the image cannot read a scanned page"
+case "$read_page" in
+  *"Fire safety inspection"*) echo "read: $(printf '%s' "$read_page" | cut -c1-60)..." ;;
+  *) fail "the scanned page was read as: $(printf '%s' "$read_page" | cut -c1-200)" ;;
 esac
 
 echo "platform-api image smoke test passed"

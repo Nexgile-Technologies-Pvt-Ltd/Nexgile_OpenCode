@@ -345,7 +345,9 @@ skill of the same name ([skills.md](skills.md#check-design-references)).
 ### Architecture standards (SYNC-5)
 
 **Architecture standards** reviews each edited design against a standards file the team keeps in its knowledge, with
-the built-in skill **Review design** ([skills.md](skills.md#review-design)) and instructions of its own.
+the built-in skill **Review design** ([skills.md](skills.md#review-design)) and instructions of its own. A project sets
+it up for itself. For rules of the whole organisation, checked in every project and with exceptions that somebody
+approves, see [standards.md](standards.md) (DSI-2); both can run side by side.
 
 - **Add** asks for the file it checks against (**Knowledge file it checks against**): one of the project's or the
   organisation's ready knowledge files, such as a note **Architecture standards** with numbered rules. Until the

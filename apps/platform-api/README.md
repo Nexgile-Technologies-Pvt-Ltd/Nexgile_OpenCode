@@ -152,6 +152,18 @@ Every change and view writes its own audit row by ids; none writes activity, and
 The agent's tool is `src/mcp/tools/report-security-finding.ts`, with the kill switch `specs.security_findings`. Tests:
 `src/specs/__tests__/findings.integration.ts` and `finding-match.test.ts`.
 
+## Standards for designs
+
+The company's numbered rules, what each design does with them, and exceptions (DSI-2,
+[docs/specs/standards.md](../../docs/specs/standards.md)), in `src/standards/`: `rules.ts` reads the marked knowledge
+files and says who owns a rule, `checks.ts` finds the rules that are due for a design and asks about them with the agent
+job `standards_check`, `exceptions.ts` asks, decides and ends, `sweep.ts` is the job `specs.standards.sweep` (every
+minute) and the activity subscriber `standards.review` (a check when a design's review is requested), `routes.ts` has the
+14 `specs.standards.*` routes (a session only). Tables: migration `0173_design_standards.sql`. Limits:
+`STANDARDS_API_LIMITS` in `packages/platform-client/src/schemas/specs-standards.ts`, and `CHECK_MAX_USD` and
+`RUNNING_CHECKS_MAX` in `checks.ts`. Kill switch: `specs.company_standards`. Tests:
+`src/standards/__tests__/standards.integration.ts` and `test/skill-harness/standards.test.ts`.
+
 ## Document shares
 
 `src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it
@@ -2468,7 +2480,7 @@ everything changed, failures, pressing twice, scopes, each cleaning job, deletes
 
 `src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
 [docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
-`0173_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+`0175_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
 so co-editing, versions, comments, suggestions, search and mentions are the document's own.
 
 - `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
@@ -2632,6 +2644,50 @@ files byte for byte, a second export on it, the `_dev` merge and its webhook, a 
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+
+## Word files
+
+`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the Word file in a process of its
+own (SGN-3, #1072), behind the kill switch `specs.document_files`.
+People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migration
+`0174_sgn3_document_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
+
+| Route | Id | Right |
+|---|---|---|
+| `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
+| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
+| `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
+| `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
+| `GET /word-template` | `specs.wordTemplate.get` | `org.read` |
+| `PUT /word-template?name=` (the file's bytes), `DELETE /word-template` | `specs.wordTemplate.put`, `.delete` | `org.update` |
+
+- `files.ts` has the rows and the job `specs.document_files.make`. The job reads **as the person who asked**
+  (`collect.ts`: their rights, their pictures, their documents behind links) and writes `job.json`, one JSON file per
+  document and the pictures into a new folder. Then `run-maker.ts` starts `maker.ts` on the folder: a child process with
+  PATH and TMPDIR as its whole environment, killed above its time or memory, one at a time per process (a job without a
+  place comes back after two seconds). What it writes to stderr may quote a document and is dropped.
+- `content.ts` is what the maker gets, for any format. The text of each document becomes `documentTree` of
+  `@nexgile/spec-editor`, and one document is held in memory at a time.
+- `word.ts` makes the file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
+  into the zip as it goes (the library keeps about 75 MB for each megabyte of text). `word-styles.ts` and
+  `word-lists.ts` put our styles and lists beside the template's, `diagrams.ts` draws Mermaid with `beautiful-mermaid`
+  and `@resvg/resvg-wasm` in a worker that can be stopped, `pictures.ts` turns WebP and GIF into PNG and makes large ones
+  smaller.
+- **A new kind of block in the editor** fails the type check in three places until it has its part: `NODE_USE` of
+  `document-tree.ts`, the writer in `word-body.ts`, and the case in `__tests__/word.test.ts`.
+- **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
+  file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
+  back find their paragraphs.
+- `word-template.ts` reads an uploaded template in the same child process and keeps a cleaned copy: styles, lists, the
+  last section's page, the header and footer. `template.ts` stores it (object class `word_template`).
+- `specs.document_files.sweep` deletes rows after seven days; `storage.sweep` deletes the files.
+
+Audit and activity: `specs.document_file.made` (the format, what it is of, what was included and how many documents) and
+`specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
+`.failed`, only for a page's documents.
+
+Tests: `word.test.ts` (a case for every kind of block), `word-template.test.ts`, `maker.test.ts` and
+`files.integration.ts` (PostgreSQL and the memory store: rights, shares, failures, limits, the switch, the log).
 
 ## Attachments
 
@@ -2938,6 +2994,13 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
+  answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
+  (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
+  at 300 dots an inch and Tesseract reads it, both as WebAssembly. A page that takes longer than
+  `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
+  `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
+  stops the start-up.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3179,7 +3242,8 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.

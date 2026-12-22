@@ -3,11 +3,10 @@
  * that give the same Markdown and the same reading report (DRD-1, reading-report.ts) for the same bytes
  * (`KNOWLEDGE_EXTRACT_MODE`, config.ts):
  *
- * - `processExtractor`: `ingest-worker.ts` as a child process with only PATH and TMPDIR (a new empty folder) in its
+ * - `processExtractor`: `ingest-worker.ts` as a child process (converter-process.ts) with only PATH and TMPDIR in its
  *   environment and the bytes on stdin. It is killed after the timeout (`timeout`), past the character cap of its
- *   output or above the memory cap (`too_large`; resident memory read from /proc/<pid>/status every 500 ms on
- *   Linux); a non-zero exit, or output that is not the converter's JSON answer, is `convert_error`. The temp folder is
- *   removed afterwards in every case.
+ *   output or above the memory cap (`too_large`); a non-zero exit, or output that is not the converter's JSON answer,
+ *   is `convert_error`.
  * - `serviceExtractor`: one request per file to the extract service (`extract-service.ts`), with the bearer token,
  *   the same timeout and cap; the service answers 422 with the reason when the file cannot be converted. Anything
  *   else (no answer, 5xx, 401) is an `ExtractUnavailable`, which the ingest job retries. An answer without a report
@@ -18,20 +17,22 @@
  * DSI-6: the same process looks for personal data (personal-data/file.ts) before it converts, and says so on a line of
  * its own, so that the findings of a file it then cannot convert are known too. `hide` gives the file with the chosen
  * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits.
+ *
+ * DRD-5: `recognise` reads the text of scanned pages (recognise/run.ts), page after page.
  */
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
-import type { KnowledgeConfig } from './config.ts'
+import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
+import { CANNOT_HIDE_EXIT } from './converter-exits.ts'
+import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
+import { linesOf, PAGES_PER_REQUEST, parsePageResult, type PageResult } from './recognise/pages.ts'
+import { CannotOpen, CannotRecognise, recogniseInProcess, type RecogniseSettings } from './recognise/run.ts'
 
-export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error'] as const
-export type ExtractFailure = (typeof EXTRACT_FAILURES)[number]
+export { EXTRACT_FAILURES, type ExtractFailure }
 
 /** The file cannot be converted: it is marked `failed` with this reason, and not tried again by the job. */
 export class ExtractError extends Error {
@@ -85,6 +86,11 @@ export interface KnowledgeExtractor {
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
   /** A few values of each kind, partly covered. */
   examples(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<PersonalDataExamples>
+  /**
+   * The text of scanned pages of a PDF, or of an image file (page 1): one result for each of `pages`, in their order.
+   * `ExtractError` when the file cannot be opened.
+   */
+  recognise(bytes: Uint8Array, contentType: string, pages: readonly number[], opts?: { signal?: AbortSignal }): AsyncIterable<PageResult>
 }
 
 export type PersonalDataExamples = Partial<Record<PersonalDataKind, string[]>>
@@ -126,36 +132,23 @@ function firstFindings(printed: string): PersonalDataFinding[] | null {
  */
 const answerCap = (maxChars: number) => maxChars * 6 + 300_000
 
-/** The converter's exit code for a file whose values cannot be hidden. */
-export const CANNOT_HIDE_EXIT = 3
-
 /** The converter script (`ingest-worker.ts`), as an absolute path. */
 export const INGEST_WORKER_PATH = fileURLToPath(new URL('./ingest-worker.ts', import.meta.url))
 
-export interface ProcessExtractorOptions {
-  timeoutMs: number
+export interface ProcessExtractorOptions extends Pick<ConverterLimits, 'timeoutMs' | 'maxRssMb' | 'rssIntervalMs' | 'onSpawn' | 'onPeakRss'> {
   maxChars: number
-  maxRssMb: number
   /** Tests only: the command to run instead of `bun ingest-worker.ts` (a script that sleeps, allocates or prints its environment). */
   command?: readonly string[]
-  /** How often resident memory is read (ms); default 500. */
-  rssIntervalMs?: number
-  /** Called with the child's pid once it started (tests check it is gone afterwards). */
-  onSpawn?: (pid: number) => void
-  /** Called with the child's peak resident memory in bytes, where /proc tells it (ingest-worker.test.ts prints it). */
-  onPeakRss?: (bytes: number) => void
+  /** How scanned pages are read; the defaults of config.ts when absent. */
+  recognise?: Partial<RecogniseSettings> & { command?: readonly string[] }
 }
 
-/** Resident memory of a process in bytes from /proc (Linux), or null where there is none. */
-export async function residentBytes(pid: number): Promise<number | null> {
-  try {
-    const status = await readFile(`/proc/${pid}/status`, 'utf8')
-    const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(status)
-    return m ? Number(m[1]) * 1024 : null
-  } catch {
-    return null
-  }
-}
+/** How scanned pages are read, from the service's settings. */
+export const recogniseSettings = (config: Pick<KnowledgeConfig, 'ocrLanguages' | 'ocrLanguageDir' | 'ocrPageTimeoutMs'>): RecogniseSettings => ({
+  languages: config.ocrLanguages,
+  languageDir: config.ocrLanguageDir,
+  pageTimeoutMs: config.ocrPageTimeoutMs,
+})
 
 /** The parsed JSON, or undefined for text that is none. */
 function jsonOf(text: string): unknown {
@@ -170,81 +163,16 @@ function jsonOf(text: string): unknown {
 const hiddenCap = (bytes: number) => bytes * 2 + 1024 * 1024
 
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
-  /** Runs the converter on `bytes` and answers what it printed, at most `cap` bytes; `failure` when it was stopped. */
-  async function run(args: readonly string[], bytes: Uint8Array, cap: number, signal: AbortSignal | undefined): Promise<{ out: Uint8Array; failure: ExtractFailure | null; code: number | null }> {
-    const dir = await mkdtemp(join(tmpdir(), 'nexgile-knowledge-'))
-    let failure: ExtractFailure | null = null
-    let child: ReturnType<typeof Bun.spawn> | null = null
-    const timers: Array<ReturnType<typeof setTimeout>> = []
-    let watch: ReturnType<typeof setInterval> | null = null
-    const kill = (reason: ExtractFailure) => {
-      failure ??= reason
-      try {
-        child?.kill('SIGKILL')
-      } catch {
-        // already gone
-      }
-    }
-    const onAbort = () => kill('timeout')
-    try {
-      const cmd = options.command ? [...options.command, ...args] : [process.execPath, INGEST_WORKER_PATH, ...args]
-      child = Bun.spawn(cmd, {
-        stdin: bytes,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        // Only these two: the child must hold no DATABASE_URL, storage keys or tokens.
-        env: { PATH: process.env.PATH ?? '/usr/bin:/bin', TMPDIR: dir },
-      })
-      options.onSpawn?.(child.pid)
-      // stderr is drained from the start (a full pipe would stall the child) and dropped: it may quote the file.
-      const stderrDrained = new Response(child.stderr as ReadableStream<Uint8Array>).arrayBuffer().catch(() => undefined)
-      timers.push(setTimeout(() => kill('timeout'), options.timeoutMs))
-      signal?.addEventListener('abort', onAbort, { once: true })
-      let peak = 0
-      const pid = child.pid
-      const rssLimit = options.maxRssMb * 1024 * 1024
-      watch = setInterval(() => {
-        void residentBytes(pid).then((rss) => {
-          if (rss === null) return
-          peak = Math.max(peak, rss)
-          if (rss > rssLimit) kill('too_large')
-        })
-      }, options.rssIntervalMs ?? 500)
-      const pieces: Uint8Array[] = []
-      let size = 0
-      const reader = (child.stdout as ReadableStream<Uint8Array>).getReader()
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        pieces.push(value)
-        size += value.byteLength
-        if (size > cap) {
-          kill('too_large')
-          await reader.cancel().catch(() => undefined)
-          break
-        }
-      }
-      // One more sample as the output ends, while the child is most likely still there: a conversion shorter than
-      // one interval has no other (a reaped child has no /proc entry, so a sample after exit reads nothing)
-      const last = await residentBytes(pid)
-      if (last !== null) peak = Math.max(peak, last)
-      const code = await child.exited
-      await stderrDrained
-      if (peak > 0) options.onPeakRss?.(peak)
-      return { out: new Uint8Array(Buffer.concat(pieces)), failure, code }
-    } finally {
-      signal?.removeEventListener('abort', onAbort)
-      for (const t of timers) clearTimeout(t)
-      if (watch) clearInterval(watch)
-      if (child && child.exitCode === null && child.signalCode === null) {
-        try {
-          child.kill('SIGKILL')
-        } catch {
-          // gone
-        }
-        await child.exited.catch(() => undefined)
-      }
-      await rm(dir, { recursive: true, force: true })
+  const { command = [process.execPath, INGEST_WORKER_PATH], maxChars, timeoutMs, recognise, ...limits } = options
+
+  /** Runs the converter on `bytes` and answers what it printed, at most `capBytes` of it, and how it ended. */
+  async function run(args: readonly string[], bytes: Uint8Array, capBytes: number, signal: AbortSignal | undefined): Promise<{ out: Uint8Array } & ConverterEnd> {
+    const output = converterOutput([...command, ...args], bytes, { ...limits, timeoutMs, capBytes }, signal)
+    const pieces: Uint8Array[] = []
+    for (;;) {
+      const { value, done } = await output.next()
+      if (done) return { out: new Uint8Array(Buffer.concat(pieces)), ...value }
+      pieces.push(value)
     }
   }
 
@@ -252,14 +180,14 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
     mode: 'process',
     async extract(bytes, contentType, opts = {}) {
       // one JSON object, up to what the character cap can take, after the line with the findings
-      const { out, failure, code } = await run([contentType, String(options.maxChars)], bytes, answerCap(options.maxChars), opts.signal)
+      const { out, failure, code } = await run([contentType, String(maxChars)], bytes, answerCap(maxChars), opts.signal)
       const printed = new TextDecoder().decode(out)
       const found = firstFindings(printed)
       if (failure) throw new ExtractError(failure, found)
       if (code !== 0) throw new ExtractError('convert_error', found)
       const answer = parseExtractAnswer(jsonOf(found ? printed.slice(printed.indexOf('\n') + 1) : printed))
       if (!answer) throw new ExtractError('convert_error', found)
-      if (answer.markdown.length > options.maxChars) throw new ExtractError('too_large', answer.personalData ?? found)
+      if (answer.markdown.length > maxChars) throw new ExtractError('too_large', answer.personalData ?? found)
       return answer
     },
     async hide(bytes, contentType, request, opts = {}) {
@@ -270,22 +198,35 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       return out
     },
     async examples(bytes, contentType, opts = {}) {
-      const { out, failure, code } = await run([contentType, 'examples', String(options.maxChars)], bytes, 100_000, opts.signal)
+      const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)
       if (code !== 0) throw new ExtractError('convert_error')
       return parseExamples(jsonOf(new TextDecoder().decode(out)))
+    },
+    async *recognise(bytes, contentType, pages, opts = {}) {
+      try {
+        yield* recogniseInProcess({ ...recogniseSettings(DEFAULT_KNOWLEDGE_CONFIG), ...limits, ...recognise }, bytes, contentType, pages, opts.signal)
+      } catch (err) {
+        if (err instanceof CannotOpen) throw new ExtractError('convert_error')
+        if (err instanceof CannotRecognise) throw new ExtractUnavailable(err.message)
+        throw err
+      }
     },
   }
 }
 
 /** What to hide, as JSON (`HideRequest`: codes of kinds and numbers of columns). */
 export const HIDE_HEADER = 'x-nexgile-hide'
+/** The scanned pages to read, as `3,4,9` (`parsePageNumbers`). */
+export const PAGES_HEADER = 'x-nexgile-pages'
 
 export interface ServiceExtractorOptions {
   url: string
   token: string
   timeoutMs: number
   maxChars: number
+  /** The service's time limit for a scanned page; config.ts's default when absent. */
+  pageTimeoutMs?: number
   fetch?: typeof fetch
   /** Each file's result (`knowledge_extract_requests_total{result}`): converted, refused with a reason, or no usable answer. */
   onResult?: (result: 'ok' | 'refused' | 'error') => void
@@ -336,13 +277,47 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
         const res = await call('/v1/personal-data/hide', bytes, contentType, opts.signal, { [HIDE_HEADER]: JSON.stringify(request) })
         return new Uint8Array(await res.arrayBuffer())
       }),
+    async *recognise(bytes, contentType, pages, opts = {}) {
+      for (let i = 0; i < pages.length; i += PAGES_PER_REQUEST) yield* recognisePages(bytes, contentType, pages.slice(i, i + PAGES_PER_REQUEST), opts.signal)
+    },
     examples: (bytes, contentType, opts = {}) =>
       counted(async () => parseExamples(await (await call('/v1/personal-data/examples', bytes, contentType, opts.signal)).json().catch(() => undefined))),
   }
 
-  async function call(path: string, bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}): Promise<Response> {
+  /** One request for scanned pages: the service answers a line as soon as it has read a page. */
+  async function* recognisePages(bytes: Uint8Array, contentType: string, pages: readonly number[], signal: AbortSignal | undefined): AsyncGenerator<PageResult> {
+    // No page may take longer than the service's limit for one, and the first waits for the transfer and the start too
+    const patience = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wait = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => patience.abort(), (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs)
+    }
+    wait()
+    const left = [...pages]
+    try {
+      const stop = signal ? AbortSignal.any([patience.signal, signal]) : patience.signal
+      const answer = await counted(() => call('/v1/recognise', bytes, contentType, stop, { [PAGES_HEADER]: pages.join(',') }, null))
+      for await (const line of linesOf(answer.body ?? new Blob().stream())) {
+        const result = parsePageResult(line)
+        if (!result || result.page !== left[0]) break
+        left.shift()
+        yield result
+        wait()
+      }
+    } catch (err) {
+      if (err instanceof ExtractError || err instanceof ExtractUnavailable) throw err
+      throw new ExtractUnavailable('the extract service stopped answering')
+    } finally {
+      clearTimeout(timer)
+      patience.abort()
+    }
+    if (left.length > 0) throw new ExtractUnavailable('the extract service answered without every page')
+  }
+
+  async function call(path: string, bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}, timeoutMs: number | null = options.timeoutMs + 15_000): Promise<Response> {
     // The service has its own timeout; this one also covers the transfer of the bytes and of the answer.
-    const signals = [AbortSignal.timeout(options.timeoutMs + 15_000), ...(signal ? [signal] : [])]
+    const signals = [...(timeoutMs === null ? [] : [AbortSignal.timeout(timeoutMs)]), ...(signal ? [signal] : [])]
     let res: Response
     try {
       res = await doFetch(new URL(path, options.url).toString(), {
@@ -370,12 +345,12 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
 
 /** The extractor of the configured mode. */
 export function extractorFor(
-  config: Pick<KnowledgeConfig, 'extractMode' | 'extractUrl' | 'extractToken' | 'extractTimeoutMs' | 'extractMaxChars' | 'extractMaxRssMb'>,
+  config: Pick<KnowledgeConfig, 'extractMode' | 'extractUrl' | 'extractToken' | 'extractTimeoutMs' | 'extractMaxChars' | 'extractMaxRssMb' | 'ocrLanguages' | 'ocrLanguageDir' | 'ocrPageTimeoutMs'>,
   opts: Pick<ServiceExtractorOptions, 'onResult'> = {},
 ): KnowledgeExtractor {
   if (config.extractMode === 'service') {
     if (!config.extractUrl || !config.extractToken) throw new Error('knowledge: service mode needs KNOWLEDGE_EXTRACT_URL and KNOWLEDGE_EXTRACT_TOKEN')
-    return serviceExtractor({ url: config.extractUrl, token: config.extractToken, timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, ...opts })
+    return serviceExtractor({ url: config.extractUrl, token: config.extractToken, timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, pageTimeoutMs: config.ocrPageTimeoutMs, ...opts })
   }
-  return processExtractor({ timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, maxRssMb: config.extractMaxRssMb })
+  return processExtractor({ timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, maxRssMb: config.extractMaxRssMb, recognise: recogniseSettings(config) })
 }
