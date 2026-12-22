@@ -450,6 +450,17 @@ async function findDocumentTarget(tx: OrgTx, id: string): Promise<SpecsTargetInf
 }
 
 /**
+ * The actions a caller has on a live document now, narrowed by their token's scopes: for a route whose own `authorize()`
+ * asked for less than one of its cases needs (TRC-1: adding a source asks for `specs.document.suggest`, and for
+ * `specs.document.edit` when it belongs to no suggestion). Null without any (404).
+ */
+export async function documentActionsOf(tx: OrgTx, principal: Principal, documentId: string): Promise<{ actions: ReadonlySet<Action>; locked: boolean } | null> {
+  const target = await findDocumentTarget(tx, documentId)
+  const actions = await resolveActions(tx, principal, target ? { ...target, sharedDocumentId: documentId } : null)
+  return actions && target ? { actions, locked: target.locked === true } : null
+}
+
+/**
  * Whether a person may edit a document now (SPC-02's ticket `access`): `specs.document.edit` as the `spec_document`
  * resolver grants it (their role on its project, and not locked). False when the document is not there or the
  * person has no role on it. The route itself was authorized with `specs.document.read`.

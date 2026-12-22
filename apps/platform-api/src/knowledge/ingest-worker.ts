@@ -10,13 +10,15 @@
  * and removes TMPDIR afterwards.
  *
  * Text types are read as they are (`text/plain`, `text/markdown`, `text/csv`). A PDF is read by pdf-parse (the reader
- * markitdown-js uses, called here for its number of pages too). HTML and Office files go through markitdown-js, which
- * converts a file path, so the bytes are written to TMPDIR first. HTML scripts and styles are dropped by the
- * conversion; the Markdown is data for search and prompts, never rendered as HTML.
+ * markitdown-js uses, called here for its number of pages too), a Word file by `convert/docx.ts`. HTML, Excel and
+ * PowerPoint files go through markitdown-js, which converts a file path, so the bytes are written to TMPDIR first.
+ * HTML scripts and styles are dropped by the conversion; the Markdown is data for search and prompts, never rendered
+ * as HTML.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { ExtractResult } from './extractor.ts'
 import { EXTENSION_OF, isKnowledgeContentType } from './limits.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
@@ -24,6 +26,7 @@ import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
 /** Exit code of a file the converter could not read (`convert_error`). */
 export const CONVERT_ERROR_EXIT = 2
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv'])
 
 /** A PDF's text, each page after an empty line, and its number of pages. */
@@ -35,8 +38,15 @@ async function convertPdf(bytes: Uint8Array): Promise<{ markdown: string; pages:
 
 /** `bytes` of `contentType` as Markdown with its reading report, converted in `dir` (a folder only this conversion uses). */
 export async function convertFile(bytes: Uint8Array, contentType: string, dir: string): Promise<ExtractResult> {
-  const { markdown, pages } = contentType === 'application/pdf' ? await convertPdf(bytes) : { markdown: await convertToMarkdown(bytes, contentType, dir), pages: undefined }
-  return { markdown, report: readingReport({ markdown, contentType, pages }), converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+  const { markdown, pages, notes } = await read(bytes, contentType, dir)
+  return { markdown, report: [...readingReport({ markdown, contentType, pages }), ...(notes ?? [])], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+}
+
+/** The file's text, a PDF's number of pages, and the notes its own reader found. */
+async function read(bytes: Uint8Array, contentType: string, dir: string): Promise<{ markdown: string; pages?: number; notes?: KnowledgeReadingNote[] }> {
+  if (contentType === 'application/pdf') return convertPdf(bytes)
+  if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
+  return { markdown: await convertToMarkdown(bytes, contentType, dir) }
 }
 
 async function convertToMarkdown(bytes: Uint8Array, contentType: string, dir: string): Promise<string> {

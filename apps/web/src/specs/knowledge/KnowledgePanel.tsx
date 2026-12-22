@@ -565,7 +565,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
         setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
         // DRD-1: with what reading it left out, which the row shows
         const readOut = (f: KnowledgeFile) =>
-          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said))].join(' ')
+          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
         if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
       })
     }, KNOWLEDGE_POLL_MS)

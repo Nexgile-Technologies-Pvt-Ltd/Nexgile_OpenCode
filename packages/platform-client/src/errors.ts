@@ -148,6 +148,9 @@ export const ERROR_CODES = {
   document_locked: { status: 409, i18nKey: 'specs.suggestions.errors.documentLocked' },
   /** This source made too many suggestions in this document in the last hour; `Retry-After` says when it may again. */
   suggestions_paused: { status: 429, i18nKey: 'specs.suggestions.errors.paused' },
+  // TRC-1: the sources of a requirement.
+  /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
+  source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },

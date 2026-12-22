@@ -13,10 +13,11 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
 import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/platform-client'
 
-/** A note's sentence and what to do about it. */
+/** A note's sentence and what to do about it. A sentence may say how many there are (`{{total}}`). */
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
   no_text: { said: 'specs.knowledge.reading.noText', todo: 'specs.knowledge.reading.noTextTodo' },
   little_text: { said: 'specs.knowledge.reading.littleText', todo: 'specs.knowledge.reading.littleTextTodo' },
+  struck_text: { said: 'specs.knowledge.reading.struckText', todo: 'specs.knowledge.reading.struckTextTodo' },
   reconvert_failed: { said: 'specs.knowledge.reading.reconvertFailed', todo: 'specs.knowledge.reading.reconvertFailedTodo' },
 }
 const UNKNOWN_NOTE = { said: 'specs.knowledge.reading.unknown', todo: 'specs.knowledge.reading.unknownTodo' }
@@ -35,7 +36,7 @@ export function ReadingNoteLine({ name, report, className = '' }: { name: string
       <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
       <span className="min-w-0 break-words">
         <span className="sr-only">{t('specs.knowledge.reading.about', { name })} </span>
-        {t(readingNoteKeys(report[0]!.code).said)}
+        {t(readingNoteKeys(report[0]!.code).said, { total: report[0]!.count })}
         {report.length > 1 && ` ${t('specs.knowledge.reading.others', { count: report.length - 1 })}`}
       </span>
     </span>
@@ -49,7 +50,7 @@ export function ReadingNoteList({ id, name, report }: { id: string; name: string
     <ul id={id} aria-label={t('specs.knowledge.reading.listOf', { name })} className="flex flex-col gap-2 rounded-md border border-border px-3 py-2 text-label-sm" data-knowledge-reading-list="">
       {report.map((note) => (
         <li key={note.code} className="flex min-w-0 flex-col gap-1" data-knowledge-reading-item={note.code}>
-          <span className="font-medium">{t(readingNoteKeys(note.code).said)}</span>
+          <span className="font-medium">{t(readingNoteKeys(note.code).said, { total: note.count })}</span>
           <span className="text-foreground/80">{t(readingNoteKeys(note.code).todo)}</span>
           {note.places.length > 0 && (
             <span className="break-words text-foreground/80" data-knowledge-reading-places="">

@@ -656,6 +656,12 @@ The base tables:
   `knowledge_versions` and `spec_agent_chat_attachments`: what reading the file found, as codes, counts and places,
   never its text except a sheet's name; and `knowledge_versions.converter_version`, the version of the converter that
   read it (null for one read before). Expand only.
+- `requirement_sources` (TRC-1, migration `0151_requirement_sources.sql`, [sources.md](../specs/sources.md)) follows
+  the tenant convention: what a criterion, a requirement or a heading of a document rests on (a file's version, a page,
+  a work item, a comment, a person's word) with the words it quotes. Rows go with their document and project; a
+  knowledge file deleted for good sets `file_id` to null. The same migration adds `requirement_sources` (a jsonb list
+  of `{ id, a }`, `[]` by default) to `spec_document_versions`: the sources that counted when the version was written,
+  each with its place then. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

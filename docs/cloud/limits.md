@@ -402,6 +402,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.skills.ratings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-8 |
 | `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.updateFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
+| `specs.sources.create` (POST /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.list` (GET /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.version` (GET /api/v1/orgs/:orgId/document-versions/:versionId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -818,6 +822,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Suggestions created by one API token or MCP client | token or MCP client | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | Suggestions from one agent run, automation, MCP client or API token | source and document | 200 | 1 h | 429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once | SPC-04 |
 | Suggestions decided at once | request | 500 | — | 400 `validation_failed` | SPC-04 |
+| Sources of the requirements of one document, waiting ones too | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
+| Sources of one criterion, requirement or heading | place | 50 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
+| The words one source quotes | source | 1,000 characters | — | 422 `source_refused` (`details.problem`: `quote_too_long`) | TRC-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |

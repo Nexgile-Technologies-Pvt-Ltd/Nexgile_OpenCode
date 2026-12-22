@@ -335,6 +335,12 @@ describe('the parts of the page', () => {
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
   })
 
+  test('DRD-2: struck-through text says how many passages there are, in the line and in the list', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'struck_text', count: 3, places: [] }]
+    expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
+    expect(textOf(render(<ReadingNoteList id="notes" name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
+  })
+
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
     const report = [{ code: 'constructor', count: 3, places: ['page 2'] }] as unknown as KnowledgeReadingNote[]
     expect(textOf(render(<ReadingNoteLine name="a.pdf" report={report} />))).toContain('Part of this file could not be read.')

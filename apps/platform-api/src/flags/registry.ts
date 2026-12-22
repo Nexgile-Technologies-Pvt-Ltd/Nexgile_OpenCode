@@ -593,6 +593,16 @@ export const FLAGS = [
     enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
   },
   {
+    key: 'specs.requirement_sources',
+    description:
+      'The sources of a requirement (TRC-1): while off, no source can be added (feature_disabled), the lists of a document and of a version answer none, and the agent is neither asked for sources nor may it name any. Sources that exist are kept and still follow their text, a suggestion takes its own along when it is decided, and one can still be removed.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',

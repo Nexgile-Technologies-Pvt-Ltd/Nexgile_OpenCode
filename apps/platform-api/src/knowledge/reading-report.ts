@@ -17,8 +17,8 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). */
-export const KNOWLEDGE_CONVERTER_VERSION = 1
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). */
+export const KNOWLEDGE_CONVERTER_VERSION = 2
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 
@@ -84,6 +84,7 @@ export function parseConverterVersion(value: unknown): number | null {
 /** What each note says to an agent, in plain words: what it must not assume about the file. */
 const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
+  struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
 }

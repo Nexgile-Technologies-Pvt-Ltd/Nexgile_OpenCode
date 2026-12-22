@@ -1,0 +1,418 @@
+/**
+ * TRC-1 on PostgreSQL, through the routes and SPC-02's co-editing service: a source of a criterion with the words of
+ * its file, who may add and remove, what a reader without the right sees (checked when reading), the other kinds of
+ * source, a source that follows its criterion when the text is renumbered, moved, reworded, deleted and undone, the
+ * sources of a version, the limits and the kill switch; what a suggestion does with the sources named with it. Run by
+ * `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, VersionRequirementSources } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../flags/store.ts'
+import { deleteFile, updateFile } from '../../knowledge/files.ts'
+import { WebSocketRouteRegistry } from '../../server.ts'
+import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+
+setDefaultTimeout(30_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let app: WorldApp
+let service: CollabService
+let sctx: SpecsContext
+let A = ''
+let projectId = ''
+let otherProject = ''
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'guest' | 'outsider', Person>
+const files = {} as Record<'policy' | 'orgwide' | 'elsewhere' | 'empty', string>
+
+/** Texts and names that must never reach a log line or an audit row. */
+const SECRET = { file: 'Refund policy.md', quote: 'Buyers may ask for a refund within 14 days', statement: 'Decided by the head of support on 3 March 2026', page: 'https://rules.example.test/refunds' }
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'src')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  P.commenter = await w.signIn(`src-commenter-${Date.now().toString(36)}@a.test`)
+  P.guest = await w.signIn(`src-guest-${Date.now().toString(36)}@a.test`)
+  await addMember(w, A, P.commenter, 'editor')
+  await addMember(w, A, P.guest, 'editor')
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      projectId = (await createProject(tx, sctx, actor, { name: 'Sources', key: 'SRC', description: 'TRC-1', visibility: 'private' })).id
+      otherProject = (await createProject(tx, sctx, actor, { name: 'Elsewhere', key: 'ELS', description: '', visibility: 'private' })).id
+      await putMember(tx, sctx, actor, projectId, P.editor.userId, 'editor')
+      await putMember(tx, sctx, actor, projectId, P.viewer.userId, 'viewer')
+      await putMember(tx, sctx, actor, projectId, P.commenter.userId, 'commenter')
+    },
+    { userId: P.owner.userId },
+  )
+  files.policy = await file(projectId, SECRET.file, [
+    { path: ['Refunds'], text: `General words.\n\n${SECRET.quote.replace(' within', '\nwithin')} of the pur\u00ADchase.` },
+    { path: ['Refunds', 'Gifts'], text: 'A gift is paid back to the giver only.' },
+  ], 3)
+  files.orgwide = await file(null, 'Company rules.md', [{ path: ['Rules'], text: 'Every refund is paid within 5 working days.' }])
+  files.elsewhere = await file(otherProject, 'Elsewhere.md', [{ path: [], text: 'Nobody outside this project reads these words.' }])
+  files.empty = await file(projectId, 'Scan.pdf', [])
+  app = w.app({ config: { port: 0, internalPort: 0 } })
+  service = await startCollab({
+    db: w.t.db,
+    config: { ...app.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 20, materializeMaxMs: 100, versionsAutoIdleSeconds: 3600, versionsAutoMaxSeconds: 3600 },
+    logger: app.deps.logger,
+    authenticator: app.deps.authenticator,
+    audit: app.deps.auditSink,
+    now: () => w.clock.now,
+    webSockets: new WebSocketRouteRegistry(),
+    flags: w.deps.flags,
+  })
+}, 120_000)
+
+afterAll(async () => {
+  await service?.close()
+  const logs = [...(app?.lines ?? []), ...(w?.lines ?? [])].join('\n')
+  const audits = JSON.stringify(await w.t.admin`select details from audit_events where action like 'specs.source.%'`)
+  const activity = JSON.stringify(await w.t.admin`select data from spec_activity where verb like 'specs.source.%'`)
+  for (const text of Object.values(SECRET)) for (const place of [logs, audits, activity]) expect(place.includes(text)).toBe(false)
+  await w?.close()
+}, 60_000)
+
+async function file(project: string | null, name: string, chunks: Array<{ path: string[]; text: string }>, version = 1): Promise<string> {
+  const [row] = await w.t.admin`
+    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
+    values (gen_random_uuid(), ${A}, ${project}, ${name}, 'file', ${version}, 'ready', ${P.owner.userId}) returning id`
+  const objectId = crypto.randomUUID()
+  await w.t.admin`
+    insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+    values (${objectId}, ${A}, 'knowledge', 'objects', ${`orgs/${A}/knowledge/${objectId}`}, ${`knowledge_file:${row.id}`}, ${name}, 'text/markdown', 10, decode(${'0'.repeat(64)}, 'hex'), 'ready', ${P.owner.userId}, now())`
+  await w.t.admin`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by)
+    values (${A}, ${row.id}, ${version}, ${objectId}, 'text/markdown', 10, ${'0'.repeat(64)}, ${P.owner.userId})`
+  for (const [i, ch] of chunks.entries()) {
+    await w.t.admin`
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
+      values (${A}, ${row.id}, ${version}, ${project}, ${i}, (select coalesce(array_agg(v), '{}') from jsonb_array_elements_text((${{ v: ch.path }}::jsonb) -> 'v') as t(v)), ${ch.path.join(' > ')}, ${ch.text})`
+  }
+  return row.id as string
+}
+
+const CRITERIA = {
+  a: 'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept the request.',
+  b: 'WHEN the order is a gift THE SYSTEM SHALL ask for the giver.',
+  c: 'WHEN a refund is accepted THE SYSTEM SHALL pay it to the original card.',
+}
+const requirements = (one: string[], two: string[], intro = 'Words.') =>
+  `# Requirements: Refunds\n\n## Introduction\n\n${intro}\n\n## Requirements\n\n### Requirement 1: Request a refund\n\n**User Story:** As a buyer, I want my money back.\n\n#### Acceptance Criteria\n\n${one.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n### Requirement 2: Pay a refund\n\n#### Acceptance Criteria\n\n${two.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n`
+
+let specs = 0
+async function newDoc(markdown = requirements([CRITERIA.a, CRITERIA.b], [CRITERIA.c])): Promise<{ id: string; specId: string }> {
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const made = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { name: `Refunds ${++specs}`, type: 'feature', description: '', markdown: { requirements: markdown } })
+      return { id: made.documents.find((d) => d.kind === 'requirements')!.id, specId: made.spec.id }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** The document's text changed as an editor's change would be stored. */
+const rewrite = (documentId: string, markdown: string, kind: SpecDocumentKind = 'requirements') =>
+  applyServerChange(A, documentId, { kind: 'suggestions', actorUserId: P.editor.userId, ref: 'test' }, ({ doc, adapter }) => adapter.applyMarkdown(doc, markdown, kind, 'test'))
+
+const path = (documentId: string) => `/api/v1/orgs/${A}/documents/${documentId}/sources`
+const add = (who: Person | null, documentId: string, body: unknown, headers?: Record<string, string>) => w.call(who, 'POST', path(documentId), body, headers)
+const policy = (quote: string = SECRET.quote, more: Record<string, unknown> = {}) => ({ kind: 'knowledge', fileId: files.policy, quote, ...more })
+async function list(who: Person, documentId: string, query = ''): Promise<RequirementSource[]> {
+  const res = await w.call(who, 'GET', `${path(documentId)}${query}`)
+  expect(res.status).toBe(200)
+  return RequirementSourceList.parse(res.body).items
+}
+async function added(who: Person, documentId: string, body: unknown): Promise<RequirementSource> {
+  const res = await add(who, documentId, body)
+  expect([res.status, res.body?.error?.code ?? null, res.body?.error?.details ?? null]).toEqual([201, null, null])
+  return RequirementSource.parse(res.body)
+}
+const places = async (documentId: string) => Object.fromEntries((await list(P.viewer, documentId)).map((s) => [s.quote ?? s.kind, s.anchorGone ? `gone ${s.anchor}` : s.anchor]))
+const markdownOf = async (documentId: string) => (await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/markdown`)).text
+const HIDDEN_KEYS = ['anchor', 'anchorGone', 'anchorText', 'createdAt', 'documentId', 'id', 'kind', 'readable', 'state']
+const shown = (s: object) => Object.entries(s).filter(([, v]) => v !== null).map(([k]) => k).sort()
+
+describe('adding a source', () => {
+  test('an editor names a file: the source holds the version, the headings and the words of the file, and the document does not change', async () => {
+    const doc = await newDoc()
+    const before = await markdownOf(doc.id)
+    const s = await added(P.editor, doc.id, { anchor: '1.2', target: policy('“buyers may ask for a REFUND within 14 days of the purchase.”') })
+    expect(s).toMatchObject({
+      documentId: doc.id, anchor: '1.2', anchorText: CRITERIA.b, anchorGone: false, state: 'active', kind: 'knowledge', readable: true, name: SECRET.file, fileId: files.policy,
+      fileVersion: 3, fileCurrentVersion: 3, fileState: 'here', headingPath: ['Refunds'], quote: `${SECRET.quote} of the purchase.`, origin: 'named', changedAfterNamed: false,
+      createdBy: P.editor.userId, source: 'person', suggestionId: null,
+    })
+    expect(await list(P.viewer, doc.id)).toEqual([s])
+    expect(await markdownOf(doc.id)).toBe(before)
+    // the project's event stream hears of it, with ids only
+    const [event] = (await w.t.admin`select verb, object_type, document_id, data from spec_activity where object_id = ${s.id}`) as Array<Record<string, unknown>>
+    expect(event).toEqual({ verb: 'specs.source.added', object_type: 'requirement_source', document_id: doc.id, data: { project_id: projectId, document_id: doc.id, kind: 'knowledge', proposed: false } })
+  })
+
+  test('a requirement, a heading by its words, and a file of the organisation', async () => {
+    const doc = await newDoc()
+    expect((await added(P.editor, doc.id, { anchor: 'Requirement 2', target: { kind: 'knowledge', fileId: files.orgwide, quote: 'Every refund is paid within 5 working days' } })).anchor).toBe('2')
+    expect((await added(P.editor, doc.id, { anchor: 'Introduction', target: policy() })).anchor).toBe('#introduction')
+  })
+
+  test('words that are not in the file, or not enough of them, never become a source', async () => {
+    const doc = await newDoc()
+    const refused = async (body: unknown) => {
+      const res = await add(P.editor, doc.id, body)
+      return [res.status, res.body.error.code, res.body.error.details?.problem]
+    }
+    expect(await refused({ anchor: '1.2', target: policy('Buyers may ask for a refund within 30 days') })).toEqual([422, 'source_refused', 'quote_not_found'])
+    expect(await refused({ anchor: '1.2', target: policy('14') })).toEqual([422, 'source_refused', 'quote_too_short'])
+    expect(await refused({ anchor: '1.2', target: policy('a refund '.repeat(200)) })).toEqual([422, 'source_refused', 'quote_too_long'])
+    expect(await refused({ anchor: '1.2', target: policy(SECRET.quote, { version: 2 }) })).toEqual([422, 'source_refused', 'version_not_kept'])
+    expect(await refused({ anchor: '9.9', target: policy() })).toEqual([422, 'source_refused', 'anchor_not_found'])
+    expect(await refused({ anchor: '1.2', target: { kind: 'knowledge', fileId: files.empty, quote: SECRET.quote } })).toEqual([422, 'source_refused', 'no_text'])
+    // a file of another project, one the person may not open and one that does not exist look the same
+    for (const [who, fileId] of [[P.owner, files.elsewhere], [P.editor, files.elsewhere], [P.editor, crypto.randomUUID()]] as const) {
+      const res = await add(who, doc.id, { anchor: '1.2', target: { kind: 'knowledge', fileId, quote: 'Nobody outside this project' } })
+      expect([res.status, res.body.error.details.problem]).toEqual([422, 'not_found'])
+    }
+    expect(await list(P.viewer, doc.id)).toEqual([])
+  })
+
+  test('once per place: a double click and two people at once make one', async () => {
+    const doc = await newDoc()
+    const results = await Promise.all([P.editor, P.owner, P.editor].map((who) => add(who, doc.id, { anchor: '1.1', target: policy() })))
+    expect(results.map((r) => r.status).sort()).toEqual([201, 422, 422])
+    expect(results.filter((r) => r.status === 422).map((r) => r.body.error.details.problem)).toEqual(['already_there', 'already_there'])
+    // the same request again answers what the first did
+    const key = { 'Idempotency-Key': crypto.randomUUID() }
+    const first = await add(P.editor, doc.id, { anchor: '1.2', target: policy() }, key)
+    const again = await add(P.editor, doc.id, { anchor: '1.2', target: policy() }, key)
+    expect([first.status, again.status, again.body.id]).toEqual([201, 201, first.body.id])
+    expect((await list(P.viewer, doc.id)).length).toBe(2)
+  })
+
+  test('the other kinds: a page, a work item, a comment, what a person said', async () => {
+    const doc = await newDoc()
+    const web = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'web', url: SECRET.page, title: 'Refund rules', quote: 'Fourteen days.' } })
+    expect(web).toMatchObject({ kind: 'web', url: SECRET.page, name: 'Refund rules', quote: 'Fourteen days.' })
+    for (const url of ['javascript:alert(1)', 'https://user:pass@example.test/', 'file:///etc/passwd', 'not an address']) {
+      expect((await add(P.editor, doc.id, { anchor: '1.1', target: { kind: 'web', url } })).status).toBe(400)
+    }
+    const said = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'statement', statement: SECRET.statement } })
+    expect(said).toMatchObject({ kind: 'statement', quote: SECRET.statement, createdByName: expect.any(String) })
+    const item = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/work-items`, { title: 'Agree on the days' })
+    expect(item.status).toBe(201)
+    const work = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'work_item', workItemId: item.body.id } })
+    expect(work).toMatchObject({ kind: 'work_item', refId: item.body.id, name: expect.stringMatching(/^SRC-\d+ Agree on the days$/) })
+    const thread = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })
+    expect(thread.status).toBe(201)
+    const comment = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'comment', commentId: thread.body.comments[0].id } })
+    expect(comment).toMatchObject({ kind: 'comment', quote: 'Fourteen days, please.' })
+    // a deleted comment leaves nothing of its text
+    await w.t.admin`update spec_comments set body = '', deleted_at = now() where id = ${thread.body.comments[0].id}`
+    expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ readable: true, quote: null })
+    expect((await add(P.editor, doc.id, { anchor: '1.2', target: { kind: 'comment', commentId: thread.body.comments[0].id } })).body.error.details.problem).toBe('not_found')
+    expect((await add(P.editor, doc.id, { anchor: '1.2', target: { kind: 'work_item', workItemId: crypto.randomUUID() } })).body.error.details.problem).toBe('not_found')
+  })
+})
+
+describe('who may', () => {
+  test('viewers read; commenters add only to a suggestion of their own; editors add and remove; others get nothing', async () => {
+    const doc = await newDoc()
+    const body = { anchor: '1.2', target: policy() }
+    const status = async (who: Person | null, b: unknown = body) => (await add(who, doc.id, b)).status
+    expect([await status(P.viewer), await status(P.commenter), await status(P.outsider), await status(null)]).toEqual([403, 403, 404, 401])
+    const s = await added(P.owner, doc.id, body)
+    for (const [who, expected] of [[P.viewer, 403], [P.commenter, 403], [P.outsider, 404], [null, 401]] as const) {
+      expect((await w.call(who, 'DELETE', `${path(doc.id)}/${s.id}`)).status).toBe(expected)
+    }
+    expect((await w.call(P.outsider, 'GET', path(doc.id))).status).toBe(404)
+    // another document's path does not reach it
+    const other = await newDoc()
+    expect((await w.call(P.editor, 'DELETE', `${path(other.id)}/${s.id}`)).status).toBe(404)
+    expect((await w.call(P.editor, 'DELETE', `${path(doc.id)}/${s.id}`)).status).toBe(204)
+    expect((await w.call(P.editor, 'DELETE', `${path(doc.id)}/${s.id}`)).status).toBe(204)
+    expect(await list(P.viewer, doc.id)).toEqual([])
+    // it can be named again
+    await added(P.editor, doc.id, body)
+  })
+
+  test('a source of a suggestion waits with it, and only its author adds one', async () => {
+    const doc = await newDoc()
+    const made = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'ask for the giver' } }, text: 'pay the giver' })
+    expect(made.status).toBe(201)
+    const s = await added(P.commenter, doc.id, { anchor: '1.2', suggestionId: made.body.id, target: policy('A gift is paid back to the giver only') })
+    // the place has the words it will have
+    expect(s).toMatchObject({ state: 'proposed', suggestionId: made.body.id, anchor: '1.2', anchorText: 'WHEN the order is a gift THE SYSTEM SHALL pay the giver.', headingPath: ['Refunds', 'Gifts'] })
+    expect(await list(P.viewer, doc.id)).toEqual([])
+    expect((await list(P.viewer, doc.id, '?state=proposed')).map((x) => x.id)).toEqual([s.id])
+    const theirs = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'delete', anchor: { quote: { exact: 'Words.' } } })
+    expect((await add(P.commenter, doc.id, { anchor: '1.2', suggestionId: theirs.body.id, target: policy() })).status).toBe(403)
+    const other = await newDoc()
+    expect((await add(P.commenter, other.id, { anchor: '1.2', suggestionId: made.body.id, target: policy() })).status).toBe(400)
+    // its author takes it back: nothing is kept of it
+    expect((await w.call(P.commenter, 'DELETE', `${path(doc.id)}/${s.id}`)).status).toBe(204)
+    expect((await w.t.admin`select 1 from requirement_sources where id = ${s.id}`).length).toBe(0)
+  })
+
+  test('an approved document keeps its sources as they are', async () => {
+    const doc = await newDoc()
+    const s = await added(P.editor, doc.id, { anchor: '1.2', target: policy() })
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${doc.id}`
+    const res = await add(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    expect([res.status, res.body.error.code]).toEqual([409, 'document_locked'])
+    expect((await w.call(P.editor, 'DELETE', `${path(doc.id)}/${s.id}`)).status).toBe(409)
+    expect((await add(P.commenter, doc.id, { anchor: '1.1', target: policy() })).status).toBe(403)
+    expect((await list(P.viewer, doc.id)).length).toBe(1)
+  })
+
+  test('the reader’s rights are read each time: a file moved out of reach shows its place, kind and date only', async () => {
+    const doc = await newDoc()
+    const id = await file(projectId, 'Moving.md', [{ path: ['Part'], text: 'These words will move to another project.' }])
+    const s = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'knowledge', fileId: id, quote: 'These words will move' } })
+    expect((await list(P.viewer, doc.id))[0]).toMatchObject({ readable: true, name: 'Moving.md' })
+    const config = { projectMaxFiles: 1000, orgMaxBytes: 1024 ** 3 }
+    await w.t.db.withOrg(A, (tx) => updateFile(tx, { audit: w.deps.auditSink, config }, { userId: P.owner.userId }, id, { projectId: otherProject }), { userId: P.owner.userId })
+    const [hidden] = await list(P.viewer, doc.id)
+    expect(hidden).toMatchObject({ id: s.id, anchor: '1.1', kind: 'knowledge', readable: false, createdAt: s.createdAt })
+    expect(shown(hidden!)).toEqual(HIDDEN_KEYS)
+    expect(JSON.stringify(hidden)).not.toContain(id)
+    // the owner, who reads both projects, still sees it
+    expect((await list(P.owner, doc.id))[0]).toMatchObject({ readable: true, fileId: id })
+  })
+
+  test('a person with a share of the document only sees what the document’s readers see, not the project’s files', async () => {
+    const doc = await newDoc()
+    await added(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'knowledge', fileId: files.orgwide, quote: 'Every refund is paid within 5 working days' } })
+    await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'statement', statement: SECRET.statement } })
+    expect((await w.call(P.guest, 'GET', path(doc.id))).status).toBe(404)
+    const share = await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/documents/${doc.id}/shares/${P.guest.userId}`, { role: 'viewer' })
+    expect(share.status).toBeLessThan(300)
+    expect((await list(P.guest, doc.id)).map((s) => [s.kind, s.readable, s.name])).toEqual([['knowledge', false, null], ['knowledge', true, 'Company rules.md'], ['statement', true, null]])
+  })
+
+  test('a deleted file leaves its name, version and words to the project’s people', async () => {
+    const doc = await newDoc()
+    const id = await file(projectId, 'Old rules.md', [{ path: [], text: 'These words outlive their file.' }], 2)
+    await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'knowledge', fileId: id, quote: 'These words outlive their file' } })
+    await w.t.db.withOrg(A, (tx) => deleteFile(tx, id), { userId: P.owner.userId })
+    const deleted = { readable: true, name: 'Old rules.md', fileVersion: 2, fileState: 'deleted', fileId: null, fileCurrentVersion: null, quote: 'These words outlive their file' }
+    expect((await list(P.viewer, doc.id))[0]).toMatchObject(deleted)
+    await w.t.admin`delete from knowledge_files where id = ${id}`
+    expect((await list(P.viewer, doc.id))[0]).toMatchObject(deleted)
+    const res = await add(P.editor, doc.id, { anchor: '1.2', target: { kind: 'knowledge', fileId: id, quote: 'These words outlive their file' } })
+    expect(res.body.error.details.problem).toBe('not_found')
+  })
+
+  test('a file attached to a chat is its owner’s only', async () => {
+    const doc = await newDoc()
+    const [chat] = await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id, title) values (gen_random_uuid(), ${A}, ${projectId}, ${P.editor.userId}, 'Mine') returning id`
+    const [a] = await w.t.admin`
+      insert into spec_agent_chat_attachments (id, org_id, chat_id, user_id, name, content_type, size_bytes, sha256, status, text)
+      values (gen_random_uuid(), ${A}, ${chat.id}, ${P.editor.userId}, 'Notes.docx', 'text/plain', 10, ${'0'.repeat(64)}, 'ready', ${'# Call\n\n## Decisions\n\nWe pay back within a week.\n'}) returning id`
+    const target = { kind: 'attachment', attachmentId: a.id, quote: 'We pay back within a week' }
+    expect((await add(P.owner, doc.id, { anchor: '2.1', target })).body.error.details.problem).toBe('not_found')
+    expect(await added(P.editor, doc.id, { anchor: '2.1', target })).toMatchObject({ kind: 'attachment', name: 'Notes.docx', headingPath: ['Call', 'Decisions'], quote: 'We pay back within a week' })
+    expect(shown((await list(P.owner, doc.id))[0]!)).toEqual(HIDDEN_KEYS)
+  })
+})
+
+describe('the text changes', () => {
+  test('a source stays with its criterion when it is renumbered, moved, reworded, deleted and brought back', async () => {
+    const doc = await newDoc()
+    await added(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    await added(P.editor, doc.id, { anchor: '1.2', target: policy('A gift is paid back to the giver only') })
+    await added(P.editor, doc.id, { anchor: '#introduction', target: { kind: 'statement', statement: SECRET.statement } })
+    const [q1, q2] = [SECRET.quote, 'A gift is paid back to the giver only']
+    // a new criterion above both
+    await rewrite(doc.id, requirements(['WHEN it is Sunday THE SYSTEM SHALL wait.', CRITERIA.a, CRITERIA.b], [CRITERIA.c]))
+    expect(await places(doc.id)).toMatchObject({ [q1]: '1.2', [q2]: '1.3', [SECRET.statement]: '#introduction' })
+    // one moved under the other requirement and reworded in the same change
+    await rewrite(doc.id, requirements(['WHEN it is Sunday THE SYSTEM SHALL wait.', CRITERIA.a], [CRITERIA.c, 'WHEN the order is a gift card THE SYSTEM SHALL ask for the giver first.']))
+    expect(await places(doc.id)).toMatchObject({ [q1]: '1.2', [q2]: '2.2' })
+    expect((await list(P.viewer, doc.id)).find((s) => s.quote === q2)!.anchorText).toBe('WHEN the order is a gift card THE SYSTEM SHALL ask for the giver first.')
+    // deleted: the neighbour that takes its number does not take its source, and the row stays for the history
+    await rewrite(doc.id, requirements([CRITERIA.b, CRITERIA.a], [CRITERIA.c]))
+    await rewrite(doc.id, requirements([CRITERIA.b], [CRITERIA.c]))
+    expect(await places(doc.id)).toMatchObject({ [q1]: 'gone 1.2' })
+    // brought back elsewhere
+    await rewrite(doc.id, requirements([CRITERIA.b], [CRITERIA.c, CRITERIA.a]))
+    expect(await places(doc.id)).toMatchObject({ [q1]: '2.2' })
+  })
+
+  test('a version lists the sources of its time, at the places of its time', async () => {
+    const doc = await newDoc()
+    const first = await added(P.editor, doc.id, { anchor: '1.2', target: policy() })
+    const name = async (n: string) => {
+      const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/versions`, { name: n })
+      expect(res.status).toBe(201)
+      return res.body.id as string
+    }
+    const versionOf = async (who: Person, id: string) => {
+      const res = await w.call(who, 'GET', `/api/v1/orgs/${A}/document-versions/${id}/sources`)
+      expect(res.status).toBe(200)
+      return VersionRequirementSources.parse(res.body).items
+    }
+    const one = await name('Last week')
+    await rewrite(doc.id, requirements(['WHEN it is Sunday THE SYSTEM SHALL wait.', CRITERIA.a, CRITERIA.b], [CRITERIA.c]))
+    expect((await w.call(P.editor, 'DELETE', `${path(doc.id)}/${first.id}`)).status).toBe(204)
+    const second = await added(P.editor, doc.id, { anchor: '1.3', target: { kind: 'statement', statement: SECRET.statement } })
+    const two = await name('Today')
+    expect((await versionOf(P.viewer, one)).map((s) => [s.id, s.anchor, s.state, s.quote])).toEqual([[first.id, '1.2', 'removed', SECRET.quote]])
+    expect((await versionOf(P.viewer, two)).map((s) => [s.id, s.anchor, s.state])).toEqual([[second.id, '1.3', 'active']])
+    // a proposed source is not one of the version
+    expect((await w.call(P.outsider, 'GET', `/api/v1/orgs/${A}/document-versions/${one}/sources`)).status).toBe(404)
+  })
+})
+
+describe('limits, pages and the switch', () => {
+  test('one place holds so many sources, the list comes in pages, and a cursor of another list is refused', async () => {
+    const doc = await newDoc()
+    for (let i = 0; i < REQUIREMENT_SOURCE_LIMITS.perAnchor; i++) await added(i % 2 ? P.editor : P.owner, doc.id, { anchor: '1.1', target: { kind: 'statement', statement: `Decision number ${i}` } })
+    const full = await add(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    expect([full.status, full.body.error.code, full.body.error.details]).toEqual([422, 'limit_reached', { limit: 'requirement_sources', max: REQUIREMENT_SOURCE_LIMITS.perAnchor }])
+    await added(P.editor, doc.id, { anchor: '1.2', target: policy() })
+    const seen: string[] = []
+    let cursor: string | null = ''
+    while (cursor !== null) {
+      const res = await w.call(P.viewer, 'GET', `${path(doc.id)}?limit=20${cursor ? `&cursor=${cursor}` : ''}`)
+      const page = RequirementSourceList.parse(res.body)
+      seen.push(...page.items.map((s) => s.id))
+      cursor = page.nextCursor
+    }
+    expect([seen.length, new Set(seen).size]).toEqual([51, 51])
+    expect((await list(P.viewer, doc.id, '?anchor=1.2')).length).toBe(1)
+    expect((await w.call(P.viewer, 'GET', `${path(doc.id)}?cursor=abc`)).status).toBe(400)
+  })
+
+  test('kill switch: nothing is added or listed, and what was there comes back', async () => {
+    const doc = await newDoc()
+    const s = await added(P.editor, doc.id, { anchor: '1.1', target: policy() })
+    const set = async (enabled: boolean) => {
+      await changeFlag(w.t.db, 'specs.requirement_sources', () => ({ enabled }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `TRC-1 test: ${enabled ? 'on' : 'off'}` })
+      await w.deps.flags.refresh()
+    }
+    await set(false)
+    try {
+      const res = await add(P.editor, doc.id, { anchor: '1.2', target: policy() })
+      expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
+      expect(await list(P.viewer, doc.id)).toEqual([])
+      await rewrite(doc.id, requirements([CRITERIA.b, CRITERIA.a], [CRITERIA.c]))
+    } finally {
+      await set(true)
+    }
+    expect((await list(P.viewer, doc.id)).map((x) => [x.id, x.anchor])).toEqual([[s.id, '1.2']])
+  })
+})

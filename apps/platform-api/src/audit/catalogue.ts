@@ -76,6 +76,7 @@ import {
   THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
   WORK_ITEM_LINK_KINDS,
@@ -183,6 +184,8 @@ const SuggestionDetails = z.strictObject({
   before_bytes: Count,
   after_bytes: Count,
 })
+/** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
+const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
 const AgentJobDetails = z.strictObject({
   project_id: Uuid,
@@ -1270,6 +1273,20 @@ export const AUDIT_ACTIONS = {
     details: SuggestionDetails,
     description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // TRC-1: the sources of a requirement (ids and the kind; never a file's name, a quote or an address).
+  'specs.source.added': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A source was attached to a place of a document (a criterion, a requirement or a heading): its kind, and whether it waits with a suggestion.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
+  },
+  'specs.source.removed': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A source was taken away from a place of a document; the versions that had it still show it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
 
   // SPC-08: product and steering documents, SSK-1's project skills and DOC-1's feature documents (ids, kinds and field names; never a name, title, text or front matter value).

@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
-import { FIXTURE_TYPES } from './fixture-types.ts'
+import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -40,7 +40,7 @@ describe('both extractors give the same Markdown and the same report', () => {
       const [a, b] = await Promise.all([local.extract(fixture(f.file), f.type), remote().extract(fixture(f.file), f.type)])
       expect(b.markdown).toBe(a.markdown)
       expect(b.report).toEqual(a.report)
-      expect(b.report.map((n) => n.code) as string[]).toEqual(f.notes ?? [])
+      expect(b.report as unknown[]).toEqual(notesOf(f))
       expect([a.converterVersion, b.converterVersion]).toEqual([KNOWLEDGE_CONVERTER_VERSION, KNOWLEDGE_CONVERTER_VERSION])
       for (const s of f.expect) expect(b.markdown).toContain(s)
     }, 60_000)

@@ -373,6 +373,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   starter gets `specs.comment.resolved`. Accepting needs no right on comments. Rejecting or withdrawing leaves the
   thread open; a thread no longer open (resolved meanwhile) is left as it is, and while the flag is off nothing is
   resolved. A thread deleted for good sets `answersThreadId` to null.
+- **Sources of a requirement** (TRC-1, `src/specs/requirement-sources.ts`, migration `0151_requirement_sources.sql`,
+  [sources.md](../../docs/specs/sources.md)): `GET`/`POST …/documents/:documentId/sources`, `DELETE …/sources/:sourceId`
+  and `GET …/document-versions/:versionId/sources`. A place of a document (a criterion, a requirement, a heading) names
+  a file's version, a page, a work item, a comment or a person's word, with the words it rests on: they are looked for
+  in the text of the file (422 `source_refused` when they are not there). Adding needs `specs.document.edit`, or
+  `specs.document.suggest` for the person's own waiting suggestion. Reading checks the reader's right on what is named:
+  without it only the place, the kind and the date are answered. The rows follow the text in `materializeInTx`
+  (`src/specs/source-rows.ts`), and every version keeps the list of its time. Kill switch `specs.requirement_sources`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -2653,9 +2661,15 @@ anyone else gets 404, signed out 401.
   version as `readingReport` in the list, the detail and the search's hits (there only when it has a note); agents read
   it in plain words as `readingNotes` (`readingNoteTexts`) in the Specs tools and inside a file's tag in the prompts of
   drafts and chats. The Markdown is checked with `findSecretsInContent` (`refused` with the
-  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
+  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
+  between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
+  `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
+  as `~~text~~ (removed)`, counted in the note `struck_text`. Marks are characters no file can hold (`convert/marks.ts`)
+  until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
+  (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and
