@@ -79,6 +79,7 @@ export const FLAG_KEYS = [
   'specs.feedback_form',
   'specs.feedback_agent',
   'specs.skills_library',
+  'specs.releases',
   'specs.search_languages',
   'specs.tests',
   'specs.tests_agent',

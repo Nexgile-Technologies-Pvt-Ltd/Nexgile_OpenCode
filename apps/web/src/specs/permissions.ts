@@ -49,6 +49,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('templates')
   // DSI-4: every member reads the terms; editors change the project's, organisation admins the organisation's
   if (projectAllows(project, 'project.view')) tabs.push('terms')
+  // SGN-1: every member reads the approval templates; project.manage chooses the project's (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('approvals')
   // WI-4: every member reads the work item statuses; project.manage changes them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('statuses')
   // DOC-3: the project's design categories are added, changed and deleted by its admins

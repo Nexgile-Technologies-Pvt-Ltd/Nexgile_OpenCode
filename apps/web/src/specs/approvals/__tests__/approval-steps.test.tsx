@@ -1,0 +1,259 @@
+/**
+ * SGN-1's web views, rendered with `react-dom/server` and the real English strings: the workflow bar's steps in words,
+ * whose turn it is, approvals of an earlier text, the warning of a step nobody can complete, the Approve dialog's facts
+ * for a step, the changes since an approval, the history, the policy's summary, the fields of a policy and the
+ * Approvals tab of a project's settings.
+ */
+import { describe, expect, test } from 'bun:test'
+import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
+import { render, textOf } from '../../__tests__/fixtures'
+import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
+import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
+import { ApproveSummary } from '../ApproveDialog'
+import { ChangesList } from '../ChangesSinceApproval'
+import { completesPhase, stepsOf, stepsToApprove } from '../model'
+import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
+import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
+import { WorkflowBar } from '../WorkflowBar'
+
+const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+const [LENA, SAM, SUE] = [id(11), id(12), id(13)]
+const AT = '2026-12-02T10:00:00.000Z'
+const NOW = Date.parse('2026-12-02T12:00:00.000Z')
+
+const step = (name: string, order: number, extra: Partial<ApprovalStep> = {}): ApprovalStep => ({ id: name.toLowerCase(), name, order, approverRoles: ['editor'], approvers: [], required: 1, ...extra })
+const POLICY: ApprovalPolicy = { ...DEFAULT_APPROVAL_POLICY, approverRoles: ['editor'], required: 4, steps: [step('Legal', 1), step('Security', 2, { required: 2 }), step('Business', 3)] }
+const status = (name: string, state: SpecApprovalStepStatus['state'], extra: Partial<SpecApprovalStepStatus> = {}): SpecApprovalStepStatus => ({ id: name.toLowerCase(), name, order: 1, state, count: state === 'done' ? 1 : 0, required: 1, people: 3, mine: false, mayApprove: false, ...extra })
+const approval = (n: number, extra: Partial<SpecPhaseApproval> = {}): SpecPhaseApproval => ({ id: id(100 + n), phase: 'requirements', userId: LENA, displayName: 'Lena Legal', source: 'person', versionId: id(200 + n), revision: 3, note: null, createdAt: AT, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, step: { id: 'legal', name: 'Legal' }, ...extra })
+
+function view(extra: Partial<SpecPhaseStatus>, more: Partial<SpecApprovals> = {}): SpecApprovals {
+  const phase = (p: SpecPhaseStatus['phase'], x: Partial<SpecPhaseStatus> = {}): SpecPhaseStatus => ({ phase: p, state: 'waiting', approvedAt: null, documentId: id(300), approvals: [], reviewRequests: [], mayApprove: false, mayReopen: false, approvedByMe: false, mayFinish: false, revision: 3, pendingSuggestions: 0, openComments: 0, ...x })
+  return SpecApprovals.parse({
+    specId: id(1),
+    gated: true,
+    policy: POLICY,
+    workflow: { version: 1, createdAt: AT, flow: 'requirements-first', approvals: {}, updatedAt: AT },
+    currentPhase: 'requirements',
+    phases: [phase('requirements', { state: 'current', progress: { count: 2, required: 4 }, steps: [status('Legal', 'done'), status('Security', 'open', { order: 2, count: 1, required: 2 }), status('Business', 'waiting', { order: 3 })], maySendBack: false, ...extra }), phase('design'), phase('tasks')],
+    mayManagePolicy: false,
+    mayRequestReview: false,
+    approverCount: 3,
+    rehearsal: null,
+    approvers: [],
+    history: { approvals: [], reopens: [], reviewRequests: [] },
+    ...more,
+  })
+}
+const bar = (value: SpecApprovals, userId = SAM) => render(<WorkflowBar approvals={value} userId={userId} hrefOf={(p) => `/s/${p}`} formatDate={(iso) => iso.slice(0, 10)} onAction={() => undefined} onManagePolicy={() => undefined} />)
+const actionsIn = (html: string) => [...html.matchAll(/aria-label="([^"]+)"[^>]*data-step-action="(\w+)"/g)].map((m) => `${m[2]}: ${m[1]}`)
+/** The words of the bar's list of steps, as they are read one after the other. */
+const groups = (html: string) => textOf(/<ol[^>]*data-step-groups[\s\S]*?<\/ol>/.exec(html)![0]).replace(/ ,/g, ',')
+
+describe('the workflow bar with steps', () => {
+  test('says where each step stands: "Legal ✓, Security: 1 of 2, Business: waiting"', () => {
+    const html = bar(view({}))
+    expect(groups(html)).toBe('Legal ✓ approved, Security: 1 of 2, Business: waiting')
+    expect([...html.matchAll(/data-step-group="(\w+)" data-group-state="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(['legal done', 'security open', 'business waiting'])
+    // said once: the line "Waiting for approval" and the total are left out
+    expect(textOf(html)).not.toContain('Waiting for approval')
+    expect(textOf(html)).not.toContain('of 4')
+    // the phases after it have not started
+    expect((html.match(/data-step-groups/g) ?? []).length).toBe(1)
+  })
+
+  test('a document nobody wrote yet, and one with suggestions, say so above the steps', () => {
+    const unwritten = bar(view({ starter: true, mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Business', 'waiting', { order: 2 })] }))
+    expect(textOf(unwritten)).toContain('Not written yet')
+    expect(groups(unwritten)).toBe('Legal: 0 of 1, Business: waiting')
+    expect(actionsIn(unwritten)).toEqual(['approve: Skip requirements.md'])
+    const suggested = bar(view({ pendingSuggestions: 2 }))
+    expect(textOf(suggested)).toContain('2 suggestions to review before approval')
+    expect(groups(suggested)).toBe('Legal ✓ approved, Security: 1 of 2, Business: waiting')
+  })
+
+  test('someone whose step waits reads for what, and has no buttons; someone of the open step approves or sends back', () => {
+    const waiting = bar(view({ steps: [status('Risk', 'done'), status('Legal', 'open'), status('Privacy', 'waiting', { order: 2 }), status('Business', 'waiting', { order: 3, mine: true }), status('Board', 'waiting', { order: 4, mine: true })] }))
+    expect(textOf(waiting)).toContain('Your turn comes after Legal, Privacy.')
+    expect(actionsIn(waiting)).toEqual([])
+    const open = bar(view({ mayApprove: true, maySendBack: true, steps: [status('Legal', 'done'), status('Security', 'open', { mine: true, mayApprove: true })] }))
+    expect(actionsIn(open)).toEqual(['approve: Approve requirements.md', 'sendBack: Send requirements.md back'])
+    expect(open).not.toContain('data-step-waits')
+    // they approved in Legal; Business, where they are named too, is not their turn to come
+    const counted = bar(view({ approvedByMe: true, steps: [status('Legal', 'done', { mine: true }), status('Security', 'open', { order: 2 }), status('Business', 'waiting', { order: 3, mine: true })] }))
+    expect(counted).not.toContain('data-step-waits')
+    expect(actionsIn(counted)).toEqual(['withdraw: Withdraw my approval of requirements.md'])
+  })
+
+  test('approvals of an earlier text are named; their person approves again', () => {
+    const value = view({ mayApprove: true, progress: { count: 0, required: 4 }, approvals: [approval(1, { outdated: true })], steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Security', 'waiting')] })
+    const mine = bar(value, LENA)
+    expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
+    expect(actionsIn(mine)).toEqual(['approve: Approve requirements.md again'])
+    expect(stepsOf(value, 'Someone', LENA)[0]!.myOutdated).toEqual({ versionId: id(201) })
+    const other = bar(value, SAM)
+    expect(textOf(other)).toContain('Approved an earlier text: Lena Legal')
+    expect(textOf(other)).not.toContain('since your approval')
+    expect(stepsOf(value, 'Someone', SAM)[0]!.myOutdated).toBeNull()
+  })
+
+  test('owners and admins read which step nobody can complete, and why', () => {
+    const html = bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'requirements', id: 'security', name: 'Security', people: 1, required: 2 }, { phase: 'design', id: 'business', name: 'Business', people: 2, required: 1 }] }))
+    expect(textOf(html)).toContain('requirements.md: nobody can complete Security. It needs 2 approvals, and only 1 person can approve there.')
+    expect(textOf(html)).toContain('design.md: nobody can complete Business. Its people are needed in another step too')
+    expect(bar(view({}))).not.toContain('data-short-steps')
+  })
+
+  test('a phase of one list with a number of its own counts by that number', () => {
+    const policy = { ...DEFAULT_APPROVAL_POLICY, phases: { requirements: { approverRoles: ['owner' as const], approvers: [], required: 3 } } }
+    const value = view({ steps: undefined, progress: undefined, maySendBack: undefined, approvals: [approval(1, { step: undefined })] }, { policy })
+    expect(textOf(bar(value))).toContain('1 of 3 approvals')
+  })
+})
+
+describe('approving in a step', () => {
+  const inOne = () => stepsOf(view({ mayApprove: true, steps: [status('Legal', 'done'), status('Security', 'open', { count: 1, required: 2, mine: true, mayApprove: true })], progress: { count: 2, required: 3 } }), 'Someone', SAM)[0]!
+  const summary = (s: ReturnType<typeof inOne>, stepId: string) => textOf(render(<ApproveSummary step={s} policy={{ ...POLICY, required: s.required }} revision={3} stepId={stepId} />))
+
+  test('the dialog says the step it counts in, the total, and whether it completes the phase', () => {
+    const text = summary(inOne(), 'security')
+    expect(text).toContain('Your approval counts in Security: 1 of 2 so far.')
+    expect(text).toContain('This phase has 2 of 3 approvals.')
+    expect(text).toContain('Your approval completes this phase')
+    // the last approval of a step that is not the last step
+    const early = stepsOf(view({}), 'Someone', SAM)[0]!
+    expect(completesPhase(early, 'security')).toBe(false)
+    expect(summary(early, 'security')).toContain('Your approval is counted.')
+  })
+
+  test('the total alone does not complete a phase: more approvals than a step needs do not count for another', () => {
+    const lowered = stepsOf(view({ steps: [status('Legal', 'done', { count: 3 }), status('Security', 'open', { count: 0, required: 2 })], progress: { count: 1, required: 3 } }), 'Someone', SAM)[0]!
+    expect(completesPhase(lowered, 'security')).toBe(false)
+  })
+
+  test('someone of two open steps chooses between them; the ones of other people are not offered', () => {
+    const both = stepsOf(view({ steps: [status('Legal', 'open', { mayApprove: true }), status('Privacy', 'open', { mayApprove: true }), status('Security', 'open')] }), 'Someone', SAM)[0]!
+    expect(stepsToApprove(both).map((s) => s.id)).toEqual(['legal', 'privacy'])
+  })
+
+  test('what changed since the approval: removed and added text, said in words too, and never as markup', () => {
+    const compare = VersionCompare.parse({
+      documentId: id(300),
+      from: { versionId: id(201), kind: 'approval', name: null, revision: 3, createdAt: AT, lineCount: 3 },
+      to: { versionId: null, kind: null, name: null, revision: 4, createdAt: null, lineCount: 3 },
+      hunks: [
+        {
+          from: { startLine: 3, lineCount: 1, blocks: ['The old rule.'] },
+          to: { startLine: 3, lineCount: 1, blocks: ['<b>The new rule.</b>'] },
+          lines: [{ kind: 'removed', text: 'The old rule.', oldNo: 3 }, { kind: 'added', text: '<b>The new rule.</b>', newNo: 3 }],
+        },
+      ],
+      stats: { addedLines: 0, removedLines: 0, changedLines: 1, changedBlocks: 1 },
+    })
+    const html = render(<ChangesList compare={compare} />)
+    expect(html).toContain('data-compare-block="removed"')
+    expect(html).toContain('data-compare-block="added"')
+    expect(html).toContain('tabindex="0"')
+    expect(html).not.toContain('<b>')
+    expect(textOf(html)).toContain('The old rule.')
+  })
+})
+
+describe('the Approvals panel with steps', () => {
+  test('the policy as its steps in order, by phase where they differ', () => {
+    expect(textOf(render(<PolicySummary policy={POLICY} phases={['requirements', 'design', 'tasks']} />))).toBe('Legal (1), then Security (2), then Business (1)')
+    const own: ApprovalPolicy = { ...POLICY, steps: [step('Legal', 1), step('Security', 2), step('Privacy', 2)], phases: { tasks: { approverRoles: ['owner'], approvers: [], required: 2 } } }
+    expect(textOf(render(<PolicySummary policy={own} phases={['requirements', 'design', 'tasks']} />))).toBe('requirements.md, design.md: Legal (1), then Security (1) and Privacy (1) tasks.md: 2 approvals, no steps')
+  })
+
+  test('the history says the step of an approval, who sent the phase back, and why the system took approvals back', () => {
+    const gone = (n: number, withdrawReason: SpecPhaseApproval['withdrawReason']) => approval(n, { createdAt: `2026-12-02T0${n}:00:00.000Z`, withdrawnAt: `2026-12-02T0${n}:30:00.000Z`, withdrawnBy: null, withdrawReason })
+    const value = view({}, {
+      history: {
+        approvals: [approval(1, { note: 'Fine' }), gone(2, 'policy_changed'), gone(3, 'text_changed'), gone(4, 'sent_back')],
+        reopens: [],
+        reviewRequests: [],
+        sendBacks: [{ id: id(500), phase: 'requirements', sentBy: SUE, sentByName: 'Sue Security', source: 'person', stepName: 'Security', threadId: null, createdAt: '2026-12-02T11:00:00.000Z' }],
+      },
+    })
+    const text = textOf(render(<ApprovalsHistory approvals={value} now={NOW} />))
+    expect(text).toContain('Lena Legal approved requirements.md in Legal')
+    expect(text).toContain('Sue Security sent requirements.md back from Security')
+    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: it no longer fitted the changed approval settings')
+    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: the text changed')
+    expect(text).toContain('The approval of Lena Legal on requirements.md was withdrawn: a step sent the file back')
+    expect(text).not.toContain('withdrew their approval')
+  })
+})
+
+describe('the fields of a policy', () => {
+  const people: PolicyCandidate[] = [{ userId: LENA, displayName: 'Lena Legal', role: 'editor' }, { userId: SAM, displayName: 'Sam <script>', role: 'editor' }]
+  const fields = (policy: ApprovalPolicy, extra: Partial<PolicyFieldsProps> = {}) =>
+    render(<PolicyFields draft={draftOf(policy)} onChange={() => undefined} candidates={people} phases={['requirements', 'design', 'tasks']} short={shortOf(draftOf(policy), people)} stepsAllowed peopleHint="Editors can be named." {...extra} />)
+
+  test('one list: the roles, the people, the number and the offer of steps', () => {
+    const html = fields(DEFAULT_APPROVAL_POLICY, { short: [] })
+    expect(html).toContain('data-policy-use-steps')
+    expect(html).not.toContain('data-policy-step=')
+    expect(html).not.toContain('data-policy-step-rules')
+    expect(html).not.toContain('<script>')
+    expect((html.match(/data-policy-person=/g) ?? []).length).toBe(2)
+  })
+
+  test('steps: every control has a name that says its step; the ends cannot be passed; the settings for all steps are there', () => {
+    const html = fields(POLICY)
+    expect([...html.matchAll(/data-policy-step="(\w+)" data-step-turn="(\d)"/g)].map((m) => `${m[2]} ${m[1]}`)).toEqual(['1 legal', '2 security', '3 business'])
+    for (const name of ['Move Security earlier', 'Move Security later', 'Remove the step Security']) expect(html).toContain(`aria-label="${name}"`)
+    const button = (label: string) => new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(html)![0]
+    expect(button('Move Legal earlier')).toContain('disabled=""')
+    expect(button('Move Legal later')).not.toContain('disabled=""')
+    expect(button('Move Business later')).toContain('disabled=""')
+    // the first step cannot run with one above it
+    expect((html.match(/data-step-together/g) ?? []).length).toBe(2)
+    expect(html).toContain('data-policy-step-rules')
+  })
+
+  test('a step nobody can complete is said, with its numbers, in a live region', () => {
+    const html = fields(POLICY)
+    expect(/role="status"[^>]*data-policy-short="[1-9]"/.test(html)).toBe(true)
+    expect(textOf(html)).toContain('Security needs people who are needed in another step too. One person counts in one step only.')
+    const alone = { ...POLICY, steps: [step('Legal', 1, { approverRoles: ['owner'], required: 2 })] }
+    expect(textOf(fields(alone))).toContain('Legal needs 2 approvals, and only 0 people can approve there.')
+  })
+
+  test('the kill switch off: no steps are offered; the ones there are are shown and can go', () => {
+    expect(fields(DEFAULT_APPROVAL_POLICY, { stepsAllowed: false, short: [] })).not.toContain('data-policy-use-steps')
+    const html = fields(POLICY, { stepsAllowed: false })
+    expect(html).not.toContain('data-policy-add-step')
+    expect(html).toContain('data-policy-use-list')
+    expect(/<input[^>]*data-step-name[^>]*>/.exec(html)![0]).toContain('disabled=""')
+  })
+})
+
+describe('the Approvals tab of a project', () => {
+  const template: ApprovalTemplate = { id: id(700), name: 'With Legal', policy: POLICY, projects: 2, updatedAt: AT, updatedBy: LENA }
+  const tab = (extra: Partial<Parameters<typeof ApprovalsSettingsView>[0]> = {}) => render(<ApprovalsSettingsView templates={[template]} chosen={null} canChoose canManage onChoose={() => undefined} onOpen={() => undefined} {...extra} />)
+
+  test('Standard is always there; the chosen template says its steps', () => {
+    expect(textOf(tab())).toContain('One approval by an Owner or Admin of the project.')
+    const chosen = tab({ chosen: template.id })
+    expect(chosen).toContain(`data-approval-default="${template.id}"`)
+    expect(textOf(chosen)).toContain('Legal (1), then Security (2), then Business (1)')
+    expect(textOf(chosen)).toContain('New specs of 2 projects start with it.')
+    expect(textOf(tab({ templates: [] }))).toContain('No templates yet.')
+  })
+
+  test('someone who may only read sees the choice and the list, and no buttons', () => {
+    const html = tab({ canChoose: false, canManage: false })
+    expect(/<select[^>]*data-approval-default-choice[^>]*>/.exec(html)![0]).toContain('disabled=""')
+    expect(textOf(html)).toContain('Only Admins and Owners of the project can change this.')
+    expect(html).not.toContain('data-approval-template-new')
+    expect(html).not.toContain('data-approval-template-edit')
+    expect(tab()).toContain('aria-label="Edit With Legal"')
+  })
+
+  test('the refusals about a template have their own sentences', () => {
+    expect(templateProblem({ status: 409, code: 'conflict', details: { reason: 'name_taken' } })).toEqual({ key: 'specs.approvals.templates.errors.nameTaken' })
+    expect(templateProblem({ status: 422, code: 'limit_reached', details: { limit: 'approval_templates', max: 50 } })).toEqual({ key: 'specs.approvals.templates.errors.full', values: { max: 50 } })
+    expect(templateProblem({ status: 422, code: 'not_enough_approvers' }).key).toBe('specs.approvals.errors.notEnoughApprovers')
+  })
+})

@@ -17,6 +17,8 @@
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
  * - Terms (everyone who can see the project; editing with `document.edit`, and the organisation's list for organisation
  *   owners and admins): DSI-4's `terms/TermsSettings.tsx`.
+ * - Approvals (everyone who can see the project; choosing with `project.manage`, and the organisation's approval
+ *   templates for organisation owners and admins): SGN-1's `approvals/ApprovalsSettings.tsx`.
  * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
  * - Design categories (`project.manage`): DOC-3's `design-docs/DesignCategoriesSettings.tsx`.
  * - Test accounts (`project.manage`, while Tests are on: `specs.tests`): #793's `tests/TestAccountsSettings.tsx`.
@@ -29,7 +31,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BookA, FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, ScanLine, Settings2, ShieldAlert, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, ScanLine, Settings2, ShieldAlert, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -42,6 +44,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
@@ -75,6 +78,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'feedback-form': 'specs.project.settings.feedbackForm',
   templates: 'specs.project.settings.templates',
   terms: 'specs.project.settings.terms',
+  approvals: 'specs.project.settings.approvals',
   statuses: 'specs.project.settings.statuses',
   'design-categories': 'specs.project.settings.designCategories',
   'test-accounts': 'specs.project.settings.testAccounts',
@@ -90,6 +94,7 @@ const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   'feedback-form': MessageSquareText,
   templates: FileText,
   terms: BookA,
+  approvals: BadgeCheck,
   statuses: ListChecks,
   'design-categories': Palette,
   'test-accounts': FlaskConical,
@@ -171,6 +176,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

@@ -31,6 +31,9 @@
  *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
  * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
  *   never the hidden text.
+ * - DRD-7: a presentation names its hidden slide; search finds a decision in the speaker notes and names the slide.
+ * - DRD-10: an old text file names the encoding it was read in; search shows its accents, and a row of a CSV file under
+ *   its headings.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -586,7 +589,7 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   const exported = row(page, 'confluence-export.html')
   await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
   await exported.locator('[data-knowledge-reading-toggle]').click()
-  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This web page has hidden text (1). It was left out.')
+  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This file has hidden text (1). It was left out.')
   await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
   await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
@@ -597,4 +600,54 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   await expect(hit).toContainText('13,400 ISK | 21 |')
   await search(page, 'Assistant trips approved')
   await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
+})
+
+test('DRD-7: a presentation names its hidden slide, and search finds a decision in the speaker notes with its slide', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Slides demo', key: 'SLID' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['slides-notes.pptx', 'slides-moved.pptx', 'roadmap.pptx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const deck = row(page, 'slides-notes.pptx')
+  await expect(deck.locator('[data-knowledge-reading-note]')).toContainText('This presentation has hidden slides (1). And 1 more note.')
+  await deck.locator('[data-knowledge-reading-toggle]').click()
+  await expect(deck.locator('[data-knowledge-reading-item="hidden_slides"]')).toContainText('Where: slide 3.')
+  await expect(row(page, 'roadmap.pptx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await search(page, 'Legal agreed')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' })
+  await expect(hit).toContainText('Slide 4: Refunds')
+  await expect(hit).toContainText('Decided on 3 March: 5 days, Legal agreed.')
+  await search(page, 'bank one day')
+  await expect(page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-moved.pptx' })).toContainText('Slide 3: Send the money')
+})
+
+test('DRD-10: an old text file names its encoding, and search shows its accents and the rows of a CSV file', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Old files demo', key: 'OLDT' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['returns-windows-1252.txt', 'rates-semicolon.csv', 'excel-unicode-text.txt']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const old = row(page, 'returns-windows-1252.txt')
+  await expect(old.locator('[data-knowledge-reading-note]')).toContainText('This file does not say how its letters are stored.')
+  await old.locator('[data-knowledge-reading-toggle]').click()
+  await expect(old.locator('[data-knowledge-reading-item="encoding_guessed"]')).toContainText('Where: Windows-1252.')
+  await expect(row(page, 'excel-unicode-text.txt').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await search(page, 'Rückgabe')
+  await expect(hit('returns-windows-1252.txt')).toContainText('erhält den Kaufpreis innerhalb von 30 Tagen zurück')
+  await search(page, 'Käthe')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Row | Zone | Straße | Gebühr |')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
+  await search(page, 'Österreich')
+  await expect(hit('excel-unicode-text.txt')).toContainText('Wien')
 })

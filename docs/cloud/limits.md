@@ -213,6 +213,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentModels.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-7 |
+| `specs.approvalDefault.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalDefault.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.create` (POST /api/v1/orgs/:orgId/approval-templates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.delete` (DELETE /api/v1/orgs/:orgId/approval-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.list` (GET /api/v1/orgs/:orgId/approval-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.update` (PATCH /api/v1/orgs/:orgId/approval-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvals.candidates` (GET /api/v1/orgs/:orgId/specs/:specId/approval-candidates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -404,6 +411,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
+| `specs.releases.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases/check) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.delete` (DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.freeze` (POST /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.get` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.setPolicy` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/release-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.update` (PATCH /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repoStatus.get` (GET /api/v1/orgs/:orgId/specs/:specId/repo-status) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.repositories.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -724,6 +739,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.share` | request | 1 KiB | — | 413 `payload_too_large` | AGT-6 |
 | A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
+| A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.feedback.submit` | request | 256 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -980,6 +997,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Runs that start, all the organisation's automations together | organisation | 120 (`AUTOMATION_ORG_RUNS_PER_HOUR`) | 1 h | the run is `skipped` / `org_hourly_limit` | SAG-04 |
 | Depth of a chain of automations (work of one automation firing another) | run | 3 | — | the run is `skipped` / `loop_guard` | SAG-04 |
 | Refusals in a row (a cost limit, an action its run-as person may not take) | automation | 5 | — | the automation is paused `failing`; its creator, run-as person and the project's admins are told | SAG-04 |
+| Frozen releases (not deleted) | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `frozen_releases_per_project`) | SCP-4 |
+| Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
+| A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |
+| Specs or features the scope of a release names, and its repositories | release | 500 and 20 | — | 400 `validation_failed` | SCP-4 |
 | Test cases (not deleted) | spec project | 5,000 | — | 422 `limit_reached` (`details.limit`: `cases_per_project`) | TST-1 |
 | A test case's title, description and preconditions | test case | 300, 20,000 and 20,000 characters | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
 | A test case's steps (an action and an expected result each) | test case | 50 steps of 4,000 characters each | — | 422 `invalid_test_case` naming the field; nothing is stored | TST-1 |
@@ -1026,6 +1047,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | People named in an approval policy (`approvers`) | spec | 50 | — | 400 `validation_failed` | SPC-07 |
 | Approval steps, and the characters of a step's name | phase of a spec | 10 steps, 60 characters | — | 400 `validation_failed`; a step with fewer people than approvals: 422 `not_enough_approvers` | SGN-1 |
 | Days between two reminders of an open approval step | spec | 1 to 30 | — | 400 `validation_failed` | SGN-1 |
+| Approval templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `approval_templates`) | SGN-1 |
+| Name of an approval template | template | 60 characters | — | 400 `validation_failed` | SGN-1 |
 | Approval note | approval | 2,000 characters | — | 400 `validation_failed` | SPC-07 |
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
 | Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |

@@ -62,6 +62,14 @@ A policy can have steps: groups that each give their own approvals, one after th
 Legal first, then Security with two approvals, then Business. Without steps the policy is the one list and one number
 of the table above, and nothing here applies.
 
+**Approval settings**, then **Approve in steps**, sets them up. **Add a step** puts one at the end; **Earlier** and
+**Later** change the order, and "At the same time as the step above" lets two steps run side by side. **Set up** at the
+top chooses all phases or one phase with approvers of its own. All of it works with the keyboard alone. A step that too
+few people could complete says so there, and the settings cannot be saved until it is changed.
+
+The workflow bar shows where each step stands, for example "Legal ✓, Security: 1 of 2, Business: waiting". Someone
+whose step comes later reads "Your turn comes after Legal." and has no **Approve** button yet.
+
 - A policy has 1 to 10 steps. Each has a name, its people or roles, how many approvals it needs (1 to 5) and an order
   number. Steps with the same number are open side by side; the next ones open when all of them are done. A phase is
   approved when every step has its approvals.
@@ -82,6 +90,26 @@ of the table above, and nothing here applies.
   not; those are withdrawn.
 - A policy whose steps cannot get their approvals from the people they name cannot be saved. When someone leaves later,
   Owners and Admins see which step nobody can fulfil.
+
+## Templates
+
+An organisation can keep approval settings under a name, such as "With Legal", and a project can choose the one its new
+specs start with. Both are in a project's **Settings**, under **Approvals**.
+
+- The template for new specs is chosen by the project's Owners and Admins. **Standard**, one approval by an Owner or
+  Admin of the project, is built in and is what applies without a choice.
+- The organisation's Owners and Admins make, change and delete templates (up to 50, each name used once). Every
+  project of the organisation can choose them; everyone who may open the project's settings can read them.
+- A new spec gets a copy. **Changing or deleting a template never changes a spec that exists**, and a project whose
+  template was deleted starts its new specs with Standard again. A copy of a project has the choice too when its
+  settings are copied.
+- A spec that exists can take a template over: **Approval settings**, then **Start from a template**, fills in the
+  fields, and nothing changes until they are saved.
+- A template can name anyone in the organisation who may edit specs. In a project, a named person can approve only if
+  they are at least an Editor there. A spec whose copied steps too few people of the project can complete is made all
+  the same, and its Owners and Admins see in the workflow bar which step nobody can complete.
+- A template never asks for a [rehearsal](data-migration.md): that belongs to the data one spec moves, so it is asked
+  for in that spec's Approval settings.
 
 ## Asking for review
 

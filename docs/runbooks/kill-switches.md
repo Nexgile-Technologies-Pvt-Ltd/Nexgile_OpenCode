@@ -586,10 +586,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to
   the wrong people.
-- **What people see**: **Approval settings** cannot save steps or a rule for a single phase ("This feature is turned off
-  for now."), and nobody is reminded of an open step. **Keeps working**: specs that have steps keep counting by step
-  (turning this off never lets a phase through with fewer approvals), approving, sending back, and policies of one list
-  and one number. An Owner or Admin of the project can take a spec's steps away by hand.
+- **What people see**: **Approval settings** and approval templates cannot save steps or a rule for a single phase
+  ("This feature is turned off for now."), and nobody is reminded of an open step. **Keeps working**: specs that have
+  steps keep counting by step (turning this off never lets a phase through with fewer approvals), new specs keep the
+  steps of the template their project chose, approving, sending back, and policies and templates of one list and one
+  number. An Owner or Admin of the project can take a spec's steps away by hand.
 - **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
   organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
@@ -810,6 +811,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   pages, versions and scan reports, review, deprecation, For everyone, uninstalling, and Keep mine.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
+
+### specs.releases
+
+- **When**: releases (SCP-4) misbehave: a freeze locks a project's documents too long or writes wrong versions, a
+  release shows what it should not, or the routes endanger the service or the database.
+- **What people see**: the project's **Releases** page is hidden and every release route
+  (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
+  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
+  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
+  switch.
+- **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
+  `set specs.releases --enabled true`; every release comes back as it was. Guide:
+  [../specs/releases.md](../specs/releases.md).
 
 ### specs.tests
 

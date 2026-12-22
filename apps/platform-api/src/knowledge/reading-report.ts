@@ -17,14 +17,14 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). */
-export const KNOWLEDGE_CONVERTER_VERSION = 6
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). */
+export const KNOWLEDGE_CONVERTER_VERSION = 8
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 /** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text. */
-const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## slide\d+ - rId\d+$/gm, [XLSX]: /^(## .*|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm }
+const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm, [XLSX]: /^(## .*|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm }
 
 /** Letters and digits of the file's own text, of any script. */
 export function contentCharacters(markdown: string, contentType: string): number {
@@ -87,12 +87,14 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
   struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',
   open_changes: 'This file has tracked changes that nobody accepted or rejected yet: the old words are marked [deleted: …], the new ones [inserted: …]. Neither is decided: say so, and ask which one holds.',
-  comments: "Comments stand beside what they are about, as [Comment 1: …], or as Note on C7: … under a workbook's table. They are remarks about the text, not rules of it.",
+  comments: "Comments stand beside what they are about, as [Comment 1: …], as Note on C7: … under a workbook's table, or after the slide they are on. They are remarks about the text, not rules of it.",
   hidden_sheets: 'This workbook has sheets that Excel hides, under "Hidden sheet: …". They may be out of date: do not use a value of them without saying where it is from.',
   hidden_cells: 'This workbook has rows or columns that Excel hides, marked (hidden). A person who opens the file does not see them: say so when you use one.',
-  hidden_text: 'This web page has text that a person who opens it does not see. It is left out here. Do not say that the page has nothing more in its source.',
+  hidden_slides: 'Some slides of this presentation are hidden, marked (hidden slide): the audience does not see them, and they may be out of date. Do not use one of them without saying so.',
+  hidden_text: 'This file has text that a person who opens it does not see. It is left out here. Do not say that the file has nothing more in it.',
   macros: 'Some parts of this Confluence page are not in its text: each stands as [Confluence macro: …, not included]. Do not guess what they show: say that they are missing, and ask for them when they matter.',
-  cells_left_out: 'This workbook is larger than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
+  encoding_guessed: 'This file does not say how its letters are stored; they were read in the most likely way, named here. If names or words look wrong, say so instead of using them.',
+  cells_left_out: 'This file has more rows than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
 }

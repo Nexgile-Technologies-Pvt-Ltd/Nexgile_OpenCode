@@ -57,7 +57,7 @@ export interface Remark {
 const plain = (text: string) => text.replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
 
 /** The lines of a cell as one, as a cell of a Word table has them. */
-const oneLine = (text: string) =>
+export const oneLine = (text: string) =>
   plain(text)
     .split(/[\r\n\u000b\u2028]+/)
     .map((line) => line.replace(/[\s\u0000-\u001f]+/g, ' ').trim())

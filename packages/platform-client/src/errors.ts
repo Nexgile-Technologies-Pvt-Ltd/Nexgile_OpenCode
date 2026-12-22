@@ -151,6 +151,17 @@ export const ERROR_CODES = {
   // TRC-1: the sources of a requirement.
   /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
   source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
+  // SCP-4: releases (a project frozen as one version).
+  /** Another release of the project has this name (`details.name`). */
+  release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
+  /** The release is frozen: nothing of it changes, and it is not frozen twice. */
+  release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
+  /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
+  release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
+  /** A signed approval names the release: it cannot be deleted. */
+  release_signed: { status: 409, i18nKey: 'specs.releases.errors.signed' },
+  /** The scope holds no document, or names a spec or feature the project does not have (`details.reason`: `empty` or `unknown`; `details.ids`). */
+  release_scope_invalid: { status: 422, i18nKey: 'specs.releases.errors.scopeInvalid' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },

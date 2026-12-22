@@ -6737,6 +6737,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "import",
                     "export",
                     "restore",
+                    "baseline",
                   ],
                   "type": "string",
                 },

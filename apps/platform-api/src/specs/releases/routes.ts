@@ -1,0 +1,139 @@
+/**
+ * The routes of a project's releases (SCP-4; `SPECS_RELEASES_ROUTES`), behind the kill switch `specs.releases`
+ * (flags/registry.ts gates every one of them). While it is off nothing can be frozen, read or deleted here, and what
+ * releases hold stays held: the cleaning jobs read the rows, not the flag.
+ *
+ * Freezing runs in a transaction of its own (freeze.ts), so its routes authorize only; a retried request with the same
+ * `Idempotency-Key` gets the first answer, and one without gets 409 (`release_name_taken`, `release_frozen`).
+ */
+import { RELEASE_LIMITS, type SPECS_RELEASES_ROUTES } from '@nexgile/platform-client'
+import type { ReleaseScope } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import type { OrgTx } from '@nexgile/db'
+import { actorOf, OWN_AUDIT, READS, traceProject, WRITES } from '../http.ts'
+import { allowedReleasesActions, releaseResource, releasesProjectResource } from './authz.ts'
+import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
+import { checkScope, cleanScope, readReleasePolicy } from './scope.ts'
+import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
+
+type R = typeof SPECS_RELEASES_ROUTES
+
+/** A freeze reads and locks a whole project: a few in a minute are a person's, more are not. */
+const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
+
+export function releasesEnv(deps: AppDeps): ReleasesEnv {
+  return { audit: deps.auditSink, now: deps.now, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }
+}
+
+export function freezeEnv(deps: AppDeps): FreezeEnv {
+  return {
+    ...releasesEnv(deps),
+    db: deps.db,
+    logger: deps.logger,
+    maxDocumentBytes: deps.config.specs.maxDocumentBytes,
+    onVersionWritten: (kind) => deps.metrics.specsVersionsWritten.inc({ kind }),
+  }
+}
+
+const read = { action: 'releases.read', orgFrom: 'params.orgId', resource: releaseResource } as const
+
+export function releasesHandlers(deps: AppDeps): Handlers<R> {
+  const answer = async (ctx: RequestContext, tx: OrgTx, row: ReleaseRow) => {
+    traceProject(ctx, row.projectId)
+    return { release: releaseJson(row), allowed: await allowedReleasesActions(tx, ctx.principal, row.projectId) }
+  }
+  /** The answer of a freeze, read after its transaction. */
+  const frozen = (ctx: RequestContext, orgId: string, row: ReleaseRow) => deps.db.withOrg(orgId, (tx) => answer(ctx, tx, row), { name: 'specs.releases.answer' })
+  return {
+    'specs.releases.list': {
+      authz: { action: 'releases.read', orgFrom: 'params.orgId', resource: releasesProjectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const page = await listReleases(tx, params.projectId, { ...query, limit: query.limit ?? 25 })
+        return { ...page, policy: await readReleasePolicy(tx, params.projectId), allowed: await allowedReleasesActions(tx, ctx.principal, params.projectId) }
+      },
+    },
+
+    'specs.releases.create': {
+      authz: { action: 'releases.write', orgFrom: 'params.orgId', resource: releasesProjectResource, transaction: 'authz-only' },
+      rateLimit: FREEZES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const row = body.freeze
+          ? await createFrozenRelease(freezeEnv(deps), actor, params.orgId, params.projectId, body)
+          : await deps.db.withOrg(params.orgId, (tx) => createRelease(tx, releasesEnv(deps), actor, params.projectId, body, { freezing: false }), { userId: actor.userId, name: 'specs.releases.create' })
+        return frozen(ctx, params.orgId, row)
+      },
+    },
+
+    'specs.releases.check': {
+      authz: { action: 'releases.write', orgFrom: 'params.orgId', resource: releasesProjectResource },
+      rateLimit: WRITES,
+      audit: { none: 'counts what a freeze would take; changes nothing' },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        return checkScope(orgScope(ctx).tx, params.projectId, cleanScope((body.scope ?? { type: 'project' }) as ReleaseScope))
+      },
+    },
+
+    'specs.releases.setPolicy': {
+      authz: { action: 'releases.write', orgFrom: 'params.orgId', resource: releasesProjectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        return setReleasePolicy(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.projectId, body)
+      },
+    },
+
+    'specs.releases.get': {
+      authz: read,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const row = await readRelease(tx, params.releaseId)
+        if (!row) throw new ApiError('not_found')
+        return answer(ctx, tx, row)
+      },
+    },
+
+    'specs.releases.update': {
+      authz: { ...read, action: 'releases.write' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        return answer(ctx, tx, await updateRelease(tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body))
+      },
+    },
+
+    'specs.releases.freeze': {
+      authz: { ...read, action: 'releases.write', transaction: 'authz-only' },
+      rateLimit: FREEZES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return frozen(ctx, params.orgId, await freezeRelease(freezeEnv(deps), actorOf(ctx), params.orgId, params.releaseId, body.version))
+      },
+    },
+
+    'specs.releases.delete': {
+      authz: { ...read, action: 'releases.delete' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason)
+        return { deleted: true as const }
+      },
+    },
+  }
+}

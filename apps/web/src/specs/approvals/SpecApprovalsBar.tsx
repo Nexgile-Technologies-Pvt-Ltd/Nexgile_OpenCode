@@ -20,6 +20,7 @@ import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './Ap
 import { rehearsalOf, stepsOf, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
+import { SendBackDialog } from './SendBackDialog'
 import { useApproveRequest, useSpecApprovals } from './store'
 import { WorkflowBar } from './WorkflowBar'
 
@@ -73,8 +74,11 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
   const { t, i18n } = useTranslation()
   const { state, reload } = useSpecApprovals(client, orgId, specId)
   const [open, setOpen] = useState<Open>(null)
-  const latest = useRef({ reload, onChanged })
-  latest.current = { reload, onChanged }
+  /** Whether a document is the one of a phase that has approvals in steps. */
+  const stepped = (documentId: string | undefined) =>
+    state?.status === 'ready' && state.value.phases.some((p) => p.state === 'current' && p.steps !== undefined && p.approvals.length > 0 && p.documentId === documentId)
+  const latest = useRef({ reload, onChanged, stepped })
+  latest.current = { reload, onChanged, stepped }
 
   useEffect(() => {
     if (typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
@@ -93,6 +97,8 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
     }
     const stream = subscribe(orgId, projectId, (event) => {
       if (WATCHED.has(event.type)) soon(event.type === 'approval.changed')
+      // SGN-1: a changed text makes the approvals given in the steps so far ones for an earlier text
+      else if (event.type === 'document.changed' && latest.current.stepped(event.documentId)) soon(false)
     }, {
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
@@ -141,6 +147,7 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
     <div ref={bar} className="scroll-mt-4">
       <WorkflowBar
         approvals={approvals}
+        userId={userId}
         hrefOf={hrefOf}
         buildHref={buildHref}
         items={items}
@@ -153,11 +160,12 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '', userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={done} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, ''), open.step)} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} movesData={approvals.rehearsal !== null} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} onClose={() => setOpen(null)} onDone={done} />}
     </div>
   )
 }

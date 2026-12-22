@@ -358,7 +358,7 @@ describe('the parts of the page', () => {
       { code: 'hidden_cells', count: 1, places: ['Sheet "Rates": row 3; column C'] },
     ]
     const list = textOf(render(<ReadingNoteList id="notes" name="rates.xlsx" report={report} />))
-    for (const text of ['larger than can be read', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
+    for (const text of ['This file has more rows than can be read. The rest was left out.', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
   })
 
   test('DRD-4: a web page says how much hidden text was left out, and which Confluence macros are not in it', () => {
@@ -367,7 +367,17 @@ describe('the parts of the page', () => {
       { code: 'macros', count: 2, places: ['jira (3 times)', 'drawio'] },
     ]
     const list = textOf(render(<ReadingNoteList id="notes" name="travel.html" report={report} />))
-    for (const text of ['This web page has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+    for (const text of ['This file has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+  })
+
+  test('DRD-7: a presentation names its hidden slides', () => {
+    const list = textOf(render(<ReadingNoteList id="notes" name="plan.pptx" report={[{ code: 'hidden_slides', count: 2, places: ['slide 3', 'slide 7'] }]} />))
+    for (const text of ['This presentation has hidden slides (2).', 'marked as hidden', 'Where: slide 3, slide 7.']) expect(list).toContain(text)
+  })
+
+  test('DRD-10: a text file whose encoding was guessed names it, and says what to do when letters look wrong', () => {
+    const list = textOf(render(<ReadingNoteList id="notes" name="returns.txt" report={[{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }]} />))
+    for (const text of ['This file does not say how its letters are stored. They were read in the most likely way.', 'save the file as UTF-8 and upload it again', 'Where: Windows-1252.']) expect(list).toContain(text)
   })
 
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
@@ -620,6 +630,18 @@ describe('previews (KB-1.3)', () => {
     const html = body('markdown', bytes(long), { contentType: 'text/markdown' })
     expect(textOf(html)).toContain('The preview shows the first 200,000 characters.')
     expect(html).toContain(`href="${knowledgeDownloadPath(ORG, FILE, 2)}"`)
+  })
+
+  test('DRD-10: an old text is shown in the encoding it was read in', () => {
+    const text = (data: number[], report?: KnowledgeReadingNote[]) => previewText(new Uint8Array(data), report).text
+    const guessed: KnowledgeReadingNote[] = [{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }]
+    expect(text([0x47, 0x72, 0xf6, 0xdf, 0x65, 0x20, 0x80], guessed)).toBe('Größe €')
+    expect(text([0xff, 0xfe, 0xdf, 0x00])).toBe('ß')
+    expect(text([0xfe, 0xff, 0x00, 0xdf])).toBe('ß')
+    expect(text([...bytes('<meta charset="windows-1251"><p>'), 0xc4, 0xe0])).toBe('<meta charset="windows-1251"><p>Да')
+    // valid UTF-8 whatever an earlier version was, and a name nobody knows
+    expect(text([...bytes('Größe')], guessed)).toBe('Größe')
+    expect(text([0xf6], [{ code: 'encoding_guessed', count: 1, places: ['x-nothing'] }])).toBe('\uFFFD')
   })
 
   test('HTML goes into the isolated frame on the frames origin, with no sandbox token of its own (no forms, popups or top navigation)', () => {

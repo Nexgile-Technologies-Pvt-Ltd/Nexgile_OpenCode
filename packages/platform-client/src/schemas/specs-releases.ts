@@ -1,0 +1,339 @@
+/**
+ * Releases: a whole project frozen as one version (SCP-4, docs/specs/releases.md).
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/releases           specs.releases.list       releases.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/releases           specs.releases.create     releases.write (201; Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/releases/check     specs.releases.check      releases.write
+ * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/release-policy     specs.releases.setPolicy  releases.write
+ * GET    /api/v1/orgs/:orgId/spec-releases/:releaseId                    specs.releases.get        releases.read
+ * PATCH  /api/v1/orgs/:orgId/spec-releases/:releaseId                    specs.releases.update     releases.write
+ * POST   /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze             specs.releases.freeze     releases.write
+ * DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId                    specs.releases.delete     releases.delete
+ *
+ * Every role of the project reads (`releases.read`); Owners and Admins plan, freeze and set what stops a freeze
+ * (`releases.write`); only an Owner deletes (`releases.delete`). API tokens and OAuth clients with `specs:read` read;
+ * changing is a signed-in person's.
+ *
+ * A release is `planned` (its name, date, note, scope and code can change) or `frozen` (nothing of it changes, 409
+ * `release_frozen`). Freezing names, for every document in its scope, the version it held in one moment, and keeps the
+ * states beside the text as a compact record (`ReleaseCounts` says how much). A held version is never removed by any
+ * cleaning, and a deleted document stays readable in the release for as long as the release is there.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { SPECS_ROLES } from './specs.ts'
+
+export const RELEASE_LIMITS = {
+  nameChars: 100,
+  noteChars: 2000,
+  reasonChars: 1000,
+  /** Frozen releases a project keeps (a deleted one does not count). */
+  frozenPerProject: 200,
+  /** Planned ones beside them. */
+  plannedPerProject: 200,
+  /** Specs or features a scope names. */
+  scopeIds: 500,
+  repositories: 20,
+  refChars: 255,
+  /** Releases one person makes, and planned ones they freeze, in a minute. */
+  freezesPerMinute: 10,
+  pageMax: 100,
+} as const
+
+/** A baseline (a state everybody agreed on) or a release (what ships). Both are the same thing; the word is the team's. */
+export const RELEASE_KINDS = ['baseline', 'release'] as const
+export type ReleaseKind = (typeof RELEASE_KINDS)[number]
+export const RELEASE_STATES = ['planned', 'frozen'] as const
+export type ReleaseState = (typeof RELEASE_STATES)[number]
+
+/** What a person may do with a project's releases (`allowed` in the answers). */
+export const RELEASES_ACTIONS = ['releases.read', 'releases.write', 'releases.delete'] as const
+export type ReleasesAction = (typeof RELEASES_ACTIONS)[number]
+
+const ONE_LINE = /^[^\p{Cc}]*$/u
+const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
+
+/** The release's name, unique among the project's releases whatever its case (409 `release_name_taken`). */
+export const ReleaseName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(RELEASE_LIMITS.nameChars)
+  .regex(ONE_LINE, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+export const ReleaseNote = z.string().trim().max(RELEASE_LIMITS.noteChars).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+
+/**
+ * What a release holds: every document of the project (its specs, product, steering, design and feature documents and
+ * its skills; not its knowledge files), the features named with everything under them in the feature tree and the
+ * specs that change one of them, or the specs named.
+ */
+export const ReleaseScope = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('project') }),
+  z.strictObject({ type: z.literal('features'), featureIds: z.array(Id).min(1).max(RELEASE_LIMITS.scopeIds) }),
+  z.strictObject({ type: z.literal('specs'), specIds: z.array(Id).min(1).max(RELEASE_LIMITS.scopeIds) }),
+])
+export type ReleaseScope = z.infer<typeof ReleaseScope>
+
+export const RELEASE_REF_TYPES = ['branch', 'tag', 'commit'] as const
+/** A branch, tag or commit name: no spaces or control characters (what git allows is wider than what it says here; a server never runs it). */
+const RefName = z
+  .string()
+  .min(1)
+  .max(RELEASE_LIMITS.refChars)
+  .regex(/^[^\p{Cc}\s~^:?*[\\]+$/u, { message: 'is not the name of a branch, tag or commit' })
+  .refine((v) => !v.startsWith('-') && !v.includes('..') && !v.endsWith('/') && !v.endsWith('.lock'), { message: 'is not the name of a branch, tag or commit' })
+
+/** The code a release stands for, in one connected repository of the project. */
+export const ReleaseRepositoryInput = z
+  .strictObject({ repositoryId: Id, refType: z.enum(RELEASE_REF_TYPES), ref: RefName })
+  .refine((v) => v.refType !== 'commit' || /^[0-9a-f]{7,64}$/.test(v.ref), { message: 'a commit is 7 to 64 hexadecimal digits', path: ['ref'] })
+export type ReleaseRepositoryInput = z.infer<typeof ReleaseRepositoryInput>
+
+export const ReleaseRepository = z.strictObject({
+  /** Null once the repository is no longer connected to the project. */
+  repositoryId: Id.nullable(),
+  fullName: z.string().max(300),
+  refType: z.enum(RELEASE_REF_TYPES),
+  ref: z.string().max(RELEASE_LIMITS.refChars),
+})
+export type ReleaseRepository = z.infer<typeof ReleaseRepository>
+
+const Count = z.number().int().min(0)
+
+/** What a freeze would warn about, in its scope. */
+export const RELEASE_WARNINGS = ['pendingSuggestions', 'openPoints', 'unapprovedPhases'] as const
+export type ReleaseWarning = (typeof RELEASE_WARNINGS)[number]
+
+/** For each warning: `warn` (the freeze goes on) or `stop` (409 `release_blocked`). */
+export const ReleasePolicy = z.strictObject({
+  pendingSuggestions: z.enum(['warn', 'stop']),
+  openPoints: z.enum(['warn', 'stop']),
+  unapprovedPhases: z.enum(['warn', 'stop']),
+})
+export type ReleasePolicy = z.infer<typeof ReleasePolicy>
+export const DEFAULT_RELEASE_POLICY: ReleasePolicy = Object.freeze({ pendingSuggestions: 'warn', openPoints: 'warn', unapprovedPhases: 'warn' })
+
+/** What a scope holds now and what a freeze of it would warn about. */
+export const ReleaseCheck = z.strictObject({
+  documents: Count,
+  specs: Count,
+  /** Suggestions nobody decided, on documents of the scope. */
+  pendingSuggestions: Count,
+  /** Comment threads that are open, on documents of the scope. */
+  openPoints: Count,
+  /** Phases of the scope's specs that need an approval and do not have it. */
+  unapprovedPhases: Count,
+  /** The warnings that stop the freeze by the project's policy. */
+  blockedBy: z.array(z.enum(RELEASE_WARNINGS)).max(RELEASE_WARNINGS.length),
+})
+export type ReleaseCheck = z.infer<typeof ReleaseCheck>
+
+/** What a frozen release holds, counted when it was frozen. */
+export const ReleaseCounts = z.strictObject({
+  documents: Count,
+  specs: Count,
+  features: Count,
+  approvals: Count,
+  workItems: Count,
+  testCases: Count,
+  pendingSuggestions: Count,
+  openPoints: Count,
+  unapprovedPhases: Count,
+})
+export type ReleaseCounts = z.infer<typeof ReleaseCounts>
+
+export const Release = z.strictObject({
+  id: Id,
+  projectId: Id,
+  name: z.string().max(RELEASE_LIMITS.nameChars),
+  kind: z.enum(RELEASE_KINDS),
+  state: z.enum(RELEASE_STATES),
+  /** The day the team means (a planned date, or the day it shipped); not when it was frozen. */
+  date: z.iso.date().nullable(),
+  note: z.string().max(RELEASE_LIMITS.noteChars),
+  scope: ReleaseScope,
+  repositories: z.array(ReleaseRepository).max(RELEASE_LIMITS.repositories),
+  /** Null while it is planned. */
+  counts: ReleaseCounts.nullable(),
+  version: z.number().int().min(1),
+  createdAt: Timestamp,
+  createdBy: Id.nullable(),
+  createdByName: z.string().max(200).nullable(),
+  updatedAt: Timestamp,
+  /** The moment every document and state in it is from. */
+  frozenAt: Timestamp.nullable(),
+  frozenBy: Id.nullable(),
+  frozenByName: z.string().max(200).nullable(),
+})
+export type Release = z.infer<typeof Release>
+
+/** A release an Owner deleted: that it existed, who deleted it, when and why. Nothing of what it held is left. */
+export const DeletedRelease = z.strictObject({
+  id: Id,
+  name: z.string().max(RELEASE_LIMITS.nameChars),
+  kind: z.enum(RELEASE_KINDS),
+  state: z.enum(RELEASE_STATES),
+  frozenAt: Timestamp.nullable(),
+  deletedAt: Timestamp,
+  deletedByName: z.string().max(200).nullable(),
+  reason: z.string().max(RELEASE_LIMITS.reasonChars),
+})
+export type DeletedRelease = z.infer<typeof DeletedRelease>
+
+const Allowed = z.array(z.enum(RELEASES_ACTIONS)).max(RELEASES_ACTIONS.length)
+
+export const ReleaseAnswer = z.strictObject({ release: Release, allowed: Allowed })
+export type ReleaseAnswer = z.infer<typeof ReleaseAnswer>
+
+export const ReleasePage = z.strictObject({
+  /** Newest first: by when it was frozen, planned ones before all others. */
+  items: z.array(Release).max(RELEASE_LIMITS.pageMax),
+  nextCursor: z.string().min(1).max(512).nullable(),
+  /** The newest 50 deleted ones; on the first page only (empty on later ones). */
+  deleted: z.array(DeletedRelease).max(50),
+  policy: ReleasePolicy,
+  allowed: Allowed,
+})
+export type ReleasePage = z.infer<typeof ReleasePage>
+
+export const ReleaseListQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(RELEASE_LIMITS.pageMax).default(25),
+  cursor: z.string().min(1).max(512).optional(),
+  state: z.enum(RELEASE_STATES).optional(),
+})
+export type ReleaseListQuery = z.input<typeof ReleaseListQuery>
+
+const ReleaseFields = {
+  name: ReleaseName,
+  kind: z.enum(RELEASE_KINDS),
+  date: z.iso.date().nullable().optional(),
+  note: ReleaseNote.optional(),
+  scope: ReleaseScope.optional(),
+  repositories: z.array(ReleaseRepositoryInput).max(RELEASE_LIMITS.repositories).optional(),
+}
+
+/** A new release: `freeze: true` freezes it in the same request (it is made frozen or not at all), else it is planned. */
+export const CreateReleaseBody = z.strictObject({ ...ReleaseFields, freeze: z.boolean().optional() })
+export type CreateReleaseBody = z.input<typeof CreateReleaseBody>
+
+/** Change a planned release; `version` is the one the person saw (409 `version_conflict` otherwise). */
+export const UpdateReleaseBody = z.strictObject({
+  version: z.number().int().min(1),
+  name: ReleaseFields.name.optional(),
+  kind: ReleaseFields.kind.optional(),
+  date: ReleaseFields.date,
+  note: ReleaseFields.note,
+  scope: ReleaseFields.scope,
+  repositories: ReleaseFields.repositories,
+})
+export type UpdateReleaseBody = z.input<typeof UpdateReleaseBody>
+
+export const FreezeReleaseBody = z.strictObject({ version: z.number().int().min(1) })
+export type FreezeReleaseBody = z.input<typeof FreezeReleaseBody>
+
+export const DeleteReleaseBody = z.strictObject({
+  reason: z.string().trim().min(1).max(RELEASE_LIMITS.reasonChars).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' }),
+})
+export type DeleteReleaseBody = z.input<typeof DeleteReleaseBody>
+
+export const ReleaseCheckBody = z.strictObject({ scope: ReleaseScope.optional() })
+export type ReleaseCheckBody = z.input<typeof ReleaseCheckBody>
+
+/** The project roles that may freeze and delete, for the pages that say who can (`docs/specs/releases.md`). */
+export const RELEASE_ROLES: Readonly<Record<ReleasesAction, readonly (typeof SPECS_ROLES)[number][]>> = {
+  'releases.read': SPECS_ROLES,
+  'releases.write': ['owner', 'admin'],
+  'releases.delete': ['owner'],
+}
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const ReleaseParams = z.strictObject({ orgId: Id, releaseId: Id })
+
+export const SPECS_RELEASES_ROUTES = {
+  'specs.releases.list': defineRoute({
+    id: 'specs.releases.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/releases',
+    params: ProjectParams,
+    query: ReleaseListQuery,
+    response: ReleasePage,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.releases.create': defineRoute({
+    id: 'specs.releases.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/releases',
+    params: ProjectParams,
+    body: CreateReleaseBody,
+    response: ReleaseAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.releases.check': defineRoute({
+    id: 'specs.releases.check',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/releases/check',
+    params: ProjectParams,
+    body: ReleaseCheckBody,
+    response: ReleaseCheck,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.releases.setPolicy': defineRoute({
+    id: 'specs.releases.setPolicy',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/release-policy',
+    params: ProjectParams,
+    body: ReleasePolicy,
+    response: ReleasePolicy,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.releases.get': defineRoute({
+    id: 'specs.releases.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId',
+    params: ReleaseParams,
+    response: ReleaseAnswer,
+    auth: 'session_or_token',
+    scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  'specs.releases.update': defineRoute({
+    id: 'specs.releases.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId',
+    params: ReleaseParams,
+    body: UpdateReleaseBody,
+    response: ReleaseAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.releases.freeze': defineRoute({
+    id: 'specs.releases.freeze',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/freeze',
+    params: ReleaseParams,
+    body: FreezeReleaseBody,
+    response: ReleaseAnswer,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.releases.delete': defineRoute({
+    id: 'specs.releases.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId',
+    params: ReleaseParams,
+    body: DeleteReleaseBody,
+    response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const
