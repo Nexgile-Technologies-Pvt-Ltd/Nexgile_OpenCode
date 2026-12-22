@@ -6,7 +6,8 @@
  * comment threads, then the work items, then the test cases (TST-1), in id order and in batches of `REINDEX_BATCH` per transaction of the
  * organisation. After each batch the position is handed to `onBatch` (the script keeps it in a state file), so a run
  * that stopped resumes after the last batch it finished. Each object goes through the indexer, which writes only what
- * differs from the source: a second run writes nothing. Each organisation finished gets an audit row
+ * differs from the source: a second run writes nothing (but, after a run that met a language of the organisation for the
+ * first time, LNG-2's short texts of no certain language that came before it, now read in that one too). Each organisation finished gets an audit row
  * `specs.search.reindexed` with its counts.
  */
 import type { Db, OrgTx } from '@nexgile/db'

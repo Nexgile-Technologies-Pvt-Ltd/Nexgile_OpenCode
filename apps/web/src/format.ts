@@ -5,6 +5,7 @@
  *
  * - `formatDate`, `formatDateTime`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
  *   Server times arrive as ISO strings or epoch numbers and are formatted here, in the browser.
+ * - `formatLanguageName`: the name of a language in the person's language ("German" for `de`).
  * - `dateTimeFormat`, `numberFormat`, `relativeTimeFormat`, `listFormat`: the formatters themselves, for a page with
  *   its own rule (the usage meters, an export's size). One per language and options: making an `Intl` formatter costs
  *   far more than using one (500 secrets took over 500 ms to render in WebKit, most of it making formatters). A
@@ -32,6 +33,7 @@ const caches = {
   number: new Map<string, Intl.NumberFormat>(),
   relative: new Map<string, Intl.RelativeTimeFormat>(),
   list: new Map<string, Intl.ListFormat>(),
+  names: new Map<string, Intl.DisplayNames>(),
 }
 
 /**
@@ -177,6 +179,16 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
 /** Names joined as the person's language joins a list: "Acme, Globex and Initech". */
 export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle } = {}): string {
   return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: 'conjunction' }).format(items)
+}
+
+/** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
+export function formatLanguageName(code: string, options: Pick<FormatOptions, 'locale'> = {}): string {
+  const type = { type: 'language' } as const
+  try {
+    return cached(caches.names, options.locale ?? activeLanguage(), type, l => new Intl.DisplayNames(l, type)).of(code) ?? code
+  } catch {
+    return code
+  }
 }
 
 /**

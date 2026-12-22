@@ -91,7 +91,7 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
               // TST-1: no test case while the Tests kill switch is off for the caller
               ...(deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: memberIdOf(ctx.principal) }) ? {} : { without: ['test_case' as const] }),
             },
-            { sleepSeconds },
+            { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }) },
           )
           if (answer.items.length === 0 && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })
           return { items: answer.items, nextCursor: answer.nextCursor }

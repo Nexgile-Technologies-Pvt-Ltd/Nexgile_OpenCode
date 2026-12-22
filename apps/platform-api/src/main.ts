@@ -131,6 +131,8 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
+import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
@@ -717,6 +719,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
+    // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2
+    registerKnowledgeLanguageJob(registry)
+    registerSearchLanguagesJob(registry, { enabled: () => deps.flags.isEnabled('specs.search_languages') })
     startSearchChunksGauge({ db, gauge: metrics.specsSearchChunks, lifecycle: deps.lifecycle, logger })
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })

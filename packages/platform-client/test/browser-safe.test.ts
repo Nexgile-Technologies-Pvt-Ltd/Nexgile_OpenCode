@@ -435,6 +435,11 @@
  * of both answers and the route `specs.designDocs.coverageLeftOut`), which the Design page's Code coverage panel and
  * the Code index dialog show, add 1,187 bytes minified and 291 gzip (433,413 and 101,063 on Linux before them; 434,600
  * and 101,354 with them), past 424 KB by 424 bytes. The budget is now 425 KB minified and 100 KB gzip.
+ *
+ * LNG-2 (2026-12-22): the language of a knowledge file (`KNOWLEDGE_LANGUAGES`, a file's `languages` and `language`, the
+ * `specs.search_languages` flag), which the Knowledge page's language line reads, add 280 bytes minified and 120 gzip
+ * (434,600 and 101,354 on Linux before them, with CIX-1; 434,880 and 101,474 with them). 425 KB minified and 100 KB
+ * gzip hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

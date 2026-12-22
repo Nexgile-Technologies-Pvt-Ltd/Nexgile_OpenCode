@@ -162,6 +162,15 @@ export const KnowledgeReadingNote = z.strictObject({
 })
 export type KnowledgeReadingNote = z.infer<typeof KnowledgeReadingNote>
 
+/**
+ * LNG-2: the languages a file's text is told apart in (ISO 639-1), in the order a choice lists them. The first seven are
+ * searched with their own word rules ("Rechnung" finds "Rechnungen"), the last four, written without spaces, by pairs of
+ * characters. A file in another language is searched by its words as they are.
+ */
+export const KNOWLEDGE_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'ja', 'zh', 'ko', 'th'] as const
+export type KnowledgeLanguage = (typeof KNOWLEDGE_LANGUAGES)[number]
+export const KnowledgeLanguageSchema = z.enum(KNOWLEDGE_LANGUAGES)
+
 export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
 export const KNOWLEDGE_FILES_PER_REQUEST = 20
@@ -341,6 +350,10 @@ export const KnowledgeFile = z.strictObject({
    * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.
    */
   readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
+  /** LNG-2: the languages found in the text, the most of it first; empty when none was told, and until it is `ready`. */
+  languages: z.array(KnowledgeLanguageSchema).max(KNOWLEDGE_LANGUAGES.length),
+  /** LNG-2: the language a person chose, which the search reads the whole file in; null: the languages found. */
+  language: KnowledgeLanguageSchema.nullable(),
   /** null once that person's account is deleted ("Deleted user"). */
   createdBy: Id.nullable(),
   createdAt: Timestamp,
@@ -537,9 +550,11 @@ export const KnowledgeUpdateBody = z
      * another project or to the organisation without one takes it out of its folder.
      */
     folderId: Id.nullable().optional(),
+    /** LNG-2: the language the search reads the file in, or null for the languages found; new versions keep it. */
+    language: KnowledgeLanguageSchema.nullable().optional(),
   })
-  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined, {
-    message: 'name, projectId, description or folderId is required',
+  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined || b.language !== undefined, {
+    message: 'name, projectId, description, folderId or language is required',
   })
 export type KnowledgeUpdateBody = z.infer<typeof KnowledgeUpdateBody>
 

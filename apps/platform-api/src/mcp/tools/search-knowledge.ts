@@ -20,7 +20,7 @@ const retrievers = new WeakMap<McpToolDeps['app'], KnowledgeRetriever>()
 function retrieverOf(deps: McpToolDeps): KnowledgeRetriever {
   let r = retrievers.get(deps.app)
   if (!r) {
-    r = createPgKnowledgeRetriever({ route: 'mcp', seconds: deps.app.metrics.knowledgeSearchSeconds })
+    r = createPgKnowledgeRetriever({ route: 'mcp', seconds: deps.app.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.app.flags.isEnabled('specs.search_languages', { orgId }) })
     retrievers.set(deps.app, r)
   }
   return r

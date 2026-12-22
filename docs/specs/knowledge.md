@@ -294,6 +294,28 @@ to a chat with the agent, show the same words.
   stay Ready, and search finds their earlier text until the new one is there.
 - A file added before December 2026 has no notes until it is read again.
 
+## Languages
+
+Search finds the other forms of a word in the language a file is written in: "Rechnung" finds "Rechnungen", "facture"
+finds "factures". 請求書 is found in the middle of a Japanese sentence. The languages are English, German, French, Spanish,
+Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai; the language is told from the text on our own servers,
+part by part, so a file with an English and a German half is found in both. How it works is in
+[search.md](search.md#words-and-languages).
+
+- **The line under a Ready file** says the languages found in it, such as "Language: German", or "not recognized" for a
+  file with too little text or in another language. Such a file is searched as English, by its words as written.
+- **Change** corrects it, for people who may change files: choose the language, then **Save language**. The whole file is
+  then searched in that language, within a few seconds, and so is every later version of it. **As found** goes back to
+  the languages found. A change is in the audit log (`specs.knowledge.file_language_set`).
+- A question is asked in every language the organisation's files use, so nobody has to choose one before searching.
+- Snippets given to the agent and to coding agents are found by the same rules.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| "Rechnung" does not find a German file that has "Rechnungen" | The file was taken for another language (its line says which). | **Change** its language to German. |
+| Language: not recognized | The file has only a few words, tables of codes, or a language that is not on the list. | Choose the language if it is on the list; otherwise search for words as they are written. |
+| A file added before December 2026 has no language yet | Files from before are read again by a job after the update. | Wait a few minutes and reload the page. |
+
 ## Refused and failed files
 
 | What you see | Why | What to do |

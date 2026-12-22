@@ -9,7 +9,9 @@
  *   queues the next one with a key of its own;
  * - KB-3's `knowledge.document_index` `{ fileId }`: a note's chunks from its document's Markdown (`documents.ts`), at
  *   most once per INDEX_BUCKET_MS: dedupe key `knowledge-doc-index:<fileId>:<bucket>`, run at the bucket's end, so the
- *   run reads every edit of its bucket.
+ *   run reads every edit of its bucket;
+ * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
+ *   (`languages.ts`).
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 
@@ -18,6 +20,7 @@ export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
 export const INGEST_MAX_ATTEMPTS = 3
 export const DOCUMENT_INDEX_JOB = 'knowledge.document_index'
+export const LANGUAGE_JOB = 'knowledge.language'
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
 
@@ -49,6 +52,11 @@ export async function enqueueIngest(tx: OrgTx | (Tx & { orgId?: string }), input
 
 export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: PURGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-purge:${fileId}` }, tx)
+}
+
+/** LNG-2: queues the file to be read again in the language chosen now (each choice, even two in one second). */
+export async function enqueueLanguage(tx: OrgTx, fileId: string): Promise<void> {
+  await IN_TX.enqueue({ kind: LANGUAGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-language:${fileId}:${Bun.randomUUIDv7()}` }, tx)
 }
 
 /** KB-3: queues the indexing of a note's document (`now`: when the change happened, in milliseconds). */

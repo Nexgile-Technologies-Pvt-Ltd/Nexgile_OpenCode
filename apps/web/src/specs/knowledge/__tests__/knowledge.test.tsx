@@ -50,6 +50,8 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     folderId: null,
     source: null,
     readingReport: [],
+    languages: [],
+    language: null,
     ...overrides,
   }
 }

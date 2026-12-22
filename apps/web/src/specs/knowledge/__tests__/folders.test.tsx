@@ -60,6 +60,8 @@ function file(over: Partial<KnowledgeFile> = {}): KnowledgeFile {
     folderId: null,
     source: null,
     readingReport: [],
+    languages: [],
+    language: null,
     ...over,
   }
 }

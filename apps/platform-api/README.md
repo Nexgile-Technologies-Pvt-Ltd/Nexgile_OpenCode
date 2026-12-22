@@ -2777,12 +2777,17 @@ anyone else gets 404, signed out 401.
   searchable all the time; one that changed meanwhile is left alone; one that now fails or is refused keeps its text and
   gets the note `reconvert_failed`. A converter that does not answer, or an extract service older than the API, changes
   nothing and makes the job wait ([runbook](../../docs/runbooks/specs-knowledge.md#reading-files-again-after-the-converter-improved)).
+- **Languages** (LNG-2, `languages.ts`, `src/text-search/`). Ingest and the index of a note tell each chunk's language and
+  store its words in it (`search_configs`, `search_words`, migration `0160_search_languages.sql`; see [Search](#search)).
+  A file gives `languages` (found) and `language` (chosen, null for none); `PATCH /knowledge/:fileId` `{ language }`
+  (`knowledge.write`, audit `specs.knowledge.file_language_set`) stores the choice and queues `knowledge.language`, which
+  reads the chunks again and changes only those that differ. A later version keeps the choice.
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
-  `knowledge_search` function (migration `0072_knowledge_search.sql`), `security definer`, because under row-level
-  security PostgreSQL cannot use the GIN index for `@@` (it is not leakproof) and reads every chunk of the
-  organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
+  `knowledge_search_languages` function (migration `0160_search_languages.sql`, after `0072_knowledge_search.sql`),
+  `security definer`, because under row-level security PostgreSQL cannot use the GIN indexes for `@@` (it is not
+  leakproof) and reads every chunk of the organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
   `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
 - **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
   first, each with its file's id) and keep the versions in `agent_jobs.knowledge_used`, and read whole files through the
@@ -2950,12 +2955,27 @@ runs the same search as the token's person.
   repairs the last hour; `bun run specs:search:reindex [--project <id>]` (`scripts/specs-search-reindex.ts`,
   `reindex.ts`) rebuilds everything, resumable, and records `specs.search.reindexed`.
 - **Query** (`query.ts`, `marks.ts`; migration `0076_specs_search_query.sql`). The projects the person can view are read
-  first (`viewableProjectCondition`), then the `spec_search` function, `security definer` so the GIN index serves `@@`
+  first (`viewableProjectCondition`), then the `spec_search_languages` function (migration `0160_search_languages.sql`),
+  `security definer` so the GIN indexes serve `@@`
   under row-level security, reads only those projects' chunks of the transaction's organisation, applies the filters
   of the box (`parseSpecsSearchQuery` in platform-client), ranks (item key or spec slug typed alone first, then heading
   or title matches, then `ts_rank_cd`) and makes snippets with `ts_headline` between U+E000 and U+E001, which
   `snippetMarks` turns into plain text and `[start, end)` ranges. `statement_timeout` is 3 s: a slower search answers
   503 `unavailable`, `Retry-After: 5`, `details.reason` `search_timeout`.
+- **Languages** (LNG-2, `src/text-search/`, both searches). `language.ts` tells one of eleven languages from its script and
+  its small words, with no library and no request; `passage.ts` turns that into PostgreSQL configurations for a chunk
+  (200 characters or more: its own language; shorter or unclear: its document's too; nothing told: English and the
+  organisation's others); `words.ts` cuts Chinese, Japanese, Korean and Thai into overlapping pairs of characters, reads
+  full-width letters as plain ones, and takes a question apart (`readQuestion`), which `search_query` (SQL) builds in
+  each configuration; `highlight.ts` marks matches in text without spaces, which `ts_headline` cannot. A chunk that is
+  English alone keeps `search_words` null and is served by the old `tsv`, so an English organisation keeps its plan,
+  its results and their order. `store.ts` keeps the configurations an organisation uses (`organizations.search_configs`).
+  The job `search.languages` (`rebuild.ts`, every 60 s, 45 s a run, `db.system('search.languages')`) reads the chunks from
+  before again; log events `search.languages_read` and `search.languages_failed`, ids and counts only. Kill switch
+  `specs.search_languages`: off, both searches ask every chunk's `tsv` as before. `scripts/search-languages-bench.ts` measures
+  searches while 200,000 chunks are read again. Another language: its code in `KNOWLEDGE_LANGUAGES`
+  (`packages/platform-client`), its small words in `language.ts`, its configuration in `passage.ts`, and a migration that
+  widens the three checks of 0160.
 - **Observability.** `specs_search_index_lag_seconds`, `specs_search_chunks`, `specs_search_results_empty_total{route}`,
   `specs_search_timeouts_total{route}`; log events `specs.search.indexed`, `specs.search.index_failed`,
   `specs.search.verified` and `specs.search.timeout`, never with document text or search words; alerts
@@ -2967,7 +2987,9 @@ the cursor), `snippet-marks.test.ts`, `search-verbs.test.ts`, `alerts.test.ts`, 
 `search-index.integration.ts` (the indexer, deletes and restores, the verify job, the reindex script, index lag) and
 `search.integration.ts` (ranking, stemming and phrases, filters, permissions, pending suggestions, the route's rules and
 limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches over 200,000 chunks with the plan);
-`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`.
+`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`. The languages of
+both searches: `src/text-search/__tests__/`, with `search-languages.integration.ts` against PostgreSQL (both searches in
+seven languages, English unchanged over 300 questions, a file's language corrected, the job, the kill switch).
 
 ## Test cases
 

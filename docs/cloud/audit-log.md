@@ -549,6 +549,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.source_renamed` | `knowledge_source` | `project_id` |  | SRC-1: a source of knowledge files was renamed (neither name is recorded). |
 | `specs.knowledge.source_checked` | `knowledge_source` | `project_id`, `withdrawn`, `returned` |  | SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded. |
 | `specs.knowledge.source_deleted` | `knowledge_source` | `project_id`, `kind`, `files` |  | SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source. |
+| `specs.knowledge.file_language_set` | `knowledge_file` | `project_id`, `language` |  | LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null). |
 | `specs.knowledge.link_added` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets. |
 | `specs.knowledge.link_removed` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A link between a knowledge file and a work item or a spec document was removed. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

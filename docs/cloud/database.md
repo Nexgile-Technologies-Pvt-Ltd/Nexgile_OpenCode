@@ -698,6 +698,17 @@ The base tables:
   while the person is a contact, or `added`). Findings and contacts follow their project, places on a list their finding
   and their person (`on delete cascade`). A person's rights are checked in the query, not by a policy: read the tables
   for a person only through `apps/platform-api/src/specs/finding-access.ts`. Expand only.
+- `0160_search_languages.sql` (LNG-2, [../specs/search.md](../specs/search.md#words-and-languages)) lets both searches read
+  each passage in its own language. `knowledge_chunks` and `spec_search_chunks` get `search_configs` (the text search
+  configurations it is read with, as text; null for a passage not read yet) and `search_words` (its `tsvector` in them,
+  storage `main`; null for one that is English alone, which the generated `tsv` keeps serving). `knowledge_files` gets
+  `languages` (found) and `language` (chosen by a person), and `organizations` gets `search_configs` (the ones its
+  passages use beside `english`). The functions `knowledge_search_languages` and `spec_search_languages` stand beside
+  0072's `knowledge_search` and 0076's `spec_search`, which the release before still calls, with the same rules
+  (`security definer`, only rows of `app.org_id`). The checks on the two large tables are `not valid` and no table is
+  rewritten. The job `search.languages` fills the columns afterwards. Expand only.
+- `0161_search_languages_indexes.sql` (LNG-2, no transaction) builds four partial indexes concurrently: a GIN index on
+  `search_words` of each of the two tables, and one on the passages not read yet, empty once the job is done.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

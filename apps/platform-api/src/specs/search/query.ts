@@ -7,12 +7,14 @@
  *   organisation-wide ones and those they have a role on; the view-only organisation role is a viewer), and the search
  *   reads only their chunks. Nothing is cached, so someone removed from a project stops finding it on their next search.
  *   A project asked for by id that the viewer cannot view is `SpecsSearchNotFound` (404, as for any project).
- * - The words: `websearch_to_tsquery` with the `english` and the `simple` configuration, or-ed (stemmed words and
- *   words as written). A query with no word an index can find (only stop words, punctuation, emoji, or only excluded
- *   words) answers an empty page without searching.
+ * - The words, as `websearch_to_tsquery` reads them, stemmed and as written. LNG-2: each passage is asked in the
+ *   language it is written in, among those the organisation's passages use, and runs of Chinese, Japanese, Korean and
+ *   Thai by pairs of characters (`text-search/`); English passages are asked as they always were, and every passage is
+ *   while the kill switch `specs.search_languages` is off. A query with no word an index can find (only stop words,
+ *   punctuation, emoji, or only excluded words) answers an empty page without searching.
  * - The filters of the box (`parseSpecsSearchQuery`) narrow the object types, projects, specs, document kinds, item
  *   statuses and assignee, and thread state; ones that cannot all hold answer an empty page.
- * - The search runs in the `spec_search` function (migration 0076) with `statement_timeout` 3 s; a slower one throws
+ * - The search runs in the `spec_search_languages` function (migration 0160, after 0076's `spec_search`) with `statement_timeout` 3 s; a slower one throws
  *   `DbStatementTimeoutError`, which the route answers 503.
  *
  * Every value is a bound parameter; the query text is never part of the SQL.
@@ -31,7 +33,10 @@ import {
   type SpecsSearchResult,
 } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../authz.ts'
-import { snippetMarks, TAG_BREAK } from './marks.ts'
+import { markedSnippet } from '../../text-search/highlight.ts'
+import { questionQueries } from '../../text-search/store.ts'
+import { readQuestion, type Question } from '../../text-search/words.ts'
+import { MARK_END, MARK_START, snippetMarks } from './marks.ts'
 
 /** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
 export interface SpecsSearchViewer {
@@ -52,6 +57,8 @@ export interface SpecsSearchInput {
 export interface SpecsSearchOptions {
   /** Test hook (AC13): seconds of `pg_sleep` added to the search statement. */
   sleepSeconds?: number
+  /** The kill switch `specs.search_languages` for the organisation (LNG-2); absent: on. */
+  languages?: boolean
 }
 
 export interface SpecsSearchAnswer {
@@ -106,6 +113,8 @@ interface HitRow {
   headingPath: string | null
   anchor: SpecsSearchAnchor
   snippet: string
+  /** The snippet is the passage's whole text, without marks (LNG-2: `text-search/highlight.ts` marks it). */
+  whole: boolean
   updatedAt: Date
 }
 
@@ -139,8 +148,6 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const offset = input.cursor?.offset ?? 0
   const { text: words, filters } = parseSpecsSearchQuery(input.q)
   const text = words.trim()
-  // the words as the chunks hold them: `<DatePicker>` typed finds the word datepicker (chunking.ts)
-  const tsText = text.replaceAll('<', `<${TAG_BREAK}`)
 
   // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
@@ -159,10 +166,10 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   if (scope.length === 0 || types.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
   const projectIds = scope.map((p) => p.id)
 
-  // Words an index can find: not only stop words or punctuation, and not only excluded words (`querytree` is T).
-  const [shape] = await tx.named('specs.search.words')<{ searchable: boolean }>`
-    select numnode(q) > 0 and querytree(q) <> 'T' as searchable from websearch_to_tsquery('english', ${tsText}) q`
-  if (!shape?.searchable) return { items: [], nextCursor: null, skipped: 'no_words' }
+  // Words an index can find: not only stop words or punctuation, and not only excluded words.
+  const question = readQuestion(text)
+  const questions = await questionQueries(tx, question, { asWritten: true })
+  if (!questions) return { items: [], nextCursor: null, skipped: 'no_words' }
 
   let specIds: string[] | null = null
   if (filters.specSlugs) {
@@ -186,13 +193,17 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   if (filters.assigneeMe && !assignee) return { items: [], nextCursor: null, skipped: 'no_scope' }
   const sleep = options.sleepSeconds && options.sleepSeconds > 0 ? tx.fragment`cross join lateral (select pg_sleep(${options.sleepSeconds})) z` : tx.fragment``
 
+  const languages = options.languages ?? true
   await tx.named('specs.search.timeout')`select set_config('statement_timeout', ${String(SPECS_SEARCH_LIMITS.timeoutMs)}, true)`
   const rows = await tx.named('specs.search.query')<HitRow>`
     select s.id::text as id, s.object_type as "objectType", s.object_id as "objectId", s.project_id as "projectId",
-      s.document_id as "documentId", s.spec_id as "specId", s.heading_path as "headingPath", s.anchor, s.snippet,
+      s.document_id as "documentId", s.spec_id as "specId", s.heading_path as "headingPath", s.anchor, s.snippet, s.whole,
       s.updated_at as "updatedAt"
-    from spec_search(
-      websearch_to_tsquery('english', ${tsText}) || websearch_to_tsquery('simple', ${tsText}),
+    from spec_search_languages(
+      ${questions.english}::tsquery,
+      ${languages ? questions.configs : null}::text[],
+      ${languages ? questions.queries : null}::text[]::tsquery[],
+      ${question.marks.runs.length > 0},
       ${uuids(projectIds)}::uuid[],
       ${allTypes ? null : texts(types)}::text[],
       ${specIds ? uuids(specIds) : null}::uuid[],
@@ -207,12 +218,12 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
     ) s ${sleep}`
   const more = rows.length > limit && page < SPECS_SEARCH_LIMITS.pages
   const hits = rows.slice(0, limit)
-  const items = await resultsOf(tx, hits, new Map(projects.map((p) => [p.id, p.key])))
+  const items = await resultsOf(tx, hits, new Map(projects.map((p) => [p.id, p.key])), question.marks)
   return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + limit }) : null }
 }
 
 /** The page's rows with what a result shows: titles, slugs, kinds and the web address (a row whose source went is left out). */
-async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): Promise<SpecsSearchResult[]> {
+async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, marks: Question['marks']): Promise<SpecsSearchResult[]> {
   if (hits.length === 0) return []
   const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
   const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
@@ -245,7 +256,8 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): 
   for (const h of hits) {
     const projectKey = keys.get(h.projectId)
     if (!projectKey) continue
-    const snippet = snippetMarks(h.snippet ?? '', SPECS_SEARCH_LIMITS.snippetChars)
+    const headline = h.snippet ?? ''
+    const snippet = snippetMarks(h.whole ? markedSnippet(headline, marks, MARK_START, MARK_END) : headline, SPECS_SEARCH_LIMITS.snippetChars)
     const base = { objectType: h.objectType, objectId: h.objectId, projectId: h.projectId, projectKey, snippet, updatedAt: new Date(h.updatedAt).toISOString() }
     if (h.objectType === 'work_item') {
       const item = itemById.get(h.objectId)

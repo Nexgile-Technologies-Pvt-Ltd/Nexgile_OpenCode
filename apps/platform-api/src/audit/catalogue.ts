@@ -2537,6 +2537,12 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
   },
+  'specs.knowledge.file_language_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),
+    description: 'LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'de' },
+  },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',
     details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),

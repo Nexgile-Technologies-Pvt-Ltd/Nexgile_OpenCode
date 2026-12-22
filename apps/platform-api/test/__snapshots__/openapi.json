@@ -1856,6 +1856,49 @@
                               "additionalProperties": false
                             }
                           },
+                          "languages": {
+                            "maxItems": 11,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            }
+                          },
+                          "language": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de",
+                                  "fr",
+                                  "es",
+                                  "it",
+                                  "nl",
+                                  "pt",
+                                  "ja",
+                                  "zh",
+                                  "ko",
+                                  "th"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -1998,6 +2041,8 @@
                           "refused",
                           "failedReason",
                           "readingReport",
+                          "languages",
+                          "language",
                           "createdBy",
                           "createdAt",
                           "updatedAt",
@@ -2251,6 +2296,49 @@
                               "additionalProperties": false
                             }
                           },
+                          "languages": {
+                            "maxItems": 11,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            }
+                          },
+                          "language": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de",
+                                  "fr",
+                                  "es",
+                                  "it",
+                                  "nl",
+                                  "pt",
+                                  "ja",
+                                  "zh",
+                                  "ko",
+                                  "th"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -2396,6 +2484,8 @@
                           "refused",
                           "failedReason",
                           "readingReport",
+                          "languages",
+                          "language",
                           "createdBy",
                           "createdAt",
                           "updatedAt",
@@ -4354,6 +4444,49 @@
                             "additionalProperties": false
                           }
                         },
+                        "languages": {
+                          "maxItems": 11,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          }
+                        },
+                        "language": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -4496,6 +4629,8 @@
                         "refused",
                         "failedReason",
                         "readingReport",
+                        "languages",
+                        "language",
                         "createdBy",
                         "createdAt",
                         "updatedAt",
@@ -4813,6 +4948,49 @@
                             "additionalProperties": false
                           }
                         },
+                        "languages": {
+                          "maxItems": 11,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          }
+                        },
+                        "language": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -4955,6 +5133,8 @@
                         "refused",
                         "failedReason",
                         "readingReport",
+                        "languages",
+                        "language",
                         "createdBy",
                         "createdAt",
                         "updatedAt",
@@ -5035,6 +5215,29 @@
                         "type": "string",
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "language": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "de",
+                          "fr",
+                          "es",
+                          "it",
+                          "nl",
+                          "pt",
+                          "ja",
+                          "zh",
+                          "ko",
+                          "th"
+                        ]
                       },
                       {
                         "type": "null"
@@ -5256,6 +5459,49 @@
                             "additionalProperties": false
                           }
                         },
+                        "languages": {
+                          "maxItems": 11,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          }
+                        },
+                        "language": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -5398,6 +5644,8 @@
                         "refused",
                         "failedReason",
                         "readingReport",
+                        "languages",
+                        "language",
                         "createdBy",
                         "createdAt",
                         "updatedAt",
@@ -5827,6 +6075,49 @@
                             "additionalProperties": false
                           }
                         },
+                        "languages": {
+                          "maxItems": 11,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          }
+                        },
+                        "language": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -5969,6 +6260,8 @@
                         "refused",
                         "failedReason",
                         "readingReport",
+                        "languages",
+                        "language",
                         "createdBy",
                         "createdAt",
                         "updatedAt",
@@ -8651,6 +8944,49 @@
                               "additionalProperties": false
                             }
                           },
+                          "languages": {
+                            "maxItems": 11,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            }
+                          },
+                          "language": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de",
+                                  "fr",
+                                  "es",
+                                  "it",
+                                  "nl",
+                                  "pt",
+                                  "ja",
+                                  "zh",
+                                  "ko",
+                                  "th"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -8793,6 +9129,8 @@
                           "refused",
                           "failedReason",
                           "readingReport",
+                          "languages",
+                          "language",
                           "createdBy",
                           "createdAt",
                           "updatedAt",
@@ -9056,6 +9394,49 @@
                               "additionalProperties": false
                             }
                           },
+                          "languages": {
+                            "maxItems": 11,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            }
+                          },
+                          "language": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de",
+                                  "fr",
+                                  "es",
+                                  "it",
+                                  "nl",
+                                  "pt",
+                                  "ja",
+                                  "zh",
+                                  "ko",
+                                  "th"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -9201,6 +9582,8 @@
                           "refused",
                           "failedReason",
                           "readingReport",
+                          "languages",
+                          "language",
                           "createdBy",
                           "createdAt",
                           "updatedAt",
@@ -10357,6 +10740,49 @@
                             "additionalProperties": false
                           }
                         },
+                        "languages": {
+                          "maxItems": 11,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          }
+                        },
+                        "language": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "it",
+                                "nl",
+                                "pt",
+                                "ja",
+                                "zh",
+                                "ko",
+                                "th"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -10499,6 +10925,8 @@
                         "refused",
                         "failedReason",
                         "readingReport",
+                        "languages",
+                        "language",
                         "createdBy",
                         "createdAt",
                         "updatedAt",

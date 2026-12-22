@@ -36,6 +36,7 @@ import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
+import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { createPurgeHandler } from './purge.ts'
 import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
@@ -147,18 +148,31 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number): 
   return out
 }
 
-/** Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in. */
+/**
+ * Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in and
+ * each read in its language (LNG-2, languages.ts); the file keeps the languages found.
+ */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
+  const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
+  const ctx = await readingContext(tx, input.fileId)
+  const { readings, languages } = readChunks(stored, ctx)
   for (let i = 0; i < input.chunks.length; i += INSERT_BATCH) {
     // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
-    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c) => ({ ordinal: c.ordinal, heading_path: c.headingPath, heading_text: breakTags(c.headingText), text: breakTags(c.text) }))
+    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c, at) => {
+      const { configs, words } = readings[i + at]!
+      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null }
+    })
     await tx.named('knowledge.chunks.insert')`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,
-        array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text
-      from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows') as r(ordinal int, heading_path jsonb, heading_text text, text text)`
+        array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text, c.configs,
+        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end
+      from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows')
+        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text)
+      cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
+  await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
 }
 
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */

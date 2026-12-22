@@ -690,6 +690,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.search_languages
+
+- **When**: searching in each text's own language (LNG-2) misbehaves: Search in Specs or the knowledge search got slower
+  or finds the wrong things in organisations that write in other languages than English, or the job `search.languages`,
+  which reads passages from before LNG-2 again, loads the database.
+- **What people see**: no message. Both searches answer as before LNG-2: every text is read with English rules, so
+  "Rechnung" no longer finds "Rechnungen", and Chinese, Japanese and Thai words are found only where they stand alone.
+  The job stops reading older passages. **Keeps working**: both searches, for English exactly as with the switch on; the
+  languages of new and changed text are still told and stored, and a file's language can still be changed, so
+  everything is there when the switch is back on.
+- **Command and back on**: `kill specs.search_languages`, then `set specs.search_languages --enabled true`. The job goes
+  on where it stopped within a minute. Runbook: [specs-search-slow.md](specs-search-slow.md).
+
 ### specs.knowledge_folders
 
 - **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the

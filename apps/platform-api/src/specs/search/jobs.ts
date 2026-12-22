@@ -5,7 +5,9 @@
  *   everything of a spec restored in that hour) are indexed again, organisation by organisation inside
  *   `Db.withOrg`. The indexer compares `text_hash` with the source and writes only what differs, so a chunk a failed
  *   handler or job left stale is fixed here and a current one costs a read. The organisations come from
- *   `db.system('specs.search.verify')` (ids only; apps/platform-api/src/SYSTEM_DB_USES.md).
+ *   `db.system('specs.search.verify')` (ids only; apps/platform-api/src/SYSTEM_DB_USES.md). LNG-2: when one of them was
+ *   the organisation's first in a language, they are gone through once more, since a short text whose own language is
+ *   not certain is read in every language of the organisation.
  * - `specs_search_chunks`: the chunks of every organisation, counted at start and then hourly through
  *   `db.system('specs.search.count')` (one count, no label). A failed count keeps the last value.
  */
@@ -14,6 +16,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Lifecycle } from '../../lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Gauge } from '../../observability/metrics.ts'
+import { orgSearchConfigs } from '../../text-search/store.ts'
 import { addWrites, indexDocument, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_VERIFY_JOB = 'specs.search.verify'
@@ -67,17 +70,25 @@ export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVe
         order by 1, 2`,
       { name: 'specs.search.verify.changed' },
     )
-    // one transaction per object keeps locks short; the indexer locks the object itself
-    for (const object of changed) {
-      const write = await db.withOrg(
-        orgId,
-        (tx) => (object.type === 'document' ? indexDocument(tx, object.id) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
-        { name: 'specs.search.verify.index' },
-      )
-      out.objects += 1
-      if (wrote(write) > 0) out.fixed += 1
-      out.write = addWrites(out.write, write)
+    const languages = () => db.withOrg(orgId, (tx) => orgSearchConfigs(tx), { name: 'specs.search.verify.languages' })
+    const before = await languages()
+    const fixed = new Set<string>()
+    const pass = async () => {
+      // one transaction per object keeps locks short; the indexer locks the object itself
+      for (const object of changed) {
+        const write = await db.withOrg(
+          orgId,
+          (tx) => (object.type === 'document' ? indexDocument(tx, object.id) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
+          { name: 'specs.search.verify.index' },
+        )
+        if (wrote(write) > 0) fixed.add(object.id)
+        out.write = addWrites(out.write, write)
+      }
     }
+    await pass()
+    if (fixed.size > 0 && (await languages()).length > before.length) await pass()
+    out.objects += changed.length
+    out.fixed += fixed.size
   }
   return out
 }
