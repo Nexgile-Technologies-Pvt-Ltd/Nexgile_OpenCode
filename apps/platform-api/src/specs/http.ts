@@ -13,6 +13,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { allowedSpecsActions, type SpecsRole } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
+import { seesFindings } from './finding-access.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
@@ -99,7 +100,8 @@ export function projectJson(p: SpecProjectRow) {
 export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow): Promise<z.input<typeof SpecProjectDetail>> {
   const { role, allowed } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
-  return { ...projectJson(p), myRole: role, allowed }
+  // IMP-10: whether the app shows the caller the project's security findings page
+  return { ...projectJson(p), myRole: role, allowed, ...((await seesFindings(tx, p.id, userId)) ? { securityFindings: true as const } : {}) }
 }
 
 export function memberJson(m: MemberView) {

@@ -776,6 +776,17 @@ export const FLAGS = [
     enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
   },
   {
+    key: 'specs.security_findings',
+    description:
+      "Reporting security weaknesses to named people only (IMP-10): while off, the Specs agent has no report_security_finding tool (a call answers feature_disabled) and is not told of it. Findings reported before stay with their people, who read, share and close them as before, and the project's security contacts can still be changed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
+  },
+  {
     key: 'specs.hosted_model',
     description:
       "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",

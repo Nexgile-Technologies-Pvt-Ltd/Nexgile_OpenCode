@@ -55,6 +55,7 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  SECURITY_FINDING_LIMITS,
   TEST_ACCOUNT_LIMITS,
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
@@ -767,6 +768,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...testRunRows(),
       ...testAgentRows(c),
       ...testBugRows(),
+      ...securityFindingRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -1188,6 +1190,20 @@ function testBugRows(): Limit[] {
     { what: 'Files attached to a bug', key: 'bug', limit: num(b.attachmentsPerBug), window: '—', over: reached('attachments_per_test_bug'), owner: 'TST-5' },
     { what: 'Comments on a bug', key: 'bug', limit: num(b.commentsPerBug), window: '—', over: reached('comments_per_bug'), owner: 'TST-5' },
     { what: "Bugs the agent files in one Ask the agent answer (`file_bug`)", key: 'answer', limit: num(b.agentBugsPerTurn), window: '—', over: 'tool error `limit_reached` (`details.limit`: `bugs_per_turn`)', owner: 'TST-5' },
+  ]
+}
+
+/** IMP-10's security findings: what the agent may report, the fields of one, who sees it, and a project's contacts. */
+function securityFindingRows(): Limit[] {
+  const f = SECURITY_FINDING_LIMITS
+  const refused = 'tool error `limit_reached`; the agent says that there is more for the security contacts to look at'
+  return [
+    { what: 'New security findings the agent reports in one answer (`report_security_finding`)', key: 'answer', limit: num(f.perTurn), window: '—', over: refused, owner: 'IMP-10' },
+    { what: 'New security findings the agent reports for one person', key: 'person and spec project', limit: num(f.perPersonHour), window: '1 hour', over: refused, owner: 'IMP-10' },
+    { what: 'Security findings', key: 'spec project', limit: num(f.perProject), window: '—', over: refused, owner: 'IMP-10' },
+    { what: "A security finding's title, description and places in the code", key: 'finding', limit: `${num(f.titleChars)} and ${num(f.descriptionChars)} characters, ${num(f.evidence)} places`, window: '—', over: 'tool error `invalid_input`; nothing is reported', owner: 'IMP-10' },
+    { what: 'People who see one security finding', key: 'finding', limit: num(f.people), window: '—', over: '422 `limit_reached` (`details.limit`: `people_per_finding`)', owner: 'IMP-10' },
+    { what: 'Security contacts named', key: 'spec project', limit: num(f.contacts), window: '—', over: '400 `validation_failed`', owner: 'IMP-10' },
   ]
 }
 

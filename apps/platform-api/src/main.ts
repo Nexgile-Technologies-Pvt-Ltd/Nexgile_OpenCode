@@ -67,6 +67,7 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
+import { registerFindingResolver } from './specs/finding-access.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
 import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
@@ -320,6 +321,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerAutomationResolvers()
   // TST-1: a project's tests and a test case resolve to tests.read, tests.comment, tests.write and tests.manage
   registerTestsResolvers()
+  // IMP-10: a security finding resolves for the people on its list only (idempotent)
+  registerFindingResolver()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()

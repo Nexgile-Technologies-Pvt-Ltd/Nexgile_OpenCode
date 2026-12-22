@@ -19,6 +19,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { findingOfWorkItem } from '../finding-access.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { buildBrief } from './brief.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
@@ -146,7 +147,10 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         const row = await readItem(tx, loc.id)
         if (!row) throw new ApiError('not_found')
-        return detailJson(tx, row, query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {})
+        const item = await detailJson(tx, row, query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {})
+        // IMP-10: the finding behind the item, for the finding's people in their own session only
+        const finding = ctx.principal.kind === 'user' ? await findingOfWorkItem(tx, row.id, ctx.principal.userId) : null
+        return finding ? { ...item, securityFinding: finding } : item
       },
     },
 

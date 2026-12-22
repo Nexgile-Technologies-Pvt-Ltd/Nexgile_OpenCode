@@ -90,6 +90,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (`chargeInvoice` in `src/billing/charges.ts`), and none of the other three: **Failed payment email**
   (`src/notifications/email.ts` sends the invoice only), **Refunds** and **Invoice PDF**. No work items: the second run
   adds `PAY-1` **Refund a paid invoice** by hand, open and not linked to the design.
+- `brownfield-prices/`: **Price list** (`PRI`), for security findings (IMP-10): the fake GitHub's `hello-world`
+  repository with the files of `repository/` on top. `updatePrice` in `src/api/prices.ts` sets a price for anyone who is
+  signed in, while `deletePrice` beside it needs the price manager's role: the made-up weakness the agent reports with
+  `report_security_finding` and describes nowhere. `shownCents` shows a price that ends in 7 one cent higher: odd, but
+  nobody can misuse it, so it is written down like any other rule. One product document, no spec.
 - `greenfield-reports/`: **Reports** (`REP`, no repository), for **Requirements and design in step** (SYNC-2.1): its
   product document and the spec `csv-export`, whose design disagrees with its requirements in three places: it deletes
   export files after 30 days where criterion 1.2 says 7 (a contradiction), nothing in it meets requirement 3, the

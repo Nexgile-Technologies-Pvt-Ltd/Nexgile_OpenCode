@@ -218,6 +218,12 @@ it is planned in is Done too (a canceled or deleted item no longer counts), with
 retest. A Declined bug is never changed. Canceling or deleting an item, or unlinking it, can resolve its bugs the same
 way. The item itself is not changed by any of this: its status, history and notifications are its own.
 
+## From a security finding
+
+Someone on a [security finding's](security-findings.md) list who may create work items can make one from it. The item
+is an ordinary one: its title and purpose say nothing of the weakness (a text that repeats the finding's words is
+refused), and only the people on the finding's list see the item's link "Made from a security finding".
+
 ## Run in cloud
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a

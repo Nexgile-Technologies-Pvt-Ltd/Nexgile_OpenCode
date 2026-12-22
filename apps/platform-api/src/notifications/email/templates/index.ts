@@ -301,6 +301,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
   'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
+  'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
+  'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -419,6 +421,19 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
   }
 }
 
+
+/** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
+function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.security_finding.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.security_finding.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.security_finding.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/security/${enc(data.findingId)}` },
+    reason: reason(ctx),
+  }
+}
 
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the

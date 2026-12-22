@@ -36,7 +36,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -75,6 +75,7 @@ import { readSkillTool } from './read-skill.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
 import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
+import { reportSecurityFindingTool, SECURITY_FINDINGS_OFF, securityFindingsOn } from './report-security-finding.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
@@ -93,7 +94,7 @@ import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn 
  * SAG-05's two feedback tools, AGT-2's two document comment tools, TST-1's two test case tools, BRN-2's coverage tool, BRN-1.1's code index status tool,
  * SYNC-1.1's two push tools, SYNC-3's two document change tools,
  * AGT-2.2's five proposal tools, TST-2's `propose_test_cases`, GRN-2's `ask_questions`, GRN-1.1's two workflow tools,
- * TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
+ * IMP-10's `report_security_finding` (after `ask_questions`), TST-5's `file_bug`, TST-4's `record_test_result`, CAG-1's five write tools, FB-3's two feedback reads (after
  * `list_feedback_themes`) and its three feedback writes, and UX-3's `read_wireframe` (after `view_knowledge_image`), in
  * the order `tools/list` names them.
  */
@@ -143,6 +144,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeWireframeTool,
   proposeTestCasesTool,
   askQuestionsTool,
+  reportSecurityFindingTool,
   getWorkflowStateTool,
   setWorkflowStateTool,
   fileBugTool,
@@ -189,10 +191,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // FB-3: the agent's feedback writes only while their kill switch is on
   const feedbackOff = (name: string) => isFeedbackWriteTool(name) && !feedbackAgentOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name)
+  // IMP-10: the report of a security finding only while its kill switch is on
+  const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2, WI-2, UX-1, FB-3: a workflow tool, propose_test_cases, propose_work_item_changes, propose_wireframe or
-  // a feedback write the caller would have, while its switch is off, says so (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2, UX-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
+  // propose_wireframe, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     !listedWhenOn(name)
       ? null
@@ -210,7 +214,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                   ? DONE_WORK_ITEMS_OFF
                   : feedbackOff(name)
                     ? FEEDBACK_AGENT_OFF
-                    : null
+                    : findingsOff(name)
+                      ? SECURITY_FINDINGS_OFF
+                      : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn
   const readsOnly = async (name: string) =>

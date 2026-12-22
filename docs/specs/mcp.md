@@ -821,6 +821,23 @@ leaves its questions as comments) or while the kill switch `specs.agent_question
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
 `recommended`, `other` or `preselect` without options, `preselect` without `recommended`), `feature_disabled`.
 
+### `report_security_finding`
+
+Read, the Ask the agent chat's client only (IMP-10). Takes a security weakness the agent came across in the code of a
+`project` (key or id; a turn's own project) to the project's security contacts, and nowhere else: `title` (one line, up
+to 200 characters), `description` (up to 8,000: what somebody could do with it, what is missing, how to put it right),
+`kind` (`access_check`, `authentication`, `injection`, `cross_site`, `input_check`, `secret_in_code`, `data_exposure`,
+`file_access`, `cryptography`, `other`), `severity` (`critical`, `high`, `medium`, `low`) and `evidence`, 1 to 20 places
+in the code, each a `path` with an optional `repository` (`owner/name`), `startLine`, `endLine` and `place` (the
+function, route or class). Secrets in the text are masked. **The answer is always `reported: true`**, whether the
+finding was new or known: who is on its list learns that, not the caller ([security-findings.md](security-findings.md)).
+
+It changes nothing the project sees, so it needs no `specs:write`: a turn that only reads (Plan first) reports too, and
+an automation's run always may, whatever its tools are set to. No other tool reads a finding, for anyone. Not listed for
+any other client, nor while the kill switch `specs.security_findings` is off. Errors: `not_found` (the project),
+`forbidden` (another project than the chat's, the answer ended), `invalid_input`, `limit_reached` (10 new findings an
+answer, 30 an hour for one person), `feature_disabled`.
+
 ### `get_workflow_state`
 
 Read (GRN-1.1). Where a guided workflow of the agent stands in a `project` (key or id), with `organisation` optional:
@@ -1155,6 +1172,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (RPO-1):** `list_linked_documents` gives each link that names a repository its `repository`, and with the
   argument `repository` answers only the links into it, whichever repository is the document's own.
+- **2026-12 (IMP-10):** `report_security_finding`, a read tool of the Ask the agent chat's client alone: a security
+  weakness goes to the project's security contacts, not into the answer. Kill switch `specs.security_findings`.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.

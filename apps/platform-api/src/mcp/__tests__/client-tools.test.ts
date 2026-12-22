@@ -28,7 +28,7 @@ const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_we
  * `record_test_result` and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a test agent
  * turn's token only).
  */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...FEEDBACK_WRITES]
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...FEEDBACK_WRITES]
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {

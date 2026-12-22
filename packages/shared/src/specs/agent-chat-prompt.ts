@@ -676,6 +676,12 @@ export interface AgentChatPromptInput {
    */
   feedbackAvailable?: boolean;
   /**
+   * IMP-10: the turn may report a security weakness to the project's security contacts (`report_security_finding`:
+   * `specs.security_findings`), and is told never to describe one elsewhere. Only with `toolsAvailable`; a turn that
+   * only reads has it too.
+   */
+  securityFindingsAvailable?: boolean;
+  /**
    * AGT-4.2: the person attached files to questions of this chat: the agent reads them with `read_chat_attachment` (with
    * the tools) and cites them with `[file:<attachment id>]`.
    */
@@ -849,6 +855,16 @@ export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
   'When you cannot answer well without a decision only the person can make (two reasonable designs, a requirement the project does not state, a trade-off that is theirs), ask instead of guessing: call ask_questions with up to 8 short questions. Give most of them 2 to 6 options to choose from, and mark the one you recommend; ask for an answer in their own words only where options do not fit.',
   'Write first what you found and why you ask, then call ask_questions once, as the last thing you do: your turn ends when the person sees the card. Their answers, a note or a skip come as their next message.',
   'Do not ask what the documents, work items, knowledge or code already answer, and do not ask for permission to do what the person asked for.',
+];
+
+/** IMP-10: where a security weakness goes, and that it is written nowhere else (`securityFindingsAvailable`). */
+export const AGENT_CHAT_SECURITY_INSTRUCTIONS: readonly string[] = [
+  '## Security weaknesses',
+  '',
+  'When the code you read lets somebody do harm (they can see or change what is not theirs, input reaches a query, a command or a page unchecked, a secret stands in the code), call report_security_finding, once for each weakness, with its places in the code. Only the project\'s security contacts see it there. Everything else you write is read by many more people, and may leave the product.',
+  '- Never describe a weakness, hint at it or say where it is anywhere else: not in your answer, a document, a suggestion, a comment, a question, a work item, a test case or a proposal. Where you write down what that code does, write what it is for and leave out what is missing: no "without a check", no "anyone can", no note or question about it.',
+  '- In your answer say only how many you reported, in one sentence: "I reported one finding to the security contacts." Then go on with what the person asked for. When they ask what it is, say that the security contacts of the project can tell them.',
+  '- An odd rule, a bug or a missing feature is no weakness unless somebody could misuse it: treat it as you would anything else. Report what the code shows, not a guess.',
 ];
 
 /** AGT-8: what one answer may search and read on the web (the platform's limits, `SPEC_AGENT_WEB_*_PER_TURN`). */
@@ -1027,6 +1043,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
   if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
+  if (input.toolsAvailable && input.securityFindingsAvailable === true) lines.push('', ...AGENT_CHAT_SECURITY_INSTRUCTIONS);
   // AGT-8: the web, when the turn may search; else that it cannot
   const web = input.webSearch === undefined ? null : input.webSearch === 'off' ? 'off' : input.toolsAvailable ? 'on' : 'unreachable';
   if (web === 'on') lines.push('', ...agentChatWebLines(input.webLimits ?? AGENT_CHAT_WEB_LIMITS));

@@ -23,6 +23,7 @@ import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { findingsEnv, reportFinding } from '../src/specs/findings.ts'
 import { putShare } from '../src/specs/shares.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { addContext } from '../src/specs/work-items/context.ts'
@@ -386,6 +387,33 @@ function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: 
       const p = await aSharedDocument(ctx)
       const input = make(p, ctx)
       return { input, ids: p.ids, ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
+/** IMP-10: a fixture of a route that names a security finding of A's project, reported for A's owner. */
+function findingFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [{ key }] = (await ctx.world.t.admin`select key from spec_projects where id = ${p.projectId}`) as [{ key: string }]
+      const out = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) =>
+          reportFinding(
+            tx,
+            findingsEnv(ctx.world.deps),
+            { userId: owner, source: 'agent' },
+            { id: p.projectId, key },
+            { title: 'A secret finding', description: 'What only its people read.', kind: 'access_check', severity: 'high', evidence: [{ repository: null, path: `src/${crypto.randomUUID()}.ts`, startLine: 1, endLine: 2, place: null }] },
+            null,
+          ),
+        { userId: owner },
+      )
+      if (out.kind === 'refused') throw new Error('isolation: the finding was refused')
+      const input = make({ id: out.findingId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, out.findingId], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2124,6 +2152,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shares.remove': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId } })),
   'specs.shares.mine': sharedFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   'specs.shares.mineGet': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // IMP-10: a security finding of A's project, and who its contacts are
+  'specs.securityContacts.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.securityContacts.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { userIds: [] } })),
+  'specs.findings.list': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.findings.get': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id } })),
+  'specs.findings.update': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { version: 1, state: 'fixed' } })),
+  'specs.findings.addPerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.admin.userId } })),
+  'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
+  'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.

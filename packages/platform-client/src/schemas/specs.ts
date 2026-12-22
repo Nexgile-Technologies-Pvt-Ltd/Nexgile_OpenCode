@@ -133,6 +133,11 @@ export const SpecProjectListItem = SpecProject.extend({
 export const SpecProjectDetail = SpecProject.extend({
   myRole: SpecsRoleSchema,
   allowed: z.array(SpecsActionSchema).max(SPECS_ACTIONS.length),
+  /**
+   * IMP-10: the caller is one of the project's security contacts, or is on the list of one of its security findings, so
+   * the app shows them the page. Absent for anyone else, whether the project has findings or not.
+   */
+  securityFindings: z.literal(true).optional(),
 })
 
 export const SpecProjectsPage = Page(SpecProjectListItem)

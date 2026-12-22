@@ -1378,7 +1378,9 @@ and nightly with a real model scored by a rubric.
   **Payments**, whose component's interface changed since its version in `versions/`, and three documents that depend
   on it, two of which use what changed), used by Check design references, `greenfield-standards` (**Food delivery**, `DLV`: the knowledge note **Architecture
   standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
-  third), used by the Recommended automation Architecture standards, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  third), used by the Recommended automation Architecture standards, `brownfield-prices` (**Price list**, `PRI`: a
+  product document and code whose price change checks no role, beside a harmless oddity), used by the test that an
+  answer never tells a [security finding](security-findings.md), `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
   Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
   in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same

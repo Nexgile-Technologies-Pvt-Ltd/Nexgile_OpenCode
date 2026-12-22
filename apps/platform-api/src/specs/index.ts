@@ -14,6 +14,7 @@ import type {
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
+  SPECS_FINDING_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
@@ -46,6 +47,7 @@ import { commentHandlers } from './comments.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
+import { findingHandlers } from './findings.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
@@ -94,7 +96,8 @@ export function specsHandlers(
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_SHARE_ROUTES &
-    typeof SPECS_MIGRATION_ROUTES
+    typeof SPECS_MIGRATION_ROUTES &
+    typeof SPECS_FINDING_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -128,6 +131,7 @@ export function specsHandlers(
     ...templateHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
+    ...findingHandlers(deps),
   })
 }
 

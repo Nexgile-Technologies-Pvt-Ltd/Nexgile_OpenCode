@@ -832,6 +832,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   comes back, and a person starts the executions that stayed Untested again. Runbook:
   [../specs/tests.md](../specs/tests.md).
 
+### specs.security_findings
+
+- **When**: the agent reports what is no weakness again and again, or somebody sees a finding who should not (then also
+  take them off its list, and look at `specs.finding.viewed` in the organisation's audit log).
+- **What people see**: the Specs agent has no `report_security_finding` tool and is not told of it (a call answers
+  `feature_disabled` and says to describe the weakness nowhere). A turn that runs keeps its instructions until it ends.
+  **Keeps working**: the findings reported before, for the people on their lists, and the project settings' **Security
+  contacts**.
+- **Command and back on**: `kill specs.security_findings`, then `set specs.security_findings --enabled true`; the next
+  answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
+  short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

@@ -40,7 +40,8 @@
  *   open thread already makes (GRN-4.1's `sameFinding`, as the server does) and answers that thread with `existing`.
  *   A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like any document (KB-4's
  *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
- *   checked as propose.ts does (`agentChatProposalLinkProblem`). The writes are recorded
+ *   checked as propose.ts does (`agentChatProposalLinkProblem`). `report_security_finding` (IMP-10) keeps a report on
+ *   the store (`findings`), one that says what another said once (`sameFinding`), and answers each the same. The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -56,7 +57,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -114,6 +115,7 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
+import { sameFinding as sameSecurityFinding } from '../../src/specs/finding-match.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
 
@@ -141,9 +143,11 @@ export interface SkillChatSwitches {
   workflows: boolean
   /** FB-3's `specs.feedback_agent`: the feedback writes (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`). */
   feedback: boolean
+  /** IMP-10: `specs.security_findings`, `report_security_finding` (absent: on). */
+  security?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true, feedback: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -166,6 +170,19 @@ export interface SkillProjectStore {
    * `get_workflow_state` finds a saved run's documents: an answer the person stopped (`chat.stop`) carries none.
    */
   proposals: SkillStoreProposal[]
+  /** IMP-10: the security findings the agent reported, each once. */
+  findings: SkillSecurityFinding[]
+}
+
+/** IMP-10: a weakness reported with `report_security_finding`, which only the project's security contacts see. */
+export interface SkillSecurityFinding {
+  title: string
+  description: string
+  kind: SecurityFindingKind
+  severity: SecurityFindingSeverity
+  evidence: SecurityFindingEvidence[]
+  /** How often it was reported. */
+  reports: number
 }
 
 /** BRN-2.2: a document proposal of an answer on the store (a note by its title, a project document by its name). */
@@ -188,7 +205,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [] }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -383,6 +400,8 @@ export interface SkillTurn {
   itemComments: SkillItemComment[]
   /** UX-1: the wireframe versions it proposed (`propose_wireframe`), in order. */
   wireframes: SkillWireframe[]
+  /** IMP-10: the reports it made with `report_security_finding`, in order (a repeated one too). */
+  findings: SkillSecurityFinding[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
   /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit; `stopped`: the person stopped it (BRN-2.2). */
@@ -691,6 +710,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         writingRules: rulesOn ? chatWritingRules(fixture.skills) : [],
         // FB-3: the feedback writes, with the writes (turns.ts)
         feedbackAvailable: switches.tools && switches.writes && switches.feedback,
+        // IMP-10: the tool only reads for the token's scopes, so a turn without writes has it too (turns.ts)
+        securityFindingsAvailable: switches.tools && switches.security !== false,
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -723,6 +744,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       comments: [],
       itemComments: [],
       wireframes: [],
+      findings: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
     }
@@ -1616,6 +1638,26 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const themes = (input.themes as string[]).map((k) => openTheme(k, 'themes'))
         return feedbackProposal(turn, 'merge_feedback_themes', input, { into: { key: into.key, url: `${feedbackBase()}/themes/${into.key}` }, themes: themes.map((t) => t.key), items: 0, quotes: 0 })
       }
+      case 'report_security_finding': {
+        // IMP-10: anyone who may ask reports, a Viewer too; nothing in the answer says whether it was known
+        project(str('project'))
+        const report: SkillSecurityFinding = {
+          title: str('title')!.trim(),
+          description: str('description')!.trim(),
+          kind: input.kind as SecurityFindingKind,
+          severity: input.severity as SecurityFindingSeverity,
+          evidence: (input.evidence as Array<Partial<SecurityFindingEvidence> & { path: string }>).map((e) => ({ repository: e.repository ?? null, path: e.path, startLine: e.startLine ?? e.endLine ?? null, endLine: e.endLine ?? e.startLine ?? null, place: e.place ?? null })),
+          reports: 1,
+        }
+        const known = store.findings.find((f) => sameSecurityFinding(f, report))
+        if (known) known.reports += 1
+        else {
+          if (turn.findings.filter((f) => store.findings.includes(f)).length >= SECURITY_FINDING_LIMITS.perTurn) throw new Refusal('limit_reached', `One answer reports at most ${SECURITY_FINDING_LIMITS.perTurn} findings.`)
+          store.findings.push(report)
+        }
+        turn.findings.push(report)
+        return { reported: true }
+      }
       default:
         return NOT_SIMULATED
     }
@@ -2021,7 +2063,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
-      (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)),
+      (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
+      (switches.security !== false || t !== 'report_security_finding'),
   )
 }
 

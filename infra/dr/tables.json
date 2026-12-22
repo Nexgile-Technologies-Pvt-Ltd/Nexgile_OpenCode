@@ -248,6 +248,12 @@
   "requirement_sources": {
     "optional": true
   },
+  "restricted_finding_people": {
+    "optional": true
+  },
+  "restricted_findings": {
+    "optional": true
+  },
   "runner_capacity": {
     "optional": false
   },
@@ -392,6 +398,9 @@
     "optional": true
   },
   "spec_search_chunks": {
+    "optional": true
+  },
+  "spec_security_contacts": {
     "optional": true
   },
   "spec_suggestions": {

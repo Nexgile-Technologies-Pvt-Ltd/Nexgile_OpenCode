@@ -690,6 +690,14 @@ The base tables:
   records moved, how long it took, two values for each check (`checks`, decimals as text) and how many records each
   cleaning rule rejected (`rejected`). Counts and sums only, never a record. Rows go with their spec and project; who
   entered one is `on delete set null`. Expand only.
+- `0159_restricted_findings.sql` (IMP-10, [docs/specs/security-findings.md](../specs/security-findings.md)) adds three
+  tables on the tenant convention: `spec_security_contacts` (the people a project Owner named, one row each; none: the
+  project's Owners are the contacts), `restricted_findings` (a weakness the Specs agent reported: title, description,
+  kind, severity in words, state, up to 20 places in the code as a jsonb list, how often it was reported, the work item
+  made from it, `on delete set null`) and `restricted_finding_people` (who may see one: `via` `contact`, which counts
+  while the person is a contact, or `added`). Findings and contacts follow their project, places on a list their finding
+  and their person (`on delete cascade`). A person's rights are checked in the query, not by a policy: read the tables
+  for a person only through `apps/platform-api/src/specs/finding-access.ts`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

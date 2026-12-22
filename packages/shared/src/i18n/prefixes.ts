@@ -258,6 +258,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sources: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
   migration: 'specs',
+  // Specs product: IMP epic (security findings for named people, IMP-10).
+  security: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: TST epic (test cases, runs and plans).

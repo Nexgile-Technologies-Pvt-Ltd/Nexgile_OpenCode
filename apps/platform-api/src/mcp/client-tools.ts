@@ -64,6 +64,10 @@
  * embed the person accepts), chat-only like the proposal tools, for the Wireframe this requirement skill.
  * UX-3 adds the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), which the Design
  * system skill reads accepted wireframes with; coding agents have it too.
+ * IMP-10 adds `report_security_finding` (read access: it changes nothing the project sees), the chat's client's alone
+ * (`agentOnly`): a weakness the agent came across goes to the project's security contacts instead of its answer. A turn
+ * that only reads (Plan first, `specs.agent_writes` off) reports too, and so does an automation's run, whose settings
+ * cannot take it away (`automationToolPolicy`).
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -106,6 +110,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_backlinks',
   'ask_questions',
   'get_workflow_state',
+  'report_security_finding',
 ] as const)
 
 /**
@@ -157,6 +162,9 @@ export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.fr
 
 /** GRN-1.1: a tool of a guided workflow's progress. */
 export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_TOOLS as readonly string[]).includes(tool)
+
+/** IMP-10: the tool that takes a security weakness to the project's security contacts. */
+export const REPORT_SECURITY_FINDING = 'report_security_finding'
 
 /** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
 export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const

@@ -37,6 +37,7 @@ import { CODE_INDEX_STATES } from './schemas/code-index.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
+import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
@@ -1328,6 +1329,44 @@ const AskQuestionsOutput = z.strictObject({
   asked: z.number().int().min(1).max(AGENT_CHAT_LIMITS.questionsPerCard),
 })
 
+/** IMP-10: a security weakness the agent came across, for the project's security contacts alone. */
+const ReportSecurityFindingInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef.describe("The project (its key or id) whose code has the weakness: this chat's project"),
+  title: z
+    .string()
+    .min(1)
+    .max(SECURITY_FINDING_LIMITS.titleChars * 2)
+    .refine(oneLine, { message: 'must be one line without control characters' })
+    .describe(`What the weakness is, in one line of at most ${SECURITY_FINDING_LIMITS.titleChars} characters`),
+  description: z
+    .string()
+    .min(1)
+    .max(SECURITY_FINDING_LIMITS.descriptionChars * 2)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .describe('What somebody could do with it, what the code does and what is missing, and how to put it right, for a developer who has not read the code. Never copy a password, a key or personal data into it'),
+  kind: SecurityFindingKindSchema.describe(
+    'access_check: a missing or wrong check of who may do it; authentication: signing in or sessions; injection: input reaches a query, a command or a template; cross_site: script or request forgery in a page; input_check: another missing check of input; secret_in_code; data_exposure: an answer or a log gives too much; file_access: paths and uploads; cryptography; other',
+  ),
+  severity: SecurityFindingSeveritySchema.describe('critical: anybody can take over data or the system; high: somebody signed in can see or change what is not theirs; medium: only under conditions; low: little harm alone'),
+  evidence: z
+    .array(
+      z.strictObject({
+        repository: z.string().max(200).refine(oneLine, { message: 'must be one line without control characters' }).optional().describe('The repository, as owner/name'),
+        path: z.string().min(1).max(SECURITY_FINDING_LIMITS.pathChars).refine(oneLine, { message: 'must be one line without control characters' }).describe("The file, from the repository's root"),
+        startLine: z.number().int().min(1).max(10_000_000).optional(),
+        endLine: z.number().int().min(1).max(10_000_000).optional(),
+        place: z.string().max(SECURITY_FINDING_LIMITS.placeChars).refine(oneLine, { message: 'must be one line without control characters' }).optional().describe('The function, route or class there, such as updatePrice'),
+      }),
+    )
+    .min(1)
+    .max(SECURITY_FINDING_LIMITS.evidence)
+    .describe('Where in the code it is, the most important place first'),
+})
+
+/** The same for every report: whether it was reported before is for the finding's people. */
+const ReportSecurityFindingOutput = z.strictObject({ reported: z.literal(true) })
+
 const Name = z.string().max(200)
 const Url = z.string().max(2048)
 
@@ -2254,7 +2293,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * agents' writes `create_work_item`, `update_work_item`, `create_knowledge_note`, `suggest_knowledge_change` and
  * `create_feedback_theme` (every client's but the Ask the agent chat's), KB-4 `list_done_work_items` (the items done
  * in a range of dates, with their pull requests, for release notes), UX-3 `read_wireframe` (the page of a
- * wireframe or HTML prototype of a document, for the Design system skill).
+ * wireframe or HTML prototype of a document, for the Design system skill), IMP-10 `report_security_finding` of the
+ * chat's own client (a weakness for the project's security contacts alone).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -2628,6 +2668,16 @@ export const SPECS_MCP_TOOLS = {
       "Ask the person reading this chat for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options to choose from (mark the one you recommend, and with preselect show it already chosen for a simple question with a default) or answered in their own words. Your turn ends when the card is shown: write what you need to say before you call it, and call it at most once. The person's answers, a note or a skip come as their next message.",
     input: AskQuestionsInput,
     output: AskQuestionsOutput,
+  }),
+  report_security_finding: tool({
+    // it changes nothing the project sees, so a turn that only reads reports too
+    access: 'read',
+    agentOnly: true,
+    title: 'Report a security finding',
+    description:
+      "Report a security weakness you came across in the project's code to the project's security contacts, once for each weakness, with its places in the code. They alone see it. Never describe it anywhere else: not in your answer, a document, a comment, a question or a work item. In your answer say only how many findings you reported to the security contacts. Not for a bug, an odd rule or a missing feature nobody can misuse.",
+    input: ReportSecurityFindingInput,
+    output: ReportSecurityFindingOutput,
   }),
   get_workflow_state: tool({
     access: 'read',

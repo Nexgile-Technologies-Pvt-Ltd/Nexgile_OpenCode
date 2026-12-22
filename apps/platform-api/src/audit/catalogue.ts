@@ -1787,6 +1787,62 @@ export const AUDIT_ACTIONS = {
     description: "A project admin deleted the value of a test account's secret:<key> for the project's agent workspace.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
   },
+  // IMP-10: security findings named people see: who reported, saw and changed which one, by its id; never its words.
+  'specs.security_contacts.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100) }),
+    description: "A project Owner changed the project's security contacts (who was named and who no longer is; none named: the project's Owners are the contacts).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', added: ['01a2273d-97a2-7000-9e62-918f72541c91'], removed: [] },
+  },
+  'specs.finding.reported': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),
+    description: 'The Specs agent reported a security finding for the person it worked for: a new one, one that was there already, or a fixed one that is open again.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', outcome: 'created' },
+  },
+  'specs.findings.listed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, findingIds: z.array(Uuid).max(100) }),
+    description: "Someone opened a project's list of security findings and saw the titles of these (only findings they are on the list of).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingIds: ['01a2273d-97a2-7000-9e62-918f72541cf0'] },
+  },
+  'specs.finding.viewed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid }),
+    description: 'Someone on the list of a security finding opened it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0' },
+  },
+  'specs.finding.updated': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({
+      projectId: Uuid,
+      findingId: Uuid,
+      stateFrom: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      stateTo: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      severityFrom: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+      severityTo: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+    }),
+    description: 'Someone changed where a security finding stands, or how bad it is.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', stateFrom: 'open', stateTo: 'fixed' },
+  },
+  'specs.finding.person_added': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone on the list of a security finding let another person of the project see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.person_removed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone took a person off the list of a security finding: they no longer see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.work_item_made': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, workItemId: Uuid }),
+    description: 'Someone made a work item from a security finding (its title does not say what the finding is).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', workItemId: '01a2273d-97a2-7000-9e62-918f72541cd0' },
+  },
   // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
   'specs.test_bug.created': {
     targetType: 'test_bug',

@@ -1153,7 +1153,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_SOURCES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1171,6 +1171,10 @@ describe('the permission matrix over HTTP', () => {
             // none) and 404 to everyone else, so no project role decides it (src/specs/__tests__/shares.integration.ts)
             id !== 'specs.shares.mineGet' &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
+            // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)
+            !(id in SPECS_FINDING_ROUTES) &&
+            // TRC-1: what a requirement rests on, with its own roles test (src/specs/__tests__/requirement-sources.integration.ts)
+            !(id in SPECS_SOURCES_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),

@@ -461,6 +461,12 @@ suggestions of your own agent, **Open the chat** leads back to the chat (only yo
 alone). The document's history shows **Spec agent** on the versions that took them in and, to you, **Open the chat**
 ([versions](versions.md#what-a-version-is)).
 
+### When the agent finds a weakness
+
+A security weakness the agent comes across in the code goes to the project's security contacts, and only they can open
+it (IMP-10, [security-findings.md](security-findings.md)). The answer says how many it reported and nothing about what
+they are; nor do the documents and comments it writes.
+
 ### Why this is safe (threat model)
 
 The risk is text in the project, written by someone else, that tells the agent to act: an instruction in a document, a

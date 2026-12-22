@@ -424,6 +424,12 @@
  * state of the approvals that ask for one, three template types and a flag add 3,712 bytes minified and 1,106 gzip
  * (424,973 / 98,918 before it, with RPO-1; 428,685 / 100,024 with it), past 417 KB by 1,677 bytes and past 97 KB gzip by
  * 696. The budget is now 419 KB minified and 98 KB gzip.
+ *
+ * IMP-10 (2026-12-22): a project's security findings and contacts (the eight `specs.findings` and
+ * `specs.securityContacts` routes, their answers and bodies, `SECURITY_FINDING_LIMITS`), which the findings page and
+ * the project settings read, add 4,728 bytes minified and 1,039 gzip (428,685 and 100,024 on Linux before them, with
+ * RPL-2; 433,413 and 101,063 with them), past 419 KB by 4,357 bytes and past 98 KB gzip by 711. The budget is now 424
+ * KB minified and 99 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -439,7 +445,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 419 * 1024, gzipBytes: 98 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 424 * 1024, gzipBytes: 99 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

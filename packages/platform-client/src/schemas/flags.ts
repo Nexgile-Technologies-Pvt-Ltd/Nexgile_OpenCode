@@ -80,6 +80,7 @@ export const FLAG_KEYS = [
   'specs.skills_library',
   'specs.tests',
   'specs.tests_agent',
+  'specs.security_findings',
   'specs.hosted_model',
   'cloud.uploads',
   'cloud.email',

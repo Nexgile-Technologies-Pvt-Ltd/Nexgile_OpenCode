@@ -1,0 +1,129 @@
+/**
+ * Pick one person of the organisation: a type-ahead of names (a combobox with a list box) and a button. The people come
+ * from PLT-04's members list (`org-people.ts`); `exclude` leaves out those already on the list. It is no form of its own,
+ * so it also works inside one: Enter picks the highlighted person, and pressed again adds them.
+ */
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Member } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
+import { matchPeople, personLabel, type OrgPeople } from '../org-people'
+import { specsProblem } from '../specs-errors'
+import { SpecsProblemNotice } from './parts'
+
+export type PeopleLoad = { status: 'loading' } | { status: 'ready'; value: OrgPeople } | { status: 'error'; error: unknown }
+
+export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: Member): Promise<boolean> }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [chosen, setChosen] = useState<Member | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const unnamed = t('specs.members.unnamed')
+  const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const expanded = open && query.trim() !== '' && chosen === null
+  const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
+
+  function choose(person: Member) {
+    setChosen(person)
+    setQuery(personLabel(person, unnamed))
+    setOpen(false)
+  }
+
+  async function submit() {
+    if (!chosen || busy) return
+    if (!(await onAdd(chosen))) return
+    setChosen(null)
+    setQuery('')
+    input.current?.focus()
+  }
+
+  function onKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      const count = matches.shown.length
+      if (count > 0) setActive(index => (event.key === 'ArrowDown' ? Math.min(count - 1, index + 1) : Math.max(0, index - 1)))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const person = matches.shown[active]
+      if (!expanded) void submit()
+      else if (person) choose(person)
+    } else if (event.key === 'Escape' && expanded) {
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5" data-person-picker="">
+      <label htmlFor={`${id}-person`} className="text-label-sm font-medium">{label}</label>
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <div className="relative min-w-0 flex-1 basis-40">
+          <input
+            ref={input}
+            id={`${id}-person`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={expanded}
+            aria-controls={`${id}-listbox`}
+            aria-activedescendant={activeId}
+            aria-describedby={`${id}-hint`}
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            readOnly={busy}
+            disabled={people.status !== 'ready'}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setChosen(null)
+              setOpen(true)
+              setActive(0)
+            }}
+            onKeyDown={onKey}
+            onBlur={() => setOpen(false)}
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-person-input=""
+          />
+          <ul
+            id={`${id}-listbox`}
+            role="listbox"
+            aria-label={t('specs.members.matches')}
+            hidden={!expanded || matches.shown.length === 0}
+            className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small"
+          >
+            {matches.shown.map((person, index) => (
+              <li
+                key={person.userId}
+                id={`${id}-option-${person.userId}`}
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  choose(person)
+                }}
+                className={`cursor-pointer px-3 py-1.5 text-label-sm wrap-anywhere ${index === active ? 'bg-foreground/[0.08]' : ''}`}
+                data-person-option={person.userId}
+              >
+                <span className="font-medium">{personLabel(person, unnamed)}</span>
+                {person.email && person.displayName && <span className="text-foreground/70"> · {person.email}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
+      </div>
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
+        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
+      </p>
+      <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
+        {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
+      </p>
+      {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
+      {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
+    </div>
+  )
+}

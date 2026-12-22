@@ -30,6 +30,7 @@ import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.t
 import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
 import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
+import { registerFindingResolver } from '../../src/specs/finding-access.ts'
 import { registerTestsResolvers } from '../../src/testing/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
@@ -138,6 +139,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerWorkItemResolver(workspaces.grants)
   // SPC-06: the spec_document_version resolver
   registerVersionResolver(workspaces.grants)
+  // IMP-10: the security_finding resolver (the people on a finding's list)
+  registerFindingResolver(workspaces.grants)
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)

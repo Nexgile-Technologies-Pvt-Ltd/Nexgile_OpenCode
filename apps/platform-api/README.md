@@ -140,6 +140,18 @@ Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `
 (every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
 tenant-isolation and contract suites.
 
+## Security findings
+
+A weakness the Specs agent came across, seen by named people only (IMP-10,
+[docs/specs/security-findings.md](../../docs/specs/security-findings.md)): `src/specs/finding-access.ts` who sees one
+(the project's security contacts, the rule `visibleTo` in SQL, the resolver `spec_security_finding`, which answers 404
+for anyone not on the list), `findings.ts` the agent's report, the changes and the `specs.findings.*` and
+`specs.securityContacts.*` routes (a session only), `finding-match.ts` when two reports are one finding. Tables
+`restricted_findings`, `restricted_finding_people` and `spec_security_contacts` (migration `0159_restricted_findings.sql`).
+Every change and view writes its own audit row by ids; none writes activity, and no other module may read the tables.
+The agent's tool is `src/mcp/tools/report-security-finding.ts`, with the kill switch `specs.security_findings`. Tests:
+`src/specs/__tests__/findings.integration.ts` and `finding-match.test.ts`.
+
 ## Document shares
 
 `src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it
