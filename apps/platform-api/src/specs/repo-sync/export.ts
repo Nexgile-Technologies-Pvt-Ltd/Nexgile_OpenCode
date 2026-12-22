@@ -68,6 +68,7 @@ import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
 import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
+import type { SourcesFileEnv } from './sources-file.ts'
 import {
   abandonStaleExports,
   connectedRepository,
@@ -123,6 +124,8 @@ export interface ExportEnv {
   objects?: Pick<ObjectsService, 'read'>
   /** DSI-4: whether the project's terms go along as `glossary.md` (`specs.terms`); without it they do not. */
   terms?: TermsEnv
+  /** TRC-1: whether a spec's sources go along as its `sources.json`; without it they do not. */
+  sources?: SourcesFileEnv
 }
 
 const STEP_ORDER: readonly SpecExportStep[] = ['queued', 'versions', 'checked', 'committed', 'branch', 'pull_request']
@@ -275,7 +278,7 @@ export async function changedInRepository(
       if (!isExportedGlossary(new TextDecoder().decode(await host.readBlob(ref, there.sha)))) changed.push(f.path)
       continue
     }
-    if (!f.documentId) continue // workflow.json: the export owns it (the import reads approvals from it separately)
+    if (!f.documentId) continue // workflow.json and sources.json: the export owns them (the import reads what they add separately)
     changed.push(f.path)
   }
   return changed
@@ -318,7 +321,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Export goes to GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
-      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}) })
+      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
       if (sel.specs.length === 0 && sel.projectDocs.length === 0 && sel.glossary === null) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
       const hour = await exportsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.exportsPerHour) {
@@ -453,7 +456,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       orgId,
       async (tx) => {
         const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
-        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId, ...(env.terms ? { terms: env.terms } : {}) })
+        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
         const images = env.objects ? await exportImages(tx, started.projectId, sel) : undefined
         const files = exportFiles(repo, sel, images)
         const assets = images ? assetFiles(repo, sel.specs, files, images) : []

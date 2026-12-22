@@ -116,7 +116,7 @@ describe('the words about it', () => {
   })
 
   test('why an import left one out, and the changes a drift check found in the API file', () => {
-    const why = (reason: SpecImportFile['reason'], kind: SpecImportFile['kind'] = 'contract') => en(refusalKey({ reason, kind })!)
+    const why = (reason: SpecImportFile['reason'], kind: SpecImportFile['kind'] = 'contract') => en(refusalKey({ reason, kind, path: '.nexgile/specs/login/api/orders.yaml' })!)
     expect(why('too_large')).toContain('2 MB')
     for (const reason of ['contract_limit_reached', 'name_taken', 'feature_off'] as const) expect(why(reason)).not.toContain('specs.')
     const counts = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }

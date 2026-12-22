@@ -24,6 +24,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
 | Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |
+| Where the spec's requirements come from | `<specs folder>/<slug>/sources.json`, only for a spec with [sources](sources.md) ([below](#sources)) |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -44,6 +45,41 @@ document's own export path, a `.md` file outside the specs folder, a skill's `.n
 feature's `.nexgile/features/<name>.md`) is refused (`path_not_allowed`) before anything
 reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
 of that repository and those that belong to none.
+
+### Sources
+
+`sources.json` holds the [sources](sources.md) of a spec's documents that count, so the link between a requirement and
+the file it rests on is reviewed and kept with the requirement:
+
+```json
+{
+  "version": 1,
+  "documents": {
+    "requirements": [
+      {
+        "id": "0198…",
+        "anchor": "1.2",
+        "anchorText": "WHEN a buyer asks within 14 days THE SYSTEM SHALL refund the whole price",
+        "kind": "knowledge",
+        "file": { "id": "0197…", "version": 3, "sha256": "9f2c…", "name": "refund-policy.docx" },
+        "headings": ["Refunds"],
+        "quote": "Buyers may ask for a refund within 14 days of the purchase.",
+        "quoteSha256": "41ab…"
+      }
+    ]
+  }
+}
+```
+
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment` or `statement`. `anchorText` finds the place again
+  when the text was renumbered.
+- **A file that not everyone who reads the project may read** is written as `"restricted": true`, with its id, version
+  and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
+- Sources that wait with a suggestion are not written, as the suggestion's text is not.
+- Only specs have this file: product, steering and system design documents are exported without their sources.
+
+Edit it by hand only to take an entry out before an import. An import adds and never takes away, so an entry removed
+from the file stays a source here.
 
 ## Export
 
@@ -123,7 +159,7 @@ folder or file name the layout does not allow (`invalid_name`: spec folders are 
 symlink or submodule (`not_a_file`), another file inside a spec folder (`unknown_file`), not UTF-8 text
 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec folder whose type differs from the
 spec here (`type_changed`), or a document approved here that the import would change (`document_locked`: reopen its
-phase first). A file of the steering folder is matched with the document last synced from that path first, then with
+phase first), or a `sources.json` that is not a list of sources (`invalid_sources`) or is larger than 8 MB. A file of the steering folder is matched with the document last synced from that path first, then with
 the system design document exported to it (or the older `design-<name>.md` of the system design document `<name>`),
 then with the product or steering document of its name. A new file whose front matter says `kind: system-design`
 becomes a system design document (its scope from `scope:`, overview when there is none) exported to that path; any
@@ -152,6 +188,18 @@ on its document, 200 images or 100 MB of images per import (`asset_limit_reached
 attachment of the first document that shows it, counted toward the organisation's storage (past the quota it is left
 out with `quota_exceeded`, and the rest of the import is applied), and points the link at it. A refused image's link,
 and a link to a file the folder does not have, stays as written: the editor shows its alt text.
+
+**Sources.** A spec folder's `sources.json` is read after the spec's documents. The preview says how many sources it
+would add; the sources that are here stay as they are, and importing the same file twice adds nothing, also when a
+person took the source away meanwhile.
+
+- The file of an entry is looked for by its id and version, then by its SHA-256, among the files that the importing
+  person may read here. One that is not here stays a source named "File not in this project", and finds its file when
+  the spec is imported again after somebody added the file.
+- A quote is looked for in the file's text, where that version's text is here. Words that are not in it are left out.
+- An entry whose place is not in the document is left out.
+- Entries for an approved document are not added: the file is refused with `document_locked`.
+- While `specs.requirement_sources` is off, an export writes no `sources.json` and an import leaves the file alone.
 
 **Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
 region, or the file's text edited by hand (without conflict markers). Each document changed gets an **Import** version

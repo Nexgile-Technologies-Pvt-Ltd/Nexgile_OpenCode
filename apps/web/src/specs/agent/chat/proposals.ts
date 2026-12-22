@@ -127,8 +127,11 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
     case 'work_items':
       // WI-1: items extracted from a document are linked to it
       return p.source ? t('specs.agent.chat.proposal.workItemsFrom', { count: p.items.length, title: p.source.title }) : null
-    case 'document':
-      return t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
+    case 'document': {
+      const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
+      // TRC-1: the files its text rests on
+      return p.sourceCount ? `${what} · ${t('specs.agent.chat.proposal.sources', { count: p.sourceCount })}` : what
+    }
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
     case 'move': {
@@ -214,7 +217,7 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
     }
     case 'document':
-      return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested()].filter(Boolean).join(' ')
+      return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })
     case 'move':

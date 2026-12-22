@@ -29,6 +29,7 @@ import { sharedFileName } from './model'
 // the panels and actions a shared document shows (each registered with `shared: true`)
 import '../comments'
 import '../suggestions'
+import '../sources'
 import '../versions'
 import '../repo'
 import '../doc-files'

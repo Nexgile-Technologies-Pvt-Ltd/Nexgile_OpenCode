@@ -11,6 +11,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { FeatureRuleView } from '@nexgile/platform-client'
+import { editMapping } from '../editor/edit-mapping'
 import { placeRules } from './model'
 
 export interface RuleMark {
@@ -61,7 +62,7 @@ export function ruleMarksPlugin(open: OpenRule): Plugin<DecorationSet> {
       apply: (tr, value) => {
         const marks = tr.getMeta(ruleMarksKey) as readonly RuleMark[] | undefined
         if (marks) return ruleDecorations(tr.doc, marks, open)
-        return tr.docChanged ? value.map(tr.mapping, tr.doc) : value
+        return tr.docChanged ? value.map(editMapping(tr), tr.doc) : value
       },
     },
     props: { decorations: (state) => ruleMarksKey.getState(state) ?? DecorationSet.empty },

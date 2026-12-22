@@ -386,6 +386,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.quotes` (GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
@@ -943,6 +944,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources of the requirements of one document, waiting ones too | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | Sources of one criterion, requirement or heading | place | 50 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | The words one source quotes | source | 1,000 characters | — | 422 `source_refused` (`details.problem`: `quote_too_long`) | TRC-1 |
+| Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | Rehearsals of a spec that moves data | spec | 100 | — | 422 `limit_reached` (`details.limit`: `rehearsals_per_spec`) | RPL-2 |
@@ -1194,6 +1196,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |
 | One import | import | 200 specs, 2,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
 | One file of an import | file | 512 KiB | — | listed as `refused` (`too_large`) and never read | SPC-13 |
+| A spec's `sources.json` in an import | file | 8 MiB | — | listed as `refused` (`too_large`) and never read | TRC-1 |
 | Images added in the repository, one import | import | 200 images and 100 MiB; each at most 10 MiB, 200 a document | — | listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read | SPC-17 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |

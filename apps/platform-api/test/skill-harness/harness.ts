@@ -80,7 +80,7 @@ import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { changedPlaces, quoteIndex, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
+import { changedPlaces, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -1974,7 +1974,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     refusedAs((s) => {
       const place = resolveSourceAnchor(s.anchor, places)
       if (!place) return 'anchor_not_found'
-      if (place.repeated) return 'anchor_repeated'
+      if (isAmbiguousAnchor(s.anchor, place)) return 'anchor_repeated'
       return changedPlaces(before, markdown, kind, [place]).has(place.id) ? null : 'anchor_unchanged'
     })
   }

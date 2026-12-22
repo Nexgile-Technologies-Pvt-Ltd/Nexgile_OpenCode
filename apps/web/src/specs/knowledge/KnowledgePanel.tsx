@@ -62,15 +62,10 @@ import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
-
-/** The version's file through the person's session (`specs.knowledge.download`, a 302 to the stored copy). */
-export function knowledgeDownloadPath(orgId: string, fileId: string, version: number): string {
-  return `/api/v1/orgs/${encodeURIComponent(orgId)}/knowledge/${encodeURIComponent(fileId)}/versions/${version}/download`
-}
 
 /** The words for a pick refused before anything is sent. */
 export const PICK_KEYS: Record<KnowledgePickReason, string> = {

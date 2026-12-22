@@ -7,7 +7,7 @@
  *   templates and `CODEOWNERS`);
  * - and either a `.md` file under the specs root or the steering root, a skill's `.nexgile/skills/<name>/SKILL.md`
  *   (SSK-1, `<name>` of the project document name rule), a feature's `.nexgile/features/<name>.md` (DOC-1.3, the same
- *   name rule, nothing deeper), or a spec's `workflow.json`
+ *   name rule, nothing deeper), or a spec's `workflow.json` or `sources.json` (TRC-1)
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
  *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder;
@@ -71,8 +71,8 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
     if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null
     // <specs root>/<slug>/api/<file name>: an API contract of the spec (DSI-1)
     if (rest.length === 3 && rest[1] === 'api') return isContractName(rest[2]!)
-    // <specs root>/<slug>/<file>: the spec's Markdown files and its workflow.json
-    return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json')
+    // <specs root>/<slug>/<file>: the spec's Markdown files, its workflow.json and its sources.json
+    return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json' || rest[1] === 'sources.json')
   }
   if (under(roots.steeringRoot, path)) return path.endsWith('.md')
   return false

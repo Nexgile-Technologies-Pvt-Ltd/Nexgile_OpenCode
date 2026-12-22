@@ -1,0 +1,48 @@
+/**
+ * TRC-1.3 on the spec page: the Sources tab of the side panel, for everyone who reads the document, and **Add source**
+ * in the document toolbar and in the menu beside selected text, for people who may edit it. The marks in the text are
+ * the editor's (`useRequirementSources`). Imported once by each document page, in the browser only; a hot reload
+ * removes the registrations before the module runs again.
+ */
+import { createElement } from 'react'
+import { flagsStore } from '../../shell/flags'
+import { platform } from '../../shell/platform'
+import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { SOURCED_KINDS } from './model'
+import { mayEditSources, SourcesPanel } from './SourcesPanel'
+import { resetSourcesStores, sourcesStoreFor } from './store'
+import { SOURCES_PANEL_ID, startAddingSource } from './useRequirementSources'
+
+const shows = (ctx: SpecDocumentContext) => SOURCED_KINDS.has(ctx.kind) && flagsStore.isOn(ctx.orgId, 'specs.requirement_sources')
+
+if (typeof window !== 'undefined') {
+  const deps = { client: platform }
+  const removes = [
+    registerSpecSidePanel({
+      id: SOURCES_PANEL_ID,
+      titleKey: 'specs.sources.panel.title',
+      // after the Agent's, before the History
+      order: 116,
+      component: ({ ctx }) => createElement(SourcesPanel, { ctx, deps }),
+      visible: shows,
+      shared: true,
+    }),
+    ...(['toolbar', 'selection'] as const).map((placement) =>
+      registerSpecDocumentAction({
+        id: `sources.add-${placement}`,
+        labelKey: 'specs.sources.add.action',
+        placement,
+        shared: true,
+        visible: (ctx) => shows(ctx) && mayEditSources(ctx) && ctx.editor !== null,
+        run: (ctx) => {
+          if (ctx.editor) startAddingSource(ctx.editor, sourcesStoreFor(platform, ctx.orgId, ctx.documentId), ctx.kind)
+        },
+      }),
+    ),
+  ]
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      for (const remove of removes) remove()
+      resetSourcesStores()
+    })
+}

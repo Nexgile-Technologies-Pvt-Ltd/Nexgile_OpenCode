@@ -161,6 +161,7 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   unknown_file: 'specs.repo.import.refusal.unknownFile',
   invalid_text: 'specs.repo.import.refusal.invalidText',
   invalid_workflow: 'specs.repo.import.refusal.invalidWorkflow',
+  invalid_sources: 'specs.repo.import.refusal.invalidSources',
   type_changed: 'specs.repo.import.refusal.typeChanged',
   document_locked: 'specs.repo.import.refusal.documentLocked',
   name_reserved: 'specs.repo.import.refusal.nameReserved',
@@ -177,13 +178,15 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
 
 /**
  * The words for a refused file: a skill's or a feature's own size limit (SSK-1, DOC-1.3: 256 KB, where other files are
- * refused past 512 KB), and whose name a deleted document still holds.
+ * refused past 512 KB), that of a `sources.json` (TRC-1: 8 MB), and whose name a deleted document still holds.
  */
-export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind'>): string | null {
+export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind' | 'path'>): string | null {
   if (file.reason === null) return null
   if (file.reason === 'too_large' && file.kind === 'skill') return 'specs.repo.import.refusal.tooLargeSkill'
-  if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
+  // before `sources.json`: an API contract may have that name in its spec's `api` folder (DSI-1)
   if (file.reason === 'too_large' && file.kind === 'contract') return 'specs.repo.import.refusal.tooLargeContract'
+  if (file.reason === 'too_large' && file.path.endsWith('/sources.json')) return 'specs.repo.import.refusal.tooLargeSources'
+  if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
   if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'
   return REFUSAL_KEYS[file.reason]
 }

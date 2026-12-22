@@ -412,8 +412,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   in the change that writes the suggestion's marks; the rows wait with the suggestion, and its decision activates or
   deletes them in its transaction (`activateSourcesInTx`, `dropSourcesInTx`). The daily job `specs.sources.from_notes`
   (`src/specs/sources-from-notes.ts`) links the files that notes of older suggestions cite. Prompts ask for sources only
-  where the person may read a knowledge file (`hasReadableKnowledge`). Tests: `requirement-sources.integration.ts`,
-  `suggestion-sources.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`, `test/mcp-agent-writes.integration.ts`.
+  where the person may read a knowledge file (`hasReadableKnowledge`). **Add source** in the app reads the sentences of a
+  file from `GET /knowledge/:fileId/quotes` (`specs.knowledge.quotes`, `knowledge.read`; `quotePieces` of
+  `@nexgile/spec-model`), each of which the server finds again when it is named. A number that the text has twice names
+  its places `1.2`, `1.2~2` (`source-anchors.ts`). Exports, archives and imports carry the sources of a spec as
+  `sources.json` (`repo-sync/sources-file.ts`; no name, headings or quote of a file that not everyone here may read).
+  Tests: `requirement-sources.integration.ts`, `suggestion-sources.integration.ts`,
+  `repo-sync/__tests__/sources-file.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`,
+  `test/mcp-agent-writes.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

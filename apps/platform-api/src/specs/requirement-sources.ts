@@ -39,6 +39,7 @@ import { decideSuggestion as decideMarks, type CollabDocAdapter, type SpecDocume
 import {
   changedPlaces,
   findSourceAnchor,
+  isAmbiguousAnchor,
   kindOfAnchorId,
   partWithAnchor,
   quoteIndex,
@@ -93,7 +94,7 @@ export class SourceRefused extends ApiError {
 /** Each problem in plain words (the API's message and the agent's tools; the web app has its own strings). */
 export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = {
   anchor_not_found: 'The document has no such criterion, requirement or heading.',
-  anchor_repeated: 'The document has this number more than once, so it does not say which place is meant. Give each its own number.',
+  anchor_repeated: 'The document has this number more than once, so it does not say which place is meant. Give each its own number, or name the second one as 1.2~2.',
   anchor_unchanged: 'Your text leaves this place as it was: name a place that it writes or changes (a new criterion is a numbered item under its requirement\'s Acceptance Criteria heading).',
   not_found: 'There is no such source here, or you may not open it.',
   no_text: 'The file has no text to quote (yet).',
@@ -127,7 +128,8 @@ export function readerOf(principal: Principal): SourceReader {
   return { userId, scopes: scopesOf(principal) }
 }
 
-const mayReadKnowledge = (reader: SourceReader) => !reader.scopes || scopesCover(reader.scopes, 'knowledge.read')
+/** Whether the reader's token, if they came with one, may read knowledge files at all. */
+export const mayReadKnowledge = (reader: SourceReader) => !reader.scopes || scopesCover(reader.scopes, 'knowledge.read')
 
 // ── what a source names ─────────────────────────────────────────────────────
 
@@ -320,7 +322,7 @@ export function placeSources(sources: SuggestedSources, before: string, after: s
   const refused: RefusedSource[] = []
   for (const [index, s] of sources.items.entries()) {
     const anchor = s.anchorText === undefined ? resolveSourceAnchor(s.anchor, places) : findSourceAnchor(s.anchor, s.anchorText, places)
-    if (anchor?.repeated && s.anchorText === undefined) refused.push({ index, problem: 'anchor_repeated' })
+    if (anchor && s.anchorText === undefined && isAmbiguousAnchor(s.anchor, anchor)) refused.push({ index, problem: 'anchor_repeated' })
     else if (anchor && s.anchorText === undefined && !changed.has(anchor.id)) refused.push({ index, problem: 'anchor_unchanged' })
     else if (anchor && (s.anchorText === undefined || sameAnchorWords(anchor.text, s.anchorText))) out.push({ anchor, checked: s.checked })
     else refused.push({ index, problem: 'anchor_not_found' })
@@ -389,6 +391,8 @@ export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt"`
 
 export interface NewSource {
+  /** Its id, when that says where it came from (an import); otherwise a new one. */
+  id?: string
   anchor: SourceAnchor
   checked: CheckedSource
   suggestionId: string | null
@@ -450,7 +454,7 @@ export async function insertSources(
       out.push({ problem: 'limit', max: total >= L.perDocument ? L.perDocument : L.perAnchor })
       continue
     }
-    const id = Bun.randomUUIDv7()
+    const id = s.id ?? Bun.randomUUIDv7()
     const ref = actor.source === 'person' || !actor.sourceDetails ? null : actor.sourceDetails
     await tx.named('specs.sources.insert')`
       insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, missing_file_id, ref_id, url, label, heading_path,
@@ -538,8 +542,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         const file = r.fileId ? files.get(r.fileId) : undefined
         if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here' })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
-        // project is what reading it needed. `label` is set when a file is deleted and when one is not here.
-        if (r.label !== null && role && knowledge) return full({ fileState: r.missingFileId ? 'not_in_project' : 'deleted' })
+        // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
+        // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
+        if (r.missingFileId !== null && role && knowledge) return full({ fileState: 'not_in_project' })
+        if (r.label !== null && role && knowledge) return full({ fileState: 'deleted' })
         break
       }
       case 'web':
@@ -744,7 +750,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
   if (!places) throw new ApiError('not_found')
   const anchor = resolveSourceAnchor(body.anchor, places)
   if (!anchor) throw new SourceRefused('anchor_not_found')
-  if (anchor.repeated) throw new SourceRefused('anchor_repeated')
+  if (isAmbiguousAnchor(body.anchor, anchor)) throw new SourceRefused('anchor_repeated')
   return env.db.withOrg(
     orgId,
     async (tx) => {

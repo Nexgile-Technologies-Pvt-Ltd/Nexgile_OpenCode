@@ -15,6 +15,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
+import { useVersionSources, VersionSourceMarks } from '../sources/useVersionSources'
 
 export interface VersionPreviewProps {
   client: VersionsClient
@@ -88,13 +89,13 @@ export function VersionPreview({ client, orgId, documentId, kind, versionId, can
         </div>
         {canRestore && restoreBlocked && <p className="text-label-sm text-foreground/70" data-version-restore-blocked="">{t(restoreBlocked)}</p>}
       </div>
-      <ReadOnlyDocument markdown={version.markdown} kind={kind} label={title} />
+      <ReadOnlyDocument client={client} orgId={orgId} documentId={documentId} versionId={version.id} markdown={version.markdown} kind={kind} label={title} />
     </section>
   )
 }
 
-/** The Markdown in a read-only editor of the document's schema (SPC-15). */
-function ReadOnlyDocument({ markdown, kind, label }: { markdown: string; kind: SpecDocumentKind; label: string }) {
+/** The Markdown in a read-only editor of the document's schema (SPC-15), with a mark after each place that had sources. */
+function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind, label }: Pick<VersionPreviewProps, 'client' | 'orgId' | 'documentId' | 'versionId' | 'kind'> & { markdown: string; label: string }) {
   const { t } = useTranslation()
   const content = useMemo(() => {
     try {
@@ -105,12 +106,14 @@ function ReadOnlyDocument({ markdown, kind, label }: { markdown: string; kind: S
   }, [markdown, kind])
   // an API contract's text has its line numbers here too (DSI-1)
   const extensions = useMemo(
-    () =>
-      specEditorExtensions(kind).map((extension) =>
+    () => [
+      ...specEditorExtensions(kind).map((extension) =>
         extension.name === N.specSource
           ? (extension as unknown as { extend: (config: object) => AnyExtension }).extend({ addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createSourceBlockView(node, view) })
           : extension,
       ),
+      VersionSourceMarks,
+    ],
     [kind],
   )
   const editor = useEditor(
@@ -124,6 +127,8 @@ function ReadOnlyDocument({ markdown, kind, label }: { markdown: string; kind: S
     },
     [content, extensions],
   )
+  // TRC-1.3: the sources the version had, marked in its text and listed in the Sources tab
+  useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label })
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-version-content={kind}>{markdown}</pre>
   return (
     <div className={kindIsSource(kind) ? 'spec-editor' : 'rounded-md border border-border p-3'}>

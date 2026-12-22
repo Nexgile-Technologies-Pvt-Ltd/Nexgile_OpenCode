@@ -6,7 +6,7 @@
  * suggestion-sources.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, VersionRequirementSources } from '@nexgile/platform-client'
+import { KnowledgeQuotes, RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, VersionRequirementSources } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -131,6 +131,44 @@ const markdownOf = async (documentId: string) => (await w.call(P.owner, 'GET', `
 const HIDDEN_KEYS = ['anchor', 'anchorGone', 'anchorText', 'createdAt', 'documentId', 'id', 'kind', 'readable', 'state']
 const shown = (s: object) => Object.entries(s).filter(([, v]) => v !== null).map(([k]) => k).sort()
 
+describe('the sentences of a file a person can choose from', () => {
+  const quotes = (who: Person | null, fileId: string, query = '') => w.call(who, 'GET', `/api/v1/orgs/${A}/knowledge/${fileId}/quotes${query}`)
+
+  test('in the order of the file, with the headings above each; only those with every word asked for; each is one the server takes as a source', async () => {
+    const all = KnowledgeQuotes.parse((await quotes(P.viewer, files.policy)).body)
+    expect(all).toEqual({
+      version: 3,
+      more: false,
+      items: [
+        { text: 'Refunds', headingPath: ['Refunds'] },
+        { text: 'General words.', headingPath: ['Refunds'] },
+        { text: `${SECRET.quote} of the purchase.`, headingPath: ['Refunds'] },
+        { text: 'Gifts', headingPath: ['Refunds', 'Gifts'] },
+        { text: 'A gift is paid back to the giver only.', headingPath: ['Refunds', 'Gifts'] },
+      ],
+    })
+    const found = KnowledgeQuotes.parse((await quotes(P.viewer, files.policy, `?q=${encodeURIComponent('GIVER gift')}`)).body)
+    expect(found.items.map((i) => i.text)).toEqual(['A gift is paid back to the giver only.'])
+    expect((await quotes(P.viewer, files.policy, '?q=nowhere')).body).toEqual({ version: 3, more: false, items: [] })
+    const doc = await newDoc()
+    for (const item of all.items) {
+      const made = await added(P.editor, doc.id, { anchor: '1.1', target: policy(item.text, { version: all.version, section: item.headingPath.join(' > ') }) })
+      expect([made.quote, made.headingPath, made.fileVersion]).toEqual([item.text, item.headingPath, 3])
+    }
+  })
+
+  test('a file without text has none; a file the reader may not open, a deleted one and another organisation answer 404; signed out 401', async () => {
+    expect((await quotes(P.viewer, files.empty)).body).toEqual({ version: null, more: false, items: [] })
+    expect((await quotes(P.commenter, files.orgwide)).status).toBe(200)
+    const gone = await file(projectId, 'Gone.md', [{ path: [], text: 'These words are gone by now, all of them.' }])
+    await w.t.db.withOrg(A, (tx) => deleteFile(tx, gone), { userId: P.owner.userId })
+    const answers = [await quotes(P.editor, files.elsewhere), await quotes(P.guest, files.policy), await quotes(P.outsider, files.policy), await quotes(P.editor, gone), await quotes(P.editor, crypto.randomUUID()), await quotes(null, files.policy)]
+    expect(answers.map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 401])
+    for (const r of answers) expect(r.text).not.toContain('words')
+    expect((await quotes(P.editor, files.policy, `?q=${'x'.repeat(2000)}`)).status).toBe(400)
+  })
+})
+
 describe('adding a source', () => {
   test('an editor names a file: the source holds the version, the headings and the words of the file, and the document does not change', async () => {
     const doc = await newDoc()
@@ -168,6 +206,11 @@ describe('adding a source', () => {
     const twice = await newDoc(`${requirements([CRITERIA.a, CRITERIA.b], [CRITERIA.c])}\n### Requirement 1: Written twice\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL keep both.\n`)
     const repeated = await add(P.editor, twice.id, { anchor: '1.1', target: policy() })
     expect([repeated.status, repeated.body.error.code, repeated.body.error.details]).toEqual([422, 'source_refused', { problem: 'anchor_repeated' }])
+    // named exactly, each of the two takes one
+    for (const [anchor, kept, words] of [['1.1~1', '1.1', CRITERIA.a], ['1.1~2', '1.1~2', 'THE SYSTEM SHALL keep both.']] as const) {
+      const made = await added(P.editor, twice.id, { anchor, target: policy() })
+      expect([made.anchor, made.anchorText]).toEqual([kept, words])
+    }
     expect(await refused({ anchor: '1.2', target: { kind: 'knowledge', fileId: files.empty, quote: SECRET.quote } })).toEqual([422, 'source_refused', 'no_text'])
     // a file of another project, one the person may not open and one that does not exist look the same
     for (const [who, fileId] of [[P.owner, files.elsewhere], [P.editor, files.elsewhere], [P.editor, crypto.randomUUID()]] as const) {
@@ -338,6 +381,23 @@ describe('the text changes', () => {
     // brought back elsewhere
     await rewrite(doc.id, requirements([CRITERIA.b], [CRITERIA.c, CRITERIA.a]))
     expect(await places(doc.id)).toMatchObject({ [q1]: '2.2' })
+  })
+
+  test('two criteria with one number, as the editor writes a new one until the list is numbered again: neither gets the source of the other', async () => {
+    const doc = await newDoc()
+    await added(P.editor, doc.id, { anchor: '1.2', target: policy() })
+    const fresh = 'WHEN it is Sunday THE SYSTEM SHALL wait.'
+    const twice = requirements([CRITERIA.a, fresh, CRITERIA.b], [CRITERIA.c]).replace('3. WHEN the order', '2. WHEN the order')
+    await rewrite(doc.id, twice)
+    expect(await places(doc.id)).toEqual({ [SECRET.quote]: '1.2~2' })
+    await added(P.editor, doc.id, { anchor: '1.2~1', target: { kind: 'statement', statement: SECRET.statement } })
+    // the new one is deleted again, and that is undone
+    await rewrite(doc.id, requirements([CRITERIA.a, CRITERIA.b], [CRITERIA.c]))
+    expect(await places(doc.id)).toEqual({ [SECRET.quote]: '1.2', [SECRET.statement]: 'gone 1.2' })
+    await rewrite(doc.id, twice)
+    expect(await places(doc.id)).toEqual({ [SECRET.quote]: '1.2~2', [SECRET.statement]: '1.2' })
+    await rewrite(doc.id, requirements([CRITERIA.a, fresh, CRITERIA.b], [CRITERIA.c]))
+    expect(await places(doc.id)).toEqual({ [SECRET.quote]: '1.3', [SECRET.statement]: '1.2' })
   })
 
   test('a version lists the sources of its time, at the places of its time', async () => {
