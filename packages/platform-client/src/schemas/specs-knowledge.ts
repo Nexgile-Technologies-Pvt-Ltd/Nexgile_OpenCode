@@ -61,10 +61,11 @@
  * POST   /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.create    knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.list  knowledge.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.create knowledge.manage (201; Idempotency-Key)
- * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename)
+ * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename; how often a connected one is synced)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; its files stay, as files without a source)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen              specs.knowledge.sources.seen          knowledge.manage (the ids of a full run)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files             specs.knowledge.sources.deleteFile    knowledge.manage (204; `?externalId=`)
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync              specs.knowledge.sources.sync          knowledge.manage (SRC-5: Sync now, for a connected source)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete  specs.knowledge.completeUpload        knowledge.manage (after the PUT; what a token calls in place of objects.complete)
  *
  * An upload names each file (`name`, `contentType`, `sizeBytes`, `sha256`); the answer has one signed upload per file.
@@ -451,6 +452,41 @@ export const KnowledgeFile = z.strictObject({
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
 /** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
+/** SRC-5: how often a connected source is synced, in minutes. */
+export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
+/** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
+export const KNOWLEDGE_SYNC_ASK_MINUTES = 5
+
+const SyncCount = z.number().int().min(0)
+/** SRC-5: one pass over a connected source. `kind`, `state` and `errorCode` are open lists. */
+export const KnowledgeSyncRun = z.strictObject({
+  id: Id,
+  /** `full`: everything that is there; `changes`: what changed since the run before. */
+  kind: SourceWord,
+  /** `listing` and `copying` while it runs, then `done`, `failed` or `stopped`. */
+  state: SourceWord,
+  startedAt: Timestamp,
+  finishedAt: Timestamp.nullable(),
+  /** Why it failed or stopped, such as `unauthorized`. */
+  errorCode: z.string().max(60).nullable(),
+  /** Originals listed, and what became of them; `updated`: only the name, folder or address changed, or it is back. */
+  counts: z.strictObject({ listed: SyncCount, added: SyncCount, changed: SyncCount, updated: SyncCount, unchanged: SyncCount, withdrawn: SyncCount, leftOut: SyncCount, failed: SyncCount }),
+  bytes: SyncCount,
+})
+export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
+
+/** SRC-5: the sync of a source a connection keeps. */
+export const KnowledgeSync = z.strictObject({
+  everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
+  /** Null while it is not scheduled. */
+  nextAt: Timestamp.nullable(),
+  /** When a run last ended well. */
+  syncedAt: Timestamp.nullable(),
+  /** The run that is open, or the last one; null before the first. */
+  run: KnowledgeSyncRun.nullable(),
+})
+export type KnowledgeSync = z.infer<typeof KnowledgeSync>
+
 export const KnowledgeSource = z.strictObject({
   id: Id,
   projectId: Id.nullable(),
@@ -461,6 +497,8 @@ export const KnowledgeSource = z.strictObject({
   fileCount: z.number().int().min(0),
   withdrawnCount: z.number().int().min(0),
   lastFullRunAt: Timestamp.nullable(),
+  /** Null for a source a script pushes to. */
+  sync: KnowledgeSync.nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -472,6 +510,11 @@ export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
 /** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
 export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
 export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
+/** A script's source is renamed; a connected one is not, but how often it is synced is set (409 `conflict` for the other way round). */
+export const KnowledgeSourceUpdateBody = z
+  .strictObject({ name: KnowledgeSourceName.optional(), syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional() })
+  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
+export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
 
 export const KnowledgeSeenBody = z.strictObject({
@@ -1104,7 +1147,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'PATCH',
     path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
     params: SourceParams,
-    body: KnowledgeSourceBody,
+    body: KnowledgeSourceUpdateBody,
     response: KnowledgeSourceResult,
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
@@ -1133,6 +1176,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     scope: 'org',
     // KNOWLEDGE_SEEN_MAX_IDS ids of KNOWLEDGE_EXTERNAL_ID_MAX_CHARS ASCII characters
     maxBodyBytes: 6 * 1024 * 1024,
+  }),
+  'specs.knowledge.sources.sync': defineRoute({
+    id: 'specs.knowledge.sources.sync',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync',
+    params: SourceParams,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
   }),
   'specs.knowledge.sources.deleteFile': defineRoute({
     id: 'specs.knowledge.sources.deleteFile',

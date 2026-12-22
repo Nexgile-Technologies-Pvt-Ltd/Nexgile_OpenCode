@@ -485,6 +485,11 @@
  * error codes and the kill switch's key), which the Knowledge page, its decision dialog and the Settings panel read,
  * add 3,839 bytes minified and 898 gzip (459,988 and 107,337 on Linux before them, with SCP-8; 463,827 and 108,235 with
  * them), past 450 KB by 3,027 bytes and past 105 KB gzip by 715. The budget is now 453 KB minified and 106 KB gzip.
+ *
+ * SRC-5.1 (2026-12-22): the sync of a connected source (`KnowledgeSource.sync` with its run and counts, the route
+ * `specs.knowledge.sources.sync`, how often a source is synced, and the kill switch's key), which the source's page
+ * reads, add 1,049 bytes minified and 179 gzip (463,985 and 108,268 on Linux before them; 465,034 and
+ * 108,447 with them). The budget holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

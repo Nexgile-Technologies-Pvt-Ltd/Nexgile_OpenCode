@@ -136,7 +136,9 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
+import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -631,6 +633,16 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
+    // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
+    registerSyncJobs(registry, {
+      connectors: new ConnectorRegistry(),
+      objects: deps.objects,
+      keys: deps.keys,
+      config: config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
+      audit: deps.auditSink,
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // KB-3: a note written in the editor is checked and indexed from its document

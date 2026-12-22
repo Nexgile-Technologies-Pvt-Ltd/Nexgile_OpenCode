@@ -1590,10 +1590,11 @@ async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ proj
 }
 
 /** A fixture of a route that names A's knowledge source (or its project, or its file) in its path. */
-function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, connected = false): IsolationFixture {
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory' where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -2668,6 +2669,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.sources.create': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { name: 'Made by B' } })),
   'specs.knowledge.sources.update': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.sources.delete': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
   'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),

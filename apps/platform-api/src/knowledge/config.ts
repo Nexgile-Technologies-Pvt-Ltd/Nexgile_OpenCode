@@ -26,6 +26,10 @@ export interface KnowledgeConfig {
   projectMaxFiles: number
   /** KNOWLEDGE_ORG_MAX_BYTES: bytes of every knowledge version of an organisation. */
   orgMaxBytes: number
+  /** KNOWLEDGE_SOURCE_MAX_FILES: files of one connected source (SRC-5), which do not count toward the two limits above. */
+  sourceMaxFiles: number
+  /** KNOWLEDGE_SOURCE_MAX_BYTES: bytes of the current versions of one connected source's files. */
+  sourceMaxBytes: number
   /** KNOWLEDGE_VERSIONS_KEPT: versions of a file; the oldest go first, never version 1 or the current one. */
   versionsKept: number
   /** KNOWLEDGE_EXTRACT_TIMEOUT_MS: the converter is killed after this (`failed`, `timeout`). */
@@ -49,6 +53,8 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   fileMaxBytes: 50 * MiB,
   projectMaxFiles: 1000,
   orgMaxBytes: 5 * 1024 * MiB,
+  sourceMaxFiles: 50_000,
+  sourceMaxBytes: 20 * 1024 * MiB,
   versionsKept: 20,
   extractTimeoutMs: 60_000,
   extractMaxChars: 2_000_000,
@@ -75,6 +81,8 @@ export const KNOWLEDGE_ENV = {
   KNOWLEDGE_FILE_MAX_BYTES: int(1, MAX_FILE_BYTES).default(DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes),
   KNOWLEDGE_PROJECT_MAX_FILES: int(1, 1_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.projectMaxFiles),
   KNOWLEDGE_ORG_MAX_BYTES: int(1, Number.MAX_SAFE_INTEGER).default(DEFAULT_KNOWLEDGE_CONFIG.orgMaxBytes),
+  KNOWLEDGE_SOURCE_MAX_FILES: int(1, 1_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.sourceMaxFiles),
+  KNOWLEDGE_SOURCE_MAX_BYTES: int(1, Number.MAX_SAFE_INTEGER).default(DEFAULT_KNOWLEDGE_CONFIG.sourceMaxBytes),
   KNOWLEDGE_VERSIONS_KEPT: int(2, 1000).default(DEFAULT_KNOWLEDGE_CONFIG.versionsKept),
   KNOWLEDGE_EXTRACT_TIMEOUT_MS: int(1000, 3_600_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractTimeoutMs),
   KNOWLEDGE_EXTRACT_MAX_CHARS: int(1000, 100_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxChars),
@@ -113,6 +121,8 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
     orgMaxBytes: e.KNOWLEDGE_ORG_MAX_BYTES,
+    sourceMaxFiles: e.KNOWLEDGE_SOURCE_MAX_FILES,
+    sourceMaxBytes: e.KNOWLEDGE_SOURCE_MAX_BYTES,
     versionsKept: e.KNOWLEDGE_VERSIONS_KEPT,
     extractTimeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS,
     extractMaxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS,

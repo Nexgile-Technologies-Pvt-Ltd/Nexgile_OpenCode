@@ -61,6 +61,7 @@ import { conversionPlaces, readAll } from './ingest.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
+import { askSync, setSyncEvery } from './sync.ts'
 import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
@@ -69,9 +70,14 @@ type R = typeof SPECS_KNOWLEDGE_ROUTES
 const UPLOADS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
 /**
  * SRC-1: a script asks about every file of a run, 20 at a time, so an upload with a token may ask four times as often as
- * a person in the app; how many files it may send is the source's own limit (SOURCE_FILES_PER_HOUR).
+ * a person in the app, within the 120 changes a minute of every route; how many files it may send is the source's own
+ * limit (SOURCE_FILES_PER_HOUR).
  */
-const FILE_UPLOADS: readonly RateLimitRule[] = [{ key: 'user', limit: 240, windowSeconds: 3600 }, { ...UPLOADS, callers: 'session' }]
+const FILE_UPLOADS: readonly RateLimitRule[] = [
+  { key: 'user', limit: 240, windowSeconds: 3600 },
+  { key: 'user', limit: 120, windowSeconds: 60 },
+  { ...UPLOADS, callers: 'session' },
+]
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
@@ -561,7 +567,22 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: CHANGES,
       audit: { none: SOURCE_ROWS },
       async handle(ctx, { params, body }) {
-        return { source: await renameSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body) }
+        const { tx } = orgScope(ctx)
+        let source = body.name === undefined ? null : await renameSource(tx, context(ctx), knowledgeActor(ctx), params.sourceId, { name: body.name })
+        if (body.syncEveryMinutes !== undefined) source = await setSyncEvery(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.syncEveryMinutes, clock())
+        return { source: source! }
+      },
+    },
+
+    // SRC-5: Sync now
+    'specs.knowledge.sources.sync': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params }) {
+        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock())
+        if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id })
+        return { source }
       },
     },
 

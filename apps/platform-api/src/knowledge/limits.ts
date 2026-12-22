@@ -39,6 +39,9 @@ export const FILES_PER_REQUEST = KNOWLEDGE_FILES_PER_REQUEST
 /** Why a name is refused, or null when it is fine (the API's rule, `knowledgeNameProblem`). */
 export const nameProblem = knowledgeNameProblem
 
+/** `text` cut to `max` UTF-16 units without half a surrogate pair at the end, and without spaces there. */
+export const cutTo = (text: string, max: number) => text.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
+
 export interface LimitUsage {
   /** Files (not deleted) where the new ones go: the project, or the organisation's own files. */
   files: number

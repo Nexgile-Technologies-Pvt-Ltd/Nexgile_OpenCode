@@ -1,0 +1,131 @@
+/**
+ * A document system in memory, for the sync's tests (SRC-5.1): originals that are added, changed, renamed and removed, a
+ * change feed in pages, and a counter of every call. A test makes a call slow, fail or never answer with `onRead` and
+ * `onPage`.
+ */
+import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader } from '../connectors/connector.ts'
+
+export interface Original {
+  id: string
+  name: string
+  text: string | Uint8Array
+  folders?: string[]
+  url?: string | null
+  /** Absent: goes up with each change; null: this source has no versions. */
+  version?: string | null
+  contentType?: string
+  /** What the listing says of the size; absent: the truth. */
+  size?: number | null
+}
+
+interface Kept extends Original {
+  rev: number
+}
+
+export class MemoryConnector implements KnowledgeConnector {
+  pageSize = 100
+  /** Every page and every read, in order. */
+  readonly calls: string[] = []
+  opened = 0
+  onPage: ((marker: string | null, signal: AbortSignal) => Promise<void> | void) | null = null
+  onRead: ((item: SourceItem, signal: AbortSignal) => Promise<Partial<SourceFile> | void> | Partial<SourceFile> | void) | null = null
+  /** Reads going on now, and the most there ever were. */
+  reading = 0
+  mostReading = 0
+  private readonly originals = new Map<string, Kept>()
+  /** The rev at which each original last changed; a removed one stays with `gone`. */
+  private readonly log = new Map<string, { rev: number; gone: boolean }>()
+  private rev = 0
+
+  constructor(readonly kind = 'memory') {}
+
+  put(...originals: Original[]): this {
+    for (const o of originals) {
+      this.rev++
+      this.originals.set(o.id, { ...o, rev: this.rev })
+      this.log.set(o.id, { rev: this.rev, gone: false })
+    }
+    return this
+  }
+
+  change(id: string, to: Partial<Original>): this {
+    return this.put({ ...this.originals.get(id)!, ...to })
+  }
+
+  remove(...ids: string[]): this {
+    for (const id of ids) {
+      this.originals.delete(id)
+      this.log.set(id, { rev: ++this.rev, gone: true })
+    }
+    return this
+  }
+
+  get reads(): string[] {
+    return this.calls.filter((c) => c.startsWith('read ')).map((c) => c.slice(5))
+  }
+
+  get pages(): number {
+    return this.calls.filter((c) => c.startsWith('page')).length
+  }
+
+  forget(): this {
+    this.calls.length = 0
+    this.mostReading = 0
+    return this
+  }
+
+  async open(): Promise<SourceReader> {
+    this.opened++
+    return {
+      changes: async (marker, { signal }) => {
+        this.calls.push(`page ${marker ?? ''}`)
+        await this.onPage?.(marker, signal)
+        return this.page(marker)
+      },
+      read: async (item, { signal }) => {
+        this.calls.push(`read ${item.externalId}`)
+        this.reading++
+        this.mostReading = Math.max(this.mostReading, this.reading)
+        try {
+          const given = (await this.onRead?.(item, signal)) ?? {}
+          const o = this.originals.get(item.externalId)
+          const bytes = o ? (typeof o.text === 'string' ? new TextEncoder().encode(o.text) : o.text) : new Uint8Array()
+          return { body: given.body ?? new Response(bytes).body!, ...given }
+        } finally {
+          this.reading--
+        }
+      },
+    }
+  }
+
+  private item(o: Kept): SourceItem {
+    return {
+      externalId: o.id,
+      name: o.name,
+      folderPath: o.folders ?? [],
+      url: o.url === undefined ? `https://docs.example.test/${encodeURIComponent(o.id)}` : o.url,
+      version: o.version === undefined ? `v${o.rev}` : o.version,
+      modifiedAt: new Date(Date.UTC(2026, 0, 1) + o.rev * 1000),
+      contentType: o.contentType ?? 'text/markdown',
+      sizeBytes: o.size === undefined ? (typeof o.text === 'string' ? Buffer.byteLength(o.text) : o.text.byteLength) : o.size,
+    }
+  }
+
+  /** `all:<from>:<rev>` lists everything from an offset, `since:<rev>:<from>:<to>` what changed after a rev. */
+  private page(marker: string | null): SourcePage {
+    const [mode, a, b, c] = (marker ?? `all:0:${this.rev}`).split(':')
+    if (mode === 'all') {
+      const all = [...this.originals.values()]
+      const from = Number(a)
+      const items = all.slice(from, from + this.pageSize).map((o) => this.item(o))
+      const more = from + this.pageSize < all.length
+      return { items, more, marker: more ? `all:${from + this.pageSize}:${b}` : `since:${b}:0:` }
+    }
+    const to = c ? Number(c) : this.rev
+    const changed = [...this.log.entries()].filter(([, l]) => l.rev > Number(a) && l.rev <= to).sort((x, y) => x[1].rev - y[1].rev)
+    const from = Number(b)
+    const items: SourceChange[] = changed.slice(from, from + this.pageSize).map(([id, l]) => (l.gone ? { externalId: id, gone: true } : this.item(this.originals.get(id)!)))
+    const more = from + this.pageSize < changed.length
+    return { items, more, marker: more ? `since:${a}:${from + this.pageSize}:${to}` : `since:${to}:0:` }
+  }
+}

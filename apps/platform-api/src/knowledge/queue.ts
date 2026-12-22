@@ -11,12 +11,19 @@
  * - KB-3's `knowledge.document_index` `{ fileId }`: a note's chunks from its document's Markdown (`documents.ts`), at
  *   most once per INDEX_BUCKET_MS: dedupe key `knowledge-doc-index:<fileId>:<bucket>`, run at the bucket's end, so the
  *   run reads every edit of its bucket;
+ * - SRC-5's `knowledge.ingest_synced`: `knowledge.ingest` of a file a sync copied, claimed after everything else; and
+ *   `knowledge.sync_list` and `knowledge.sync_copy` `{ runId, step }`: the next step of a sync run (`sync.ts`), each queued
+ *   by the step before with the key `knowledge-sync:<runId>:<step>`, so a run never has two;
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 
 export const INGEST_JOB = 'knowledge.ingest'
+export const SYNC_INGEST_JOB = 'knowledge.ingest_synced'
+export const SYNC_LIST_JOB = 'knowledge.sync_list'
+export const SYNC_COPY_JOB = 'knowledge.sync_copy'
+export const SYNC_DUE_JOB = 'knowledge.sync_due'
 export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
 export const INGEST_MAX_ATTEMPTS = 3
@@ -41,12 +48,22 @@ export interface IngestRequest {
   /** Another run of the same version (a person's retry, a wait while the switch is off): part of the dedupe key. */
   suffix?: string
   runAt?: Date
+  /** SRC-5: a file a sync copied, which every other conversion goes before. */
+  synced?: boolean
 }
 
 export async function enqueueIngest(tx: OrgTx | (Tx & { orgId?: string }), input: IngestRequest): Promise<void> {
   const key = `knowledge-ingest:${input.fileId}:${input.version}${input.suffix ? `:${input.suffix}` : ''}`
   await IN_TX.enqueue(
-    { kind: INGEST_JOB, orgId: input.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: key, maxAttempts: INGEST_MAX_ATTEMPTS, ...(input.runAt ? { runAt: input.runAt } : {}) },
+    { kind: input.synced ? SYNC_INGEST_JOB : INGEST_JOB, orgId: input.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: key, maxAttempts: INGEST_MAX_ATTEMPTS, ...(input.runAt ? { runAt: input.runAt } : {}) },
+    tx,
+  )
+}
+
+/** SRC-5: the step `step` of a sync run, now or at `runAt`. */
+export async function enqueueSyncStep(tx: OrgTx, input: { kind: typeof SYNC_LIST_JOB | typeof SYNC_COPY_JOB; runId: string; step: number; runAt?: Date | undefined }): Promise<void> {
+  await IN_TX.enqueue(
+    { kind: input.kind, orgId: tx.orgId, payload: { runId: input.runId, step: input.step }, dedupeKey: `knowledge-sync:${input.runId}:${input.step}`, ...(input.runAt ? { runAt: input.runAt } : {}) },
     tx,
   )
 }

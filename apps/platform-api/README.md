@@ -3075,7 +3075,7 @@ anyone else gets 404, signed out 401.
   - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
     `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
   - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
-    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+    uploads an hour with a token (120 in a minute), 60 for a person in the app (`callers: 'session'` on a rate limit rule).
   - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
     Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
     `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
@@ -3084,6 +3084,43 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
+  `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
+    `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
+    `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
+    `unsupported_type` and `empty_file` for one original; `unauthorized` and `unavailable` for the source. Its signal
+    ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+  - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
+    page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
+    `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
+    version, conversion job and mark are one transaction. The end marks what is gone as `withdrawn`, and stores the
+    marker on the source: a run that failed leaves the old one, and the next run lists again from there.
+  - *One worker*: a source has one open run (a unique index), a run one next step (the job's payload names it), and every
+    transaction checks that the run is still held by this job and attempt. A stop loses at most one page or the
+    originals being read; a job that runs twice does nothing the second time.
+  - *Unchanged*: an original of the version we hold is not read; other bytes make a version, the same bytes make none
+    and no conversion. A page's originals whose digest (`knowledge_files.source_listed`) is known are done without a
+    request.
+  - *Personal data* (DSI-6): copies are stored with `personal_data_ask` false. Bytes the policy refused are not read again
+    while it would refuse them (`refusedStill` in `sources.ts`), and a copy whose values were hidden is compared by what the
+    source sent (`sent_sha256`).
+  - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
+    interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
+    new source at once. An original that failed is tried 3 times in a run and again by the next one.
+  - *Fairness*: listing and copying share half of a worker's places (`places` of a job kind, `jobs/worker.ts`); copying
+    waits while 20 files of the source wait for their conversion; `knowledge.ingest_synced` converts them after every
+    waiting upload.
+  - *Routes*: `POST /knowledge-sources/:sourceId/sync` (`specs.knowledge.sources.sync`, **Sync now**: at most every 5
+    minutes, 429 with `Retry-After`; while a run is open it answers that one) and `syncEveryMinutes` (15 to 1440) of
+    `PATCH /knowledge-sources/:sourceId`; both `knowledge.manage`. 409 `conflict` with `details.reason`
+    `source_not_synced` (a script's source) or `source_paused`. A source's `sync` in every answer says how often, when
+    next, when last, and the open or last run with its counts.
+  - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
+    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    `specs.knowledge.source_synced` for a run that changed something, by the system, with counts; `source_sync_asked` and
+    `source_sync_set` for a person. Log events `knowledge.sync_*` with ids, counts and codes. Tests:
+    `__tests__/knowledge-sync.integration.ts`, `__tests__/sync-rules.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
@@ -3102,6 +3139,7 @@ anyone else gets 404, signed out 401.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log

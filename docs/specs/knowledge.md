@@ -107,6 +107,22 @@ A script can push documents in every night, with the address of each original
   Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
   comes back with the next run while its document is still there.
 
+A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
+every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
+the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
+described; none can in this release. For these files:
+
+- The row names the source as the one who added the file. Folders follow the source, also when the original moves.
+- Another version comes when the original has other bytes. A new name, folder or address changes the row only.
+- An original that is too large, empty or of a type that is not taken is left out. One that cannot be read is tried three
+  times, and again with every later sync.
+- Nobody is there to ask about personal data, so the organisation's rules decide alone, as for a script's files
+  ([personal-data.md](personal-data.md)). A refused original is read again when it, or the rule, has changed; after a new
+  rule that is with its next change, or with the next sync that lists everything.
+- They do not count in the files of the project or the bytes of the organisation. A source has its own limits
+  ([limits.md](../cloud/limits.md)).
+- A deleted file comes back when its original changes, or with the next sync that lists everything.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The

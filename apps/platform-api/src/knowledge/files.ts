@@ -47,13 +47,18 @@ export interface KnowledgeActor {
   meta?: SpecsRequestMeta
 }
 
-/** The audit row's actor of a change: the person, or the API token. */
-export function changeAuditActor(actor: KnowledgeActor): { type: 'user' | 'api_token'; id: string } {
+/** Who a source's files change for: whoever pushes them, or nobody (SRC-5: the sync of a connected source, `userId` null). */
+export type SourceActor = Omit<KnowledgeActor, 'userId'> & { userId: string | null }
+
+/** The audit row's actor of a change: the person, the API token, or the sync. */
+export function changeAuditActor(actor: SourceActor): { type: 'user' | 'api_token' | 'system'; id: string } {
+  if (actor.userId === null) return { type: 'system', id: 'knowledge.sync' }
   return actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }
 }
 
 /** Who made a change, as `recordSpecsEvent` takes it. */
-export function changeActor(actor: KnowledgeActor): Pick<SpecsEvent, 'source' | 'actorUserId' | 'sourceRef' | 'chainDepth' | 'auditActor'> {
+export function changeActor(actor: SourceActor): Pick<SpecsEvent, 'source' | 'actorUserId' | 'sourceRef' | 'chainDepth' | 'auditActor'> {
+  if (actor.userId === null) return { source: 'system', actorUserId: null, auditActor: changeAuditActor(actor) }
   const by: SpecsActor = { userId: actor.userId, source: actor.tokenId ? 'api' : 'person' }
   return { ...eventActor(by), ...(actor.tokenId ? { auditActor: changeAuditActor(actor) } : {}) }
 }
@@ -197,12 +202,18 @@ export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, fo
   if (rows.length === 0) throw new ApiError('not_found', 'The folder is not one of the knowledge folders here.', { details: { field: 'folderId' } })
 }
 
+/**
+ * What counts toward the limits of uploaded files: those people and scripts added. The files of a connected source count
+ * toward that source's own limits (SRC-5, `KNOWLEDGE_SOURCE_MAX_FILES` and `KNOWLEDGE_SOURCE_MAX_BYTES`).
+ */
 export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ files: number; orgBytes: number }> {
   const rows = await tx.named('knowledge.usage')<{ files: number; orgBytes: number }>`
+    with connected as materialized (select id from knowledge_sources where org_id = ${tx.orgId} and kind <> 'api')
     select
-      (select count(*)::int from knowledge_files where org_id = ${tx.orgId} and status <> 'deleted' and project_id is not distinct from ${projectId}::uuid) as files,
+      (select count(*)::int from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.project_id is not distinct from ${projectId}::uuid
+        and (f.source_id is null or f.source_id not in (select id from connected))) as files,
       (select coalesce(sum(v.size_bytes), 0)::float8 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
-        where v.org_id = ${tx.orgId} and f.status <> 'deleted') as "orgBytes"`
+        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected))) as "orgBytes"`
   return { files: rows[0]?.files ?? 0, orgBytes: Number(rows[0]?.orgBytes ?? 0) }
 }
 
@@ -242,7 +253,7 @@ export interface FileOrigin {
 export const fileHasSource = (message: string) => new ApiError('conflict', message, { details: { reason: 'file_has_source' } })
 
 /** The file row of a new version: a new file, or the next version of `existing` (409 `name_taken` across kinds). */
-export async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: Pick<NameRow, 'id' | 'kind' | 'currentVersion'> | null, description: string | null = null, folderId: string | null = null, origin: FileOrigin | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
+export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: Pick<NameRow, 'id' | 'kind' | 'currentVersion'> | null, description: string | null = null, folderId: string | null = null, origin: FileOrigin | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
   if (existing && existing.kind !== kind) throw new ApiError('name_taken', 'A file and a note cannot share a name.')
   if (existing) {
     const version = existing.currentVersion + 1
@@ -262,7 +273,7 @@ export async function nextVersion(tx: OrgTx, actor: KnowledgeActor, projectId: s
 }
 
 /** `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6). */
-export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null }): Promise<void> {
+export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null }): Promise<void> {
   await tx.named('knowledge.versions.insert')`
     insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at)
     values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz)`
@@ -581,10 +592,10 @@ export async function versionObject(tx: OrgTx, fileId: string, version: number):
 export async function updateFile(
   tx: OrgTx,
   ctx: KnowledgeContext,
-  actor: KnowledgeActor,
+  actor: SourceActor,
   fileId: string,
   body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null; language?: TextLanguage | null },
-  /** SRC-1: the change is the source's own (a push), which alone renames its files. */
+  /** SRC-1: the change is the source's own (a push, or a sync), which alone renames its files. */
   opts: { bySource?: boolean } = {},
 ): Promise<KnowledgeFile> {
   // The organisation's lock before the file's row, as a push takes them: the other way round the two could wait for each other

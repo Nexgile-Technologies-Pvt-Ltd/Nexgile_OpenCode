@@ -332,6 +332,7 @@ none has.
 | 403 `feature_disabled` | An operator turned this off for now. | Try again later. |
 | 404 | The project, the source or the file is not there, or the token may not see it. | Check the ids. A source belongs to one project, or to the organisation. |
 | 409 `source_managed` (`details.reason`) | A connection keeps this source, not a script. | Make a source of your own. |
+| 409 `source_not_synced` (`details.reason`) | **Sync now** and `syncEveryMinutes` are for a connection's source. | Run the script instead. |
 | 413, 415 | The file is too large, or of a type that is not taken. | Leave it out ([sizes and types](knowledge.md#adding-files)). |
 | 422 `limit_reached` | `details.limit` names what is full: files, bytes, folders or sources. | Delete what is not needed. |
 | 429 | Too many files or requests this hour. | Wait the seconds that `Retry-After` says, then send the same request again. |
@@ -360,7 +361,7 @@ them** first.
 ## Limits
 
 - 20 documents a request, and 600 files an hour for each source. Files whose bytes are here already do not count.
-- 240 upload requests an hour, so one run can ask about 4,800 documents an hour.
+- 240 upload requests an hour, at most 120 of them in a minute, so one run can ask about 4,800 documents an hour.
 - 50 sources a project, and 50 for the organisation's own files. 10,000 ids in one `seen` request.
 - The limits of all knowledge files hold too ([limits.md](../cloud/limits.md)).
 

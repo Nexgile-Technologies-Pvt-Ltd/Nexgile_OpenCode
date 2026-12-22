@@ -2752,6 +2752,26 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
   },
+  // SRC-5: the sync of a connected source.
+  'specs.knowledge.source_sync_asked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-5: a person started a sync of a connected source (Sync now).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_sync_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), every_minutes: Count }),
+    description: 'SRC-5: how often a connected source is synced was changed, to every `every_minutes`.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', every_minutes: 60 },
+  },
+  'specs.knowledge.source_synced': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, run: z.enum(['full', 'changes']), added: Count, changed: Count, updated: Count, withdrawn: Count, left_out: Count, failed: Count }),
+    description:
+      'SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', run: 'changes', added: 3, changed: 1, updated: 0, withdrawn: 2, left_out: 0, failed: 0 },
+  },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),

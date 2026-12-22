@@ -82,6 +82,8 @@ describe('the registry', () => {
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.sources.update': 'specs.knowledge_sources',
       'specs.knowledge.sources.seen': 'specs.knowledge_sources',
+      // SRC-5: Sync now (the schedule and the jobs of a run check the flag themselves)
+      'specs.knowledge.sources.sync': 'specs.knowledge_sync',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

@@ -26,7 +26,8 @@
  *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
  *    or the current one; their objects go through PLT-17's `delete`).
  *
- * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. Logs hold
+ * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. A file a sync
+ * copied (SRC-5) has the same job under the name `knowledge.ingest_synced`, which gets a place when nobody else waits. Logs hold
  * ids, counts, reason codes and the codes of the reading notes, never a note's places, a file name or its text; each
  * note's code counts once a file in `knowledge_reading_notes_total`; `refused` and `failed` are audited
  * (`specs.knowledge.file_refused`, `specs.knowledge.file_failed`, actor `system`).
@@ -49,7 +50,7 @@ import { ownerRefOf } from './object-ref.ts'
 import { countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
-import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
+import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
 import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
@@ -222,25 +223,26 @@ function parsePayload(payload: Record<string, unknown>): { fileId: string; versi
   return { fileId, version }
 }
 
-/** Where conversions wait for a place (one instance's uploads, and DRD-1's files read again). */
+/** Where conversions wait for a place (one instance's uploads, DRD-1's files read again and SRC-5's synced files). */
 export interface ConversionPlaces {
-  /** Resolves when there is a place; call the answer to give it back. */
-  take(): Promise<() => void>
+  /** Resolves when there is a place; call the answer to give it back. `last`: only when nobody else waits for one. */
+  take(opts?: { last?: boolean }): Promise<() => void>
 }
 
 /** A counting semaphore: `ingestConcurrency` places per instance. */
 export function conversionPlaces(count: () => number): ConversionPlaces {
   let used = 0
   const waiting: Array<() => void> = []
+  const last: Array<() => void> = []
   return {
-    async take(): Promise<() => void> {
-      if (used >= count()) await new Promise<void>((resolve) => waiting.push(resolve))
+    async take(opts = {}): Promise<() => void> {
+      if (used >= count()) await new Promise<void>((resolve) => (opts.last ? last : waiting).push(resolve))
       else used++
       let given = false
       return () => {
         if (given) return
         given = true
-        const next = waiting.shift()
+        const next = waiting.shift() ?? last.shift()
         if (next) next()
         else used--
       }
@@ -248,7 +250,8 @@ export function conversionPlaces(count: () => number): ConversionPlaces {
   }
 }
 
-export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces) {
+/** `synced` (SRC-5): the handler of the files a sync copied, which let every other conversion go first. */
+export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces, opts: { synced?: boolean } = {}) {
   const get = typeof deps === 'function' ? deps : () => deps
   const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
@@ -265,13 +268,13 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     }
     if (!d.enabled(orgId)) {
       const at = ctx.now().getTime() + SWITCH_OFF_WAIT_MS
-      await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `wait-${Math.floor(at / SWITCH_OFF_WAIT_MS)}`, runAt: new Date(at) }), { name: 'knowledge.ingest.wait' })
+      await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `wait-${Math.floor(at / SWITCH_OFF_WAIT_MS)}`, runAt: new Date(at), synced: opts.synced }), { name: 'knowledge.ingest.wait' })
       ctx.log.info('Knowledge ingest waits for the kill switch', { event: 'knowledge.ingest_waiting', file_id: fileId, version })
       return 'waiting'
     }
 
     const policy = personalDataOn(orgId) ? await db.withOrg(orgId, (tx) => personalDataPolicy(tx), { name: 'knowledge.ingest.policy' }) : null
-    const release = await slots.take()
+    const release = await slots.take({ last: opts.synced })
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
@@ -559,14 +562,21 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
   }
 }
 
-/** Registers `knowledge.ingest` and `knowledge.purge` with the worker. */
+/**
+ * Registers `knowledge.ingest`, `knowledge.ingest_synced` and `knowledge.purge` with the worker. A synced file's job waits
+ * in the queue, not in one of the worker's places: it is claimed only while a conversion place may be free for it.
+ */
 export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces): void {
   const get = typeof deps === 'function' ? deps : () => deps
-  if (!registry.has(INGEST_JOB)) {
-    const handler = createIngestHandler(deps, places)
-    registry.register(INGEST_JOB, {
+  const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
+  for (const kind of [INGEST_JOB, SYNC_INGEST_JOB]) {
+    if (registry.has(kind)) continue
+    const synced = kind === SYNC_INGEST_JOB
+    const handler = createIngestHandler(deps, slots, { synced })
+    registry.register(kind, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
       maxAttempts: INGEST_MAX_ATTEMPTS,
+      ...(synced ? { places: { most: (concurrency) => Math.min(get().config.ingestConcurrency, Math.max(1, Math.floor(concurrency / 4))) } } : {}),
       async handler(payload, ctx) {
         await handler(payload, ctx)
       },

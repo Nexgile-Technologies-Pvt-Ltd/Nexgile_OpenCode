@@ -755,6 +755,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
   `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
   Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+### specs.knowledge_sync
+
+- **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
+  customer's system, brings wrong files or marks files as withdrawn by mistake.
+- **What people see**: **Sync now** answers 403 `feature_disabled` (`details.flag`), and no source is synced on its
+  schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+  minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
+  how often a source is synced can still be changed; files that scripts push (`specs.knowledge_sources`).
+- **To stop one source only**, pause or disconnect it.
+- **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
+  goes on where it stopped within 10 minutes, and every other source with its next hour.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.knowledge_documents
 
