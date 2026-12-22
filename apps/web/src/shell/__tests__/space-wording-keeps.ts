@@ -194,6 +194,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
   'specs.comments.errors.mentionNotMember': 'team',
+  'specs.knowledge.sources.question.whoDecides': 'team',
   'specs.members.descriptionReadOnly': 'team',
   'specs.members.help.owner': 'team',
   'specs.skillsLibrary.errors.selfReviewNotAllowed': 'team',
