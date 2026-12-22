@@ -47,6 +47,7 @@ import {
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
+  KNOWLEDGE_CONNECTION_LIMITS,
   KNOWLEDGE_SOURCES_PER_PLACE,
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
@@ -113,6 +114,7 @@ import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/mo
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
@@ -266,6 +268,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.sync', 'SRC-5'],
+  ['specs.knowledgeConnections.*', 'SRC-2'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.skills.*', 'SSK-1'],
@@ -1113,6 +1116,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Originals of all connected sources read at a time', key: 'platform-api instance', limit: num(SYNC_COPIES_PER_INSTANCE), window: 'at once', over: 'the next waits', owner: 'SRC-5' },
     { what: 'Copied files that wait for their conversion', key: 'source', limit: num(SYNC_CONVERTING_MAX), window: 'at once', over: 'copying waits until there is room', owner: 'SRC-5' },
     { what: 'Tries to read one original', key: 'original and sync', limit: num(SYNC_ITEM_TRIES), window: '1 sync', over: 'it is told as failed, and the next sync tries again', owner: 'SRC-5' },
+    { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
+    { what: 'Sites or spaces of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
+    { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
+    { what: 'Checks of connections (**Check**, resuming, choosing other places)', key: 'organisation', limit: num(CONNECTION_CHECKS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
     { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]

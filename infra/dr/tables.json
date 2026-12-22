@@ -170,6 +170,9 @@
   "knowledge_chunks": {
     "optional": true
   },
+  "knowledge_connections": {
+    "optional": true
+  },
   "knowledge_files": {
     "optional": true
   },

@@ -84,6 +84,7 @@ interface SourceRow {
   updatedAt: Date
   fileCount: number
   withdrawnCount: number
+  connectionName: string | null
   everyMinutes: number
   nextAt: Date | null
   syncedAt: Date | null
@@ -112,6 +113,7 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
   state: r.state,
   fileCount: Number(r.fileCount),
   withdrawnCount: Number(r.withdrawnCount),
+  connectionName: r.connectionName,
   lastFullRunAt: r.lastFullRunAt ? iso(r.lastFullRunAt) : null,
   sync:
     r.kind === API_SOURCE
@@ -133,9 +135,10 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   const projectId = 'id' in where ? null : where.projectId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
-      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount",
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
       s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt", last.run
     from knowledge_sources s
+      left join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id
       cross join lateral (
         select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn
         from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
@@ -177,6 +180,8 @@ type SourceVerb =
   | 'specs.knowledge.source_renamed'
   | 'specs.knowledge.source_checked'
   | 'specs.knowledge.source_deleted'
+  | 'specs.knowledge.source_disconnected'
+  | 'specs.knowledge.source_removed'
   | 'specs.knowledge.source_sync_asked'
   | 'specs.knowledge.source_sync_set'
   | 'specs.knowledge.source_synced'
@@ -247,11 +252,14 @@ export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   return sourceJson(await requireSource(tx, sourceId))
 }
 
-/** Delete a source. Its files stay here with their versions and links, as files without a source. */
+/**
+ * Delete a source. Its files stay here with their versions and links, as files without a source. SRC-2: a source whose
+ * connection was removed (`disconnected`) is nobody's any more, so a person may delete it like a script's.
+ */
 export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string): Promise<void> {
   await lockKnowledge(tx)
   const source = await requireSource(tx, sourceId)
-  requireApiSource(source.kind)
+  if (source.state !== 'disconnected') requireApiSource(source.kind)
   await tx.named('knowledge.sources.let_go')`
     update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = null where source_id = ${sourceId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`

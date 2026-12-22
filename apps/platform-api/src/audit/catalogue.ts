@@ -40,6 +40,7 @@ import {
   AUTOMATION_SKIP_REASONS,
   AUTOMATION_TRIGGER_TYPES,
   RecommendedEntryId,
+  KNOWLEDGE_CONNECTION_KINDS,
   PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
@@ -128,6 +129,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** SRC-2: the kinds of connection to a document system. */
+const ConnectionKind = z.enum(KNOWLEDGE_CONNECTION_KINDS)
 /** DSI-6: kinds of personal data and how many of each. */
 const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
@@ -2951,6 +2954,68 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
+  // SRC-2: connections to document systems. Never a name, an address, a tenant or a credential
+  // (nor a key named so, which the audit writer would replace with [REDACTED]).
+  'specs.knowledge.connection_created': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count }),
+    description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet.",
+    sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1 },
+  },
+  'specs.knowledge.connection_updated': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, changed: z.array(z.enum(['name', 'places'])).max(2), places: Count }),
+    description: 'SRC-2: the name or the chosen places of a connection were changed (neither is recorded); it has `places` now.',
+    sample: { kind: 'sharepoint', changed: ['places'], places: 4 },
+  },
+  'specs.knowledge.connection_checked': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, result: Code, places: Count, closed: Count }),
+    description: 'SRC-2: a person had a connection checked. `result` is `ok` or why it does not work; `closed` of its `places` could not be read.',
+    sample: { kind: 'confluence_cloud', result: 'ok', places: 2, closed: 0 },
+  },
+  'specs.knowledge.connection_credential_changed': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone.',
+    sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null },
+  },
+  'specs.knowledge.connection_paused': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, sources: Count }),
+    description: 'SRC-2: a connection was paused: its `sources` are not synced and nothing is called.',
+    sample: { kind: 'sharepoint', sources: 2 },
+  },
+  'specs.knowledge.connection_resumed': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, sources: Count }),
+    description: 'SRC-2: a paused connection was resumed; its `sources` go on.',
+    sample: { kind: 'sharepoint', sources: 2 },
+  },
+  'specs.knowledge.connection_removed': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, copies: z.enum(['keep', 'delete']), sources: Count, files: Count }),
+    description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes.',
+    sample: { kind: 'sharepoint', copies: 'keep', sources: 2, files: 340 },
+  },
+  'specs.knowledge.connection_refused': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, reason: Code, operation: z.enum(['create', 'places', 'credential']) }),
+    description: 'SRC-2: a connection, a place or a credential was refused, by the document system or because the address may not be called. Nothing was stored.',
+    sample: { kind: 'confluence_datacenter', reason: 'address_private', operation: 'create' },
+  },
+  'specs.knowledge.source_disconnected': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
+    description: "SRC-2: the connection of a source was removed and its `files` stayed; the source is not synced any more.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', files: 48 },
+  },
+  'specs.knowledge.source_removed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
+    description: 'SRC-2: the connection of a source was removed with the copies: its `files` and then the source are deleted by a job.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', files: 48 },
   },
   // SRC-5: the sync of a connected source.
   'specs.knowledge.source_sync_asked': {

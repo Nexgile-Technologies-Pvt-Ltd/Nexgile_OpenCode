@@ -332,6 +332,14 @@ async function endRun(tx: OrgTx, step: Step, state: EndState, code: SyncErrorCod
     update knowledge_sync_runs set state = ${state}, error_code = ${code}, finished_at = ${now}, page_marker = null, holder = null where id = ${step.runId} and org_id = ${tx.orgId}`
 }
 
+/** SRC-2: ends the open runs of these sources now. A job of such a run writes nothing more: `hold` finds the run ended. */
+export async function stopOpenRuns(tx: OrgTx, sourceIds: readonly string[], now: Date): Promise<void> {
+  if (sourceIds.length === 0) return
+  await tx.named('knowledge.sync.stop')`
+    update knowledge_sync_runs set state = 'stopped', error_code = 'source_paused', finished_at = ${now}, page_marker = null, holder = null
+    where org_id = ${tx.orgId} and source_id = any(${`{${sourceIds.join(',')}}`}::uuid[]) and finished_at is null`
+}
+
 /** A call of the connector: it has a time, and what it throws is a `ConnectorError`. */
 async function fromSource<T>(call: (signal: AbortSignal) => Promise<T>, signal: AbortSignal, timeoutMs: number): Promise<T> {
   const limited = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])

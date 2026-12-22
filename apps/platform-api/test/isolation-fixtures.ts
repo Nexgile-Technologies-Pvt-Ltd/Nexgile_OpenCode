@@ -40,6 +40,7 @@ import { createNoteDocument } from '../src/knowledge/documents.ts'
 import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
+import { insertConnection as insertDocumentConnection } from '../src/knowledge/connections/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -1698,6 +1699,35 @@ function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string;
   }
 }
 
+/** SRC-2: a connection of A to a made-up SharePoint, with a secret name, tenant, app, site and credential, and a source that reads through it. */
+async function aDocumentConnection(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const s = await aKnowledgeSource(ctx)
+  const id = Bun.randomUUIDv7()
+  const made = { name: `a-secret-connection-${++n}`, tenant: `a-secret-tenant-${n}.test`, clientId: crypto.randomUUID(), site: `https://a-secret-tenant-${n}.sharepoint.com/sites/a-secret-site`, secret: `a-secret-app-secret-${n}` }
+  await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      await insertDocumentConnection(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+        id, kind: 'sharepoint', name: made.name, credential: { secret: made.secret }, expiresAt: null, problem: null, checkedAt: new Date(ctx.world.clock.now), createdBy: ctx.members.A.owner.userId,
+        config: { tenant: made.tenant, clientId: made.clientId, credential: 'secret', places: [{ ref: made.site, id: null, name: 'A secret site', access: 'read' }] },
+      })
+      await tx.named('test.knowledge.connected')`update knowledge_sources set kind = 'sharepoint', connection_id = ${id} where id = ${s.sourceId} and org_id = ${tx.orgId}`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, ids: [...s.ids, id, ...Object.values(made)] }
+}
+
+/** A fixture of a route that names A's connection to a document system. */
+function documentConnectionFixture(more: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aDocumentConnection(ctx)
+      return { input: { params: { orgId: A(ctx), connectionId: c.id }, ...more }, ids: c.ids, mixed: { params: { orgId: B(ctx), connectionId: c.id }, ...more } }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2819,6 +2849,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.sources.create': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { name: 'Made by B' } })),
   'specs.knowledge.sources.update': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.sources.delete': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  // SRC-2: another organisation's connection is a 404 before its document system is called
+  'specs.knowledgeConnections.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDocumentConnection(ctx)).ids }) },
+  'specs.knowledgeConnections.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { kind: 'sharepoint', name: 'Intruder', tenant: 'fabrikam.onmicrosoft.test', clientId: '7c1d5f0e-0000-4000-a000-000000000009', credential: { secret: 'intruder-secret' }, places: [] } },
+      ids: [],
+    }),
+  },
+  'specs.knowledgeConnections.get': documentConnectionFixture(),
+  'specs.knowledgeConnections.update': documentConnectionFixture({ body: { name: 'Taken over' } }),
+  'specs.knowledgeConnections.delete': documentConnectionFixture({ query: { copies: 'delete' } }),
+  'specs.knowledgeConnections.check': documentConnectionFixture(),
+  'specs.knowledgeConnections.setCredential': documentConnectionFixture({ body: { credential: { secret: 'intruder-secret' } } }),
+  'specs.knowledgeConnections.pause': documentConnectionFixture(),
+  'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
   'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),

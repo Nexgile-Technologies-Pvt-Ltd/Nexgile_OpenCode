@@ -2538,7 +2538,7 @@ app's `specs-release.e2e.ts`.
 
 `src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
 [docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
-`0181_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+`0183_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
 so co-editing, versions, comments, suggestions, search and mentions are the document's own.
 
 - `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
@@ -3274,6 +3274,35 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
+- **Connections to document systems** (SRC-2, `connections/`, migrations `0181_knowledge_connections.sql` and
+  `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
+  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence.
+  - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `confluence_cloud`,
+    `confluence_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
+    credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
+    only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
+    follows from the end date. A connection's tenant and address never change.
+  - *Calls* (`session.ts`): `openSession(...).request(path)` signs in (client secret or certificate at Entra ID; a
+    token at Atlassian's gateway or the customer's own address), names our version in `User-Agent` and nothing about
+    the customer, and goes through `safeFetch` with the hosts of the kind (`mayCall` in `kinds.ts`); private addresses
+    are refused. What fails is a `ConnectionProblem` with a word of `KNOWLEDGE_CONNECTION_PROBLEMS` and our own sentence.
+  - *A connector* gets a session with `openConnection(deps, orgId, connectionId, signal)` and tells what a run came to
+    with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses.
+  - *Rules* (`service.ts`): a connection and a new credential are tried before they are stored (`check.ts`: sign in, then
+    one item of each place); a refusal answers 400 `validation_failed` with `details[0].path`, `message` and `reason`. A
+    new credential must read what the old one read. Pausing ends the open syncs of its sources (`connection_paused`).
+    Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
+    `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
+  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
+    action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
+    Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
+    `specs.knowledge_connections` (default on): the five routes that call answer 403 `feature_disabled`; the list,
+    pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
+    kinds, words and counts only.
+  - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
+    hosts to the made-up document systems (`development.ts`,
+    [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
+    `__tests__/knowledge-connections.integration.ts`.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
   `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:

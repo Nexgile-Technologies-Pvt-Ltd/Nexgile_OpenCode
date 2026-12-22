@@ -857,6 +857,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_connections
+
+- **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
+  vendor asks us to stop, or a fault lets a call go where it should not.
+- **What people see**: making, checking and resuming a connection, choosing its places and changing its credential answer
+  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document
+  system. **Keeps working**: the list of connections; pausing and removing one, with or without its copies, so that an
+  Admin can always take a credential away; the files that were copied, search and the agents' reads.
+- **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
+  connections, use `specs.knowledge_sync`.
+- **Command and back on**: `kill specs.knowledge_connections` (or `set specs.knowledge_connections --deny-org <slug>` for
+  one organisation), then `set specs.knowledge_connections --enabled true`. Credentials stay stored, so every connection
+  goes on as it was. Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-to-a-document-system-does-not-work).
+
 ### specs.knowledge_documents
 
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong
