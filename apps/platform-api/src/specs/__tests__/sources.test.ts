@@ -210,6 +210,7 @@ describe('the specs module sources', () => {
         'specs.phases.requestReview specs.document.read spec',
         'specs.phases.sendBack specs.document.read spec',
         'specs.phases.withdrawApproval specs.document.read spec',
+        'specs.projects.areaStep specs.document.edit spec_project',
         'specs.projects.create specs.project.create -',
         'specs.projects.delete specs.project.delete spec_project',
         'specs.projects.get specs.project.view spec_project',

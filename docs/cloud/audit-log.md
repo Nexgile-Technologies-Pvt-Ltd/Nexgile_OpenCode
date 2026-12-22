@@ -400,6 +400,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.contract.replaced` | `spec_document` | `project_id`, `spec_id`, `revision`, `size_bytes`, `before_version_id` |  | An API contract's whole text was replaced by a file; the text before is a version of the document. |
 | `specs.contract.deleted` | `spec_document` | `project_id`, `spec_id` |  | An API contract was taken out of its spec (it is purged 30 days later). |
 | `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed. |
+| `specs.area_step.dismissed` | `spec_project` | `answer` |  | The next step of an area of the product was dismissed on the project's home: what happens with the area (never its name). |
+| `specs.area_step.restored` | `spec_project` | `answer` |  | A dismissed next step of an area of the product shows on the project's home again. |
 | `specs.project_document.moved` | `spec_document` | `project_id`, `kind`, `level`, `top`, `spread` |  | A feature document was moved in the feature tree: the level it is at now, whether it is at the top, and whether its siblings got new order keys. |
 | `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |

@@ -20,6 +20,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PushTarget } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-settings'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
@@ -262,6 +263,8 @@ describe('specs:agentChatSend', () => {
     const config = JSON.parse(readFileSync(join(sourceDir(id.chatId), 'config.json'), 'utf-8'))
     expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(config)).not.toContain(TOKEN_1)
+    // its tools stay declared: the skills and the prompt name them
+    expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
     // the five read patterns (UX-3's read_wireframe is one of read_*), eighteen write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:

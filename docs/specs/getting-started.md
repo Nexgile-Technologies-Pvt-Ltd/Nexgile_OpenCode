@@ -126,6 +126,8 @@ activity it shows these things.
   no longer shows.
 - **Start with the agent** (GRN-1), with its **Get started** button, while the project is new: see
   [Start with the agent](#start-with-the-agent).
+- **Next steps for each area** (RPL-4), once Get started asked about the areas of a product that is partly built,
+  partly new: see [Partly built, partly new](#partly-built-partly-new).
 - **Ask the agent.** Type a question about the project and press Enter. A new chat with the project's agent starts with
   your question, and the agent panel opens on it. Shift+Enter starts a new line. The question is not sent at once in
   two cases: the panel already holds items or a skill for the next question, or the question is longer than 4,000
@@ -173,8 +175,9 @@ the team from what the project already knows to the first work items, one step a
 ([the Get started skill](skills.md#get-started)):
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
-   whether this is a new product or an existing one with code. An existing product is pointed to Reverse
-   engineering ([reverse-engineering.md](reverse-engineering.md)).
+   whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
+   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)); for the third answer see
+   [Partly built, partly new](#partly-built-partly-new).
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.
 3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
@@ -210,6 +213,39 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **Switched off.** The button and the strip need guided workflows (`specs.agent_workflows`) and Ask the agent with
   its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
   organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
+
+### Partly built, partly new
+
+Many products are neither new nor finished: a part was rewritten two years ago, a part is from 2009, and a part does
+not exist yet. Answer **Partly built, partly new** when Get started asks what you have (RPL-4), and it asks what happens
+with each area of the product instead of one question for all of it.
+
+1. **The areas.** With a repository connected, the agent lists the areas it finds in the code, each with its folders
+   and the day its code was last changed. Without one it asks you for the areas in words, one on each line.
+2. **What happens with each.** One question for each area: **It stays**, **It is being replaced**, **It is new** or **I
+   do not know yet**, and at the end whether there is an area that has no code yet. A product has at most 15 areas; with
+   more than one card's questions, the second card comes in the next answer.
+3. **What it writes.** It proposes a folder in the feature tree for each area (a feature document; press **Create**),
+   and suggests a table **Where we stand** at the end of the Product document: every area, what happens with it, when it
+   last changed and what comes next.
+4. **What comes next** shows on the project's home as **Next steps for each area**:
+
+| You said | The next step | Its button | It leaves the list when |
+| --- | --- | --- | --- |
+| It stays | Write its documents from its code | **Write its documents** opens the agent panel with the Reverse engineering skill chosen and the area, its folders and its place in the feature tree named | A feature is under the area's folder, its design document (`<folder>-design`) exists, or a Reverse engineering run of that area finished |
+| It is being replaced | List what the old one does, to decide what the new one keeps, changes or drops | **List what it does** opens the agent panel with that request | You dismiss it |
+| It is new | Write its first spec | **Write its first spec** opens the agent panel with that request | A spec is linked to the area's folder or a feature under it, or has the area's name |
+| I do not know yet | None | The home names the area as not decided yet | You answer |
+
+- **Nothing is sent.** Each button puts the request in the agent panel's box. Read it, add to it, and send it.
+- **Dismiss** takes a step off the list for everyone in the project, for example because it is done elsewhere. **Undo**
+  in its place brings it back until you leave the page. Dismissing needs the right to edit documents (Editors and
+  above), and the project's activity says who did it, without the area's name.
+- **Change the answers**, or say "change the areas" in any chat: the agent asks again with your last answers chosen, so
+  you change only what is different. An area with a new answer gets a new next step, also when the old one was
+  dismissed. Areas that have a folder keep it: none is made twice.
+- **Who sees the list.** Commenters and above, as **Get started** itself. It shows while an area has a step or is not
+  decided, in place of **Start with the agent**, and needs guided workflows (`specs.agent_workflows`) on.
 
 ## Connect a repository
 

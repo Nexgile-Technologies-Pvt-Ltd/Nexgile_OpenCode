@@ -21,6 +21,13 @@
  *
  * `checklist` (ACC-4) holds the five steps of {@link PROJECT_CHECKLIST_STEPS}, in that order, each done or not from the
  * project's state now; it is empty for people who may not create specs (viewers), who cannot act on it.
+ *
+ * `areas` (RPL-4): for a product that is partly built and partly new, the next step of each area Get started asked about,
+ * until it is done or dismissed, and the areas nobody decided about yet; null when Get started saved none, and for people
+ * who may not suggest.
+ *
+ * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps   specs.projects.areaStep   specs.document.edit (session)
+ * dismisses an area's step for the project, or takes that back; 404 when the area is gone or has another answer now.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -39,6 +46,9 @@ export const PROJECT_HOME_LIMITS = {
   designSpecs: 20,
   /** The newest specs whose requirements (or bug report) the checklist's `first_feature` reads. */
   featureSpecs: 20,
+  /** RPL-4: the areas of a product partly built, partly new (`WORKFLOW_STATE_LIMITS.productAreas`), and the folders each step names. */
+  areas: 15,
+  areaPaths: 5,
 } as const
 
 /**
@@ -159,6 +169,36 @@ export type ProjectChecklistStep = (typeof PROJECT_CHECKLIST_STEPS)[number]
 export const ProjectChecklistItem = z.strictObject({ step: z.enum(PROJECT_CHECKLIST_STEPS), done: z.boolean() })
 export type ProjectChecklistItem = z.infer<typeof ProjectChecklistItem>
 
+/**
+ * RPL-4: what happens with an area that has a next step, as the person answered: it stays (its documents are written from
+ * its code), it is being replaced (what the old one does is listed, to keep, change or drop), or it is new (its first
+ * spec).
+ */
+export const PROJECT_AREA_ANSWERS = ['stays', 'replaced', 'new'] as const
+export const ProjectAreaStep = z.strictObject({
+  /** The area's name, as the person says it. */
+  name: z.string().min(1).max(200),
+  answer: z.enum(PROJECT_AREA_ANSWERS),
+  /** The first of its folders or files in the connected repositories. */
+  paths: z.array(z.string().max(300)).max(PROJECT_HOME_LIMITS.areaPaths),
+  /** Its folder in the feature tree (a feature document), once it exists. */
+  folder: z.strictObject({ name: z.string().max(64), title: z.string().max(1000) }).nullable(),
+})
+export type ProjectAreaStep = z.infer<typeof ProjectAreaStep>
+
+export const ProjectAreas = z.strictObject({
+  steps: z.array(ProjectAreaStep).max(PROJECT_HOME_LIMITS.areas),
+  /** The areas the person did not know about yet. */
+  undecided: z.array(z.string().max(200)).max(PROJECT_HOME_LIMITS.areas),
+})
+export type ProjectAreas = z.infer<typeof ProjectAreas>
+
+export const ProjectAreaStepBody = z.strictObject({
+  area: z.string().min(1).max(200),
+  answer: z.enum(PROJECT_AREA_ANSWERS),
+  dismissed: z.boolean(),
+})
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -172,6 +212,7 @@ export const ProjectHome = z.strictObject({
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
+  areas: ProjectAreas.nullable(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -183,6 +224,16 @@ export const SPECS_HOME_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/home',
     params: z.strictObject({ orgId: Id, projectId: Id }),
     response: ProjectHome,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.areaStep': defineRoute({
+    id: 'specs.projects.areaStep',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/area-steps',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    body: ProjectAreaStepBody,
+    response: ProjectAreas,
     auth: 'session',
     scope: 'org',
   }),

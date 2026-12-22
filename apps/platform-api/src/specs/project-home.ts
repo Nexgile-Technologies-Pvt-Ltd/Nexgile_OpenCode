@@ -31,7 +31,10 @@
  *   `first_feature` (a live spec's requirements or bug report approved, or GRN-1's Get started run at `done`); when
  *   neither holds, of the 20 newest live specs one whose requirements or bug report hold no template placeholder and a
  *   line of their own beyond the starter text (built-in, with the project's writing standard, or the project's
- *   template).
+ *   template). A run of a product that is partly built and partly new ends once its areas are answered, with no feature
+ *   written, so it does not count.
+ * - `areas` (RPL-4, people with `document.suggest`, while `specs.agent_workflows` is on): the next step of each area of
+ *   such a product (area-steps.ts); null when Get started asked about none.
  *
  * Nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
@@ -56,6 +59,7 @@ import { policyOf } from './approval-policy.ts'
 import { roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
+import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 
@@ -392,7 +396,8 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
             and (workflow -> 'approvals' -> 'requirements' is not null or workflow -> 'approvals' -> 'bugfix' is not null))
         or exists (
           select 1 from spec_workflow_runs
-          where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done')
+          where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done'
+            and state ->> 'product' is distinct from 'mixed')
       ) as "featureSettled"`
   const row = rows[0]!
   // the audit log is read through src/audit/ only (the module-boundary test)
@@ -436,8 +441,10 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
+          areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
         }
       },
     },
+    ...areaStepHandlers(deps),
   }
 }

@@ -1431,6 +1431,19 @@ export const AUDIT_ACTIONS = {
     description: "A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
   },
+  // RPL-4: the next step of an area on the project's home, dismissed for everyone or shown again (never the area's name).
+  'specs.area_step.dismissed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ answer: z.enum(['stays', 'replaced', 'new']) }),
+    description: "The next step of an area of the product was dismissed on the project's home: what happens with the area (never its name).",
+    sample: { answer: 'stays' },
+  },
+  'specs.area_step.restored': {
+    targetType: 'spec_project',
+    details: z.strictObject({ answer: z.enum(['stays', 'replaced', 'new']) }),
+    description: "A dismissed next step of an area of the product shows on the project's home again.",
+    sample: { answer: 'stays' },
+  },
   // DOC-2.1: a feature's place in the feature tree (its level, whether it is at the top, whether the siblings' keys were spread again).
   'specs.project_document.moved': {
     targetType: 'spec_document',

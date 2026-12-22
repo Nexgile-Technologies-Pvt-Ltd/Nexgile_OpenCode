@@ -247,7 +247,7 @@ export const FLAGS = [
   {
     key: 'specs.agent_workflows',
     description:
-      "The agent's guided workflows (GRN-1, Get started): while off, the Ask the agent chat is not offered the Specs tools get_workflow_state and set_workflow_state (not listed; a call answers feature_disabled), so a chat neither reads nor saves a workflow's progress. Progress already saved is kept for when it is on again; the chat itself keeps working.",
+      "The agent's guided workflows (GRN-1, Get started): while off, the Ask the agent chat is not offered the Specs tools get_workflow_state and set_workflow_state (not listed; a call answers feature_disabled), so a chat neither reads nor saves a workflow's progress, and the project's home shows neither Get started nor the next steps of a product's areas (RPL-4). Progress already saved is kept for when it is on again; the chat itself keeps working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

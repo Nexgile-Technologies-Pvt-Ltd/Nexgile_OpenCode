@@ -23,7 +23,7 @@ import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/s
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
-import { estimateToolDefinitionTokens, getMcpToolSettings, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { getModelContextWindow } from '../../config/models.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } from '../tool-script/run-tool-script.ts'
@@ -452,18 +452,19 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
  * API sources' tools are not MCP tools: both settings leave them as they are.
  */
 function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], offered: (name: string) => boolean): ProxyToolDef[] {
-  const pool = agent.mcpPool ?? { getConnectedSlugs: () => [], isMcpSource: () => false, getProxyToolDefs: () => [] };
+  const pool = agent.mcpPool ?? { getConnectedSlugs: () => [], isMcpSource: () => false, isAlwaysLoaded: () => false, getProxyToolDefs: () => [] };
   return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()), sessionToolDefs, offered);
 }
 
 /**
  * The session tools (`sessionDefs`, first) and the pool's tool defs after the MCP tool settings
  * (see piToolDefsFor) that `offered` keeps (the session's mode). Auto measures the deferrable
- * tools together: the MCP tools (unless a script replaces them) and the browser tool. Exported
- * for tests.
+ * tools together: the MCP tools (unless a script replaces them) and the browser tool. It measures
+ * the tools of a server the session is for (`alwaysLoad`) on their own, with more room. Exported for
+ * tests.
  */
 export function piMcpToolDefs(
-  pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'>,
+  pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'> & Partial<Pick<McpClientPool, 'isAlwaysLoaded'>>,
   settings: McpToolSettings,
   scriptTools: () => ScriptTool[],
   contextWindow: number | undefined,
@@ -486,8 +487,12 @@ export function piMcpToolDefs(
   }
   const all = [...sessionDefs, ...defs].filter(def => offered(def.name));
   const isDeferrable = (name: string) => isMcpTool(name) || isCanonicalBrowserToolName(name);
-  const defer = shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(all.filter(def => isDeferrable(def.name))), contextWindow);
-  return defer ? all.map(def => (isDeferrable(def.name) ? { ...def, deferred: true } : def)) : all;
+  const keptPrefixes = pool.getConnectedSlugs().filter(slug => pool.isMcpSource(slug) && pool.isAlwaysLoaded?.(slug)).map(slug => proxyToolName(slug, ''));
+  const isKept = (name: string) => keptPrefixes.some(prefix => name.startsWith(prefix));
+  const defers = (tools: ProxyToolDef[], share?: number) => shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(tools), contextWindow, share);
+  const deferKept = defers(all.filter(def => isKept(def.name)), MCP_ALWAYS_LOAD_SHARE);
+  const deferOthers = defers(all.filter(def => isDeferrable(def.name) && !isKept(def.name)));
+  return all.map(def => (isDeferrable(def.name) && (isKept(def.name) ? deferKept : deferOthers) ? { ...def, deferred: true } : def));
 }
 
 /**

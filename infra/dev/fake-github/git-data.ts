@@ -13,6 +13,7 @@
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
  * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
+ * | `GET …/commits[?sha=&path=&per_page=&page=]` | RPL-4: the commits of a branch or commit, newest first, those that changed `path` when it is given |
  * | `GET …/compare/:base...:head` | BRN-3.2: the files changed from the merge base to `head` (`git diff -M`: `added`, `removed`, `modified`, `renamed` with `previous_filename`, at most 300 on the first page) and the counts; SYNC-1.1: each file's `additions`, `deletions` and `patch` (none for a binary file), and the commits (the newest 250, or a page of them with `per_page` or `page`); 404 for an unknown commit or no common ancestor |
  *
  * Reads need read access to the repository, writes `contents: write`.
@@ -161,6 +162,23 @@ function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases,
 
 /** The Git Data routes (see the file comment); null when `rest` is not one of them. */
 export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
+  if (req.method === 'GET' && rest[0] === 'commits' && rest.length === 1) {
+    const dir = s.gitDir(fullName)
+    const ref = url.searchParams.get('sha') || 'HEAD'
+    if (!revParse(dir, ref)) return json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest/commits/commits#list-commits' }, 404)
+    const path = url.searchParams.get('path')
+    const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page')) || 30))
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1)
+    const log = ok(dir, ['--literal-pathspecs', 'log', `-${perPage}`, `--skip=${(page - 1) * perPage}`, '--format=%H', ref, '--', ...(path ? [path] : [])])
+    const api = `${b.api}/repos/${fullName}`
+    const web = `${b.web}/${fullName}`
+    const list = log.split('\n').filter(Boolean).map((sha) => {
+      const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web)
+      return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree }, parents }
+    })
+    return json(list)
+  }
+
   if (req.method === 'GET' && rest[0] === 'compare' && rest.length >= 2) {
     const perPage = url.searchParams.get('per_page')
     const page = url.searchParams.get('page')
