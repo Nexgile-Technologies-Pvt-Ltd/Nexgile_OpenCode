@@ -4,7 +4,8 @@
  * connection and knows no secret. Documents, pictures and templates are other people's: what makes it fail, or use up
  * its memory or time, ends this process and never the service.
  *
- * - `make`: makes `out` from `job.json` (`DocFileJob`) and the files it names, and prints a `DocFileMade`;
+ * - `make`: makes `out` from `job.json` (`DocFileJob`) and the files it names, and prints a `DocFileMade`, or `no_font`
+ *   for a PDF with letters no font here has;
  * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
  *   file is refused.
  *
@@ -15,6 +16,7 @@ import { join } from 'node:path'
 import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
+import { NoFont } from './fonts.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import type { TemplateFound, TemplateRefusal } from './word-template.ts'
 
@@ -76,7 +78,7 @@ function diagramsOf(blocks: readonly TreeBlock[]): string[] {
   })
 }
 
-async function make(folder: string): Promise<DocFileMade> {
+async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'no_font' }> {
   const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as DocFileJob
   const drawer = new DiagramDrawer()
   try {
@@ -85,10 +87,14 @@ async function make(folder: string): Promise<DocFileMade> {
       return { ...item, blocks: document.blocks, parts: document.parts }
     })
     const template = job.template === null ? null : await Bun.file(join(folder, job.template)).bytes()
-    const { makeWord } = await import('./word.ts')
-    const { bytes, headings, comments } = await makeWord(job.head, items, template)
+    // each format brings much code of its own
+    const makeAs = { docx: async () => (await import('./word.ts')).makeWord, pdf: async () => (await import('./pdf.ts')).makePdf }[job.format]
+    const { bytes, headings, comments } = await (await makeAs())(job.head, items, template)
     await Bun.write(join(folder, 'out'), bytes)
-    return { headings, comments }
+    return { ok: { headings, comments } }
+  } catch (err) {
+    if (err instanceof NoFont) return { refused: 'no_font' }
+    throw err
   } finally {
     drawer.close()
   }
@@ -112,6 +118,6 @@ if (import.meta.main) {
     console.error('usage: bun maker.ts <folder> make|template')
     process.exit(2)
   }
-  const answer = operation === 'make' ? { ok: await make(folder) } : await template(folder)
+  const answer = operation === 'make' ? await make(folder) : await template(folder)
   process.stdout.write(`${JSON.stringify(answer)}\n`)
 }

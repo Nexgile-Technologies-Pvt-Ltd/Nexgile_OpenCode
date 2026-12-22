@@ -15,7 +15,7 @@
  */
 import { join } from 'node:path'
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
+import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -212,14 +212,14 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
     const collected = await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
     await addTemplate(env, orgId, folder)
     const answer = await runMaker<DocFileMade>(folder, 'make', { ...env.maker, signal })
-    if (!('ok' in answer)) throw new MakerFailed('failed')
+    if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' ? 'no_font' : 'failed')
     const file = Bun.file(join(folder, 'out'))
     const fileName = `${collected.name}.${row.request.format}`
     const object = await env.objects.putFromServer({
       orgId,
       class: 'spec_document_file',
       fileName,
-      contentType: DOCX_CONTENT_TYPE,
+      contentType: { docx: DOCX_CONTENT_TYPE, pdf: PDF_CONTENT_TYPE }[row.request.format],
       body: file.stream(),
       createdBy: row.requestedBy,
       ownerRef: `spec_document_file:${row.id}`,

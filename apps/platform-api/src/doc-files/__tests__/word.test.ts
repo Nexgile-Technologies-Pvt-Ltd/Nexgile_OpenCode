@@ -14,7 +14,8 @@ import { attribute, descendants, parseXml } from '../../knowledge/convert/xml.ts
 import type { DocFileComment, DocFileHead } from '../content.ts'
 import { DiagramDrawer } from '../diagrams.ts'
 import { pictureOf } from '../pictures.ts'
-import { makeWord, type WordItem } from '../word.ts'
+import type { FileItem } from '../items.ts'
+import { makeWord } from '../word.ts'
 import { fileWords, languageTag, translator } from '../../specs/doc-files/words.ts'
 import { PIXEL } from './template-fixtures.ts'
 import { wordFile } from './word-files.ts'
@@ -32,7 +33,7 @@ const HEAD: DocFileHead = {
   appendices: [],
 }
 
-interface Options extends Partial<Awaited<ReturnType<WordItem['parts']>>> {
+interface Options extends Partial<Awaited<ReturnType<FileItem['parts']>>> {
   kind?: SpecDocumentKind
   head?: Partial<DocFileHead>
   /** Further documents, by title. */
@@ -44,7 +45,7 @@ const blocksOf = (markdown: string, kind: SpecDocumentKind = 'design') => docume
 async function word(source: string | TreeBlock[], { kind, head, more = {}, ...parts }: Options = {}) {
   const drawer = new DiagramDrawer()
   try {
-    const item = (id: string, title: string, blocks: TreeBlock[]): WordItem => ({
+    const item = (id: string, title: string, blocks: TreeBlock[]): FileItem => ({
       id,
       group: null,
       title,
@@ -257,6 +258,13 @@ describe('around the text', () => {
     expect(xml).toContain('TOC \\o "1-3" \\h \\z \\u')
   })
 
+  test('each document begins on a page of its own, also the second of a spec in a set', async () => {
+    const item = (id: string, group: string | null, title: string): FileItem => ({ id, group, title, revision: 1, line: null, blocks: async () => blocksOf('text'), parts: async () => ({ comments: [], changes: null, pictures: new Map(), diagrams: new Map(), links: {}, videos: new Set<string>() }) })
+    const made = await makeWord(HEAD, [item('a', 'Cart', 'Requirements'), item('b', null, 'Design'), item('c', 'Pay', 'Requirements')], null)
+    const paragraphs = [...wordFile(made.bytes).xml('word/document.xml').matchAll(/<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gs)].map(([p]) => [/<w:pageBreakBefore\/>/.test(p), [...p.matchAll(/<w:t\b[^>]*>([^<]*)</g)].map((t) => t[1]).join('')] as const)
+    expect(paragraphs.filter(([breaks]) => breaks).map(([, text]) => text)).toEqual(['Cart', 'Design', 'Pay'])
+  })
+
   test('links lead to a heading, to another document of the file, to an address, or nowhere', async () => {
     const markdown = '[here](#rate-limits) [there](pay.md) [out](https://x.example/) [app](design.md) [code](src/a.ts#L3) [script](javascript:alert(1))\n\n## Rate limits'
     const made = await word(markdown, { links: { 'pay.md': 'document:d1', 'design.md': 'https://app.example/o/a/specs/B/s/c/design' }, more: { Pay: 'x' } })
@@ -309,7 +317,7 @@ describe('around the text', () => {
   }, 60_000)
 
   test('an empty document still makes a file, and takes the comments on it', async () => {
-    const made = await word('', { comments: [{ place: null, from: null, to: null, entries: [{ author: 'Mia', at: '2026-12-20T10:00:00Z', text: 'Why is it empty?' }] }] })
+    const made = await word('', { comments: [{ place: null, from: null, to: null, entries: [{ author: 'Mia', at: '2026-12-20T10:00:00Z', when: '20 December 2026', text: 'Why is it empty?' }] }] })
     expect(made.file.comments).toEqual([{ author: 'Mia', text: 'Why is it empty?', parent: null, on: expect.any(String) }])
   })
 
@@ -321,7 +329,7 @@ describe('around the text', () => {
 
 describe('comments', () => {
   const at = '2026-12-20T10:00:00.123Z'
-  const entry = (author: string, text: string) => ({ author, at, text })
+  const entry = (author: string, text: string) => ({ author, at, when: '20 December 2026', text })
   const comment = (place: number, from: number, to: number, ...entries: ReturnType<typeof entry>[]): DocFileComment => ({ place, from, to, entries })
 
   test('stand on their words, with their answers, over several paragraphs and over each other', async () => {

@@ -19,7 +19,7 @@
  *   <THM-n>#case`, or the project's themes without a usable key;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
  *   decides without a role on the project; a decided or ending one the project's Standards settings;
- * - Word file types (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
+ * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
@@ -74,7 +74,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const findingId = payloadString(item, 'findingId')
     return findingId && isSecurityFindingId(findingId) ? securityFindingPath(org.slug, key, findingId.toLowerCase()) : securityFindingsPath(org.slug, key)
   }
-  // SGN-3: a Word file is ready, or could not be made
+  // SGN-3: a Word file or a PDF is ready, or could not be made
   if (item.type.startsWith('specs.document_file.')) {
     const fileId = payloadString(item, 'fileId')
     return fileId && isDocumentFileId(fileId) ? documentFilePath(org.slug, key, fileId.toLowerCase()) : home

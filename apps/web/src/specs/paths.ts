@@ -52,7 +52,7 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
- *   '<KEY>/files/<id>'                   a Word file the person asked for (SGN-3)
+ *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
@@ -142,7 +142,7 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
-  /** SGN-3: a Word file the person asked for. */
+  /** SGN-3: a Word file or a PDF the person asked for. */
   | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
@@ -400,7 +400,7 @@ export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
 }
 
-/** SGN-3: a Word file the person asked for, by its id. */
+/** SGN-3: a Word file or a PDF the person asked for, by its id. */
 export function documentFilePath(orgSlug: string, key: string, fileId: string): string {
   return `${projectPath(orgSlug, key)}/files/${enc(fileId)}`
 }

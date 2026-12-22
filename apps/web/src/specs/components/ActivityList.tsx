@@ -86,7 +86,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
-  // SGN-3: a Word file made from documents
+  // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
@@ -143,6 +143,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
+  if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }
 

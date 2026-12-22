@@ -714,7 +714,7 @@ export const FLAGS = [
   {
     key: 'specs.document_files',
     description:
-      "Word files made from documents (SGN-3): while off, nobody asks for one (403 feature_disabled), one that waits fails, and nobody uploads a Word template. A file that is made can still be downloaded until its seven days are over, and an owner or admin can still take the template away.",
+      "Word files and PDFs made from documents (SGN-3): while off, nobody asks for one (403 feature_disabled), one that waits fails, and nobody uploads a Word template. A file that is made can still be downloaded until its seven days are over, and an owner or admin can still take the template away.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

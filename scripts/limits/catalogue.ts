@@ -1039,20 +1039,20 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
   ]
 }
 
-/** SGN-3's Word files: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
+/** SGN-3's Word files and PDFs: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
 function documentFileRows(): Limit[] {
   const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
   const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
   return [
-    row('Word files waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
-    row('Word files asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
-    row('Documents in one Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
-    row('Pictures in one Word file', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
-    row('Diagrams drawn in one Word file', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
-    row('Making one Word file', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own`, '—', `${failed('timeout')} or \`too_large\``),
-    row('A finished Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
+    row('Word files and PDFs waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
+    row('Word files and PDFs asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
+    row('Documents in one Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
+    row('Pictures in one Word file or PDF', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
+    row('Diagrams drawn in one Word file or PDF', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
+    row('Making one Word file or PDF', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own (a PDF of about 500 pages)`, '—', `${failed('timeout')} or \`too_large\``),
+    row('A finished Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
     row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
     row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
   ]

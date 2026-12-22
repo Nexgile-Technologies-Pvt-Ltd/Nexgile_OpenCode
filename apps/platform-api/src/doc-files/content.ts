@@ -33,6 +33,12 @@ export interface DocFileWords {
   >
   /** `{{page}}` and `{{pages}}` in the footer. */
   page: string
+  /** The heading of the comments at the end of a PDF. */
+  comments: string
+  /** How a PDF shows suggestions: "Suggestions:", and the two looks by their names. */
+  suggestions: string
+  suggestionAdded: string
+  suggestionGone: string
 }
 
 /** A person's comment on some words of a document, with its answers. */
@@ -44,7 +50,8 @@ export interface DocFileComment {
   to: number | null
   /** The block its words end in, when that is a later one. */
   endPlace?: number
-  entries: { author: string; at: string; text: string }[]
+  /** `when`: the day, in the reader's time zone and words. */
+  entries: { author: string; at: string; when: string; text: string }[]
 }
 
 /** The author and time of an open suggestion, by its id. */

@@ -68,6 +68,8 @@ COPY apps/platform-api/src/doc-files/fonts.ts /tmp/fonts.ts
 RUN set -eu; cd node_modules; \
     find @expo-google-fonts -name '*.ttf' | while read -r font; do grep -qF "'$font'" /tmp/fonts.ts || rm "$font"; done; \
     test "$(find @expo-google-fonts -name '*.ttf' | wc -l)" = "$(grep -c "\.ttf'" /tmp/fonts.ts)"
+# SGN-3.2: source maps are for reading a package in a debugger; nothing loads them here (137 MB less).
+RUN find node_modules -type f \( -name '*.js.map' -o -name '*.mjs.map' -o -name '*.cjs.map' -o -name '*.ts.map' -o -name '*.mts.map' -o -name '*.cts.map' \) -delete
 
 # LNG-1.2: onnxruntime-node brings its library for every system and processor, 290 MB of them; the image keeps its own.
 RUN set -eu; \

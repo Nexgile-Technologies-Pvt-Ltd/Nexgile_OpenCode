@@ -44,6 +44,10 @@ export function fileWords(t: Translate): DocFileWords {
       found: t('specs.designDocs.integration.found'),
     },
     page: t('specs.docFiles.file.page', { page: '{{page}}', pages: '{{pages}}' }),
+    comments: t('specs.docFiles.file.comments'),
+    suggestions: t('specs.docFiles.file.suggestions'),
+    suggestionAdded: t('specs.docFiles.file.suggestionAdded'),
+    suggestionGone: t('specs.docFiles.file.suggestionGone'),
   }
 }
 

@@ -612,9 +612,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.document_files
 
-- **When**: Word files (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
+- **When**: Word files and PDFs (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
   hold what they should not, or an uploaded template does.
-- **What people see**: **Download as Word** and the upload of a Word template answer "This feature is turned off for
+- **What people see**: **Download as Word or PDF** and the upload of a Word template answer "This feature is turned off for
   now."; a file that was waiting is shown as failed. **Keeps working**: downloading a file that is made (until its seven
   days are over), taking the Word template away, and the Markdown and repository downloads.
 - **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one

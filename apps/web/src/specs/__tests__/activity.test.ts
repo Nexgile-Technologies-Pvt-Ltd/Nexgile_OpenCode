@@ -79,6 +79,11 @@ describe('activityWords', () => {
     expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')
   })
 
+  test('SGN-3: a file made from documents, by its type (no name in the entry)', () => {
+    expect(say(entry({ verb: 'specs.document_file.made', objectType: 'spec_document', objectId: 'd', data: { format: 'docx', documents: 1 } }))).toBe('Alice made a Word file')
+    expect(say(entry({ verb: 'specs.document_file.made', objectType: 'spec_project', objectId: 'p', data: { format: 'pdf', documents: 7 } }))).toBe('Alice made a PDF')
+  })
+
   test('SSK-2: the writing-rules skills, added by the system', () => {
     expect(say(entry({ verb: 'specs.project.writing_rules_added', source: 'system', actorUserId: null, data: { project_id: 'p', count: 3 } }))).toBe("Nexgile added the project's writing rules")
   })

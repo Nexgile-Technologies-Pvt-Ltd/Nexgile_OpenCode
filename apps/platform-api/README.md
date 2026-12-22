@@ -2677,12 +2677,12 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
-## Word files
+## Word files and PDFs
 
-`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the Word file in a process of its
+`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the file in a process of its
 own (SGN-3, #1072), behind the kill switch `specs.document_files`.
-People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migration
-`0174_sgn3_document_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
+People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migrations
+`0174_sgn3_document_files.sql` and `0180_sgn3_pdf_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
 
 | Route | Id | Right |
 |---|---|---|
@@ -2700,13 +2700,21 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
   place comes back after two seconds). What it writes to stderr may quote a document and is dropped.
 - `content.ts` is what the maker gets, for any format. The text of each document becomes `documentTree` of
   `@nexgile/spec-editor`, and one document is held in memory at a time.
-- `word.ts` makes the file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
+- `word.ts` makes the Word file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
   into the zip as it goes (the library keeps about 75 MB for each megabyte of text). `word-styles.ts` and
   `word-lists.ts` put our styles and lists beside the template's, `diagrams.ts` draws Mermaid with `beautiful-mermaid`
   and `@resvg/resvg-wasm` in a worker that can be stopped, `pictures.ts` turns WebP and GIF into PNG and makes large ones
   smaller.
-- **A new kind of block in the editor** fails the type check in three places until it has its part: `NODE_USE` of
-  `document-tree.ts`, the writer in `word-body.ts`, and the case in `__tests__/word.test.ts`.
+- `pdf.ts` makes the PDF with Typst, a typesetter compiled to WebAssembly (`@myriaddreamin/typst-ts-web-compiler`):
+  `pdf-body.ts` writes the documents as Typst source, `pdf-look.ts` the page and the type, `pdf-template.ts` takes over
+  what it can of the Word template, and `pdf-finish.ts` adds the properties and the mark of PDF/UA. **Text only ever goes
+  into string literals** (`str` in `typst.ts`), so nothing in a document is read as code, and the compiler has no access
+  to files or the network. Letters no font of ours has refuse the file (`no_font`).
+  [Why Typst](../../docs/specs/word-and-pdf.md#how-a-pdf-is-made-and-why).
+- `items.ts` and `page-layout.ts` (headings, anchors, links, how wide a table is) are the same for both.
+- **A new kind of block in the editor** fails the type check in five places until it has its part: `NODE_USE` of
+  `document-tree.ts`, the writers in `word-body.ts` and `pdf-body.ts`, and the cases in `__tests__/word.test.ts` and
+  `__tests__/pdf.test.ts`.
 - **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
   file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
   back find their paragraphs.
@@ -2718,8 +2726,10 @@ Audit and activity: `specs.document_file.made` (the format, what it is of, what 
 `specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
 `.failed`, only for a page's documents.
 
-Tests: `word.test.ts` (a case for every kind of block), `word-template.test.ts`, `maker.test.ts` and
-`files.integration.ts` (PostgreSQL and the memory store: rights, shares, failures, limits, the switch, the log).
+Tests: `word.test.ts` and `pdf.test.ts` (a case for every kind of block; the PDF also on `ten-documents.ts`, read back with
+PDFium), `word-template.test.ts`, `maker.test.ts` and `files.integration.ts` (PostgreSQL and the memory store: rights,
+shares, failures, limits, the switch, the log). Two need a program and run where it is: LibreOffice opens a Word file
+(`OFFICE_TESTS=required` fails without it), and veraPDF checks the PDFs in Docker with `PDF_UA_TESTS=required`.
 
 ## Attachments
 

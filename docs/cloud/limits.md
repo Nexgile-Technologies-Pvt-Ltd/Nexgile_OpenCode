@@ -1193,13 +1193,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
 | One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
-| Word files waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
-| Word files asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
-| Documents in one Word file | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
-| Pictures in one Word file | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
-| Diagrams drawn in one Word file | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
-| Making one Word file | file | 10 min and 1,024 MB of memory, in a process of its own | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
-| A finished Word file | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
+| Word files and PDFs waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
+| Word files and PDFs asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| Documents in one Word file or PDF | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
+| Pictures in one Word file or PDF | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
+| Diagrams drawn in one Word file or PDF | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
+| Making one Word file or PDF | file | 10 min and 1,024 MB of memory, in a process of its own (a PDF of about 500 pages) | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
+| A finished Word file or PDF | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
 | Word template | organisation | 1, 10 MiB; its header and footer hold 5 MiB of pictures | — | 413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`) | SGN-3 |
 | Reading a Word template | upload | 20 s and 512 MB of memory, in a process of its own | — | 422 `word_template_refused` (`details.reason`: `unreadable`) | SGN-3 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
