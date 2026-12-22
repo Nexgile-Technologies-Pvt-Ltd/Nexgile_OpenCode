@@ -1850,11 +1850,11 @@ describe('pagination', () => {
   test('specs, members and projects page with nextCursor and no item twice', async () => {
     const s = await scene()
     for (let i = 0; i < 4; i++) await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: `Paged ${i}`, type: 'feature' })
-    const collect = async (path: string) => {
+    const collect = async (path: string, limit = 2) => {
       const ids: string[] = []
       let cursor: string | null = null
       do {
-        const page: Answer = await api(P.owner, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+        const page: Answer = await api(P.owner, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`)
         expect(page.status).toBe(200)
         ids.push(...page.body.items.map((x: { id?: string; userId?: string }) => x.id ?? x.userId))
         cursor = page.body.nextCursor
@@ -1866,7 +1866,9 @@ describe('pagination', () => {
     expect(new Set(specs).size).toBe(5)
     const members = await collect(`${org()}/spec-projects/${s.projectId}/members`)
     expect(new Set(members)).toEqual(new Set([P.owner.userId, P.admin.userId, P.editor.userId, P.commenter.userId, P.viewer.userId, P.orgViewer.userId]))
-    const projects = await collect(`${org()}/spec-projects`)
+    // the matrix above made hundreds of projects: two a page would be more requests than a person may send in a minute
+    const projects = await collect(`${org()}/spec-projects`, 20)
+    expect(projects.length).toBeGreaterThan(20)
     expect(new Set(projects).size).toBe(projects.length)
     expect(projects).toContain(s.projectId)
   })
