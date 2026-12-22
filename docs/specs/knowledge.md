@@ -204,6 +204,16 @@ the project's `Decision log` note.
   the note `Decision log`, and **Release notes each Friday** the week's done work items at the end of the note
   `Release notes`. Make the note with **New note** first: an automation adds to a note, it cannot propose one.
 
+## How a Word file is read
+
+- **Tables** keep their rows and columns. A merged cell counts for every cell it covers, a table inside a cell follows
+  the outer one ("Table inside row 3"), and a table of a single cell is read as the text in it. In search, each part of
+  a long table begins with its heading row, so a rule found alone still says what its columns are.
+- **Struck-through text** is read as `~~Refunds within 14 days~~ (removed)`, whether the line comes from the text itself
+  or from its style, and the file says how many such passages it has
+  ([below](#what-a-file-says-about-itself)). A coding agent or a draft sees that the rule no longer holds.
+- Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -215,6 +225,7 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

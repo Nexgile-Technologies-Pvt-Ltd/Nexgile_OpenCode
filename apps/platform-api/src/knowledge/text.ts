@@ -7,7 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { CHUNK_OVERLAP_CHARS, tailOf, unbreakTags } from './chunker.ts'
+import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
 import { readingNoteTexts } from './reading-report.ts'
 import { readingReportsOf } from './report-store.ts'
 
@@ -37,25 +37,19 @@ export function underSection(path: readonly string[], section: string): boolean 
   return path.some((h) => norm(h) === want) || norm(path.join(' > ')).startsWith(want)
 }
 
-/** Chunks back to Markdown: headings where the path changes, a piece's repeated start left out. */
+/** Chunks back to Markdown: headings where the path changes, what the pieces of one section repeat left out. */
 export function chunksToMarkdown(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap = CHUNK_OVERLAP_CHARS): string {
   const parts: string[] = []
-  let path: readonly string[] | null = null
-  let previous = ''
-  for (const c of chunks) {
-    const same = path !== null && path.length === c.headingPath.length && path.every((h, i) => h === c.headingPath[i])
-    let text = c.text
-    if (same) {
-      const tail = tailOf(previous, overlap)
-      if (tail && text.startsWith(`${tail}\n\n`)) text = text.slice(tail.length + 2)
-    } else {
-      let common = 0
-      while (path && common < path.length && common < c.headingPath.length && path[common] === c.headingPath[common]) common++
-      for (let i = common; i < c.headingPath.length; i++) parts.push(`${'#'.repeat(Math.min(i + 1, 6))} ${c.headingPath[i]}`)
-    }
-    parts.push(text)
-    path = c.headingPath
-    previous = c.text
+  let path: readonly string[] = []
+  for (let i = 0; i < chunks.length; ) {
+    const here = chunks[i]!.headingPath
+    const pieces: string[] = []
+    for (; i < chunks.length && chunks[i]!.headingPath.length === here.length && here.every((h, k) => h === chunks[i]!.headingPath[k]); i++) pieces.push(chunks[i]!.text)
+    let common = 0
+    while (common < path.length && common < here.length && path[common] === here[common]) common++
+    for (let k = common; k < here.length; k++) parts.push(`${'#'.repeat(Math.min(k + 1, 6))} ${here[k]}`)
+    parts.push(joinPieces(pieces, overlap))
+    path = here
   }
   return parts.join('\n\n')
 }

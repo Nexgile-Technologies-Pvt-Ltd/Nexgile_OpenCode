@@ -43,6 +43,8 @@ import { conversionPlaces, createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestD
 import { ownerRefOf, withKnowledgeLimits } from '../object-class.ts'
 import { INGEST_JOB, RECONVERT_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
+import { knowledgeFileText } from '../text.ts'
+import { heading, table, wordFile } from './word-file.ts'
 import { createReconvertHandler, planReconvert, RECONVERT_TRIES, type ReconvertDeps } from '../reconvert.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
@@ -322,6 +324,18 @@ describe('the kill switch and the extract service', () => {
     }
   }, 60_000)
 })
+
+test('a long table (DRD-2): a row deep in it is found with the heading row, and the text read back has the heading row once', async () => {
+  const rows = Array.from({ length: 300 }, (_, i) => [`CLAUSE-${i}`, i === 211 ? 'the pomegranate exception' : `rule number ${i}`])
+  const u = await upload('long-table.docx', wordFile({ body: heading('Clauses') + table([['Clause', 'Rule'], ...rows]) }), DOCX)
+  expect(await createIngestHandler(deps())({ fileId: u.fileId, version: 1 }, jobCtx())).toBe('ready')
+  const [hit] = await search('pomegranate')
+  expect(hit).toMatchObject({ file_id: u.fileId, heading_path: ['Clauses'] })
+  expect(hit!.text).toStartWith('| Clause | Rule |\n| --- | --- |\n| CLAUSE-')
+  expect((await chunksOf(u.fileId)).length).toBeGreaterThan(5)
+  const read = await t.db.withOrg(A(), (tx) => knowledgeFileText(tx, u.fileId), { userId: editor() })
+  expect(read!.markdown).toBe(['# Clauses', '', '| Clause | Rule |', '| --- | --- |', ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n'))
+}, 30_000)
 
 test('a long line of characters of two code units is indexed whole: no cut parts one', async () => {
   const u = await upload('reactions.md', text(`# Reactions\n\na${'😀'.repeat(3000)}`), 'text/markdown')
@@ -653,15 +667,15 @@ describe('knowledge.reconvert (DRD-1)', () => {
     const { slug } = f.orgA
     // the fixture writes the organisation row alone; sign-up also writes the slug the commands look up
     await t.admin`insert into org_slugs (slug, org_id) values (${slug}, ${A()}) on conflict do nothing`
-    expect(await admin('--all')).toMatchObject({ code: 0, out: ['0 knowledge files in 0 organisations were read by a converter older than version 1'] })
+    expect(await admin('--all')).toMatchObject({ code: 0, out: [`0 knowledge files in 0 organisations were read by a converter older than version ${KNOWLEDGE_CONVERTER_VERSION}`] })
     await old('for-the-command.md', 'The teal one.')
-    expect((await admin('--org', slug)).out).toEqual(['1 knowledge file was read by a converter older than version 1', 'started: the worker reads them again, 50 files a run (knowledge.reconvert); search finds their old text until then'])
+    expect((await admin('--org', slug)).out).toEqual([`1 knowledge file was read by a converter older than version ${KNOWLEDGE_CONVERTER_VERSION}`, 'started: the worker reads them again, 50 files a run (knowledge.reconvert); search finds their old text until then'])
     expect((await runs()).map((r) => [r.status, r.run_at.getTime()])).toEqual([['queued', NOW.getTime()]])
     // a second command while it is queued or running
     expect((await admin('--org', slug)).out[1]).toBe('one organisation has a job for this already; it goes on')
     expect(await runs()).toHaveLength(1)
     await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
-    expect((await admin('--all')).out).toEqual(['1 knowledge file in 1 organisation was read by a converter older than version 1', 'nothing was started; run it again with --yes to read them again'])
+    expect((await admin('--all')).out).toEqual([`1 knowledge file in 1 organisation was read by a converter older than version ${KNOWLEDGE_CONVERTER_VERSION}`, 'nothing was started; run it again with --yes to read them again'])
     expect(await runs()).toEqual([])
     expect((await admin('--all', '--yes')).code).toBe(0)
     expect(await runs()).toHaveLength(1)

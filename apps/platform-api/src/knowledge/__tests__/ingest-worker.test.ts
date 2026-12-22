@@ -8,16 +8,15 @@
  * Fixtures (no customer data) in fixtures/: requirements-3mb.docx (three headed sections and a 3 MB image),
  * rate-limits.pdf, handbook-80-pages.pdf, scan-2-pages.pdf (two pictures of text), one-line-10-pages.pdf (text on the
  * first page only), pricing.xlsx (one sheet holding 4711), roadmap.pptx, regions.csv, glossary.html (with a script,
- * which the conversion drops) and notes.md; made with python-docx, reportlab, Pillow, openpyxl and python-pptx.
+ * which the conversion drops) and notes.md; made with python-docx, reportlab, Pillow, openpyxl and python-pptx; word-*.docx by word-file.ts.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import { ExtractError, processExtractor, residentBytes } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
-import { FIXTURE_TYPES } from './fixture-types.ts'
+import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -48,7 +47,7 @@ describe('each fixture type converts', () => {
       const { markdown, report, converterVersion } = await extractor({ onPeakRss: (b) => (peak = b), rssIntervalMs: 25 }).extract(fixture(f.file), f.type)
       for (const s of f.expect) expect(markdown).toContain(s)
       for (const s of f.not ?? []) expect(markdown).not.toContain(s)
-      expect(report).toEqual((f.notes ?? []).map((code) => ({ code, count: 1, places: [] }) as KnowledgeReadingNote))
+      expect(report as unknown[]).toEqual(notesOf(f))
       expect(converterVersion).toBe(KNOWLEDGE_CONVERTER_VERSION)
       if (f.file === 'requirements-3mb.docx' && LINUX) {
         console.log(`[sag-02] converter peak resident memory on requirements-3mb.docx: ${(peak / 1024 / 1024).toFixed(1)} MB`)
