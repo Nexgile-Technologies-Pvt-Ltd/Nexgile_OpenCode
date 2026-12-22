@@ -1,6 +1,6 @@
 /**
  * Reads a source's MCP-05 settings (`mcpSettings` in `sources/<slug>/config.json`) for the MCP
- * pool: which tools stay out of the prompt and the Network Timeout. Read on every tool listing and
+ * pool: which tools stay out of the prompt, the Network Timeout, and whether its tools are always declared. Read on every tool listing and
  * call, so the file is parsed again only when it changed. No sources imports (the pool uses it).
  */
 
@@ -29,6 +29,7 @@ export function readMcpServerSettings(workspaceRootPath: string, slug: string): 
       settings = {
         ...(Array.isArray(value.disabledTools) ? { disabledTools: value.disabledTools.filter((t): t is string => typeof t === 'string') } : {}),
         ...(typeof value.timeoutSeconds === 'number' && value.timeoutSeconds > 0 ? { timeoutSeconds: value.timeoutSeconds } : {}),
+        ...(value.alwaysLoad === true ? { alwaysLoad: true } : {}),
       }
     }
   } catch {

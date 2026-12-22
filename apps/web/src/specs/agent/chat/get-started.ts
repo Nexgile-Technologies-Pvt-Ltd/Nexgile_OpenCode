@@ -12,7 +12,8 @@
  *   send. A person who closes the drawer while the chat is set up keeps it closed, and nothing is sent.
  * - The progress strip at the top of the drawer while a run is under way (`GetStartedStrip`): "Product overview ›
  *   Features › Requirements › Design › Work items", the step the run is at marked as the current one and those before
- *   it as done. The run's `knowledge` and `product` steps are both **Product overview**.
+ *   it as done. The run's `knowledge` and `product` steps are both **Product overview**. RPL-4: while the agent asks
+ *   about the areas of a product that is partly built, partly new, it reads "Areas of the product › Next steps".
  */
 import type { AgentChatMessageContext, SpecWorkflowView } from '@nexgile/platform-client'
 import type { GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
@@ -29,8 +30,14 @@ export const GET_STARTED_SOURCE = 'builtin/get-started'
 export const GET_STARTED_STAGES = ['overview', 'features', 'requirements', 'design', 'work_items'] as const
 export type GetStartedStage = (typeof GET_STARTED_STAGES)[number]
 
+/** RPL-4: the strip of a product that is partly built, partly new, while the agent asks about its areas: then come the next steps, on the project's home. */
+export const AREA_STAGES = ['areas', 'next_steps'] as const
+export type StripStage = GetStartedStage | (typeof AREA_STAGES)[number]
+
 /** Each step's words (literal, so the coverage lint sees them). */
-export const STAGE_KEYS: Readonly<Record<GetStartedStage, string>> = {
+export const STAGE_KEYS: Readonly<Record<StripStage, string>> = {
+  areas: 'specs.agent.getStarted.stage.areas',
+  next_steps: 'specs.agent.getStarted.stage.nextSteps',
   overview: 'specs.agent.getStarted.stage.overview',
   features: 'specs.agent.getStarted.stage.features',
   requirements: 'specs.agent.getStarted.stage.requirements',
@@ -39,11 +46,12 @@ export const STAGE_KEYS: Readonly<Record<GetStartedStage, string>> = {
 }
 
 /** The strip's step of the run's step (`done`: every step is done). */
-export function stageOf(step: GetStartedStep): GetStartedStage | 'done' {
+export function stageOf(step: GetStartedStep): GetStartedStage | 'areas' | 'done' {
   switch (step) {
     case 'knowledge':
     case 'product':
       return 'overview'
+    case 'areas':
     case 'features':
     case 'requirements':
     case 'design':
@@ -56,10 +64,11 @@ export function stageOf(step: GetStartedStep): GetStartedStage | 'done' {
 export type StageMark = 'done' | 'current' | 'todo'
 
 /** The strip: each step, done (before the run's), current (the run's) or still to do. */
-export function stripOf(step: GetStartedStep): Array<{ stage: GetStartedStage; mark: StageMark }> {
+export function stripOf(step: GetStartedStep): Array<{ stage: StripStage; mark: StageMark }> {
   const at = stageOf(step)
-  const index = at === 'done' ? GET_STARTED_STAGES.length : GET_STARTED_STAGES.indexOf(at)
-  return GET_STARTED_STAGES.map((stage, i) => ({ stage, mark: i < index ? 'done' : i === index ? 'current' : 'todo' }))
+  const stages: readonly StripStage[] = at === 'areas' ? AREA_STAGES : GET_STARTED_STAGES
+  const index = at === 'done' ? stages.length : stages.indexOf(at)
+  return stages.map((stage, i) => ({ stage, mark: i < index ? 'done' : i === index ? 'current' : 'todo' }))
 }
 
 /** The run of Get started under way (started and not done; a step this release does not know is none), or null: the strip shows only then. */

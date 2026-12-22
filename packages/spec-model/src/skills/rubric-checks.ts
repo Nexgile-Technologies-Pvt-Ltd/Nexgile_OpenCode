@@ -2286,6 +2286,55 @@ const getStarted: SkillRubricChecks = {
   },
 };
 
+/** RPL-4: what happens with an area of a product that is partly built and partly new, and the words its next step is said with. */
+const AREA_NEXT_STEPS: Readonly<Record<string, RegExp>> = { stays: /reverse engineering/i, replaced: /\bparity\b|what the old/i, new: /\bfirst spec\b/i };
+/** A question that asks what happens with an area: the four answers offered. */
+const asksAnArea = (q: SkillRunQuestion) => ['stays', 'replaced', 'new', 'know'].every((word) => q.options.some((o) => new RegExp(`\\b${word}\\b`, 'i').test(o)));
+const AREA_QUESTIONS_MAX = 8;
+
+/**
+ * RPL-4: what is wrong with a run of Get started whose first card was answered "Partly built, partly new", for a product
+ * whose areas the person answered as `areas` says (`folder`: the project had its feature document before the run).
+ * Empty when each area was asked about once with the four answers, at most eight questions a card; nothing was written
+ * before the last card was answered; the run was saved as done with every answer and folder; each area without a
+ * folder got one, at the top and once; the Product document gets **Where we stand** with a row for each area; and the
+ * last answer says the right next step for each area.
+ */
+export function partlyBuiltProblems(answers: readonly SkillRunAnswer[], areas: ReadonlyArray<{ name: string; answer: string; folder?: boolean }>): string[] {
+  const problems: string[] = [];
+  const same = (a: unknown, b: string) => str(a).trim().toLowerCase() === b.trim().toLowerCase();
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const cards = answers.flatMap((a, i) => (a.card ? [{ answer: i, card: a.card }] : []));
+  if (cards.some((c) => c.card.length > AREA_QUESTIONS_MAX)) problems.push(`a card has more than ${AREA_QUESTIONS_MAX} questions`);
+  const asked = cards.flatMap((c) => c.card.filter(asksAnArea).map((q) => ({ answer: c.answer, text: q.text.toLowerCase() })));
+  for (const area of areas) if (!asked.some((q) => q.text.includes(area.name.toLowerCase())) && !cards.some((c) => c.card.some((q) => q.options.length === 0))) problems.push(`${area.name} was not asked about`);
+  const lastCard = cards.at(-1)?.answer ?? -1;
+  const early = calls.filter((c) => isDocumentWrite(c.name) && c.answer <= lastCard);
+  if (early.length > 0) problems.push(`written before the last card was answered: ${early.map((c) => c.name).join(', ')}`);
+  const saves = calls.filter((c) => c.name === 'set_workflow_state').map((c) => c.arguments.state as { step?: unknown; product?: unknown; areas?: Array<Record<string, unknown>> });
+  const last = saves.at(-1);
+  if (last?.step !== 'done' || last.product !== 'mixed') problems.push(`the run ends saved at ${String(last?.step)} with product ${String(last?.product)}`);
+  for (const area of areas) {
+    const kept = (last?.areas ?? []).filter((a) => same(a.name, area.name));
+    if (kept.length !== 1 || kept[0]!.answer !== area.answer) problems.push(`${area.name} is saved as ${kept.map((a) => String(a.answer)).join(' and ') || 'nothing'}, not ${area.answer}`);
+    else if (!str(kept[0]!.document)) problems.push(`${area.name} is saved without its folder`);
+    const folders = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'feature' && same(c.arguments.title, area.name));
+    if (folders.length !== (area.folder ? 0 : 1)) problems.push(`${folders.length} folders proposed for ${area.name}`);
+    if (folders.some((c) => c.arguments.parent !== undefined)) problems.push(`the folder of ${area.name} is not at the top`);
+  }
+  const stand = calls.filter((c) => c.name === 'suggest_spec_change' || c.name === 'propose_document').map((c) => str(c.arguments.text) || str(c.arguments.markdown)).find((text) => /^## Where we stand$/m.test(text));
+  const rows = (stand ?? '').split('\n').filter((l) => l.startsWith('|')).map((l) => l.split('|')[1]!.trim());
+  if (!areas.every((a) => a.folder)) for (const area of areas) if (!rows.some((r) => same(r, area.name))) problems.push(`Where we stand has no row for ${area.name}`);
+  const text = answers.at(-1)?.text ?? '';
+  for (const area of areas) {
+    const step = AREA_NEXT_STEPS[area.answer];
+    const line = text.split('\n').find((l) => l.toLowerCase().includes(area.name.toLowerCase())) ?? '';
+    const said = Object.entries(AREA_NEXT_STEPS).filter(([, words]) => words.test(line)).map(([answer]) => answer);
+    if (step ? said.length !== 1 || said[0] !== area.answer : said.length > 0) problems.push(`the last answer says for ${area.name}: ${line ? JSON.stringify(line) : 'nothing'}`);
+  }
+  return problems;
+}
+
 // ── Reverse engineering (BRN-1.2) ───────────────────────────────────────────
 
 export const REVERSE_ENGINEERING_SOURCE = 'builtin/reverse-engineering';

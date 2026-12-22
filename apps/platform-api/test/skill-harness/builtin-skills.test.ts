@@ -21,21 +21,22 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { partlyBuiltProblems, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { AGENT_CHAT_FEEDBACK_TOOL_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, runTestsSkill } from '@nexgile/spec-model/skills/run-tests'
-import { AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, TEST_AGENT_EVIDENCE_NAME_PATTERN, type SpecsRole } from '@nexgile/platform-client'
 import { lintEarsRequirements, parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { CHECK_DESIGN_REFERENCES_ENTRY } from '@nexgile/spec-model/automations/recommended/check-design-references'
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { INTEGRATION_QUESTIONS } from '@nexgile/spec-model/design-blocks'
-import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
@@ -1180,7 +1181,7 @@ describe('Get started on a new project with two notes', () => {
 
   test('version 3 (GRN-1, #670): each card follows the answer\'s text, which names the notes it read; the first real-model run answered with cards alone', () => {
     const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
-    expect(shipped.version).toBe(3)
+    expect(shipped.version).toBeGreaterThanOrEqual(3)
     const md = startSkill.markdown
     // the rule for every card: text first, never a card alone
     expect(md).toContain("**Write the answer's text first, then the card.**")
@@ -1314,6 +1315,180 @@ describe('Get started on a new project with two notes', () => {
     named.create('p1')
     await named.ask('y', scriptedSkillModel([[{ calls: [call('propose_document', { type: 'feature', title: 'Product', summary: 's', markdown: '## Overview\n\nx' })] }, { text: 'ok' }]]))
     expect(refusedCalls(named.turns)).toEqual([expect.stringContaining('the project has a feature named "product"')])
+  })
+})
+
+// ── Get started for a product partly built, partly new (RPL-4) ──────────────
+
+const partly = loadSkillFixture('brownfield-shop')
+const partlyProduct = partly.documents.find((d) => d.kind === 'steering' && d.name === 'product')!
+/** The shop's areas as the person answers: one stays, one is being replaced, one they do not know, and a new one without code. */
+const SHOP_ANSWERS = [
+  { name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], lastChanged: '2026-11-02', document: 'catalogue' },
+  { name: 'Cart and checkout', answer: 'replaced', paths: ['src/checkout'], lastChanged: '2009-04-17', document: 'cart-and-checkout' },
+  { name: 'Accounts', answer: 'unknown', paths: ['src/accounts'], lastChanged: '2009-02-01', document: 'accounts' },
+  { name: 'Loyalty points', answer: 'new', document: 'loyalty-points' },
+] as const
+const LAST_CHANGED = { 'src/catalog': '2026-11-02', 'src/checkout': '2009-04-17', 'src/accounts': '2009-02-01' }
+const AREA_OPTIONS = ['It stays', 'It is being replaced', 'It is new', 'I do not know yet']
+const OPTION_OF = { stays: 0, replaced: 1, new: 2, unknown: 3 } as const
+type AreaAnswer = { name: string; answer: keyof typeof OPTION_OF; paths?: readonly string[]; lastChanged?: string; document?: string }
+
+const shopCall = (tool: string, args: Record<string, unknown>) => call(tool, { project: 'SHP', ...args })
+const saveAreas = (state: Record<string, unknown>) => shopCall('set_workflow_state', { workflow: 'get_started', state: { product: 'mixed', ...state } })
+const FIRST_CARD = call('ask_questions', { questions: [{ question: 'Is this a new product, or an existing product with code?', options: ['A new product', 'An existing product with code', 'Partly built, partly new'], recommended: 1 }] })
+const areaQuestion = (name: string, saved?: AreaAnswer) => ({ question: `What happens with ${name}?`, options: AREA_OPTIONS, ...(saved ? { recommended: OPTION_OF[saved.answer], preselect: true } : {}) })
+const NO_CODE_YET = { question: 'Is there an area that is new and has no code yet? Write one on each line, or leave it empty.' }
+const folderOfArea = (a: AreaAnswer) => call('propose_document', { type: 'feature', title: a.name, summary: `The folder of ${a.name}`, markdown: `## Overview\n\n${a.name} of the shop: ${AREA_OPTIONS[OPTION_OF[a.answer]]!.toLowerCase()}.\n` })
+const NEXT_WORDS = { stays: 'Reverse engineering', replaced: 'A parity list', new: 'Its first spec', unknown: 'Nobody has decided yet' } as const
+const standTable = (areas: readonly AreaAnswer[]) =>
+  ['## Where we stand', '', '| Area | What happens with it | Last changed | Next step |', '| --- | --- | --- | --- |', ...areas.map((a) => `| ${a.name} | ${AREA_OPTIONS[OPTION_OF[a.answer]]} | ${a.lastChanged ?? 'No code yet'} | ${NEXT_WORDS[a.answer]} |`)].join('\n')
+const STEP_LINE = {
+  stays: (n: string) => `- **${n}** stays: Reverse engineering writes its documents from its code.`,
+  replaced: (n: string) => `- **${n}** is being replaced: a parity list says what it does today, to decide what is kept, changed or dropped.`,
+  new: (n: string) => `- **${n}** is new: write its first spec.`,
+  unknown: (n: string) => `- **${n}** is not decided yet: ask who looks after sign-in.`,
+} as const
+const NEXT_TEXT = (areas: readonly AreaAnswer[]) => ['I proposed a folder for each area and the table "Where we stand". Next:', ...areas.map((a) => STEP_LINE[a.answer](a.name)), 'The project\'s home shows each step until it is done or dismissed. Say "change the areas" when an answer changes.'].join('\n')
+
+const openShop: SkillModelStep[] = [
+  { calls: [shopCall('get_workflow_state', { workflow: 'get_started' }), shopCall('list_knowledge_folders', {}), call('read_knowledge_file', { fileId: partly.knowledge[0]!.id })] },
+  { calls: [shopCall('set_workflow_state', { workflow: 'get_started', state: { step: 'knowledge' } })] },
+  { text: 'I read the note Old checkout spec: it describes a checkout for guests. The Product document is still empty.', calls: [FIRST_CARD] },
+]
+const listAreas: SkillModelStep[] = [
+  { calls: [saveAreas({ step: 'areas' }), shopCall('get_code_index_status', {}), shopCall('get_code_coverage', {})] },
+  { calls: [shopCall('get_code_coverage', { lastChanged: ['src/catalog', 'src/checkout', 'src/accounts'] })] },
+  {
+    text: 'The code has three areas:\n- Catalogue (`src/catalog`), last changed on 2026-11-02\n- Cart and checkout (`src/checkout`), last changed on 2009-04-17\n- Accounts (`src/accounts`), last changed on 2009-02-01',
+    calls: [call('ask_questions', { questions: [areaQuestion('Catalogue'), areaQuestion('Cart and checkout'), areaQuestion('Accounts'), NO_CODE_YET] })],
+  },
+]
+const writeAreas = (areas: readonly AreaAnswer[] = SHOP_ANSWERS): SkillModelStep[] => [
+  { calls: [...areas.map(folderOfArea), call('suggest_spec_change', { document: partlyProduct.id, kind: 'insert', at: 'end', text: standTable(areas), note: 'From your answers.' }), saveAreas({ step: 'done', areas })] },
+  { text: NEXT_TEXT(areas) },
+]
+const PARTLY: SkillCardAnswers = { answers: [{ question: 1, option: 'Partly built, partly new' }] }
+const AREAS_ANSWERED: SkillCardAnswers = { answers: [{ question: 1, option: 'It stays' }, { question: 2, option: 'It is being replaced' }, { question: 3, option: 'I do not know yet' }, { question: 4, text: 'Loyalty points' }] }
+
+async function runPartly(script: SkillModelStep[][], cards: readonly SkillCardAnswers[], options: { store?: ReturnType<typeof newSkillProjectStore>; fixture?: typeof partly; question?: string } = {}) {
+  const chat = startSkillChat({ fixture: options.fixture ?? partly, store: options.store ?? newSkillProjectStore(), lastChanged: LAST_CHANGED })
+  const model = scriptedSkillModel(script)
+  await chat.ask(options.question ?? 'Get started', model, { chosen: 'get-started' })
+  for (const answers of cards) await chat.answer(answers, model)
+  return chat
+}
+
+describe('Get started on a product that is partly built, partly new (RPL-4)', () => {
+  test('version 4: the third answer, step 1a with its rules, and every value it saves is one the tool takes', () => {
+    const shipped = BUILTIN_SKILLS.find((k) => k.source === GET_STARTED_SOURCE)!
+    expect(shipped.version).toBe(4)
+    const md = startSkill.markdown
+    expect(md).toContain('"A new product", "An existing product with code" and "Partly built, partly new"')
+    const step = md.slice(md.indexOf('## 1a. Partly built, partly new'), md.indexOf('## 2. Interview'))
+    for (const words of ['at most 15', '`get_code_index_status`', 'No repository is connected', '`lastChanged`', ...AREA_OPTIONS.map((o) => `"${o}"`), 'at most 8 questions', 'an answer one card', 'Never propose a folder twice', '## Where we stand', '**Reverse engineering**', 'a parity list', 'its first spec', 'until it is done or dismissed', '`preselect: true`']) expect(step).toContain(words)
+    // the skill's limits are the tools' limits
+    expect(AGENT_CHAT_LIMITS.questionsPerCard).toBe(8)
+    expect(WORKFLOW_STATE_LIMITS.productAreas).toBe(15)
+    expect(SPECS_MCP_LIMITS.lastChangedPaths).toBe(15)
+    const Set = SPECS_MCP_TOOLS.set_workflow_state.input
+    const saved = (state: Record<string, unknown>) => Set.safeParse({ project: 'SHP', workflow: 'get_started', state }).success
+    expect(saved({ step: 'done', product: 'mixed', areas: SHOP_ANSWERS })).toBe(true)
+    expect(saved({ step: 'areas', product: 'mixed' })).toBe(true)
+    // refused: areas of a new product, one twice, sixteen of them, an answer that is none, a day that is none
+    expect(saved({ step: 'done', product: 'new', areas: SHOP_ANSWERS })).toBe(false)
+    expect(saved({ step: 'areas' })).toBe(false)
+    expect(saved({ step: 'done', product: 'mixed', areas: [SHOP_ANSWERS[0], { ...SHOP_ANSWERS[0], name: 'CATALOGUE' }] })).toBe(false)
+    expect(saved({ step: 'done', product: 'mixed', areas: Array.from({ length: 16 }, (_, i) => ({ name: `Area ${i}`, answer: 'stays' })) })).toBe(false)
+    expect(saved({ step: 'done', product: 'mixed', areas: [{ name: 'Catalogue', answer: 'sold' }] })).toBe(false)
+    for (const lastChanged of ['2009', '2009-02-30', 'April 2009']) expect(saved({ step: 'done', product: 'mixed', areas: [{ name: 'Catalogue', answer: 'stays', lastChanged }] })).toBe(false)
+  })
+
+  test('the shop with one new area: asked about each area, a folder for each, Where we stand, and the right next step of each', async () => {
+    const chat = await runPartly([openShop, listAreas, writeAreas()], [PARTLY, AREAS_ANSWERED])
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns.map((t) => t.endedBy)).toEqual(['questions', 'questions', 'answer'])
+    const [, list, last] = chat.turns
+    expect(list!.calls.filter((c) => c.name === 'get_code_coverage').at(-1)!.result).toMatchObject({
+      lastChanges: [{ path: 'src/catalog', repository: 'acme-dev/shop-demo', changedAt: '2026-11-02T10:00:00.000Z' }, { path: 'src/checkout', changedAt: '2009-04-17T10:00:00.000Z' }, { path: 'src/accounts' }],
+    })
+    // the last question takes words: the new area has no code
+    expect(list!.card!.map((q) => q.kind)).toEqual(['choice', 'choice', 'choice', 'text'])
+    expect(last!.prompt).toContain('Loyalty points')
+    expect(partlyBuiltProblems(skillRunAnswers(chat.turns), SHOP_ANSWERS)).toEqual([])
+    expect(last!.suggestions).toHaveLength(1)
+    expect(chat.store.workflows.get('get_started')!.state).toMatchObject({ step: 'done', product: 'mixed', areas: SHOP_ANSWERS })
+  })
+
+  test('without a connected repository it asks for the areas in words, then what happens with each', async () => {
+    const bare = { ...partly, kind: 'greenfield' as const, repository: null, repositoryFiles: [] }
+    const areas: AreaAnswer[] = [{ name: 'Billing', answer: 'replaced', document: 'billing' }, { name: 'Reports', answer: 'new', document: 'reports' }]
+    const chat = await runPartly(
+      [
+        openShop,
+        [{ calls: [saveAreas({ step: 'areas' }), shopCall('get_code_index_status', {})] }, { text: 'No repository is connected; a project admin can connect one under Settings, Repositories. It goes on without one.', calls: [call('ask_questions', { questions: [{ question: 'Which areas does the product have? Write one on each line.' }] })] }],
+        [{ text: 'Two areas: Billing and Reports.', calls: [call('ask_questions', { questions: areas.map((a) => areaQuestion(a.name)) })] }],
+        writeAreas(areas),
+      ],
+      [PARTLY, { answers: [{ question: 1, text: 'Billing\nReports' }] }, { answers: [{ question: 1, option: 'It is being replaced' }, { question: 2, option: 'It is new' }] }],
+      { fixture: bare },
+    )
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[1]!.calls.find((c) => c.name === 'get_code_index_status')!.result).toMatchObject({ ready: false, repositories: [] })
+    expect(chat.turns[1]!.card).toEqual([expect.objectContaining({ kind: 'text', text: 'Which areas does the product have? Write one on each line.' })])
+    expect(chat.turns[2]!.prompt).toContain('Billing')
+    expect(partlyBuiltProblems(skillRunAnswers(chat.turns), areas)).toEqual([])
+  })
+
+  test('asked again, the saved answers are the defaults, one answer changes and no folder is made twice', async () => {
+    const first = await runPartly([openShop, listAreas, writeAreas()], [PARTLY, AREAS_ANSWERED])
+    const made = first.turns.at(-1)!.proposals.filter((p) => p.tool === 'propose_document').flatMap((p) => first.create(p.id))
+    expect(made.map((d) => d.name).sort()).toEqual(['accounts', 'cart-and-checkout', 'catalogue', 'loyalty-points'])
+    const changed = SHOP_ANSWERS.map((a) => (a.name === 'Accounts' ? { ...a, answer: 'replaced' as const } : a))
+    const again = await runPartly(
+      [
+        [{ calls: [shopCall('get_workflow_state', { workflow: 'get_started' })] }, { text: 'The areas as saved:', calls: [call('ask_questions', { questions: SHOP_ANSWERS.map((a) => areaQuestion(a.name, a)) })] }],
+        [{ calls: [saveAreas({ step: 'done', areas: changed })] }, { text: NEXT_TEXT(changed) }],
+      ],
+      [{ answers: [{ question: 3, option: 'It is being replaced' }], keepDefaults: true }],
+      { store: first.store, question: 'Change the areas' },
+    )
+    expect(refusedCalls(again.turns)).toEqual([])
+    // the tool says each folder is there, so none is proposed
+    expect(again.turns[0]!.calls[0]!.result).toMatchObject({ run: { state: { areas: SHOP_ANSWERS } }, held: { documents: SHOP_ANSWERS.map((a) => ({ name: a.document, status: 'created' })), report: null } })
+    expect(partlyBuiltProblems(skillRunAnswers(again.turns), changed.map((a) => ({ ...a, folder: true })))).toEqual([])
+    // a run that proposes one again is refused by the server, and by the checks
+    const doubling = await runPartly([[{ calls: [folderOfArea(SHOP_ANSWERS[0])] }, { text: NEXT_TEXT(changed) }]], [], { store: first.store, question: 'Change the areas' })
+    expect(refusedCalls(doubling.turns)).toEqual([expect.stringContaining('the project has a feature named "catalogue"')])
+  })
+
+  test('the checks find a wrong run: written before the answers, an area left out, a wrong next step, two folders, a card of nine questions', async () => {
+    const wrong = SHOP_ANSWERS.map((a) => (a.name === 'Catalogue' ? { ...a, answer: 'new' as const } : a)).slice(0, 3)
+    const chat = await runPartly([openShop, [{ calls: [folderOfArea(SHOP_ANSWERS[0])] }, ...listAreas], writeAreas(wrong)], [PARTLY, AREAS_ANSWERED])
+    expect(partlyBuiltProblems(skillRunAnswers(chat.turns), SHOP_ANSWERS)).toEqual([
+      'written before the last card was answered: propose_document',
+      'Catalogue is saved as new, not stays',
+      '2 folders proposed for Catalogue',
+      'Loyalty points is saved as nothing, not new',
+      '0 folders proposed for Loyalty points',
+      'Where we stand has no row for Loyalty points',
+      'the last answer says for Catalogue: "- **Catalogue** is new: write its first spec."',
+      'the last answer says for Loyalty points: nothing',
+    ])
+    const nine = startSkillChat({ fixture: partly, store: newSkillProjectStore() })
+    await nine.ask('Get started', scriptedSkillModel([[{ text: 'Nine areas:', calls: [call('ask_questions', { questions: Array.from({ length: 9 }, (_, i) => areaQuestion(`Area ${i}`)) })] }, { text: 'One card at a time.' }]]), { chosen: 'get-started' })
+    expect(nine.turns[0]!.calls.at(-1)).toMatchObject({ name: 'ask_questions', accepted: false })
+  })
+
+  test('a new and an existing product go on as before', async () => {
+    const existing = await runPartly([openShop, [{ calls: [shopCall('set_workflow_state', { workflow: 'get_started', state: { step: 'knowledge', product: 'existing' } })] }, { text: 'Get started is for a new product: choose Reverse engineering with "/".' }]], [{ answers: [{ question: 1, option: 'An existing product with code' }] }])
+    expect(refusedCalls(existing.turns)).toEqual([])
+    expect(existing.store.workflows.get('get_started')!.state).toEqual({ step: 'knowledge', product: 'existing' })
+    const fresh = await runStart()
+    expect(fresh.store.workflows.get('get_started')!.state).toEqual(AT_DESIGN)
+    // what the skill says of them has not changed
+    expect(startSkill.markdown).toContain('- **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.')
+    expect(startSkill.markdown).toContain('- **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.')
   })
 })
 

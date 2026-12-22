@@ -58,6 +58,7 @@ import {
   WORK_ITEM_EXPORT_LIMITS,
   WORK_ITEM_QUERY_LIMITS,
   REHEARSAL_LIMITS,
+  PROJECT_HOME_LIMITS,
   RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
   DOCUMENT_FILE_LIMITS,
@@ -80,6 +81,7 @@ import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/k
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -269,6 +271,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
   ['specs.projects.home', 'ACC-3'],
+  ['specs.projects.areaStep', 'RPL-4'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
@@ -1399,6 +1402,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Guesses of one Draft or Refine that become comments', key: 'job', limit: num(AGENT_JOB_LIMITS.guessesMax), window: '—', over: 'the rest are left out; one that quotes no passage of the document, or holds a secret, is left out', owner: 'GRN-6' },
     // TRC-1: what each requirement the agent wrote rests on
     { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
+    { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
+    { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },

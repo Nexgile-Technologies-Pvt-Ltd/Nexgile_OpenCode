@@ -559,6 +559,17 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.prompts).not.toContain('first_spec')
     return out
   },
+  // RPL-4: a run the agent's chat saved, one of its areas dismissed
+  'specs.projects.areaStep': async () => {
+    const s = await specsScene()
+    await t.admin`
+      insert into spec_workflow_runs (org_id, project_id, workflow, state)
+      values (${s.orgId}, ${s.projectId}, 'get_started', ${{ step: 'done', product: 'mixed', areas: [{ name: 'Billing', answer: 'stays', paths: ['src/billing'] }, { name: 'Loyalty', answer: 'unknown' }] }}::jsonb)
+      on conflict (org_id, project_id, workflow) do nothing`
+    const out = await s.c.call('specs.projects.areaStep', { params: { orgId: s.orgId, projectId: s.projectId }, body: { area: 'Billing', answer: 'stays', dismissed: true } })
+    expect(out).toEqual({ steps: [], undecided: ['Loyalty'] })
+    return out
+  },
   // PLT-17. The process's store is its own memory and no consumer route creates an upload yet, so the objects are rows:
   // a pending upload of the owner to complete, a ready one to describe and sign, and the owner's personal export.
   'objects.complete': async () => {

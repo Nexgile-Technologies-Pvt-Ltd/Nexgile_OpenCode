@@ -2316,6 +2316,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
   // ACC-3: the project home
   'specs.projects.home': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // RPL-4: no areas saved in the fixture's project, so its owner gets 404 too: the body is a valid one
+  'specs.projects.areaStep': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { area: 'Billing', answer: 'stays', dismissed: true } })),
   // GRN-1.3: a project's Get started run and whether its button shows
   'specs.workflows.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, workflow: 'get_started' } })),
   // EDT-7: a document shared with one member of A

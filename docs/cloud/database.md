@@ -768,6 +768,10 @@ The base tables:
   (a Word file someone asked for: what it is made from, how far it is, and the object with the file; deleted after seven
   days and with its document, spec, project or person) and `org_word_templates` (at most one per organisation: the cleaned
   file's object and what was found in it), on the tenant convention. Expand only.
+- `0177_area_steps.sql` (RPL-4, [../specs/getting-started.md](../specs/getting-started.md#partly-built-partly-new)) adds
+  `spec_workflow_runs.dismissed`: the next steps of a product's areas that a person dismissed on the project's home, each
+  with the area's name, the answer it had and when (at most 16 KB). It is beside `state` because the agent's chat replaces
+  the state whole. Expand only: a column with a constant default.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

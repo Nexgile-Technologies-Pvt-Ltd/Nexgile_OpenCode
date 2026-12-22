@@ -416,6 +416,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.update` (PATCH /api/v1/orgs/:orgId/documents/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.projects.areaStep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-4 |
 | `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -976,6 +977,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Text of a job's sources in the agent's prompt, in all | job | 100,000 characters | — | the longest are cut; with the Specs tools the agent reads the rest | GRN-6 |
 | Guesses of one Draft or Refine that become comments | job | 10 | — | the rest are left out; one that quotes no passage of the document, or holds a secret, is left out | GRN-6 |
 | Sources one Draft or Refine names for its requirements | job | 300 | — | the rest are left out | TRC-1 |
+| Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names | project; area | 15; 5 | — | the save answers `invalid_input` and nothing is stored; the other folders are in the saved run | RPL-4 |
+| Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
 | Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |

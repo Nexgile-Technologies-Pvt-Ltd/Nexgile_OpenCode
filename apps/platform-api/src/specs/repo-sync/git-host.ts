@@ -73,6 +73,8 @@ export interface GitHostClient {
    * also reads the commits counted and each file's line counts and diff. GitHub only so far.
    */
   compareCommits?(repo: RepoRef, base: string, head: string): Promise<CommitChanges | null>
+  /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. GitHub only so far. */
+  lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
 }
 
 /** Someone pushed to the branch an export commits onto (GitLab's commit goes on the branch itself). */
@@ -137,6 +139,18 @@ export class GitHubHostClient implements GitHostClient {
       // the files are on the first page; one commit a page keeps the answer small (total_commits still counts them all)
       const body = await this.call<unknown>(repo, { endpoint: 'repos.compare', path: `/compare/${base}...${head}`, query: { per_page: 1 } })
       return parseComparison('repos.compare', body, { details: true })
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<Date | null> {
+    try {
+      const list = await this.call<Array<{ commit?: { committer?: { date?: unknown } | null } }>>(repo, { endpoint: 'repos.commits', path: '/commits', query: { sha: ref, path, per_page: 1 } })
+      const date = Array.isArray(list) ? list[0]?.commit?.committer?.date : undefined
+      const at = typeof date === 'string' ? new Date(date) : null
+      return at && !Number.isNaN(at.getTime()) ? at : null
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

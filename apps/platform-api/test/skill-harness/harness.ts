@@ -266,6 +266,8 @@ export interface SkillChatOptions {
   workItems?: readonly ExtractedWorkItem[]
   /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
   codeIndex?: 'ready' | 'indexing'
+  /** RPL-4: the day each folder of the fixture's repository was last changed (`get_code_coverage` with `lastChanged`). */
+  lastChanged?: Readonly<Record<string, string>>
   /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
   now?: string
   /**
@@ -1025,6 +1027,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           workflow,
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
           ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
+          // RPL-4: where the folder of each area of Get started's run is
+          ...(name === 'get_workflow_state' && run && workflow === 'get_started' && Array.isArray(run.state.areas)
+            ? { held: heldOf({ features: (run.state.areas as Array<{ name: string; document?: string }>).map((a) => ({ name: a.name, featureDocument: a.document ?? docNameOf(a.name) ?? a.name })) }) }
+            : {}),
         }
       }
       case 'ask_questions': {
@@ -1577,7 +1583,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // BRN-2.1's tool: the fixture's repository at FIXTURE_COMMIT, counted as coverage.ts counts it (`coverageOf`)
         // over its files, covered by the code links of the project's documents (those made from proposals too)
         project(str('project'))
-        return { project: projectOut(), ...coverage(), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design` }
+        const paths = input.lastChanged as string[] | undefined
+        return {
+          project: projectOut(),
+          ...coverage(),
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design`,
+          // RPL-4: the day each folder was last changed (every file of a fixture has the same day, but those of `options.lastChanged`)
+          ...(paths
+            ? {
+                lastChanges: paths.map((path) => {
+                  const there = fixture.repositoryFiles.some((f) => f === path || f.startsWith(`${path}/`))
+                  return { path, repository: there ? fixture.repository : null, changedAt: there ? `${options.lastChanged?.[path] ?? STAMP.slice(0, 10)}T10:00:00.000Z` : null }
+                }),
+              }
+            : {}),
+        }
       }
       case 'get_code_index_status': {
         // BRN-1.1's tool: the fixture's repositories (ready, or still indexing), or none connected

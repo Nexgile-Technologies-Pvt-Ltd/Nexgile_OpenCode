@@ -304,8 +304,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   progress over and over, or reads a saved note as instructions.
 - **What people see**: the Ask the agent chat is not offered the Specs tools `get_workflow_state` and
   `set_workflow_state` (not listed; a call answers `feature_disabled`), so a chat neither reads nor saves a workflow's
-  progress and starts it afresh. **Keeps working**: the chat itself, and the progress already saved (kept in
-  `spec_workflow_runs` for when the switch is on again).
+  progress and starts it afresh. The project's home shows neither **Start with the agent** nor **Next steps for each
+  area** (RPL-4). **Keeps working**: the chat itself, and the progress already saved (kept in `spec_workflow_runs`, with
+  the steps people dismissed, for when the switch is on again).
 - **Command and back on**: `kill specs.agent_workflows` (or `set specs.agent_workflows --deny-org <slug>` for one
   organisation), then `set specs.agent_workflows --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 

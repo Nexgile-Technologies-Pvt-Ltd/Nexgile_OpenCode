@@ -787,6 +787,11 @@ export class McpClientPool {
     return disabled?.length ? tools.filter(t => !disabled.includes(t.name)) : tools;
   }
 
+  /** Whether a source's tools stay declared while Load tools when needed is on Auto (`McpServerSettings.alwaysLoad`). */
+  isAlwaysLoaded(slug: string): boolean {
+    return this.serverSettings(slug)?.alwaysLoad === true;
+  }
+
   /** Whether a connected source is an MCP server (not an API source served through the pool). */
   isMcpSource(slug: string): boolean {
     const client = this.clients.get(slug);

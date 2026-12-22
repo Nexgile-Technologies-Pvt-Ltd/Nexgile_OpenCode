@@ -102,8 +102,11 @@ export interface DraftInput {
   projectId: string
   /** The request, filled in (`specs.tests.draft.request`). */
   request: string
-  /** The built-in skill whose project copy is chosen (its catalogue source): Draft test cases when absent; GRN-3.2's Ask me questions names a Q&A skill. */
-  source?: string
+  /**
+   * The built-in skill whose project copy is chosen (its catalogue source): Draft test cases when absent; GRN-3.2's Ask
+   * me questions names a Q&A skill; null: a request without a skill (RPL-4).
+   */
+  source?: string | null
   /** The requirements document as a chip (the Test cases list); none on the document itself. */
   reference?: DraftReference | null
   from?: Element | null
@@ -177,9 +180,9 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   // closed while the chats were read: the request waits in the box, and the drawer stays closed
   if (!watch.closed()) openAgentDrawer(input.from !== undefined ? { from: input.from } : {})
   await loaded
-  const skill = draftSkillOf(skills.snapshot().skills, input.source)
+  const skill = input.source === null ? null : draftSkillOf(skills.snapshot().skills, input.source)
   if (skill) store.chooseSkill(skill)
-  // no copy: a skill another button chose must not run this request (one the person chose stays)
+  // no copy, or none asked for: a skill another button chose must not run this request (one the person chose stays)
   else if (before?.skillId && store.snapshot().skill?.id === before.skillId) store.chooseSkill(null)
   lastFilled.set(key, { request: input.request, skillId: skill?.id ?? null })
   return skill ? 'skill' : 'noSkill'

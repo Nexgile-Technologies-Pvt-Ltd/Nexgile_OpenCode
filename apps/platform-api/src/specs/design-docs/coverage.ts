@@ -28,7 +28,9 @@
  *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
  * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
- * Logs: `specs.coverage.repository_failed` (the connection, the error and GitHub's status); never paths.
+ * RPL-4: `projectLastChanges` says when folders were last changed (`get_code_coverage` with `lastChanged`: one read of
+ * GitHub's commits for each, never a commit's message or author).
+ * Logs: `specs.coverage.repository_failed` and `specs.coverage.last_changes_failed` (the connection, the error and GitHub's status); never paths.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
@@ -417,4 +419,58 @@ export async function projectLeftOut(
   if (!repo || repo.removed || repo.provider !== 'github') return null
   const { tree, code } = await headCode(env, orgId, repo)
   return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), code: code.of }), commitSha: tree.commitSha }
+}
+
+/** RPL-4: a folder or file with the repository that has it and its last change (null: not found, or not known). */
+export interface LastChange {
+  path: string
+  repository: string | null
+  changedAt: string | null
+}
+
+/** Reads of GitHub at once for the last changes. */
+const LAST_CHANGES_AT_ONCE = 5
+
+/**
+ * RPL-4: when each of `paths` was last changed at its repository's default branch head. A path is from a repository's
+ * root (the first connected repository that has it), or `owner/name//path`. One that no repository has, one of a
+ * repository that is not read (see `projectCoverage`) and one GitHub does not answer for say null: the date is a help
+ * for a person who decides, and its absence stops nothing.
+ */
+export async function projectLastChanges(env: CoverageEnv, orgId: string, projectId: string, paths: readonly string[], opts: { skip?: ReadonlySet<string> } = {}): Promise<LastChange[]> {
+  if (!env.enabled(orgId) || !env.githubConfigured) return paths.map((path) => ({ path, repository: null, changedAt: null }))
+  const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.last_changes' })
+  const readable = project.repositories.filter((r) => r.provider === 'github' && !r.removed && !opts.skip?.has(r.gitRepositoryId.toLowerCase()))
+  const failed = (repo: ConnectedRepository, err: unknown) => {
+    const f = failureOf(err, env.now())
+    env.logger.warn('The last changes of a repository could not be read', { event: 'specs.coverage.last_changes_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
+  }
+  const refOf = (repo: ConnectedRepository): RepoRef => ({ orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name })
+  const trees = new Map<string, RepositoryTree | null>()
+  await Promise.all(
+    readable.map(async (repo) => {
+      trees.set(repo.id, await defaultBranchTree(env, env.host(orgId, repo), refOf(repo), repo, { cachedHead: true }).catch((err: unknown) => (failed(repo, err), null)))
+    }),
+  )
+  const changeOf = async (given: string): Promise<LastChange> => {
+    const named = readable.find((r) => given.toLowerCase().startsWith(`${r.fullName.toLowerCase()}//`))
+    const path = (named ? given.slice(named.fullName.length + 2) : given).replace(/^(?:\.?\/)+/, '').replace(/\/+$/, '')
+    const has = (r: ConnectedRepository) => {
+      const tree = trees.get(r.id)
+      return !!tree && (tree.files.has(path) || tree.folders.has(path))
+    }
+    const repo = (named ? [named] : readable).find(has)
+    if (!repo) return { path: given, repository: null, changedAt: null }
+    const host = env.host(orgId, repo)
+    try {
+      const at = (await host.lastChangeOf?.(refOf(repo), trees.get(repo.id)!.commitSha, path)) ?? null
+      return { path: given, repository: repo.fullName, changedAt: at ? at.toISOString() : null }
+    } catch (err) {
+      failed(repo, err)
+      return { path: given, repository: repo.fullName, changedAt: null }
+    }
+  }
+  const out: LastChange[] = []
+  for (let i = 0; i < paths.length; i += LAST_CHANGES_AT_ONCE) out.push(...(await Promise.all(paths.slice(i, i + LAST_CHANGES_AT_ONCE).map(changeOf))))
+  return out
 }

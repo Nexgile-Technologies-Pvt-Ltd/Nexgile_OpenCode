@@ -167,6 +167,23 @@ describe('Pi tool set after the MCP tool settings', () => {
     expect(piMcpToolDefs(pool, settings({}), scriptTools, 100).filter(def => def.deferred)).toHaveLength(2)
   })
 
+  it('a server the session is for stays declared up to a quarter of the context, measured on its own', () => {
+    const kept = { ...pool, isAlwaysLoaded: (slug: string) => slug === 'issues' }
+    const tokens = estimateToolDefinitionTokens(defs.slice(0, 2))
+    const deferredIn = (context: number, patch: Parameters<typeof settings>[0] = {}) => piMcpToolDefs(kept, settings(patch), scriptTools, context).filter(def => def.deferred).map(def => def.name)
+    // over a tenth, under a quarter: declared; over a quarter: deferred
+    expect(deferredIn(tokens * 5)).toEqual([])
+    expect(piMcpToolDefs(pool, settings({}), scriptTools, tokens * 5).filter(def => def.deferred)).toHaveLength(2)
+    expect(deferredIn(tokens * 3)).toEqual(['mcp__issues__list_issues', 'mcp__issues__get_issue'])
+    // Always and Never are the person's choice, for this server too
+    expect(deferredIn(200_000, { toolSearch: 'on' })).toHaveLength(2)
+    expect(deferredIn(100, { toolSearch: 'off' })).toEqual([])
+    // the other MCP servers' tools are deferred by their own size, not by this one's
+    const two = { ...kept, getConnectedSlugs: () => ['issues', 'crm'], isMcpSource: () => true }
+    const big: ProxyToolDef = { name: 'mcp__crm__import', description: 'x'.repeat(tokens * 4), inputSchema: {} }
+    expect(piMcpToolDefs({ ...two, getProxyToolDefs: () => [...defs, big] }, settings({}), scriptTools, tokens * 6).filter(def => def.deferred).map(def => def.name)).toEqual(['mcp__crm__api_crm', 'mcp__crm__import'])
+  })
+
   const browser: ProxyToolDef = { name: 'mcp__session__browser_tool', description: 'Browser', inputSchema: { type: 'object', properties: { command: { type: 'string' } } } }
   const callLlm: ProxyToolDef = { name: 'mcp__session__call_llm', description: 'LLM', inputSchema: { type: 'object', properties: {} } }
 

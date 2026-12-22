@@ -22,6 +22,19 @@ export function isProjectDocName(value: string): boolean {
   return PROJECT_DOC_NAME_PATTERN.test(value);
 }
 
+/** A project document's name made from its title: lower-case letters, digits and dashes (null when nothing is left, as for a title in another script). */
+export function projectDocNameOf(title: string): string | null {
+  const name = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '');
+  return isProjectDocName(name) ? name : null;
+}
+
 /** Product and steering documents hold at most this many UTF-8 bytes of Markdown, so the desktop never cuts an exported file. */
 export const MAX_PROJECT_DOC_BYTES = MAX_STEERING_FILE_BYTES;
 

@@ -104,6 +104,28 @@ describe('GET /repos/:owner/:repo/compare/:base...:head', () => {
   })
 })
 
+describe('GET /repos/:owner/:repo/commits', () => {
+  it('lists the commits that changed a path, newest first; none for a path nothing changed; 404 for an unknown ref', async () => {
+    const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Commits', head: 'commits-1' })
+    await post(`/_dev/pulls/${REPO}/${number}/push`, { files: { 'src/billing/[v2].ts': 'export const a = 1\n' } })
+    const first = sha('commits-1')
+    await post(`/_dev/pulls/${REPO}/${number}/push`, { files: { 'README.md': '# Changed\n' } })
+    const second = sha('commits-1')
+    const list = async (query: string) => {
+      const res = await fetch(`${gh.apiUrl}/repos/${REPO}/commits?${query}`, { headers: { authorization: `token ${await token()}`, accept: 'application/vnd.github+json' } })
+      return { status: res.status, body: (await res.json()) as any }
+    }
+    const folder = await list('sha=commits-1&path=src/billing&per_page=1')
+    expect(folder.status).toBe(200)
+    expect(folder.body).toMatchObject([{ sha: first, commit: { committer: { date: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) } } }])
+    // a path is itself, never a pattern
+    expect((await list(`sha=commits-1&path=${encodeURIComponent('src/billing/[v2].ts')}`)).body.map((c: { sha: string }) => c.sha)).toEqual([first])
+    expect((await list('sha=commits-1&path=src/nothing')).body).toEqual([])
+    expect((await list('sha=commits-1&per_page=2')).body.map((c: { sha: string }) => c.sha)).toEqual([second, expect.any(String)])
+    expect((await list('sha=no-such-branch')).status).toBe(404)
+  })
+})
+
 describe('a push webhook', () => {
   it("lists each commit's added, removed and modified files (no rename detection, as GitHub)", async () => {
     const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Push files', head: 'push-files-1' })
