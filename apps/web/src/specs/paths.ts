@@ -51,6 +51,7 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
+ *   '<KEY>/files/<id>'                   a Word file the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *
@@ -134,6 +135,8 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
+  /** SGN-3: a Word file the person asked for. */
+  | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
   | { page: 'notFound' }
@@ -268,6 +271,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
+  if (second === 'files') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'documentFile', key, fileId: third.toLowerCase() } : NOT_FOUND
   if (second === 'security') {
     if (third === undefined) return { page: 'securityFindings', key }
     return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
@@ -368,6 +372,16 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
 /** The project's product and steering documents (SPC-08). */
 export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
+}
+
+/** SGN-3: a Word file the person asked for, by its id. */
+export function documentFilePath(orgSlug: string, key: string, fileId: string): string {
+  return `${projectPath(orgSlug, key)}/files/${enc(fileId)}`
+}
+
+/** A made file's id (a UUID, SGN-3). */
+export function isDocumentFileId(value: string): boolean {
+  return UUID.test(value)
 }
 
 /** The project's system design documents (SPC-09). */

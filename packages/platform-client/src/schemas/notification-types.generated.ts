@@ -59,6 +59,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.standards.exception_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_requested.title' },
   { type: 'specs.standards.exception_decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_decided.title' },
   { type: 'specs.standards.exception_ending', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_ending.title' },
+  { type: 'specs.document_file.ready', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.document_file.ready.title' },
+  { type: 'specs.document_file.failed', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.document_file.failed.title' },
   { type: 'automations.run_as_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.run_as_requested.title' },
   { type: 'automations.paused', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.paused.title' },
 ]

@@ -296,6 +296,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.download` (GET /api/v1/orgs/:orgId/document-files/:fileId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentFiles.get` (GET /api/v1/orgs/:orgId/document-files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.drift.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
@@ -594,6 +600,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.wordTemplate.delete` (DELETE /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.get` (GET /api/v1/orgs/:orgId/word-template) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.workItemStatuses.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.workItemStatuses.replace` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.workItemStatuses.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/work-item-statuses) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -796,6 +806,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.terms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -890,6 +901,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
+| One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
+| One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
 
 ## Notifications and email
 
@@ -1145,6 +1158,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
 | One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
+| Word files waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
+| Word files asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| Documents in one Word file | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
+| Pictures in one Word file | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
+| Diagrams drawn in one Word file | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
+| Making one Word file | file | 10 min and 1,024 MB of memory, in a process of its own | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
+| A finished Word file | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
+| Word template | organisation | 1, 10 MiB; its header and footer hold 5 MiB of pictures | — | 413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`) | SGN-3 |
+| Reading a Word template | upload | 20 s and 512 MB of memory, in a process of its own | — | 422 `word_template_refused` (`details.reason`: `unreadable`) | SGN-3 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | One prototype or video of a document (an embed) | attachment | an HTML prototype 5 MiB, an MP4 or WebM video 100 MiB (another file 10 MiB); 200 images, prototypes and videos a document | — | 413 `payload_too_large` (`details.maxBytes`); 422 `limit_reached` (`details.limit`: `images_per_document`) | EDT-3 |
 | A wireframe the chat agent proposes (propose_wireframe) | wireframe | 1 MiB of HTML a version, 20 versions (each counted in the document's 200 files) | — | the tool error `too_large` (HTML) or `limit_reached` (versions, files) | UX-1 |

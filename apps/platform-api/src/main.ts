@@ -85,6 +85,7 @@ import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sy
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
+import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -591,6 +592,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
+    // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
+    registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily

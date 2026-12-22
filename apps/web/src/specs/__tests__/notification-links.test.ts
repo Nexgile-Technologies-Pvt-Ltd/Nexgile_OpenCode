@@ -94,6 +94,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.test_run.assigned', { ...run, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test("SGN-3: a Word file's notice opens the file's page, or the project without a usable id", () => {
+    const file = { projectId: 'p', projectKey: 'NEX', fileId: '01A2273D-97a2-7000-9e62-918f72541cb0' }
+    for (const type of ['specs.document_file.ready', 'specs.document_file.failed']) {
+      expect(link(type, file)).toBe('/o/acme-dev/specs/NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0')
+      for (const fileId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...file, fileId })).toBe('/o/acme-dev/specs/NEX')
+      expect(link(type, { ...file, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("IMP-10: a security finding's notice opens the finding by its id, or the project's findings without a usable one; never a URL of the payload", () => {
     const finding = { projectId: 'p', projectKey: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }
     for (const type of ['specs.security_finding.reported', 'specs.security_finding.shared']) {

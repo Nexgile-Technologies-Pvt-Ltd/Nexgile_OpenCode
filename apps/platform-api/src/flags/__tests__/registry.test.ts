@@ -188,6 +188,10 @@ describe('the registry', () => {
       'specs.themeCases.result': 'specs.theme_cases',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
+      // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
+      'specs.documentFiles.createForDocument': 'specs.document_files',
+      'specs.documentFiles.create': 'specs.document_files',
+      'specs.wordTemplate.put': 'specs.document_files',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

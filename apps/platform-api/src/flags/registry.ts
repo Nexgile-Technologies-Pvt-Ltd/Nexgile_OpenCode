@@ -678,6 +678,17 @@ export const FLAGS = [
     enforcedIn: 'specs/approvals.ts (updatePolicyOf: a change that sets steps or phases; remindOpenSteps: the reminders of an organisation)',
   },
   {
+    key: 'specs.document_files',
+    description:
+      "Word files made from documents (SGN-3): while off, nobody asks for one (403 feature_disabled), one that waits fails, and nobody uploads a Word template. A file that is made can still be downloaded until its seven days are over, and an owner or admin can still take the template away.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.documentFiles.createForDocument', 'specs.documentFiles.create', 'specs.wordTemplate.put'] },
+    enforcedIn: 'specs/doc-files/files.ts (makeFile: the job)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

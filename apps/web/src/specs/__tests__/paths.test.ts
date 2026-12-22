@@ -72,6 +72,8 @@ describe('matchSpecsRoute', () => {
     // TST-5.2: the bugs (the filters are the query string) and one bug by its number
     ['NEX/tests/bugs', { page: 'testBugs', key: 'NEX' }],
     ['NEX/tests/bugs/7', { page: 'testBug', key: 'NEX', number: 7 }],
+    // SGN-3: a Word file the person asked for
+    ['NEX/files/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'documentFile', key: 'NEX', fileId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     // IMP-10: the findings the person may see, and one by its id
     ['NEX/security', { page: 'securityFindings', key: 'NEX' }],
     ['NEX/security/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'securityFinding', key: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
@@ -87,6 +89,7 @@ describe('matchSpecsRoute', () => {
     'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+      'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
     'standards/x', 'standards/', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',

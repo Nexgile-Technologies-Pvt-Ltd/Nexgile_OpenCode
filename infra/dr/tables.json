@@ -262,6 +262,9 @@
   "org_slugs": {
     "optional": true
   },
+  "org_word_templates": {
+    "optional": true
+  },
   "organizations": {
     "optional": false
   },
@@ -362,6 +365,9 @@
     "optional": true
   },
   "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_files": {
     "optional": true
   },
   "spec_document_link_checks": {

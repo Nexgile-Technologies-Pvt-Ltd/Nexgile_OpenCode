@@ -125,6 +125,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   case_reason_same: 'A decision that changes an earlier one needs a reason of its own.',
   case_not_shipped: 'Whether the value came true is said for a case with a yes, once its theme is marked shipped.',
   not_enough_approvers: 'Fewer people may approve than the approvals required.',
+  word_template_refused: 'This file cannot be used as a Word template.',
   step_not_open: "It is not the turn of this person's approval step: see details.waitingFor.",
   version_conflict: 'This item changed since you opened it: reload it and apply your change again.',
   dependency_cycle: 'This dependency would make items wait for each other in a loop.',

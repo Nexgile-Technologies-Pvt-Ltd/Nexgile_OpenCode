@@ -55,6 +55,7 @@ import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
+import { SPECS_DOCUMENT_FILE_ROUTES } from './schemas/specs-document-files.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
@@ -131,6 +132,7 @@ export const ROUTES = {
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,
+  ...SPECS_DOCUMENT_FILE_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,
   ...HANDOFF_ROUTES,
   ...SPECS_VERSIONS_ROUTES,

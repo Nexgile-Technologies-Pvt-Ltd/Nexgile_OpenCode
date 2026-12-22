@@ -113,6 +113,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { exceptionId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' }
     case 'specs.standards.exception_decided':
       return { exceptionId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31', decision: 'approved' }
+    // a spec project the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'
+    case 'specs.document_file.ready':
+    case 'specs.document_file.failed':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID() }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

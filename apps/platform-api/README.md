@@ -2619,6 +2619,50 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+## Word files
+
+`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the Word file in a process of its
+own (SGN-3, #1072), behind the kill switch `specs.document_files`.
+People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migration
+`0174_sgn3_document_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
+
+| Route | Id | Right |
+|---|---|---|
+| `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
+| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
+| `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
+| `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
+| `GET /word-template` | `specs.wordTemplate.get` | `org.read` |
+| `PUT /word-template?name=` (the file's bytes), `DELETE /word-template` | `specs.wordTemplate.put`, `.delete` | `org.update` |
+
+- `files.ts` has the rows and the job `specs.document_files.make`. The job reads **as the person who asked**
+  (`collect.ts`: their rights, their pictures, their documents behind links) and writes `job.json`, one JSON file per
+  document and the pictures into a new folder. Then `run-maker.ts` starts `maker.ts` on the folder: a child process with
+  PATH and TMPDIR as its whole environment, killed above its time or memory, one at a time per process (a job without a
+  place comes back after two seconds). What it writes to stderr may quote a document and is dropped.
+- `content.ts` is what the maker gets, for any format. The text of each document becomes `documentTree` of
+  `@nexgile/spec-editor`, and one document is held in memory at a time.
+- `word.ts` makes the file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
+  into the zip as it goes (the library keeps about 75 MB for each megabyte of text). `word-styles.ts` and
+  `word-lists.ts` put our styles and lists beside the template's, `diagrams.ts` draws Mermaid with `beautiful-mermaid`
+  and `@resvg/resvg-wasm` in a worker that can be stopped, `pictures.ts` turns WebP and GIF into PNG and makes large ones
+  smaller.
+- **A new kind of block in the editor** fails the type check in three places until it has its part: `NODE_USE` of
+  `document-tree.ts`, the writer in `word-body.ts`, and the case in `__tests__/word.test.ts`.
+- **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
+  file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
+  back find their paragraphs.
+- `word-template.ts` reads an uploaded template in the same child process and keeps a cleaned copy: styles, lists, the
+  last section's page, the header and footer. `template.ts` stores it (object class `word_template`).
+- `specs.document_files.sweep` deletes rows after seven days; `storage.sweep` deletes the files.
+
+Audit and activity: `specs.document_file.made` (the format, what it is of, what was included and how many documents) and
+`specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
+`.failed`, only for a page's documents.
+
+Tests: `word.test.ts` (a case for every kind of block), `word-template.test.ts`, `maker.test.ts` and
+`files.integration.ts` (PostgreSQL and the memory store: rights, shares, failures, limits, the switch, the log).
+
 ## Attachments
 
 `src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17), on test

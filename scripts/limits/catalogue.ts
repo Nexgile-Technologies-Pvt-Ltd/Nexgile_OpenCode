@@ -59,6 +59,8 @@ import {
   REHEARSAL_LIMITS,
   RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
+  DOCUMENT_FILE_LIMITS,
+  WORD_TEMPLATE_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
@@ -108,6 +110,10 @@ import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/module
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { DIAGRAM_LIMITS } from '../../apps/platform-api/src/doc-files/diagrams.ts'
+import { PICTURE_LIMITS } from '../../apps/platform-api/src/doc-files/pictures.ts'
+import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts'
+import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
@@ -211,6 +217,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.exports.*', 'SPC-13'],
   ['specs.archives.*', 'SPC-13'],
   ['specs.imports.*', 'SPC-13'],
+  ['specs.documentFiles.*', 'SGN-3'],
+  ['specs.wordTemplate.*', 'SGN-3'],
   ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
@@ -915,6 +923,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      ...documentFileRows(),
       { what: 'The images, prototypes and videos of one export or archive', key: 'export', limit: `${bytes(ASSET_LIMITS.exportBytes)} in all (each image at most ${bytes(ATTACHMENT_LIMITS.maxBytes)})`, window: '—', over: reached('export_asset_bytes'), owner: 'SPC-17' },
       {
         what: 'One prototype or video of a document (an embed)',
@@ -1012,6 +1021,25 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
       '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)',
     ),
     { what: 'Cloud runs not final', key: 'work item', limit: '1', window: 'at once', over: '409 `run_active`, naming who started it', owner: 'HND-02' },
+  ]
+}
+
+/** SGN-3's Word files: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
+function documentFileRows(): Limit[] {
+  const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
+  const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
+  return [
+    row('Word files waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
+    row('Word files asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
+    row('Documents in one Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
+    row('Pictures in one Word file', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
+    row('Diagrams drawn in one Word file', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
+    row('Making one Word file', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own`, '—', `${failed('timeout')} or \`too_large\``),
+    row('A finished Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
+    row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
+    row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
   ]
 }
 

@@ -30,6 +30,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { WordFileButton } from '../doc-files'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { NewProjectDocDialog } from './NewProjectDocDialog'
@@ -225,7 +226,12 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
         onSetUp={() => void setUp()}
         onNew={() => setCreating(true)}
         onRetry={() => void load(false)}
-        download={<CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" />}
+        download={(
+          <div className="flex flex-wrap items-start gap-2">
+            <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" />
+            <WordFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['product'] }} />
+          </div>
+        )}
       />
       {creating && (
         <NewProjectDocDialog

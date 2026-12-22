@@ -1339,6 +1339,35 @@ function attachmentFixture(): IsolationFixture {
   }
 }
 
+/** SGN-3: a Word file A's owner asked for, with its name (the title of A's document). */
+function documentFileFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const name = `a-secret-file-${++n}.docx`
+      await ctx.world.t.admin`
+        insert into spec_document_files (id, org_id, project_id, document_id, request, status, object_id, file_name, size_bytes, documents, requested_by, expires_at)
+        values (${id}, ${ctx.orgA.id}, ${p.projectId}, ${p.documentIds[0] as string}, ${{ format: 'docx', include: [], timeZone: 'UTC', of: { documentId: p.documentIds[0] } }}::jsonb, 'ready', ${Bun.randomUUIDv7()}, ${name}, 10, 1,
+                ${ctx.members.A.owner.userId}, now() + interval '7 days')`
+      return { input: { params: { orgId: A(ctx), fileId: id } }, ids: [...p.ids, id, name], mixed: { params: { orgId: B(ctx), fileId: id } } }
+    },
+  }
+}
+
+/** SGN-3: A's Word template, by its name. */
+function wordTemplateFixture(input: { query?: Record<string, string> } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const name = `a-secret-template-${++n}.dotx`
+      await ctx.world.t.admin`
+        insert into org_word_templates (org_id, object_id, name, found, updated_by) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${name}, ${{ styles: 1, missingStyles: [], header: false, footer: false, pictures: 0 }}::jsonb, ${ctx.members.A.owner.userId})
+        on conflict (org_id) do update set name = excluded.name`
+      return { input: { params: { orgId: A(ctx) }, ...input }, ids: [name] }
+    },
+  }
+}
+
 /** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
 function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -2746,6 +2775,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.attachments.info': attachmentFixture(),
   'specs.attachments.html': attachmentFixture(),
   'specs.attachments.delete': attachmentFixture(),
+  // SGN-3: Word files of A's documents and A's template for them; B's members get 404 and no file is asked for
+  'specs.documentFiles.createForDocument': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { format: 'docx' } })),
+  'specs.documentFiles.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { format: 'docx', of: { specId: p.specId } } })),
+  'specs.documentFiles.get': documentFileFixture(),
+  'specs.documentFiles.download': documentFileFixture(),
+  'specs.wordTemplate.get': wordTemplateFixture(),
+  'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
+  'specs.wordTemplate.delete': wordTemplateFixture(),
   'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),

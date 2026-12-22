@@ -308,6 +308,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
   'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
   'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
+  'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
+  'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -421,6 +423,19 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
     heading: subject,
     paragraphs: [{ key: `${P}.specs.test_run.assigned.body`, params }],
     action: { label: { key: `${P}.specs.test_run.action` }, href: testRunPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-3: the page of a file made from a page's documents (never their titles). */
+function documentFileEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.document_file.ready'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.document_file.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.document_file.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.document_file.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/files/${enc(data.fileId)}` },
     reason: reason(ctx),
   }
 }

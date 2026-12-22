@@ -23,6 +23,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CombinedDownloadModule } from '@nexgile/platform-client'
 import { combineDocuments, type CombinedDocument, type CombinedGroup, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
@@ -46,14 +47,20 @@ export interface CombinedDownload {
   documents: number
 }
 
-interface DocRow {
+/** A document of the file, without its text. */
+export interface CombinedEntry {
   id: string
   specId: string | null
   kind: SpecDocumentKind
   title: string
   name: string | null
-  markdown: string
+  revision: number
+  /** Its text is approved (SPC-07). */
+  approved: boolean
 }
+
+/** A spec with its documents, or one document of the project itself. */
+export type CombinedPart = { spec: { id: string; title: string; gated: boolean }; documents: CombinedEntry[] } | { spec: null; documents: [CombinedEntry] }
 
 /** A Postgres array literal (Bun binds a JS array as comma text); the ids are checked by the route's query schema. */
 const arrayLiteral = (values: readonly string[]) => `{${values.join(',')}}`
@@ -62,10 +69,15 @@ function tooMany(limit: 'specs_per_download' | 'documents_per_download' | 'downl
   return new ApiError('limit_reached', message, { details: { limit, max } })
 }
 
-async function specItems(tx: OrgTx, projectId: string, module: 'requirements' | 'specs', specIds: readonly string[] | undefined): Promise<CombinedGroup[]> {
+const ENTRY = (tx: OrgTx) => tx.fragment`id, spec_id as "specId", kind, title, name, revision::float8 as revision, lock = 'approved' as approved`
+
+/** How a document is called in a file: a spec's by its kind, a project's by its title. */
+export const combinedTitle = (d: CombinedEntry): string => (d.specId === null ? d.title || d.name || d.kind : (KIND_TITLES[d.kind] ?? d.kind))
+
+async function specParts(tx: OrgTx, projectId: string, module: 'requirements' | 'specs', specIds: readonly string[] | undefined): Promise<CombinedPart[]> {
   const ids = specIds ? [...new Set(specIds)] : null
-  const specs = await tx.named('specs.downloads.combined.specs')<{ id: string; title: string }>`
-    select id, title from specs
+  const specs = await tx.named('specs.downloads.combined.specs')<{ id: string; title: string; flow: SpecFlow }>`
+    select id, title, workflow ->> 'flow' as flow from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (${ids === null} or id = any(${arrayLiteral(ids ?? [])}::uuid[]))
     order by updated_at desc, id desc
@@ -75,8 +87,8 @@ async function specItems(tx: OrgTx, projectId: string, module: 'requirements' | 
   }
   if (specs.length === 0) return []
   const kinds = module === 'requirements' ? ['requirements', 'bugfix'] : ['requirements', 'bugfix', 'design', 'tasks']
-  const docs = await tx.named('specs.downloads.combined.spec_documents')<DocRow>`
-    select id, spec_id as "specId", kind, title, name, markdown from spec_documents
+  const docs = await tx.named('specs.downloads.combined.spec_documents')<CombinedEntry>`
+    select ${ENTRY(tx)} from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and spec_id = any(${arrayLiteral(specs.map((s) => s.id))}::uuid[]) and kind = any(${arrayLiteral(kinds)}::text[])
     order by spec_id, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], kind), id
@@ -84,30 +96,32 @@ async function specItems(tx: OrgTx, projectId: string, module: 'requirements' | 
   if (docs.length > REPO_SYNC_LIMITS.filesPerTransfer) {
     throw tooMany('documents_per_download', REPO_SYNC_LIMITS.filesPerTransfer, `One file holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} documents: filter the list first.`)
   }
-  return specs.map((spec) => ({
-    title: spec.title,
-    documents: docs.filter((d) => d.specId === spec.id).map((d): CombinedDocument => ({ title: KIND_TITLES[d.kind] ?? d.kind, kind: d.kind, markdown: d.markdown })),
-  }))
+  return specs.map((spec) => ({ spec: { id: spec.id, title: spec.title, gated: isGatedFlow(spec.flow) }, documents: docs.filter((d) => d.specId === spec.id) }))
 }
 
-async function projectDocItems(tx: OrgTx, projectId: string, module: 'product' | 'design'): Promise<CombinedDocument[]> {
+async function projectParts(tx: OrgTx, projectId: string, module: 'product' | 'design'): Promise<CombinedPart[]> {
   const docs =
     module === 'design'
-      ? await tx.named('specs.downloads.combined.design_documents')<DocRow>`
-          select id, spec_id as "specId", kind, title, name, markdown from spec_documents
+      ? await tx.named('specs.downloads.combined.design_documents')<CombinedEntry>`
+          select ${ENTRY(tx)} from spec_documents
           where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'system_design' and deleted_at is null
           -- the Design page's order: overview, service, module, then DOC-3's category documents and decisions last
           order by case coalesce(design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end, name, id
           limit ${REPO_SYNC_LIMITS.filesPerTransfer + 1}`
-      : await tx.named('specs.downloads.combined.product_documents')<DocRow>`
-          select id, spec_id as "specId", kind, title, name, markdown from spec_documents
+      : await tx.named('specs.downloads.combined.product_documents')<CombinedEntry>`
+          select ${ENTRY(tx)} from spec_documents
           where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null
           order by case kind when 'product' then 0 else 1 end, name, id
           limit ${REPO_SYNC_LIMITS.filesPerTransfer + 1}`
   if (docs.length > REPO_SYNC_LIMITS.filesPerTransfer) {
     throw tooMany('documents_per_download', REPO_SYNC_LIMITS.filesPerTransfer, `One file holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} documents.`)
   }
-  return docs.map((d) => ({ title: d.title || d.name || d.kind, kind: d.kind, markdown: d.markdown }))
+  return docs.map((d) => ({ spec: null, documents: [d] }))
+}
+
+/** What the file of `module` holds, in its order, without the texts (SGN-3 makes Word files of the same list). */
+export function combinedParts(tx: OrgTx, projectId: string, module: CombinedDownloadModule, specIds?: readonly string[] | undefined): Promise<CombinedPart[]> {
+  return module === 'requirements' || module === 'specs' ? specParts(tx, projectId, module, specIds) : projectParts(tx, projectId, module)
 }
 
 /** The file of `module`'s documents; 404 for an archived project or one this organisation does not have. */
@@ -126,8 +140,17 @@ export async function buildCombinedDownload(
         select key, name from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null`
       if (!project) throw new ApiError('not_found')
       const module = query.module
-      const items = module === 'requirements' || module === 'specs' ? await specItems(tx, projectId, module, query.specIds) : await projectDocItems(tx, projectId, module)
-      const count = items.reduce((n, item) => n + ('documents' in item ? item.documents.length : 1), 0)
+      const parts = await combinedParts(tx, projectId, module, query.specIds)
+      const listed = parts.flatMap((part) => part.documents)
+      const count = listed.length
+      const texts = new Map(
+        (
+          await tx.named('specs.downloads.combined.texts')<{ id: string; markdown: string }>`
+            select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(${arrayLiteral(listed.map((d) => d.id))}::uuid[])`
+        ).map((d) => [d.id, d.markdown]),
+      )
+      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: texts.get(d.id) ?? '' })
+      const items = parts.map((part): CombinedDocument | CombinedGroup => (part.spec ? { title: part.spec.title, documents: part.documents.map(document) } : document(part.documents[0])))
       const date = now.toISOString().slice(0, 10)
       const file = combineDocuments({
         title: `${project.name}: ${MODULE_WORDS[module].title}`,

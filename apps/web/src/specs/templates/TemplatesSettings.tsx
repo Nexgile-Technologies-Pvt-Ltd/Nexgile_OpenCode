@@ -9,7 +9,8 @@
  * box with Save, Discard changes and Reset to built-in (which asks again first). Unsaved text is kept per type while
  * the tab is open, so moving between types loses nothing.
  *
- * GRN-9: the project's writing standard for requirements (`WritingStandardSettings`) sits above the list.
+ * GRN-9: the project's writing standard for requirements (`WritingStandardSettings`) sits above the list. SGN-3: the
+ * organisation's Word template (`WordTemplateSettings`) sits under it.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +25,7 @@ import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { WordTemplateSettings } from './WordTemplateSettings'
 import { WritingStandardSettings } from './WritingStandardSettings'
 
 /** Whose templates the tab shows: this project's, or the organisation's (owners and admins only). */
@@ -389,6 +391,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
           )}
         </div>
       </div>
+
+      <WordTemplateSettings org={org} client={client} />
     </div>
   )
 }

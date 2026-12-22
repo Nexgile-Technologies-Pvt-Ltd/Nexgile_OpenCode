@@ -332,6 +332,17 @@ async function visibleAttachment(tx: OrgTx, userId: string, id: string, check: S
   return a
 }
 
+/** SGN-3: a file of a document as `userId` may see it now, for a file made from the document; null when it is not ready or not theirs to see. */
+export async function readableAttachment(tx: OrgTx, userId: string, id: string, check: SpecsCheck): Promise<AttachmentRow | null> {
+  try {
+    const a = await visibleAttachment(tx, userId, id, check, { readDeletedImage: true })
+    return a.status === 'ready' ? a : null
+  } catch (err) {
+    if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'forbidden')) return null
+    throw err
+  }
+}
+
 /** PLT-17's `canRead` for a `spec_attachment` object (`objects.get`, `objects.downloadUrl`): the read rule of its attachment. */
 async function canReadObject(ctx: RequestContext, object: ObjectRow, check: SpecsCheck): Promise<boolean> {
   const userId = callerUserId(ctx)
@@ -950,7 +961,7 @@ const refusalError = (a: AttachmentRow): ApiError => {
 }
 
 /** The storage service's public origin, where the read route sends browsers. */
-function storageOrigins(config: AppDeps['config']): string[] {
+export function storageOrigins(config: AppDeps['config']): string[] {
   const out: string[] = []
   for (const value of [config.storage.publicEndpoint, config.storage.endpoint]) {
     if (!value) continue

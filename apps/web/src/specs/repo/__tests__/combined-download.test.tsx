@@ -97,8 +97,9 @@ describe('the pages', () => {
   })
 
   test('off while the filter shows no spec, or while the list is still loading', () => {
-    expect(pair([]).match(/disabled=""/g)?.length).toBe(2)
-    expect(pair([A], false).match(/disabled=""/g)?.length).toBe(2)
+    // the two of Markdown, and Download as Word (SGN-3)
+    expect(pair([]).match(/disabled=""/g)?.length).toBe(3)
+    expect(pair([A], false).match(/disabled=""/g)?.length).toBe(3)
   })
 
   test('the spec list renders the pair under its filters, for every role (reading is enough)', () => {

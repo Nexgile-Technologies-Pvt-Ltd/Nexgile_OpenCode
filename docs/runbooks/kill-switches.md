@@ -609,6 +609,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
   organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
+### specs.document_files
+
+- **When**: Word files (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
+  hold what they should not, or an uploaded template does.
+- **What people see**: **Download as Word** and the upload of a Word template answer "This feature is turned off for
+  now."; a file that was waiting is shown as failed. **Keeps working**: downloading a file that is made (until its seven
+  days are over), taking the Word template away, and the Markdown and repository downloads.
+- **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
+  organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
