@@ -2924,6 +2924,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.documentFiles.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { format: 'docx', of: { specId: p.specId } } })),
   'specs.documentFiles.get': documentFileFixture(),
   'specs.documentFiles.download': documentFileFixture(),
+  // SGN-3.3: a Word file brought back to A's document, and what is in it; the 404 comes before the file is read
+  'specs.returnedFiles.read': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.returnedFiles.add': specFixture((p, ctx) => ({
+    params: { orgId: A(ctx), documentId: p.documentIds[0] as string },
+    body: { items: [{ key: '0'.repeat(32), kind: 'comment', author: 'B', at: null, text: 'B was here', words: '', answers: [], paragraph: null, anchor: null, threadId: null, as: 'comment' }] },
+  })),
   'specs.wordTemplate.get': wordTemplateFixture(),
   'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
   'specs.wordTemplate.delete': wordTemplateFixture(),

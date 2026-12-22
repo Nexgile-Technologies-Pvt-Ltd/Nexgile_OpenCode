@@ -15,6 +15,7 @@ import type {
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
+  SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
@@ -56,6 +57,7 @@ import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
+import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
@@ -114,6 +116,7 @@ export function specsHandlers(
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
+    typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
@@ -156,6 +159,7 @@ export function specsHandlers(
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...documentFileHandlers(deps),
+    ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),

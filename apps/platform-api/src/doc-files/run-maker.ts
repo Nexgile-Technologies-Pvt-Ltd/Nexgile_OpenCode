@@ -18,6 +18,7 @@ export const MAKER_PATH = fileURLToPath(new URL('./maker.ts', import.meta.url))
 export const MAKER_LIMITS: Record<MakerOperation, { timeoutMs: number; maxRssMb: number }> = {
   make: { timeoutMs: 10 * 60_000, maxRssMb: 1024 },
   template: { timeoutMs: 20_000, maxRssMb: 512 },
+  returned: { timeoutMs: 60_000, maxRssMb: 768 },
 }
 
 export type MakerFailure = 'timeout' | 'too_large' | 'no_font' | 'failed'

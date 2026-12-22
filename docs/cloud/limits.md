@@ -479,6 +479,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.rescan` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.returnedFiles.add` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.ruleChanges.create` (POST /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.list` (GET /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
@@ -849,6 +852,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.quality.put` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
+| A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -1246,6 +1251,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A finished Word file or PDF | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
 | Word template | organisation | 1, 10 MiB; its header and footer hold 5 MiB of pictures | — | 413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`) | SGN-3 |
 | Reading a Word template | upload | 20 s and 512 MB of memory, in a process of its own | — | 422 `word_template_refused` (`details.reason`: `unreadable`) | SGN-3 |
+| A Word file that comes back with comments | file | 50 MiB, 1,000 comments and tracked changes | — | 413 `payload_too_large` or 422 `word_file_refused` (`details.reason`: `too_many`) | SGN-3 |
+| Reading a Word file that comes back | file | 1 min and 768 MB of memory (about 20 MB of the file's text and markup), in a process of its own, one at a time; waits at most 30 s | — | 422 `word_file_refused` (`details.reason`: `too_large`), or 503 `unavailable` after the wait | SGN-3 |
+| A comment or tracked change of a Word file | item | 20,000 characters, and 4,000 of the words it is on | — | the rest is left out, with … | SGN-3 |
+| Comments and tracked changes added from a Word file | request | 50 | — | 400 `validation_failed` (the web app sends several requests) | SGN-3 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | One prototype or video of a document (an embed) | attachment | an HTML prototype 5 MiB, an MP4 or WebM video 100 MiB (another file 10 MiB); 200 images, prototypes and videos a document | — | 413 `payload_too_large` (`details.maxBytes`); 422 `limit_reached` (`details.limit`: `images_per_document`) | EDT-3 |
 | A wireframe the chat agent proposes (propose_wireframe) | wireframe | 1 MiB of HTML a version, 20 versions (each counted in the document's 200 files) | — | the tool error `too_large` (HTML) or `limit_reached` (versions, files) | UX-1 |

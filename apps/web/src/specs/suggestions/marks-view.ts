@@ -15,6 +15,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Suggestion } from '@nexgile/platform-client'
 import { blockSuggestionOf, mayAddSuggestions, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { authorOf } from './panel-model'
 import type { SuggestionRecords } from './records'
 
 /** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). */
@@ -44,7 +45,7 @@ export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourc
     case 'api':
       return record.sourceRef.tokenName ? t('specs.suggestions.source.apiNamed', { name: record.sourceRef.tokenName }) : t('specs.suggestions.source.api')
     default:
-      return record.authorName ?? t('specs.suggestions.source.someone')
+      return authorOf(record, t)
   }
 }
 

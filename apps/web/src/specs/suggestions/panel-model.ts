@@ -4,6 +4,7 @@
  * filter from the address, and the bodies and labels of "Accept all from…" and "Reject all from…".
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
+import { fromWord } from '@nexgile/shared/specs/comment-author'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
@@ -44,9 +45,12 @@ export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t:
   return { source: record.source, label: t(SOURCE_BADGE_KEYS[record.source]), name }
 }
 
-/** The person a suggestion is from (or the person its program acts for); null once that account is gone. */
-export function authorOf(record: Pick<Suggestion, 'authorName'>, t: Translate): string {
-  return record.authorName ?? t('specs.suggestions.source.someone')
+/** The person a suggestion is from, or the person its program acts for ("someone" once that account is gone). */
+const personOf = (record: Pick<Suggestion, 'authorName'>, t: Translate): string => record.authorName ?? t('specs.suggestions.source.someone')
+
+/** That person, with the author the file names for a tracked change brought back from Word (SGN-3.3). */
+export function authorOf(record: Pick<Suggestion, 'authorName' | 'sourceRef'>, t: Translate): string {
+  return fromWord(personOf(record, t), record.sourceRef, t)
 }
 
 /**
@@ -82,7 +86,7 @@ export function filterOptions(records: readonly Suggestion[], t: Translate): Fil
   const authors = new Map<string, string>()
   const sources = new Set<SuggestionSource>()
   for (const r of records) {
-    if (r.authorUserId && !authors.has(r.authorUserId)) authors.set(r.authorUserId, authorOf(r, t))
+    if (r.authorUserId && !authors.has(r.authorUserId)) authors.set(r.authorUserId, personOf(r, t))
     sources.add(r.source)
   }
   return {

@@ -177,7 +177,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
     <li className="flex flex-col gap-1.5 px-2 py-2" data-suggestion-id={record.id} data-suggestion-source={record.source} data-suggestion-kind={record.kind}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
-        <span className="min-w-0 truncate font-medium" data-suggestion-author="">{author}</span>
+        <span className="min-w-0 break-words font-medium" data-suggestion-author="">{author}</span>
         <Badge record={record} chatHref={props.chatHref?.(record) ?? null} />
         <When at={record.createdAt} now={props.now} />
       </div>
@@ -238,7 +238,7 @@ function DecidedItem({ record, now, chatHref }: { record: Suggestion; now: numbe
   return (
     <li className="flex flex-col gap-1 px-2 py-2" data-suggestion-id={record.id} data-suggestion-status={record.status}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
-        <span className="min-w-0 truncate font-medium">{authorOf(record, t)}</span>
+        <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
         <Badge record={record} chatHref={chatHref ?? null} />
       </div>
       <Texts record={record} />

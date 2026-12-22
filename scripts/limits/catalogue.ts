@@ -70,6 +70,7 @@ import {
   REPO_SYNC_LIMITS,
   DOCUMENT_FILE_LIMITS,
   WORD_TEMPLATE_LIMITS,
+  RETURNED_FILE_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_QUALITY_LIMITS,
   SPEC_TERM_LIMITS,
@@ -240,6 +241,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.imports.*', 'SPC-13'],
   ['specs.documentFiles.*', 'SGN-3'],
   ['specs.wordTemplate.*', 'SGN-3'],
+  ['specs.returnedFiles.*', 'SGN-3'],
   ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
@@ -1062,7 +1064,7 @@ function documentFileRows(): Limit[] {
   const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
-  const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
+  const minutes = (operation: 'make' | 'template' | 'returned') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
   return [
     row('Word files and PDFs waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
     row('Word files and PDFs asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
@@ -1073,6 +1075,10 @@ function documentFileRows(): Limit[] {
     row('A finished Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
     row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
     row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
+    row('A Word file that comes back with comments', 'file', `${bytes(RETURNED_FILE_LIMITS.bytes)}, ${num(RETURNED_FILE_LIMITS.items)} comments and tracked changes`, '—', '413 `payload_too_large` or 422 `word_file_refused` (`details.reason`: `too_many`)'),
+    row('Reading a Word file that comes back', 'file', `${minutes('returned')} and ${num(MAKER_LIMITS.returned.maxRssMb)} MB of memory (about 20 MB of the file's text and markup), in a process of its own, one at a time; waits at most 30 s`, '—', '422 `word_file_refused` (`details.reason`: `too_large`), or 503 `unavailable` after the wait'),
+    row('A comment or tracked change of a Word file', 'item', `${num(RETURNED_FILE_LIMITS.textChars)} characters, and ${num(RETURNED_FILE_LIMITS.wordsChars)} of the words it is on`, '—', 'the rest is left out, with …'),
+    row('Comments and tracked changes added from a Word file', 'request', num(RETURNED_FILE_LIMITS.addedAtOnce), '—', '400 `validation_failed` (the web app sends several requests)'),
   ]
 }
 

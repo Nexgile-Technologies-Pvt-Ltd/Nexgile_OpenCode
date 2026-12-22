@@ -99,11 +99,14 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDoc
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
+import { sourceRefOf, type WordWritten } from './source-ref.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
 export interface SuggestionActor extends SpecsChangeActor {
   /** The agent run, automation, MCP client or API token behind a non-person source (shown on the badge). */
   sourceDetails?: SuggestionSourceRef
+  /** SGN-3.3: who made the change in the Word file the caller brings it back from. */
+  word?: WordWritten
 }
 
 /** A writer's record that never showed its marks is outdated after this long (its marks may arrive after it). */
@@ -263,18 +266,6 @@ export function sourceKeyOf(actor: SuggestionActor): string {
     }
   })()
   return key.slice(0, 300)
-}
-
-/** The badge details of a source, as stored (empty for a person). */
-function sourceRefOf(actor: SuggestionActor): SuggestionSourceRef | null {
-  if (actor.source === 'person') return null
-  const d = actor.sourceDetails ?? {}
-  const out: Record<string, string | true> = {}
-  for (const [k, v] of Object.entries(d)) {
-    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
-    else if (v === true) out[k] = true // AUTO-3's `testRun`
-  }
-  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 
 /** The server change's source of a suggestion change. */
@@ -676,14 +667,18 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
 }
 
-/** `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked. */
-export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources): Promise<MadeSuggestion> {
+/**
+ * `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked.
+ * With `ownId`, the suggestion gets this id: 409 `conflict` when the document has marks of it already.
+ */
+export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources, ownId?: string): Promise<MadeSuggestion> {
   checkCreateInput(input)
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
-  const id = Bun.randomUUIDv7()
+  const id = ownId ?? Bun.randomUUIDv7()
   let made: WrittenMarks | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+      if (ownId && suggestionsIn(adapter.read(live, kind), id).has(id)) throw new ApiError('conflict')
       const range = resolveInputAnchor(adapter, live, kind, input.anchor)
       const anchor = adapter.anchorAt(live, kind, range.from, range.to)
       let s: SuggestionInDoc | undefined

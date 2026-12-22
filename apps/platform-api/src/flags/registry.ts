@@ -765,6 +765,16 @@ export const FLAGS = [
     enforcedIn: 'specs/contracts/routes.ts (the list says that nothing can be changed), specs/agent-jobs and mcp/tools (propose_contract)',
   },
   {
+    key: 'specs.returned_files',
+    description:
+      "Comments and tracked changes of a Word file that came back (SGN-3.3): while off, nobody uploads such a file or adds what is in it (403 feature_disabled). The comments and suggestions that were added stay and work like any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.returnedFiles.read', 'specs.returnedFiles.add'] },
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

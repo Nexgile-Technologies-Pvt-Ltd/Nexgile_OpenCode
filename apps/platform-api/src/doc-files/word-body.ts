@@ -68,8 +68,15 @@ const TOP: Frame = { indent: 0, quote: false, level: -1, change: undefined }
 const EAST_ASIAN_FONTS = { ja: 'Yu Gothic', ko: 'Malgun Gothic', zh: 'Microsoft YaHei' } as const
 const EAST_ASIAN_TAGS = { ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN' } as const
 
-export function bookmarkOfPlace(document: number, place: number, text: string): string {
-  return `_nx${document}_${place}_${placeFingerprint(text)}`
+/** `shown`: whether the paragraph holds the block's own text, and not a picture of it or other words for it. */
+export function bookmarkOfPlace(document: number, place: number, text: string, shown = true): string {
+  return `_nx${document}_${place}_${placeFingerprint(text)}${shown ? '' : '_x'}`
+}
+
+/** What `bookmarkOfPlace` wrote; null for any other name. */
+export function placeOfBookmark(name: string): { document: number; place: number; fingerprint: string; shown: boolean } | null {
+  const m = /^_nx(\d{1,6})_(\d{1,7})_([0-9a-z]+_[0-9a-z]+?)(_x)?$/.exec(name)
+  return m ? { document: Number(m[1]), place: Number(m[2]), fingerprint: m[3]!, shown: m[4] === undefined } : null
 }
 
 /** The bookmark of a document's first text, which links between the documents of a file lead to. */
@@ -212,18 +219,18 @@ export class WordBody {
   }
 
   /** The hidden bookmark of a text block, and the document's own one on its first. */
-  private marksOf(place: number, text: string): string[] {
-    const names = [bookmarkOfPlace(this.document.index, place, text)]
+  private marksOf(place: number, text: string, shown = true): string[] {
+    const names = [bookmarkOfPlace(this.document.index, place, text, shown)]
     if (this.firstMark) names.unshift(this.firstMark)
     this.firstMark = null
     return names
   }
 
-  /** The content of a text block at `place`: its runs with the comments on them, inside its bookmarks. */
+  /** The content of a text block at `place`: its runs with the comments on them, inside its bookmarks; `before` (a tick box, a number) stands outside. */
   private placed(place: number, inline: readonly TreeInline[], opts: { change?: TreeChange | undefined; before?: string; marks?: string[]; bold?: boolean } = {}): string {
     const opening = this.opening.get(place) ?? []
     const closing = this.closing.get(place) ?? []
-    let content = opts.before ?? ''
+    let content = ''
     // where something begins or ends inside the text, as the editor counts: a character is 1, and so is a picture
     const starts = opening.map((c) => ({ at: c.from ?? 0, xml: this.commentStart(c) }))
     const ends = closing.map((c) => ({ at: c.to ?? Number.POSITIVE_INFINITY, xml: this.commentEnd(c) }))
@@ -242,7 +249,9 @@ export class WordBody {
     }
     take(starts, Number.POSITIVE_INFINITY)
     take(ends, Number.POSITIVE_INFINITY)
-    return this.bookmarked([...(opts.marks ?? []), ...this.marksOf(place, inlineText(inline.filter((i) => i.change?.kind !== 'insert')))], content)
+    const own = inline.filter((i) => i.change?.kind !== 'insert')
+    const shown = own.every((i) => i.type !== 'picture' || this.document.pictures.has(i.src))
+    return (opts.before ?? '') + this.bookmarked([...(opts.marks ?? []), ...this.marksOf(place, inlineText(own), shown)], content)
   }
 
   // ── Runs ───────────────────────────────────────────────────────────────────
@@ -441,7 +450,7 @@ export class WordBody {
     const p = this.properties({ style: 'normal', indent: frame.indent > 0 ? { left: frame.indent } : null, change: frame.change, ...this.pageBreak() })
     const comments = { start: (this.opening.get(place) ?? []).map(this.commentStart).join(''), end: (this.closing.get(place) ?? []).map(this.commentEnd).join('') }
     const run = this.changed(frame.change, `<w:r>${this.drawing({ ...drawn, extension: 'png' }, alt, null, frame.indent)}</w:r>`)
-    return this.paragraph(p, this.bookmarked(this.marksOf(place, text), comments.start + run + comments.end))
+    return this.paragraph(p, this.bookmarked(this.marksOf(place, text, false), comments.start + run + comments.end))
   }
 
   /** A component, a model or an integration as a table; one that cannot be read is shown as it is written. */
@@ -526,7 +535,7 @@ export class WordBody {
   private cellContent(place: number, inline: readonly TreeInline[], bold: boolean, change: TreeChange | undefined, about: string | undefined): string {
     if (about === undefined) return this.placed(place, inline, { change, bold })
     const comments = { start: (this.opening.get(place) ?? []).map(this.commentStart).join(''), end: (this.closing.get(place) ?? []).map(this.commentEnd).join('') }
-    return this.bookmarked(this.marksOf(place, about), comments.start + inline.map((i) => this.inline(i, change)).join('') + comments.end)
+    return this.bookmarked(this.marksOf(place, about, false), comments.start + inline.map((i) => this.inline(i, change)).join('') + comments.end)
   }
 
   /** The end of a section with this page: Word keeps a section's page in its last paragraph. */

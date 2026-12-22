@@ -645,6 +645,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
   organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
 
+### specs.returned_files
+
+- **When**: bringing comments back from a Word file (SGN-3.3) misbehaves: they land on the wrong words or twice, or reading the files
+  takes the service's memory or time.
+- **What people see**: **From a Word file** in the Comments panel answers "This feature is turned off for now." **Keeps
+  working**: the comments and suggestions that were added, and making Word files (`specs.document_files`).
+- **Command and back on**: `kill specs.returned_files` (or `set specs.returned_files --deny-org <slug>` for one
+  organisation), then `set specs.returned_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited

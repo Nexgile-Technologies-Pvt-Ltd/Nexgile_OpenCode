@@ -5,7 +5,7 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 export interface Written {
   /** `person`, or the program that wrote it for them. */
   source: string
-  sourceRef: { automationName?: unknown; testRun?: unknown; clientName?: unknown; tokenName?: unknown }
+  sourceRef: { automationName?: unknown; testRun?: unknown; clientName?: unknown; tokenName?: unknown; wordAuthor?: unknown }
   /** null once the person's account is gone. */
   authorUserId: string | null
   authorName: string | null
@@ -13,8 +13,21 @@ export interface Written {
 
 const named = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 
-/** The person, "Deleted user", or the program acting for them (an automation: by name, and the person it runs as). */
+/**
+ * The person, "Deleted user", or the program acting for them (an automation: by name, and the person it runs as). What a
+ * person brought back from a Word file names both of them: who did that, and the name the file gives.
+ */
 export function commentAuthor(comment: Written, t: Translate): string {
+  return fromWord(writer(comment, t), comment.sourceRef, t)
+}
+
+/** `name`, with the author a Word file gives when that is where the words are from (SGN-3.3). */
+export function fromWord(name: string, { wordAuthor }: Pick<Written['sourceRef'], 'wordAuthor'>, t: Translate): string {
+  if (typeof wordAuthor !== 'string') return name
+  return wordAuthor ? t('specs.comments.source.word', { name, author: wordAuthor }) : t('specs.comments.source.wordUnnamed', { name })
+}
+
+function writer(comment: Written, t: Translate): string {
   const person = comment.authorUserId === null ? t('specs.comments.deletedUser') : (comment.authorName ?? t('specs.comments.someone'))
   switch (comment.source) {
     case 'agent':

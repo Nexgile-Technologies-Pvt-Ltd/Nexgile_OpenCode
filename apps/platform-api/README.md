@@ -2723,6 +2723,8 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 | `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
+| `POST /documents/:documentId/returned-file` (the bytes of a Word file that came back) | `specs.returnedFiles.read` (what is in it, where it is now; nothing is written) | `specs.document.comment`, also through a share |
+| `POST /documents/:documentId/returned-items` `{ items }` | `specs.returnedFiles.add` (what the person chose, at most 50) | the same |
 | `GET /word-template` | `specs.wordTemplate.get` | `org.read` |
 | `PUT /word-template?name=` (the file's bytes), `DELETE /word-template` | `specs.wordTemplate.put`, `.delete` | `org.update` |
 
@@ -2751,6 +2753,15 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 - **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
   file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
   back find their paragraphs.
+- **A file that comes back** (SGN-3.3) has its own kill switch, `specs.returned_files`, and no table: nothing of the file
+  is kept. The same maker process reads it (`word-returned.ts`: comments, answers, tracked changes and the text of each
+  paragraph as it was sent), one at a time per process. `returned-places.ts` pairs the file's paragraphs with those of the
+  document now, by bookmark and by text, and finds the words of each item: `found`, `unsure` or `gone`. `returned.ts` leaves
+  out what is in the document already and answers the list; the page sends back what the person ticked, and each item is
+  written with the rules of any other comment or suggestion of that person (rights, secret and personal-data checks,
+  limits, activity, notifications; no mention is read from a file). The author's name and time from the file are text in
+  `source_ref` (`wordAuthor`, `wordAt`), and `wordKey` there tells the same item of the same file again. The author's
+  tracked change on whole blocks becomes a block suggestion, and a change no suggestion can hold becomes a comment.
 - `word-template.ts` reads an uploaded template in the same child process and keeps a cleaned copy: styles, lists, the
   last section's page, the header and footer. `template.ts` stores it (object class `word_template`).
 - `specs.document_files.sweep` deletes rows after seven days; `storage.sweep` deletes the files.
