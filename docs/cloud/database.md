@@ -741,6 +741,12 @@ The base tables:
 - `0166_spec_integration_blocks.sql` (DSI-3) lets `spec_design_components.kind` be `integration`, the sheet of an outside
   system, beside `component` and `model`: the check is added `not valid` and then validated, and no row is changed. Expand
   only.
+- `0167_theme_cases.sql` (SCP-8, [../specs/feedback.md](../specs/feedback.md#business-cases)) adds `feedback_theme_cases`
+  (at most one per feedback theme: its state, six texts, the numbers with their basis in `figures`, when the theme shipped
+  and what came of the promised value) and `feedback_theme_decisions` (every decision with who, when and why, and
+  `returned` when the date of a `later` came), on the tenant convention. Rows go with their theme and project; the people
+  are set to null once they are deleted. Three partial or project indexes serve the Compare page and the hourly job
+  `specs.theme_cases.due`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -34,6 +34,7 @@
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
+ * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
@@ -119,6 +120,7 @@ export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
 export * from './schemas/specs-migration.ts'
+export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

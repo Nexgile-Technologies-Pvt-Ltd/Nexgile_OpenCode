@@ -21,6 +21,8 @@ text, never as a link or markup, and is never run.
 | Quote words of an item in a theme, remove a quote | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
 | Set a theme's type, priority, feature, assignee, labels and brief | no (they read them) | yes |
+| Read a theme's business case, its decisions and **Compare cases** | yes | yes |
+| Write a business case, decide it, open it again, say if the value came true (SCP-8) | no | yes |
 | Be a theme's assignee | no | yes |
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
 | Have the agent triage, groom or turn a theme into a work item, and apply its proposals (FB-3) | no (their agent proposes nothing) | yes |
@@ -108,6 +110,75 @@ first), **Type**, **Feature**, **Assignee** or **Label** (by name, A first; them
 sort are kept in the page's address, so a filtered list can be shared as a link. A feature's **Connected** tab lists the
 themes set to it ("set to this feature"), next to the ones linked through its specs and work items
 ([Features](features.md#everything-connected-to-a-feature)).
+
+## Business cases
+
+A theme says how many people asked. Its **Business case** (SCP-8) says whether doing it is worth its money, and keeps the
+decision with the reasons. It is a section of the theme's page, above the actions, and optional: a theme without one shows
+"No business case yet" there and nothing anywhere else. There is no approval round and no new right: the people who triage
+feedback write and decide, and everyone on the project reads.
+
+### Write one
+
+**Write a case** opens the form. Every field may stay empty, and the case shows "Not written yet" there.
+
+| Field | What it holds |
+|---|---|
+| **Problem** | What goes wrong today, up to 4,000 characters. |
+| **Who has it**, **How many people** | A group in words (up to 1,000 characters) and a whole number. |
+| **What gets better**, **Value in numbers** | The value in words, and an amount with its unit ("40 hours a month", "5,000 EUR a year"). |
+| **How it is measured** | What is counted before and after. |
+| **Rough cost** | **Small (S)**, **Medium (M)**, **Large (L)**, or a number with its unit ("12 days"). |
+| **Risks**, **If we do nothing** | Up to 4,000 characters each. |
+| **Case state** | **Idea**, **Being worked out** or **To decide**. |
+
+- **Every number says where it comes from.** It is **Given** (with who or what says so: `FB-12`, a report) or **A guess**.
+  A number nobody marked is a guess. An item's or a theme's key becomes a link.
+- **Value not measurable yet** shows until the case has both a value in numbers and how it is measured. It keeps nobody
+  from deciding.
+- Two people who edit at once: the one who saves second is told, keeps their text, and picks between the other's case
+  and theirs.
+
+### Decide
+
+**Decide** asks for **Yes**, **No** or **Later** and always for a reason. The case keeps who decided, when and why, and is
+then read only.
+
+- **Change decision** opens a decided case again (it goes back to **To decide** and can be edited), or decides it another
+  way at once. Both need a new reason: the last one's text is refused. Every earlier decision stays in the list under the
+  case, and nobody can delete one. A case that was decided once cannot be removed.
+- **Later** needs a date from tomorrow on, within five years (days are UTC). On that day the case is **To decide** again by
+  itself, the history says so, and the person who decided and the theme's assignee are told.
+- **Yes** offers **Create spec**. The new spec's first document starts with the case, and the case is its first source
+  ([Sources](sources.md)).
+- **No** offers **Draft an answer to the people who asked**: a text with the reason, to change and copy. Nothing is sent
+  from the app.
+- **After the release.** Thirty days after the theme of a **Yes** was set to **Shipped**, the same people are asked once
+  whether the promised value came true. The case shows the question from the day it shipped until someone says **Yes**,
+  **Partly** or **No** (with a note, if they like); the answer can be changed.
+
+An archived theme or project keeps its case. Its dates wait: they come with the first hour after it is active again.
+
+### Compare cases
+
+**Compare cases** (from the Themes page, once a theme has a case, or from a case) puts up to six cases side by side, with
+how many items ask for each. Without a choice it shows the first three that wait for a decision. **Sort by** the highest
+value, the lowest cost or the theme's number. Amounts are put in order only within the same unit, and the page says so when
+the units differ; sizes come before amounts, and cases without one come last. The choice and the order are in the page's
+address, so a comparison can be shared as a link.
+
+### Draft with the agent
+
+**Draft with the agent** asks the project agent in a chat, with the built-in skill **Theme business case**
+([Skills](skills.md#feedback-skills)). It reads the theme, its items and its quotes and proposes the fields it can fill.
+Nothing changes until someone presses **Update theme** under the answer.
+
+- A number the agent writes must stand in the item or theme it names, or be marked as a guess; the call is refused
+  otherwise. The same holds for numbers inside a text: each is followed by its source or "(guess)".
+- The agent never decides and never changes a decided case. A case someone changed after the agent read it stays as it is,
+  and the proposal says it is out of date.
+
+The kill switch is `specs.theme_cases`: off, cases are read only, a theme without one shows no section, and dates wait.
 
 ## Quotes
 
@@ -216,6 +287,10 @@ the item after a year (the item itself stays). A request to delete them sooner g
   `featureId`, `assigneeId`, `labels` (names) and `brief`; `null` clears a field. A feature that is not a live feature
   of the project, or an assignee who may not triage, answers 400 `validation_failed` naming `body.featureId` or
   `body.assigneeId`; a brief over 8 KB answers 422 `invalid_feedback`.
+- API: a theme's business case is `case` in `GET /api/v1/orgs/:orgId/themes/:themeId`, and `PUT` and `DELETE
+  …/themes/:themeId/case`, `POST …/case/decisions`, `POST …/case/result` and `GET
+  …/spec-projects/:projectId/theme-cases` (`sort`, `state`, `themes`) write, decide and list them. A `PUT` and a decision
+  carry the `updatedAt` they saw (409 `version_conflict` with the case as it is now).
 
 Never put credentials or personal data in feedback sent by an integration: metadata is shown to everyone on the
 project.
@@ -233,6 +308,9 @@ project.
 | "That feature is no longer in the project. Pick another one." (theme details) | The feature was moved to the trash or deleted while the page was open. | Pick another feature, or none. |
 | "That person can no longer own this theme…" (theme details) | The person left the project or no longer may triage feedback. | Pick someone else. |
 | "Keep this under 8192 bytes…" (brief) | The brief is longer than 8 KB in bytes. | Shorten it; the counter under it shows the bytes used. |
+| "Someone else changed this case since you opened it. What you wrote is still here." (business case) | Another person saved or decided the case first. | **Show the case as it is now**, or **Save mine over it**. |
+| "This case was decided. Open it again, with a reason, before you change it." (business case) | Someone decided it while the form was open. | **Change decision**, then **Open it again**. |
+| "This is the reason of the last decision. Say what is different now." (business case) | A changed decision needs a reason of its own. | Write what changed since. |
 | "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |
 | "This form is closed for now." (public form) | Support switched public forms off (`specs.feedback_form`). | Ask support; the API, MCP and members still send feedback. |
 | "This form does not exist, or its link has changed." (public form) | Wrong link, a rotated link, a form that is off, or (for a form that needs a sign-in) a person without a role on the project. | Share the current link from project settings, and check the form is on. |

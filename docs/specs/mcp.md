@@ -1139,10 +1139,18 @@ item does not hold, a new theme's title an open theme has, an item already in th
 Write (FB-3), the project agent's only, as `triage_feedback` is (a proposal in a chat, a call that waits for approval
 in an automation). Changes a `theme` of the `project`: `brief` (the whole new brief, Markdown of at most 8 KB; null
 clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `feature_request`, `enhancement`,
-`other`; null), `priority` (`urgent` to `low`, or `none`) or `status` (`open`, `planned`, `shipped`, or `archived` for a
-stale theme), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
+`other`; null), `priority` (`urgent` to `low`, or `none`), `status` (`open`, `planned`, `shipped`, or `archived` for a
+stale theme) or `case` (SCP-8, below), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
 theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
 `invalid_input` (`nothing_to_change`).
+
+`case` drafts the theme's business case ([feedback.md](feedback.md#business-cases)): any of `problem`, `audience`, `value`,
+`measure`, `risks`, `doNothing`, `people`, `valueAmount` and `cost`; the others stay as they are. Each number has a `basis`:
+`given` with `from`, the key of an item or theme of the project (`FB-12`, `THM-3`) whose text holds it, or `guess`. A number
+inside a text is followed by `(FB-12)`, `(THM-3)` or `(guess)`. The call reads those sources and answers `invalid_input`
+for a number that is in neither, naming it. It cannot decide, set the case's state or change a decided case
+(`case_decided`), and needs `specs.theme_cases` on (`feature_disabled`). A case changed since the agent read it answers 409
+`stale` on Apply. `get_feedback_theme` shows the case as `case`.
 
 ### `merge_feedback_themes`
 

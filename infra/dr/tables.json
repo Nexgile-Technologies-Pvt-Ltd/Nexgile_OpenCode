@@ -106,6 +106,12 @@
   "feedback_quotes": {
     "optional": true
   },
+  "feedback_theme_cases": {
+    "optional": true
+  },
+  "feedback_theme_decisions": {
+    "optional": true
+  },
   "feedback_theme_labels": {
     "optional": true
   },

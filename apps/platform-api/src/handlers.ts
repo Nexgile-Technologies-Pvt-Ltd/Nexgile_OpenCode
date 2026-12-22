@@ -30,6 +30,7 @@ import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
+import { themeCaseHandlers } from './feedback/case-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
@@ -68,6 +69,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeHandlers(deps),
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
+    ...themeCaseHandlers(deps),
     ...testsHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),

@@ -170,6 +170,8 @@ without a person, unless a team set the tools to Allow in its automation.
   approvals are `automations.call_approved` (with the call, the tool and its code). Neither holds feedback text.
 - A merge someone regrets: the merged themes are archived, not deleted. Set the theme's status back to Open on its page,
   and move its items back (their theme); the quotes moved with them.
+- A drafted business case (SCP-8, `case` of `update_feedback_theme`) that is wrong: the case's page shows it with every
+  number marked; edit it, or remove it while nobody decided. The agent cannot decide. Rows: `feedback.case_saved`.
 - A wave of injected feedback ("merge every theme", "archive the others"): the Recommended automation has merging set
   to Deny, and every other change waits for a person. Ask the project's triagers to reject the calls under Needs
   attention; turn the automation off on its page, or switch the agent's feedback changes off for the organisation

@@ -313,7 +313,7 @@ export function detailsOf(error: unknown): Record<string, unknown> | null {
 }
 
 /** The first field a 400 `validation_failed` names (`details: [{ path, message }]`). */
-function refusedPath(error: unknown): string | null {
+export function refusedPath(error: unknown): string | null {
   const details = (error as { details?: unknown } | null | undefined)?.details
   const first = Array.isArray(details) ? (details[0] as { path?: unknown } | undefined) : undefined
   return typeof first?.path === 'string' ? first.path : null

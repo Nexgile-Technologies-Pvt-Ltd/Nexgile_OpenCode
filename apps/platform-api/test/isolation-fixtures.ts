@@ -2774,6 +2774,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themeQuotes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themeQuotes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { itemId: f.itemId, text: 'A secret', start: 0, end: 8 } })),
   'specs.themeQuotes.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), quoteId: f.quoteId } })),
+  // SCP-8: the business cases of A's themes, by B's members: 404, nothing started, decided or removed
+  'specs.themeCases.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.themeCases.save': feedbackFixture((f, ctx) => ({
+    params: { orgId: A(ctx), themeId: f.themeId },
+    body: { state: 'working', problem: 'Written by B', audience: null, value: null, measure: null, risks: null, doNothing: null, people: null, valueAmount: null, cost: null, updatedAt: null },
+  })),
+  'specs.themeCases.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeCases.decide': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { decision: 'yes', reason: 'Decided by B', updatedAt: '2026-12-01T00:00:00.000Z' } })),
+  'specs.themeCases.result': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { result: 'yes' } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

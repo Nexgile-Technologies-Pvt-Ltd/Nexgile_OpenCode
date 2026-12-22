@@ -6,12 +6,14 @@
  * FB-2: its Details: type, priority, feature, assignee, labels and brief (`theme-fields.tsx`), changed in place by
  * people who may triage, read by everyone else.
  *
+ * SCP-8: its Business case (`theme-case.tsx`): the problem, the value, the cost and the decision.
+ *
  * People who may triage edit its title, description and status, and turn it into work: **Create work item** makes an
  * SPC-10 work item whose description lists the theme's item keys and a link back, **Create spec** a feature spec; the
  * theme then links to what was made (the server also needs the person's right to make it). Each create sends one
  * `Idempotency-Key`, so a retried press makes one.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -29,6 +31,7 @@ import { findThemeByKey } from './lookups'
 import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
 import { QuoteList } from './quotes'
+import { ThemeCaseSection } from './theme-case'
 import { ThemeDetails, useThemeChoices, type ThemeChoices } from './theme-fields'
 import { countsWords, ThemeForm } from './ThemesPage'
 import { useAgentContext } from '../agent/chat/drawer-state'
@@ -49,6 +52,8 @@ export interface ThemeViewProps {
   made?: Made | null
   editing?: ReactNode
   addLink?: ReactNode
+  /** SCP-8: the Business case section. */
+  businessCase?: ReactNode
   /** FB-2: what the Details' selects offer (none: the theme's own values only). */
   choices?: ThemeChoices
   /** FB-2: the brief editor's refusal. */
@@ -68,6 +73,11 @@ export interface ThemeViewProps {
 export function ThemeView(props: ThemeViewProps) {
   const { t } = useTranslation()
   const { orgSlug, projectKey, theme, items, canTriage } = props
+  // what came of a press is said above the details, which a long business case puts out of sight of the button
+  const outcome = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (props.made || props.problem) outcome.current?.scrollIntoView({ block: 'nearest' })
+  }, [props.made, props.problem])
   return (
     <div className="flex flex-col gap-6" data-theme-page={theme.key}>
       <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />
@@ -80,7 +90,7 @@ export function ThemeView(props: ThemeViewProps) {
         {theme.description && <p className="whitespace-pre-wrap break-words text-label" data-theme-description="">{theme.description}</p>}
       </div>
 
-      <div aria-live="polite">
+      <div aria-live="polite" ref={outcome} className="scroll-my-20" data-theme-outcome="">
         {props.made && (
           <Notice tone="info">
             {props.made.kind === 'work_item' ? (
@@ -109,6 +119,8 @@ export function ThemeView(props: ThemeViewProps) {
         briefProblem={props.briefProblem ?? null}
         onChange={(body, then) => props.onFields?.(body, then)}
       />
+
+      {props.businessCase}
 
       {canTriage && (
         <section className="flex flex-col gap-3" aria-label={t('specs.feedback.theme.actions')} data-theme-actions="">
@@ -241,6 +253,13 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
     }
   }
 
+  const createSpec = () =>
+    void run('spec', async () => {
+      const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature' } }, { idempotencyKey: createIdempotencyKey() })
+      setMade({ kind: 'spec', slug: answer.spec.slug })
+      withLinks([...theme.links, answer.link])
+    })
+
   const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', theme: { ...theme, links: [...links] } })
 
   return (
@@ -318,6 +337,21 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
           ) : null
         }
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null}
+        businessCase={
+          <ThemeCaseSection
+            client={client}
+            orgId={org.orgId}
+            projectId={project.id}
+            orgSlug={org.slug}
+            projectKey={project.key}
+            theme={theme}
+            canTriage={canTriage}
+            creating={busy !== null}
+            onCase={(next) => setLoad((current) => (current.status === 'ready' ? { status: 'ready', theme: { ...current.theme, case: next, caseState: next?.state ?? null } } : current))}
+            onReload={() => void read()}
+            onCreateSpec={createSpec}
+          />
+        }
         onEdit={() => setEditing(true)}
         onStatus={(status) =>
           void run('status', async () => {
@@ -332,13 +366,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
             withLinks([...theme.links, answer.link])
           })
         }
-        onCreateSpec={() =>
-          void run('spec', async () => {
-            const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature' } }, { idempotencyKey: createIdempotencyKey() })
-            setMade({ kind: 'spec', slug: answer.spec.slug })
-            withLinks([...theme.links, answer.link])
-          })
-        }
+        onCreateSpec={createSpec}
         onRemoveLink={(linkId) =>
           void run(linkId, async () => {
             const found = await removeFeedbackLink(client, org.orgId, linkId)

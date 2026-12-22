@@ -169,6 +169,11 @@ describe('the registry', () => {
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
+      // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
+      'specs.themeCases.save': 'specs.theme_cases',
+      'specs.themeCases.remove': 'specs.theme_cases',
+      'specs.themeCases.decide': 'specs.theme_cases',
+      'specs.themeCases.result': 'specs.theme_cases',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

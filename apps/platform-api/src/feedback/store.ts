@@ -474,6 +474,8 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
     assignee: extras.assignee,
     labels: extras.labels,
     hasBrief: t.brief !== null,
+    // SCP-8: the routes fill it in (cases.ts)
+    caseState: null,
     counts,
     quoteCount,
     createdAt: iso(t.createdAt),

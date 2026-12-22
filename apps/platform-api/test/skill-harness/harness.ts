@@ -58,7 +58,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -114,6 +114,7 @@ import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.t
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../../src/specs/store.ts'
 import { changesHunks } from '../../src/specs/versions/changes.ts'
 import { compareMarkdown } from '../../src/specs/versions/compare.ts'
+import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '@nexgile/spec-model/theme-case'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
@@ -1641,6 +1642,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             quotes: newestQuotes(items, SPECS_MCP_LIMITS.themeQuotesRead),
             items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
             workItems: [],
+            case: null,
             url: `${feedbackBase()}/themes/${theme.key}`,
           },
         }
@@ -1692,6 +1694,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (input.type !== undefined && input.type !== theme.type) fields.push('type')
         if (input.priority !== undefined && input.priority !== theme.priority) fields.push('priority')
         if (input.status !== undefined && input.status !== theme.status) fields.push('status')
+        if (input.case !== undefined) {
+          // SCP-8: the same check as the tool's (mcp/tools/feedback-writes.ts), on the fixture's items; no theme of a fixture has a case
+          const problem = checkCaseDraft(caseDraftOf(input.case as Record<string, unknown>), caseSourcesOf(theme))
+          if (problem) throw new Refusal('invalid_input', `case.${problem.message}`)
+          fields.push('case')
+        }
         if (fields.length === 0) throw new Refusal('invalid_input', `${theme.key} has these values already: nothing to change.`)
         return feedbackProposal(turn, 'update_feedback_theme', input, { theme: { key: theme.key, url: `${feedbackBase()}/themes/${theme.key}` }, fields })
       }
@@ -1765,6 +1773,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** A theme's items, oldest first. */
   function themeItems(theme: FixtureTheme): FixtureFeedbackItem[] {
     return fixture.feedback.filter((f) => f.theme === theme.key)
+  }
+
+  /** SCP-8: a drafted case as `checkCaseDraft` takes it. */
+  function caseDraftOf(raw: Record<string, unknown>): CaseDraftInput {
+    const amount = (f: 'people' | 'valueAmount' | 'cost') => {
+      const n = raw[f] as CaseDraftNumber | { size: string } | undefined
+      return n && 'amount' in n ? [[f, n] as const] : []
+    }
+    return { texts: THEME_CASE_TEXT_FIELDS.flatMap((f) => (typeof raw[f] === 'string' ? [[f, raw[f] as string] as const] : [])), numbers: [...amount('people'), ...amount('valueAmount'), ...amount('cost')] }
+  }
+
+  /** The texts a drafted case's numbers may name: the theme's own and its items'. */
+  function caseSourcesOf(theme: FixtureTheme): Map<string, string> {
+    const items = themeItems(theme)
+    return new Map([[theme.key, caseThemeSource({ ...theme, items: items.length })], ...items.map((i) => [i.key, `${i.title}\n${i.body}`] as const)])
   }
 
   function countsOf(items: readonly FixtureFeedbackItem[]) {

@@ -66,6 +66,7 @@ import {
   TEST_BUG_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
+  THEME_CASE_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -249,6 +250,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.themeCases.*', 'SCP-8'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
@@ -1030,9 +1032,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
   ]
 }
 
-/** SAG-05's feedback: the fields of an item, the public form's day, and how long an outsider's name and email stay. */
+/** SAG-05's feedback: the fields of an item, the public form's day, how long an outsider's name and email stay, and a theme's business case (SCP-8). */
 function feedbackRows(c: PlatformConfig): Limit[] {
   const f = FEEDBACK_LIMITS
+  const cases = THEME_CASE_LIMITS
   const invalid = '422 `invalid_feedback` naming the field; nothing is stored'
   return [
     { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
@@ -1079,6 +1082,18 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       owner: 'SAG-05',
       variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
     },
+    {
+      what: "A theme's business case: problem, value, risks and if we do nothing; who has it and how it is measured; a unit; where a number comes from",
+      key: 'theme',
+      limit: `${num(cases.textChars)}; ${num(cases.shortTextChars)}; ${num(cases.unitChars)}; ${num(cases.fromChars)} characters`,
+      window: '—',
+      over: '400 `validation_failed`',
+      owner: 'SCP-8',
+    },
+    { what: 'The reason of a decision, and the note on what came of it', key: 'decision', limit: `${num(cases.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
+    { what: 'Decisions about one business case', key: 'theme', limit: num(cases.decisions - 1), window: '—', over: '422 `limit_reached` (`details.limit: decisions_per_theme_case`)', owner: 'SCP-8' },
+    { what: 'How far ahead a decision Later may lie', key: 'decision', limit: `${num(cases.laterDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
+    { what: 'Business cases side by side on the Compare page', key: 'page', limit: num(cases.compare), window: '—', over: 'no other can be ticked', owner: 'SCP-8' },
   ]
 }
 

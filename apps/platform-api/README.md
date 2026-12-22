@@ -1330,6 +1330,35 @@ being those the project's themes have, for the filter. `GET /documents/:document
 `feature`. The organisation export's `themes.json` holds the new columns (`feedback_theme_labels` is not exported:
 its labels are in `work_item_labels`).
 
+**A theme's business case (SCP-8, #1059; migration `0167_theme_cases.sql`, `src/feedback/cases.ts`, `case-routes.ts`,
+`case-reminders.ts`; guide [docs/specs/feedback.md](../../docs/specs/feedback.md#business-cases))**: at most one row of
+`feedback_theme_cases` per theme, and its decisions in `feedback_theme_decisions`, never changed or deleted.
+
+| Route | Id | Right |
+|---|---|---|
+| `GET /spec-projects/:projectId/theme-cases?sort&state&themes` | `specs.themeCases.list` (at most 1,000, with their theme) | `feedback.read` |
+| `PUT /themes/:themeId/case` `{ state, …fields, updatedAt }` | `specs.themeCases.save` | `feedback.triage` |
+| `DELETE /themes/:themeId/case` | `specs.themeCases.remove` (204; only one nobody decided) | `feedback.triage` |
+| `POST /themes/:themeId/case/decisions` `{ decision, reason, laterOn?, updatedAt }` | `specs.themeCases.decide` (201, `Idempotency-Key`) | `feedback.triage` |
+| `POST /themes/:themeId/case/result` `{ result, note? }` | `specs.themeCases.result` | `feedback.triage` |
+
+- **States.** `idea`, `working` and `to_decide` are open and written by `PUT`; `yes`, `no` and `later` come from a decision
+  only and close the case. A theme's answer holds `case` (null without one) and `casesOn`, the lists `caseState`.
+- **Refusals.** 409 `version_conflict` (`details.current`) for a version that is not the one seen, 409 `case_decided` for a
+  change of a decided case, 422 `case_reason_same` for the last decision's reason said again (any case and spacing), 409
+  `case_not_shipped` for a result without a shipped yes, 422 `limit_reached` past 199 decisions
+  (`decisions_per_theme_case`), 403 `feature_disabled` while `specs.theme_cases` is off (reads go on).
+- **Dates.** The worker's `specs.theme_cases.due` runs every hour: it finds the cases due with the system role (ids only)
+  and writes each inside its own organisation, where the date, the switch and the archived state are checked again.
+  A `later` reads as `to_decide` from its UTC day on, written or not. Notifications `specs.theme_case.returned` and
+  `specs.theme_case.value_check` go to the person who decided and the theme's assignee, once.
+- **A spec from a yes.** `specs.themes.createSpec` puts the case at the start of the new spec's first document and keeps it
+  as its first requirement source (`caseIntroduction`, `caseStatement`).
+- **The agent.** `update_feedback_theme` takes a draft as `case`; `@nexgile/spec-model/theme-case` refuses a number that is
+  neither in the source it names nor marked as a guess. `applyCaseDraft` writes it as the person who applies it.
+- **Events**: `feedback.case_saved`, `case_removed`, `case_decided`, `case_returned` and `case_result`: ids, field names
+  and states, never a text, a reason or an amount.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"

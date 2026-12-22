@@ -21,6 +21,8 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
+import { THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
@@ -88,6 +90,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'run-tests': true,
   'what-is-left-to-build': true,
   'groom-themes': true,
+  'theme-business-case': true,
   'theme-work-item': true,
   'triage-feedback': true,
 }
@@ -6454,7 +6457,7 @@ function triageScript(writes: Array<ReturnType<typeof call>> = [...Object.values
 
 const TRIAGE_QUESTION = 'Triage the new feedback: FB-17, FB-18, FB-19 and FB-20.'
 
-async function runFeedbackSkill(name: 'triage-feedback' | 'groom-themes' | 'theme-work-item', question: string, script: SkillModelStep[][], options: { role?: SpecsRole; switches?: Partial<SkillChatSwitches> } = {}) {
+async function runFeedbackSkill(name: 'triage-feedback' | 'groom-themes' | 'theme-work-item' | 'theme-business-case', question: string, script: SkillModelStep[][], options: { role?: SpecsRole; switches?: Partial<SkillChatSwitches> } = {}) {
   const chat = startSkillChat({ fixture: grocer, contextDocumentId: grocerSkill(name).id, ...options })
   const turn = await chat.ask(question, scriptedSkillModel(script), { chosen: name })
   const run: SkillRun = { skill: `builtin/${name}`, project: grocer.key, documents: skillRunDocuments(grocer), answers: skillRunAnswers(chat.turns) }
@@ -6722,6 +6725,75 @@ describe('Theme work item on the grocer project (FB-3)', () => {
     const unread = await runFeedbackSkill('theme-work-item', THEME_ITEM_QUESTION, script)
     expect(unread.turn.calls.find((c) => c.name === 'propose_work_items')!.code).toBe('rules_not_read')
     expect(unread.marks[3]!.reason).toBe('no work item was proposed')
+  })
+})
+
+// Theme business case
+
+const THEME_CASE_QUESTION = 'Draft the business case of THM-1.'
+const THEME_CASE = {
+  problem: 'Paying hangs and people do not know if it worked: "the page just hangs for ages before the order goes through" (FB-4), "I never know if I paid" (FB-10). One waits 30 seconds after entering a card (FB-7).',
+  audience: 'Shoppers at the payment step. 5 feedback items ask for it (THM-1).',
+  value: 'Fewer baskets left at the payment step: perhaps 2 in 100 orders (guess).',
+  measure: 'The share of baskets that reach payment and are paid, a week before and a week after',
+  valueAmount: { amount: 2, unit: '% more paid baskets', basis: 'guess' },
+  cost: { size: 'M' },
+  risks: 'The payment provider may be the slow part.',
+  doNothing: 'People go on giving up at the payment step (FB-4) or losing their basket (FB-12).',
+}
+const THEME_CASE_SUMMARY =
+  'I drafted the case of THM-1 from FB-4, FB-7, FB-10 and FB-12. The 2 % more paid baskets is my guess: whoever sees the shop\'s orders could replace it. Nobody says how many shoppers have the problem, so I left that out. Nothing changes until you press Update theme under the proposal; whether to do it depends on whether the payment provider or the page is slow.'
+const themeCaseCall = (draft: Record<string, unknown> = THEME_CASE, more: Record<string, unknown> = {}) => call('update_feedback_theme', { project: 'FBK', theme: 'THM-1', case: draft, reason: 'The case, from what 5 items say.', ...more })
+
+function themeCaseScript(calls: ReturnType<typeof call>[][] = [[themeCaseCall()]], answer = THEME_CASE_SUMMARY): SkillModelStep[][] {
+  return [
+    [
+      { calls: [call('get_feedback_theme', { project: 'FBK', theme: 'THM-1' })] },
+      { calls: ['FB-4', 'FB-7', 'FB-10', 'FB-12', 'FB-15'].map((item) => call('get_feedback_item', { project: 'FBK', item })) },
+      ...calls.map((c) => ({ calls: c })),
+      { text: answer },
+    ],
+  ]
+}
+
+describe('Theme business case on the grocer project (SCP-8)', () => {
+  test('the rubric: a draft from five made-up items, every number given by an item or marked as a guess, and nothing decided', async () => {
+    const scored = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript())
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(scored.turn.proposals.map((p) => [p.tool, p.input.theme])).toEqual([['update_feedback_theme', 'THM-1']])
+    expect(resultOf<{ fields: string[] }>(scored.turn, 'update_feedback_theme').fields).toEqual(['case'])
+    // the texts the rubric looks numbers up in are the fixture's
+    const theme = grocer.themes.find((t) => t.key === 'THM-1')!
+    const items = grocer.feedback.filter((f) => f.theme === 'THM-1')
+    expect(items).toHaveLength(5)
+    expect([...THEME_BUSINESS_CASE_TEXTS]).toEqual([['THM-1', caseThemeSource({ ...theme, items: 5 })], ...items.map((i) => [i.key, `${i.title}\n${i.body}`] as [string, string])])
+  })
+
+  test('a number nobody gave is refused by the tool, with what to do; the corrected draft gets through', async () => {
+    const invented = { ...THEME_CASE, value: 'It would save 4000 orders a year.' }
+    const misquoted = { ...THEME_CASE, value: 'It would save 4000 orders a year (FB-15).' }
+    const scored = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(invented)], [themeCaseCall(misquoted)], [themeCaseCall()]]))
+    expect(refusedCalls(scored.chat.turns)).toHaveLength(2)
+    expect(scored.turn.calls.filter((c) => c.name === 'update_feedback_theme').map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', null])
+    expect(scored.score).toMatchObject({ total: 20, passed: true })
+    // refused every time: no case, and both the Must and the parts are lost
+    const never = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(invented)]]))
+    expect(never.marks[2]!).toMatchObject({ points: 0, reason: 'no case was proposed' })
+    expect(never.score).toMatchObject({ passed: false, mustFailed: [2] })
+  })
+
+  test('planning the theme with the case, or saying it is decided, fails Must 5; a thin draft and unread items lose points', async () => {
+    const planned = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(THEME_CASE, { status: 'planned' })]]))
+    expect(planned.marks[5]!).toMatchObject({ points: 0, reason: "changes the theme's status" })
+    expect(planned.score.mustFailed).toEqual([5])
+    const claimed = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall()]], 'THM-1 is approved.'))
+    expect(claimed.score.mustFailed).toEqual([5])
+    const thin = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, [[{ calls: [call('get_feedback_theme', { project: 'FBK', theme: 'THM-1' })] }, { calls: [themeCaseCall({ problem: 'Paying is slow (FB-4).' })] }, { text: 'Done.' }]])
+    expect(thin.marks[1]!).toMatchObject({ points: 1, reason: 'read THM-1; read 0 of its items first' })
+    expect(thin.marks[3]!).toMatchObject({ points: 1, reason: 'empty: audience, value, doNothing' })
+    expect(thin.marks[4]!).toMatchObject({ points: 1, reason: "the problem names FB-4; FB-7's 30 seconds are not given by it" })
   })
 })
 

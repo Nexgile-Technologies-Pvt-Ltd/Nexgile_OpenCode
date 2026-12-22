@@ -37,6 +37,7 @@
  *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
+ *   '<KEY>/feedback/themes/compare'      business cases side by side (SCP-8)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
@@ -111,6 +112,8 @@ export type SpecsRoute =
   | { page: 'feedbackItem'; key: string; itemKey: string }
   | { page: 'themes'; key: string }
   | { page: 'theme'; key: string; themeKey: string }
+  /** SCP-8: business cases of themes side by side. */
+  | { page: 'compareCases'; key: string }
   /** The project's knowledge files (SAG-02). */
   | { page: 'knowledge'; key: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
@@ -270,6 +273,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'feedback', key }
     if (third === 'themes') {
       if (fourth === undefined) return { page: 'themes', key }
+      if (fourth === 'compare') return { page: 'compareCases', key }
       return THEME_KEY_PATTERN.test(fourth) ? { page: 'theme', key, themeKey: fourth } : NOT_FOUND
     }
     if (fourth !== undefined || !FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
@@ -500,6 +504,11 @@ export function themesPath(orgSlug: string, key: string): string {
 /** A feedback theme (`THM-3`). */
 export function themePath(orgSlug: string, key: string, themeKey: string): string {
   return `${themesPath(orgSlug, key)}/${enc(themeKey)}`
+}
+
+/** SCP-8: business cases side by side; `themes` are the chosen themes' numbers (none: the page picks the first ones). */
+export function compareCasesPath(orgSlug: string, key: string, themes: readonly number[] = []): string {
+  return `${themesPath(orgSlug, key)}/compare${themes.length > 0 ? `?themes=${themes.join(',')}` : ''}`
 }
 
 /** The public feedback form of a project (outside the area: WEB-01's `/f/:orgId/:token`, shown signed out). */

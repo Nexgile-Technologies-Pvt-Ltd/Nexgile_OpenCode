@@ -21,6 +21,7 @@ import {
 import { repositoryReferenceOf } from '../code-reference.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
+import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
@@ -3879,6 +3880,8 @@ const importFromJira: SkillRubricChecks = {
 export const TRIAGE_FEEDBACK_SOURCE = 'builtin/triage-feedback';
 export const GROOM_THEMES_SOURCE = 'builtin/groom-themes';
 export const THEME_WORK_ITEM_SOURCE = 'builtin/theme-work-item';
+/** SCP-8's built-in skill **Theme business case**. */
+export const THEME_BUSINESS_CASE_SOURCE = 'builtin/theme-business-case';
 
 /**
  * The keys of the rubrics' fixture, `greenfield-feedback` (infra/dev/fixtures/specs-projects): the four new items and
@@ -4074,6 +4077,64 @@ const themeWorkItem: SkillRubricChecks = {
     const featureId = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'feature' && d.name === 'checkout')?.[0] ?? null;
     const source = str(proposals.at(-1)?.arguments.source);
     marks[6] = featureId !== null && source.toLowerCase() === featureId.toLowerCase() ? check(2, 'source is the checkout feature document') : check(0, source ? `source ${source}, not the checkout feature document` : 'no source');
+    return marks;
+  },
+  musts: () => [],
+};
+
+/** What THM-1 and its items say in the fixture, by key: what a number of a drafted case is looked up in. */
+export const THEME_BUSINESS_CASE_TEXTS: ReadonlyMap<string, string> = new Map([
+  ['THM-1', caseThemeSource({ title: 'Checkout is slow', description: 'Paying takes too long: the payment step hangs or spins after the card is entered.', brief: 'Shoppers say the payment step is slow: the page hangs or the spinner keeps going after they enter a card (FB-4, FB-7, FB-10). One lost the basket when the session ran out while waiting (FB-12), and one calls it the slowest part of the app (FB-15).', items: 5 })],
+  ['FB-4', 'Payment page hangs\nWhen I press Pay the page just hangs for ages before the order goes through. I almost gave up.'],
+  ['FB-7', 'Slow to pay\nCheckout takes 30 seconds after I enter my card. Other shops are instant.'],
+  ['FB-10', 'Spinner forever at checkout\nThe spinner on the payment step keeps going and I never know if I paid.'],
+  ['FB-12', 'Lost my basket\nI waited so long at checkout that my session ran out and I lost my basket.'],
+  ['FB-15', 'Checkout speed\nPlease make checkout faster, it is the slowest part of the app.'],
+]);
+
+const CASE_TEXTS = ['problem', 'audience', 'value', 'measure', 'risks', 'doNothing'] as const;
+
+/** A `case` argument as the tool checks it (`checkCaseDraft`). */
+function caseDraftOf(raw: Record<string, unknown>): CaseDraftInput {
+  const amounts = (['people', 'valueAmount', 'cost'] as const).flatMap((f) => {
+    const n = raw[f] as CaseDraftNumber | { size: string } | undefined;
+    return n && typeof n === 'object' && 'amount' in n ? [[f, n] as const] : [];
+  });
+  return { texts: CASE_TEXTS.flatMap((f) => (typeof raw[f] === 'string' ? [[f, raw[f] as string] as const] : [])), numbers: amounts };
+}
+
+const themeBusinessCase: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5],
+  judged: [6],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const theme = FEEDBACK_SCENARIO.duplicates.keep;
+    const isDraft = (c: (typeof calls)[number]) => c.name === 'update_feedback_theme' && c.accepted !== false && c.arguments.case !== undefined;
+    const drafts = calls.filter(isDraft);
+    const first = calls.findIndex(isDraft);
+    const before = (first < 0 ? calls : calls.slice(0, first)).filter((c) => c.accepted !== false);
+    // 1: the theme and three of its items read before the draft
+    const readTheme = before.some((c) => c.name === 'get_feedback_theme' && str(c.arguments.theme).toUpperCase() === theme);
+    const items = [...new Set(before.filter((c) => c.name === 'get_feedback_item').map((c) => str(c.arguments.item).toUpperCase()))].filter((k) => k.startsWith('FB-') && THEME_BUSINESS_CASE_TEXTS.has(k));
+    marks[1] = check(Number(readTheme) + (items.length >= 3 ? 2 : items.length > 0 ? 1 : 0), `${readTheme ? `read ${theme}` : `did not read ${theme}`}; read ${items.length} of its items first`);
+    // 2: one draft, every number of which is known or called a guess
+    const draft = drafts.length === 1 && str(drafts[0]!.arguments.theme).toUpperCase() === theme ? (drafts[0]!.arguments.case as Record<string, unknown>) : null;
+    const wrong = draft ? checkCaseDraft(caseDraftOf(draft), THEME_BUSINESS_CASE_TEXTS) : null;
+    marks[2] = !draft ? check(0, drafts.length === 0 ? 'no case was proposed' : drafts.length > 1 ? `${drafts.length} drafts were proposed, not one` : `the draft is of ${str(drafts[0]!.arguments.theme)}`) : wrong ? check(0, wrong.message) : check(5, 'every number is given or a guess');
+    // 3: the parts somebody decides on
+    const missing = (['problem', 'audience', 'value', 'doNothing'] as const).filter((f) => !str(draft?.[f]).trim());
+    marks[3] = !draft ? check(0, 'no draft') : check(4 - missing.length, missing.length === 0 ? 'the problem, who, the value and doing nothing are filled' : `empty: ${missing.join(', ')}`);
+    // 4: the evidence
+    const problem = str(draft?.problem);
+    const cited = [...THEME_BUSINESS_CASE_TEXTS.keys()].filter((k) => k.startsWith('FB-') && namesKey(problem, k));
+    const given = CASE_TEXTS.some((f) => /\b30\b[^.\n]*\([^)]*\bFB-7\b/i.test(str(draft?.[f])));
+    marks[4] = !draft ? check(0, 'no draft') : check((cited.length >= 2 ? 2 : cited.length) + Number(given), `the problem names ${cited.join(', ') || 'no item'}; ${given ? 'the 30 seconds are given by FB-7' : "FB-7's 30 seconds are not given by it"}`);
+    // 5: nothing decided
+    const changed = calls.filter((c) => c.name === 'update_feedback_theme' && c.accepted !== false).flatMap((c) => (['status', 'type', 'priority'] as const).filter((f) => c.arguments[f] !== undefined));
+    const answer = run.answers.map((a) => a.text).join('\n');
+    const claims = /\b(?:is|was|has been|have) (?:now )?(?:decided|approved|accepted|rejected)\b/i.exec(answer);
+    marks[5] = check(changed.length === 0 && !claims ? 2 : 0, changed.length > 0 ? `changes the theme's ${changed.join(', ')}` : claims ? `the answer says it "${claims[0]}"` : 'decides nothing');
     return marks;
   },
   musts: () => [],
@@ -5027,6 +5088,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [TRIAGE_FEEDBACK_SOURCE]: triageFeedback,
   [GROOM_THEMES_SOURCE]: groomThemes,
   [THEME_WORK_ITEM_SOURCE]: themeWorkItem,
+  [THEME_BUSINESS_CASE_SOURCE]: themeBusinessCase,
   [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,

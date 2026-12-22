@@ -13,8 +13,9 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
+import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -23,6 +24,7 @@ import { ApiError } from '../http/errors.ts'
 import { cut } from '../modules/identity/store.ts'
 import { specsCheckOf } from '../specs/authz.ts'
 import { actorOf, specsContext, traceProject } from '../specs/http.ts'
+import { checkSourceTarget, insertSources, readerOf, recordSourcesAdded, requirementSourcesEnv, sourcesOn } from '../specs/requirement-sources.ts'
 import { createSpec } from '../specs/store.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
@@ -36,6 +38,7 @@ import {
   FEEDBACK_ITEM_RESOURCE,
   FEEDBACK_THEME_RESOURCE,
 } from './authz.ts'
+import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_FLAG } from './cases.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
@@ -88,7 +91,7 @@ import {
 /** The keys a work item made from a theme lists, at most (then "and N more"). */
 export const THEME_WORK_ITEM_KEYS = 200
 
-function feedbackEnv(deps: AppDeps, ctx: RequestContext): FeedbackEnv {
+export function feedbackEnv(deps: AppDeps, ctx: RequestContext): FeedbackEnv {
   return {
     audit: deps.auditSink,
     now: deps.now,
@@ -100,7 +103,7 @@ function feedbackEnv(deps: AppDeps, ctx: RequestContext): FeedbackEnv {
 }
 
 /** The signed-in person a change is made by. */
-function personOf(ctx: RequestContext): FeedbackActor {
+export function personOf(ctx: RequestContext): FeedbackActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return { userId: ctx.principal.userId, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
@@ -114,12 +117,17 @@ async function canTriage(ctx: RequestContext, tx: OrgTx, projectId: string): Pro
   return Boolean((await feedbackActionsOn(tx, ctx.principal.userId, projectId))?.has('feedback.triage'))
 }
 
-async function themeDetail(tx: OrgTx, theme: ThemeRow) {
+/** SCP-8: whether cases are on for the caller. */
+const casesOn = (deps: AppDeps, ctx: RequestContext, orgId: string): boolean =>
+  deps.flags.isEnabled(THEME_CASES_FLAG, { orgId, ...('userId' in ctx.principal && ctx.principal.userId ? { userId: ctx.principal.userId } : {}) })
+
+async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme: ThemeRow) {
   const counts = await themeCounts(tx, [theme.id])
   const quotes = await quoteCounts(tx, [theme.id])
   const extras = await themeExtras(tx, [theme])
   const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, quotes.get(theme.id) ?? 0, extras.get(theme.id))
-  return { ...base, brief: theme.brief, links: await linksOf(tx, 'theme', theme.id) }
+  const businessCase = await caseOfTheme(tx, theme.id, deps.now())
+  return { ...base, caseState: businessCase?.state ?? null, brief: theme.brief, links: await linksOf(tx, 'theme', theme.id), case: businessCase, casesOn: casesOn(deps, ctx, tx.orgId) }
 }
 
 async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpdate = false): Promise<ThemeRow> {
@@ -127,6 +135,27 @@ async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpd
   if (!theme) throw new ApiError('not_found')
   traceProject(ctx, theme.projectId)
   return theme
+}
+
+/** `CreateSpecBody.description`'s limit. */
+const SPEC_DESCRIPTION_CHARS = 10_000
+
+/** SCP-8: the case as the first source of the new spec's first document, at its introduction (nothing while sources are off). */
+async function addCaseSource(deps: AppDeps, ctx: RequestContext, tx: OrgTx, specId: string, statement: string): Promise<void> {
+  const env = requirementSourcesEnv(deps)
+  const actor = actorOf(ctx)
+  if (!sourcesOn(env, tx.orgId, actor.userId)) return
+  const [doc] = await tx.named('feedback.case_spec_document')<{ id: string; projectId: string; specId: string; kind: string; markdown: string }>`
+    select id, project_id as "projectId", spec_id as "specId", kind, markdown from spec_documents
+    where org_id = ${tx.orgId} and spec_id = ${specId} and kind in ('requirements', 'bugfix', 'design') and deleted_at is null
+    order by array_position(array['requirements', 'bugfix', 'design'], kind) limit 1`
+  if (!doc) return
+  const places = sourceAnchorsOf(doc.markdown, doc.kind)
+  const anchor = resolveSourceAnchor('#introduction', places) ?? places[0]
+  if (!anchor) return
+  const checked = await checkSourceTarget(tx, readerOf(ctx.principal), doc.projectId, { kind: 'statement', statement })
+  const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId: null }], new Date(deps.now()))
+  if (made && 'id' in made) await recordSourcesAdded(tx, env.events, actor, doc, [{ id: made.id, kind: checked.kind, proposed: false }])
 }
 
 /** The organisation's slug and the project's key (for links back to the web app). */
@@ -259,7 +288,9 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const who = assignee === 'me' ? me : assignee
         const labels = await themeLabelsOfProject(tx, params.projectId)
         if (assignee === 'me' && !who) return { items: [], labels }
-        return { items: await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort), labels }
+        const items = await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort)
+        const states = await caseStates(tx, items.map((t) => t.id), deps.now())
+        return { items: items.map((t) => ({ ...t, caseState: states.get(t.id) ?? null })), labels }
       },
     },
 
@@ -271,7 +302,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         const theme = await createTheme(tx, feedbackEnv(deps, ctx), personOf(ctx), params.projectId, body)
-        return { theme: await themeDetail(tx, theme) }
+        return { theme: await themeDetail(deps, ctx, tx, theme) }
       },
     },
 
@@ -281,7 +312,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       audit: null,
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        return { theme: await themeDetail(tx, await liveTheme(ctx, tx, params.themeId)) }
+        return { theme: await themeDetail(deps, ctx, tx, await liveTheme(ctx, tx, params.themeId)) }
       },
     },
 
@@ -293,7 +324,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         const theme = await updateTheme(tx, feedbackEnv(deps, ctx), personOf(ctx), params.themeId, body)
         traceProject(ctx, theme.projectId)
-        return { theme: await themeDetail(tx, theme) }
+        return { theme: await themeDetail(deps, ctx, tx, theme) }
       },
     },
 
@@ -336,7 +367,10 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const actor = actorOf(ctx)
         await check(tx, actor, 'spec.create', { projectId: theme.projectId })
         const sctx = specsContext(deps, ctx)
-        const description = theme.description ?? undefined
+        // SCP-8: a theme whose case is decided Yes hands the case over, as the text the spec starts with and its first source
+        const decided = casesOn(deps, ctx, tx.orgId) ? await caseOfTheme(tx, theme.id, deps.now()) : null
+        const accepted = decided?.state === 'yes' ? decided : null
+        const description = accepted ? [...caseIntroduction(theme, accepted)].slice(0, SPEC_DESCRIPTION_CHARS).join('') : (theme.description ?? undefined)
         let created: Awaited<ReturnType<typeof createSpec>> | null = null
         let lastError: unknown = null
         // the theme's title, else with its key (a taken name, or a title without letters or digits for a folder name)
@@ -351,6 +385,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
           }
         }
         if (!created) throw lastError
+        if (accepted) await addCaseSource(deps, ctx, tx, created.spec.id, caseStatement(theme, accepted, REQUIREMENT_SOURCE_LIMITS.quoteChars))
         const { row } = await insertLink(tx, { projectId: theme.projectId, fromKind: 'theme', fromId: theme.id, toKind: 'spec', toId: created.spec.id, createdBy: person.userId, now: new Date(deps.now()) })
         await auditLink(tx, feedbackEnv(deps, ctx), person, 'feedback.link_added', row)
         const link = await linkView(tx, row.id)

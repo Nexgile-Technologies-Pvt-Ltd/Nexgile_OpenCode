@@ -186,6 +186,7 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
       | 'specs.feedback_agent'
+      | 'specs.theme_cases'
       | 'specs.agent_plan_first'
       | 'specs.requirement_sources',
     ctx: { orgId: string; userId?: string },
@@ -1220,6 +1221,10 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             throw new ApiError('feature_disabled', "The agent's changes to feedback are turned off for now: make the change on the Feedback page.", { details: { flag: 'specs.feedback_agent' } })
           }
           if (!(await mayOnFeedback(tx, person.userId, chat.projectId, 'feedback.triage'))) throw new ApiError('forbidden', 'Your role does not allow triaging feedback in this project.')
+          // SCP-8: a drafted business case is behind its own switch too
+          if (proposal.change.tool === 'update_feedback_theme' && proposal.change.case && !env.flagEnabled('specs.theme_cases', { orgId: tx.orgId, userId: person.userId })) {
+            throw new ApiError('feature_disabled', 'Business cases are turned off for now.', { details: { flag: 'specs.theme_cases' } })
+          }
           const feedbackEnv = { audit: env.audit, now: env.now, requestId: input.actor.meta?.requestId ?? null, log: env.logger }
           const done = await applyFeedbackChange(tx, feedbackEnv, { userId: person.userId, userAgent: input.actor.meta?.userAgent ?? null }, chat.projectId, proposal.change, { stale: true })
           const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }

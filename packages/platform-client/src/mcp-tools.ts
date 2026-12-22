@@ -18,6 +18,7 @@ import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Slug, Timestamp
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
 import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_SOURCES, FEEDBACK_STATUSES, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
+import { THEME_CASE_BASES, THEME_CASE_COST_SIZES, THEME_CASE_LIMITS, THEME_CASE_STATES } from './schemas/specs-theme-cases.ts'
 import {
   KNOWLEDGE_CONTENT_TYPES,
   KNOWLEDGE_DESCRIPTION_MAX_CHARS,
@@ -954,6 +955,30 @@ const TriageFeedbackInput = z
   })
   .refine((v) => (v.theme === undefined) !== (v.newTheme === undefined), { message: 'give theme or newTheme, not both', path: ['theme'] })
 
+/** SCP-8: `ThemeCaseDraft` as the agent gives it (`from` may be left out of a guess). */
+const CaseBasis = {
+  basis: z.enum(THEME_CASE_BASES).describe('given: `from` names the feedback item or theme that says it; guess: any other number'),
+  from: z.string().trim().max(THEME_CASE_LIMITS.fromChars).nullable().optional().describe('For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it'),
+}
+const CaseUnit = z.string().trim().min(1).max(THEME_CASE_LIMITS.unitChars)
+const CaseText = (max: number) => z.string().trim().min(1).max(max).refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+const ThemeCaseDraftInput = z
+  .strictObject({
+    problem: CaseText(THEME_CASE_LIMITS.textChars).optional().describe('The problem, in the words of the people who have it'),
+    audience: CaseText(THEME_CASE_LIMITS.shortTextChars).optional().describe('Who has the problem'),
+    people: z.strictObject({ amount: z.number().int().min(0).max(THEME_CASE_LIMITS.amount), ...CaseBasis }).optional().describe('How many have it'),
+    value: CaseText(THEME_CASE_LIMITS.textChars).optional().describe('What gets better'),
+    measure: CaseText(THEME_CASE_LIMITS.shortTextChars).optional().describe('How that is measured; leave it out when nobody can say yet'),
+    valueAmount: z.strictObject({ amount: z.number().min(0).max(THEME_CASE_LIMITS.amount), unit: CaseUnit, ...CaseBasis }).optional().describe('The value as one number with its unit (120 hours a month)'),
+    cost: z
+      .union([z.strictObject({ size: z.enum(THEME_CASE_COST_SIZES) }), z.strictObject({ amount: z.number().min(0).max(THEME_CASE_LIMITS.amount), unit: CaseUnit, ...CaseBasis })])
+      .optional()
+      .describe('The rough cost: a size, S, M or L, or one number with its unit'),
+    risks: CaseText(THEME_CASE_LIMITS.textChars).optional(),
+    doNothing: CaseText(THEME_CASE_LIMITS.textChars).optional().describe('What happens if we do nothing'),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'must give at least one field' })
+
 const UpdateFeedbackThemeInput = z
   .strictObject({
     organisation: Organisation.optional(),
@@ -970,11 +995,14 @@ const UpdateFeedbackThemeInput = z
     type: z.enum(THEME_TYPES).nullable().optional().describe('bug, feature_request, enhancement or other; null: not set'),
     priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('urgent, high, medium, low or none'),
     status: z.enum(THEME_STATUSES).optional().describe('open, planned, shipped or archived (a stale theme nobody asks for any more)'),
+    case: ThemeCaseDraftInput.optional().describe(
+      "A draft of the theme's business case: the fields you give, the others stay as they are. Mark every number in its own sentence: (FB-12) after a number that item says, (THM-3) for one the theme itself says (its texts, or how many items it has), (guess) for any other; a number without a mark, or one its source does not have, is refused. You never decide: a person does",
+    ),
     reason: ChangeReason.optional(),
     requestId: RequestId.optional(),
   })
-  .refine((v) => v.brief !== undefined || v.feature !== undefined || v.type !== undefined || v.priority !== undefined || v.status !== undefined, {
-    message: 'give at least one of brief, feature, type, priority or status',
+  .refine((v) => v.brief !== undefined || v.feature !== undefined || v.type !== undefined || v.priority !== undefined || v.status !== undefined || v.case !== undefined, {
+    message: 'give at least one of brief, feature, type, priority, status or case',
     path: ['theme'],
   })
 
@@ -2090,6 +2118,25 @@ const GetFeedbackItemOutput = z.strictObject({
   }),
 })
 
+const CaseTextOut = (max: number) => z.string().max(max * 4).nullable()
+const CaseBasisOut = { basis: z.enum(THEME_CASE_BASES), from: z.string().max(THEME_CASE_LIMITS.fromChars * 4).nullable() }
+const CaseAmountOut = z.strictObject({ amount: z.number().min(0), unit: z.string().max(THEME_CASE_LIMITS.unitChars * 4), ...CaseBasisOut })
+/** `ThemeCaseFields` without its trims, which JSON Schema has no words for. */
+const ThemeCaseOut = z.strictObject({
+  state: z.enum(THEME_CASE_STATES),
+  laterOn: z.string().max(10).nullable(),
+  reason: CaseTextOut(THEME_CASE_LIMITS.reasonChars),
+  problem: CaseTextOut(THEME_CASE_LIMITS.textChars),
+  audience: CaseTextOut(THEME_CASE_LIMITS.shortTextChars),
+  value: CaseTextOut(THEME_CASE_LIMITS.textChars),
+  measure: CaseTextOut(THEME_CASE_LIMITS.shortTextChars),
+  risks: CaseTextOut(THEME_CASE_LIMITS.textChars),
+  doNothing: CaseTextOut(THEME_CASE_LIMITS.textChars),
+  people: z.strictObject({ amount: z.number().int().min(0), ...CaseBasisOut }).nullable(),
+  valueAmount: CaseAmountOut.nullable(),
+  cost: z.union([z.strictObject({ size: z.enum(THEME_CASE_COST_SIZES) }), CaseAmountOut]).nullable(),
+})
+
 const GetFeedbackThemeOutput = z.strictObject({
   project: FeedbackProject,
   theme: z.strictObject({
@@ -2115,6 +2162,8 @@ const GetFeedbackThemeOutput = z.strictObject({
     items: z.array(z.strictObject({ key: FeedbackKeyOut, title: z.string().max(FEEDBACK_LIMITS.titleChars * 4), status: z.enum(FEEDBACK_STATUSES) })).max(SPECS_MCP_LIMITS.themeItemsRead),
     /** The work items it is linked to (made from it with Create work item, or linked by a person). */
     workItems: z.array(LinkedWorkItem).max(SPECS_MCP_LIMITS.themeItemsRead),
+    /** SCP-8: its business case (null: none yet), how far it is, and the reason of a decision that counts now. */
+    case: ThemeCaseOut.nullable(),
     url: Url,
   }),
 })
@@ -2135,7 +2184,7 @@ const UpdateFeedbackThemeOutput = z.strictObject({
   proposal: FeedbackProposalOut,
   theme: z.strictObject({ key: ThemeKeyOut, url: Url }),
   /** The fields that change. */
-  fields: z.array(z.enum(['brief', 'feature', 'type', 'priority', 'status'])).max(5),
+  fields: z.array(z.enum(['brief', 'feature', 'type', 'priority', 'status', 'case'])).max(6),
 })
 
 const MergeFeedbackThemesOutput = z.strictObject({
@@ -2961,7 +3010,7 @@ export const SPECS_MCP_TOOLS = {
     agentOnly: true,
     title: 'Update a feedback theme',
     description:
-      "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme). In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
+      "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme), or draft its business case. In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
     input: UpdateFeedbackThemeInput,
     output: UpdateFeedbackThemeOutput,
   }),

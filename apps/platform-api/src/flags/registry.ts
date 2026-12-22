@@ -525,6 +525,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
   },
   {
+    key: 'specs.theme_cases',
+    description:
+      "Business cases of feedback themes (SCP-8): while off, a case cannot be started, written, decided or removed and nobody can say whether its value came true (403 feature_disabled), the Case section shows only on themes that have one, the agent drafts none, a spec made from a theme starts without the case, and no case comes back or is asked about by itself. The cases stored can still be read, also on the Compare page.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.themeCases.save', 'specs.themeCases.remove', 'specs.themeCases.decide', 'specs.themeCases.result'] },
+    enforcedIn: 'the route gates above, feedback/routes.ts (a spec made from a theme), mcp/tools/feedback-writes.ts (a drafted case), specs/agent-chat/service.ts (applying one) and feedback/case-reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",

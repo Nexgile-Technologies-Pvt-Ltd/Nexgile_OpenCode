@@ -66,6 +66,7 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
+import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerFindingResolver } from './specs/finding-access.ts'
@@ -578,6 +579,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSpecsJobs(registry)
     // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
+    // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
+    registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily

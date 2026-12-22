@@ -810,6 +810,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (`forbidden`, the tool is not the automation's any more) and cannot be approved again, so tell teams to leave such
   calls until the switch is back on, or reject them. Runbook: [specs-feedback.md](specs-feedback.md).
 
+### specs.theme_cases
+
+- **When**: the business cases of feedback themes (SCP-8) misbehave: a decision is stored or shown wrongly, the hourly job
+  `specs.theme_cases.due` asks people again and again, or the agent's drafts do harm.
+- **What people see**: a case and its decisions can be read and nothing in them changed (the writes answer 403
+  `feature_disabled`); a theme without a case shows no Business case section; the agent's `update_feedback_theme` refuses
+  `case`, and Apply on a drafted case answers 403. The job skips the organisation: a **Later** whose date came is shown as
+  **To decide**, but nobody is told until the switch is back on. **Keeps working**: themes, triage, Create spec (without the
+  case), and the Compare page.
+- **Command and back on**: `kill specs.theme_cases` (or `set specs.theme_cases --deny-org <slug>` for one organisation),
+  then `set specs.theme_cases --enabled true`. Nothing is deleted, and the job tells the people of the dates that came
+  meanwhile within an hour. Guide: [../specs/feedback.md](../specs/feedback.md#business-cases).
+
 ### specs.skills_library
 
 - **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's

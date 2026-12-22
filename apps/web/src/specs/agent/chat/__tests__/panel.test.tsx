@@ -328,6 +328,20 @@ describe('an answer that ended', () => {
     expect(html).toMatch(/<button[^>]*data-proposal-apply="p7"[^>]*>Triage<\/button>/)
     expect(html).toMatch(/<button[^>]*data-proposal-apply="p8"[^>]*>Update theme<\/button>/)
     expect(html).toMatch(/<button[^>]*data-proposal-apply="p9"[^>]*>Merge themes<\/button>/)
+    // SCP-8: a drafted business case, field by field, each number with its mark and markup as text; gone once it was applied
+    const drafted: AgentChatProposal = {
+      ...brief,
+      change: {
+        tool: 'update_feedback_theme',
+        theme: { id: THEME, number: 1, title: 'Checkout is slow' },
+        case: { problem: 'Paying <img src=x onerror=alert(1)> hangs.', people: { amount: 40, basis: 'given', from: 'FB-17' }, valueAmount: { amount: 12, unit: 'hours a month', basis: 'guess', from: null } },
+        caseSeen: null,
+      },
+    }
+    const card = view({ messages: [question, answer({ proposals: [drafted] })] })
+    expect(card).not.toContain('<img')
+    for (const words of ['The drafted case', 'Paying <img src=x onerror=alert(1)> hangs.', '40 (Given by FB-17)', '12 hours a month (A guess)']) expect(textOf(card)).toContain(words)
+    expect(card).toMatch(/<button[^>]*data-proposal-apply="p8"[^>]*>Update theme<\/button>/)
 
     const done = view({
       messages: [

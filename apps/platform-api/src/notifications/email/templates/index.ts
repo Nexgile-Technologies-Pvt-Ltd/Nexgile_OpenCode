@@ -294,6 +294,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
+  'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -362,6 +364,24 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
     heading: subject,
     paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.work_item.action` }, href: workItemPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
+export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** SCP-8: a business case that came back on its date, or whose value to look at after the release. Never a word of the case. */
+function themeCaseEmail(kind: 'returned' | 'value_check', data: NotificationPayload<'specs.theme_case.returned'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey }
+  const subject: Msg = { key: `${P}.specs.theme_case.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_case.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.theme_case.action` }, href: `${feedbackThemePath(ctx, data)}#case` },
     reason: reason(ctx),
   }
 }

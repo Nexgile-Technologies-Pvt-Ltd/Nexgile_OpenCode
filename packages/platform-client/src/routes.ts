@@ -69,6 +69,7 @@ import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
+import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -141,6 +142,7 @@ export const ROUTES = {
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
   ...SPECS_MIGRATION_ROUTES,
+  ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,

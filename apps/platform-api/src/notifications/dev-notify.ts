@@ -90,6 +90,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
+    case 'specs.theme_case.returned':
+    case 'specs.theme_case.value_check':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
     // a spec project whose tests the person may read is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_case.assigned':
     case 'specs.test_case.mentioned':

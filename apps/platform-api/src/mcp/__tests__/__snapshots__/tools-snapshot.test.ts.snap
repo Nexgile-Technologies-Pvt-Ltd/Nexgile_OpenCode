@@ -4590,6 +4590,284 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
               ],
             },
+            "case": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "audience": {
+                      "anyOf": [
+                        {
+                          "maxLength": 4000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "cost": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "size": {
+                                  "enum": [
+                                    "S",
+                                    "M",
+                                    "L",
+                                  ],
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "size",
+                              ],
+                              "type": "object",
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "minimum": 0,
+                                  "type": "number",
+                                },
+                                "basis": {
+                                  "enum": [
+                                    "given",
+                                    "guess",
+                                  ],
+                                  "type": "string",
+                                },
+                                "from": {
+                                  "anyOf": [
+                                    {
+                                      "maxLength": 480,
+                                      "type": "string",
+                                    },
+                                    {
+                                      "type": "null",
+                                    },
+                                  ],
+                                },
+                                "unit": {
+                                  "maxLength": 160,
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "amount",
+                                "unit",
+                                "basis",
+                                "from",
+                              ],
+                              "type": "object",
+                            },
+                          ],
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "doNothing": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "laterOn": {
+                      "anyOf": [
+                        {
+                          "maxLength": 10,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "measure": {
+                      "anyOf": [
+                        {
+                          "maxLength": 4000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "people": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            "basis": {
+                              "enum": [
+                                "given",
+                                "guess",
+                              ],
+                              "type": "string",
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 480,
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "null",
+                                },
+                              ],
+                            },
+                          },
+                          "required": [
+                            "amount",
+                            "basis",
+                            "from",
+                          ],
+                          "type": "object",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "maxLength": 8000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "risks": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "state": {
+                      "enum": [
+                        "idea",
+                        "working",
+                        "to_decide",
+                        "yes",
+                        "no",
+                        "later",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "maxLength": 16000,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                    "valueAmount": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "minimum": 0,
+                              "type": "number",
+                            },
+                            "basis": {
+                              "enum": [
+                                "given",
+                                "guess",
+                              ],
+                              "type": "string",
+                            },
+                            "from": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 480,
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "null",
+                                },
+                              ],
+                            },
+                            "unit": {
+                              "maxLength": 160,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "amount",
+                            "unit",
+                            "basis",
+                            "from",
+                          ],
+                          "type": "object",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "state",
+                    "laterOn",
+                    "reason",
+                    "problem",
+                    "audience",
+                    "value",
+                    "measure",
+                    "risks",
+                    "doNothing",
+                    "people",
+                    "valueAmount",
+                    "cost",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "counts": {
               "additionalProperties": false,
               "properties": {
@@ -4855,6 +5133,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "quotes",
             "items",
             "workItems",
+            "case",
             "url",
           ],
           "type": "object",
@@ -12240,7 +12519,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Update a feedback theme",
     },
-    "description": "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme). In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
+    "description": "Change a feedback theme's brief (the whole new text), feature, type, priority or status (archive a stale theme), or draft its business case. In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -12259,6 +12538,189 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             },
           ],
           "description": "The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it",
+        },
+        "case": {
+          "additionalProperties": false,
+          "description": "A draft of the theme's business case: the fields you give, the others stay as they are. Mark every number in its own sentence: (FB-12) after a number that item says, (THM-3) for one the theme itself says (its texts, or how many items it has), (guess) for any other; a number without a mark, or one its source does not have, is refused. You never decide: a person does",
+          "properties": {
+            "audience": {
+              "description": "Who has the problem",
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "size": {
+                      "enum": [
+                        "S",
+                        "M",
+                        "L",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "size",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount": {
+                      "maximum": 1000000000000,
+                      "minimum": 0,
+                      "type": "number",
+                    },
+                    "basis": {
+                      "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                      "enum": [
+                        "given",
+                        "guess",
+                      ],
+                      "type": "string",
+                    },
+                    "from": {
+                      "anyOf": [
+                        {
+                          "maxLength": 120,
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                      "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                    },
+                    "unit": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "amount",
+                    "unit",
+                    "basis",
+                  ],
+                  "type": "object",
+                },
+              ],
+              "description": "The rough cost: a size, S, M or L, or one number with its unit",
+            },
+            "doNothing": {
+              "description": "What happens if we do nothing",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "measure": {
+              "description": "How that is measured; leave it out when nobody can say yet",
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "people": {
+              "additionalProperties": false,
+              "description": "How many have it",
+              "properties": {
+                "amount": {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "basis": {
+                  "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                  "enum": [
+                    "given",
+                    "guess",
+                  ],
+                  "type": "string",
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                },
+              },
+              "required": [
+                "amount",
+                "basis",
+              ],
+              "type": "object",
+            },
+            "problem": {
+              "description": "The problem, in the words of the people who have it",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "risks": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "value": {
+              "description": "What gets better",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+            },
+            "valueAmount": {
+              "additionalProperties": false,
+              "description": "The value as one number with its unit (120 hours a month)",
+              "properties": {
+                "amount": {
+                  "maximum": 1000000000000,
+                  "minimum": 0,
+                  "type": "number",
+                },
+                "basis": {
+                  "description": "given: \`from\` names the feedback item or theme that says it; guess: any other number",
+                  "enum": [
+                    "given",
+                    "guess",
+                  ],
+                  "type": "string",
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "For a given number: the key of the item (FB-12) or theme (THM-3) whose text has it",
+                },
+                "unit": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "amount",
+                "unit",
+                "basis",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
         },
         "feature": {
           "anyOf": [
@@ -12359,10 +12821,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type",
               "priority",
               "status",
+              "case",
             ],
             "type": "string",
           },
-          "maxItems": 5,
+          "maxItems": 6,
           "type": "array",
         },
         "proposal": {

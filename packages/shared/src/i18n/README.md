@@ -30,6 +30,7 @@ The Specs product uses these groups:
 | TRC epic (#853) | `specs.sources.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |
+| SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8) |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 | Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3) |
 
