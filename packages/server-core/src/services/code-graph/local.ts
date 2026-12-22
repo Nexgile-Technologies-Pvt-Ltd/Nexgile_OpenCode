@@ -5,7 +5,7 @@
  */
 import { join } from 'node:path'
 import { ENGINE } from '@nexgile/code-graph'
-import { setCodeGraphHost } from '@nexgile/shared/code-graph'
+import { getCodeGraphEnabled, setCodeGraphHost } from '@nexgile/shared/code-graph'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { setCodeGraphAccess } from './answers.ts'
 import { CodeGraphs, type CodeGraphsOptions } from './code-graphs.ts'
@@ -57,7 +57,9 @@ export function startLocalCodeGraphs(options: LocalCodeGraphOptions): { graphs: 
   options.log('code_graph.ready', { engine: ENGINE.version, commit: ENGINE.commit?.slice(0, 12) }, 'info')
   const sweep = setTimeout(() => {
     try {
-      graphs.sweep()
+      // Off: also what could not be deleted when it was switched off, because the app was closed right after
+      if (getCodeGraphEnabled()) graphs.sweep()
+      else graphs.clear()
     } catch (error) {
       options.log('code_graph.sweep_failed', { error: error instanceof Error ? error.message : String(error) }, 'warn')
     }

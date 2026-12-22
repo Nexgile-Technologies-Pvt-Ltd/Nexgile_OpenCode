@@ -16,7 +16,7 @@
  * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   BUILD_FAILURES,
   ENGINE_ID,
@@ -127,6 +127,9 @@ interface Graph {
 const FAILURE_FILE = 'failure.json'
 const USED_FILE = 'used'
 const DAY = 24 * 60 * 60_000
+/** A folder that could not be deleted is tried again after this long, then after twice as long each time. */
+const FIRST_DELETE_RETRY_MS = 50
+const LAST_DELETE_RETRY_MS = 15_000
 const FIRST_RETRY_MS = 10 * 60_000
 /** `follow` keeps a graph up to date for this long after the last question. */
 const FOLLOW_WHILE_USED_MS = 7 * DAY
@@ -139,6 +142,12 @@ export class CodeGraphs {
   private readonly queue: Graph[] = []
   /** The files of the newest graphs asked about, by database */
   private readonly listed = new Map<string, readonly string[]>()
+  /**
+   * Folders of graphs that are gone but could not be deleted yet: Windows refuses while a process has a file open, and
+   * one that was stopped takes a moment to end.
+   */
+  private readonly leftOver = new Set<string>()
+  private leftOverTimer: ReturnType<typeof setTimeout> | null = null
   private working = false
   private disposed = false
   private readonly reader: GraphReader
@@ -232,7 +241,7 @@ export class CodeGraphs {
     const kept = new Set(paths)
     for (const path of [...this.graphs.keys()]) if (!kept.has(path)) this.remove(path)
     const names = new Set(paths.map(storeName))
-    this.deleteStores(name => !names.has(name))
+    this.deleteStores(this.storeNames().filter(name => !names.has(name)))
   }
 
   /** When a failure may be tried again. */
@@ -442,7 +451,7 @@ export class CodeGraphs {
         mode: published ? 'update' : 'full', result: 'failed', code: outcome.code, seconds: Math.round(graph.lastDurationMs / 100) / 10, max_rss_mb: limits?.maxRssMb ?? 0,
       }, 'warn')
     }
-    if (graph.removed) this.deleteStore(graph)
+    if (graph.removed) this.deleteStores([basename(graph.store)])
     this.settled(graph)
   }
 
@@ -479,56 +488,71 @@ export class CodeGraphs {
     if (!graph) return
     graph.removed = true
     this.graphs.delete(path)
+    // A build that is being stopped deletes the folder when it has ended
     if (graph.build) graph.build.cancel()
-    else this.deleteStore(graph)
+    else this.deleteStores([basename(graph.store)])
     for (const waiter of [...graph.waiters]) waiter.done()
-  }
-
-  private deleteStore(graph: Graph): void {
-    // The same repository may have come back meanwhile
-    if (this.graphs.has(graph.root.path)) return
-    try { rmSync(graph.store, { recursive: true, force: true }) } catch { /* the next sweep */ }
   }
 
   /** Deletes the graphs nobody asked about for a month and those whose folder is gone. Called once, at start. */
   sweep(): void {
-    for (const name of readdirSync(this.options.storeDir)) {
-      const store = join(this.options.storeDir, name)
-      if ([...this.graphs.values()].some(graph => graph.store === store)) continue
-      try {
-        const manifest = JSON.parse(readFileSync(join(store, 'graph.json'), 'utf8')) as GraphManifest
-        const used = existsSync(join(store, USED_FILE)) ? statSync(join(store, USED_FILE)).mtimeMs : manifest.builtAt
-        if (existsSync(manifest.root) && this.now() - used < (this.options.unusedMs ?? 30 * DAY)) continue
-        rmSync(store, { recursive: true, force: true })
-      } catch { /* a store without a finished graph holds next to nothing */ }
+    this.deleteStores(this.storeNames().filter(name => this.isUnused(join(this.options.storeDir, name))))
+  }
+
+  private isUnused(store: string): boolean {
+    const unusedMs = this.options.unusedMs ?? 30 * DAY
+    try {
+      const manifest = JSON.parse(readFileSync(join(store, 'graph.json'), 'utf8')) as GraphManifest
+      const used = existsSync(join(store, USED_FILE)) ? statSync(join(store, USED_FILE)).mtimeMs : manifest.builtAt
+      return !existsSync(manifest.root) || this.now() - used >= unusedMs
+    } catch {
+      // No finished graph: a first build of another process, a failure to remember, or what an interrupted deletion left
+      try { return this.now() - statSync(store).mtimeMs >= unusedMs } catch { return false }
     }
   }
 
   /** Deletes every graph and stops what runs: the person turned code graphs off. A later question starts anew. */
   clear(): void {
-    for (const path of [...this.graphs.keys()]) this.remove(path)
     this.reader.rest()
+    for (const path of [...this.graphs.keys()]) this.remove(path)
     this.listed.clear()
-    this.deleteStores(() => true)
+    this.deleteStores(this.storeNames())
   }
 
-  private deleteStores(gone: (name: string) => boolean): void {
-    try {
-      for (const name of readdirSync(this.options.storeDir)) {
-        // A build that is being stopped deletes its own folder when it has ended
-        if (gone(name)) rmSync(join(this.options.storeDir, name), { recursive: true, force: true })
-      }
-    } catch { /* the next sweep, or the next time the list of repositories changes */ }
+  private storeNames(): string[] {
+    try { return readdirSync(this.options.storeDir) } catch { return [] }
+  }
+
+  /** Deletes folders of graphs that are gone, and tries again for a while where that is refused; then the next sweep. */
+  private deleteStores(names: Iterable<string>, retryMs = FIRST_DELETE_RETRY_MS): void {
+    const kept = new Set([...this.graphs.values()].map(graph => basename(graph.store)))
+    for (const name of names) {
+      this.leftOver.delete(name)
+      // The same repository may have come back meanwhile
+      if (kept.has(name)) continue
+      const store = join(this.options.storeDir, name)
+      try { rmSync(store, { recursive: true, force: true }) } catch { /* looked at next */ }
+      if (existsSync(store)) this.leftOver.add(name)
+    }
+    if (this.leftOver.size === 0 || this.disposed || retryMs > LAST_DELETE_RETRY_MS) return
+    if (this.leftOverTimer) clearTimeout(this.leftOverTimer)
+    this.leftOverTimer = setTimeout(() => {
+      // The reader keeps graphs open between questions, and one that was on its way may have opened it again
+      if (this.graphs.size === 0 || !this.reader.busy) this.reader.rest()
+      this.deleteStores([...this.leftOver], retryMs * 2)
+    }, retryMs)
+    this.leftOverTimer.unref?.()
   }
 
   /** Stops every process. A build in progress is lost; the graph people read stays. */
   async dispose(): Promise<void> {
     this.disposed = true
+    if (this.leftOverTimer) clearTimeout(this.leftOverTimer)
     this.queue.length = 0
-    this.reader.close()
+    const readerEnded = this.reader.close()
     const running = [...this.graphs.values()].flatMap(graph => (graph.build ? [graph] : []))
     for (const graph of running) graph.build?.cancel()
-    await Promise.all(running.map(graph => this.finished(graph, 5_000)))
+    await Promise.all([readerEnded, ...running.map(graph => this.finished(graph, 5_000))])
     for (const graph of this.graphs.values()) for (const waiter of [...graph.waiters]) waiter.done()
   }
 }

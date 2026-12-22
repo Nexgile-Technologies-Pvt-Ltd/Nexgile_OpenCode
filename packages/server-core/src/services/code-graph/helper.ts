@@ -149,6 +149,11 @@ export class GraphReader {
     return this.child !== null
   }
 
+  /** Whether a question is being answered. */
+  get busy(): boolean {
+    return this.waiting.size > 0
+  }
+
   async ask(request: Omit<AskRequest, 'id'>): Promise<ReaderAnswer> {
     if (this.closed) return { ok: false, code: 'closed' }
     if (this.idleTimer) clearTimeout(this.idleTimer)
@@ -159,7 +164,7 @@ export class GraphReader {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
         resolve({ ok: false, code: 'timeout' })
-        this.stop(child)
+        void this.stop(child)
       }, this.options.answerTimeoutMs ?? 45_000)
       timer.unref?.()
       this.waiting.set(id, { child, resolve, timer })
@@ -207,6 +212,10 @@ export class GraphReader {
     const isReady = await ready
     clearTimeout(timer)
     if (!isReady) return null
+    if (this.closed) {
+      child.kill('SIGKILL')
+      return null
+    }
     this.child = child
     return child
   }
@@ -220,7 +229,7 @@ export class GraphReader {
     }
     if (this.waiting.size === 0) {
       if (this.idleTimer) clearTimeout(this.idleTimer)
-      this.idleTimer = setTimeout(() => { if (this.waiting.size === 0 && this.child) this.stop(this.child) }, this.options.idleMs ?? 5 * 60_000)
+      this.idleTimer = setTimeout(() => { if (this.waiting.size === 0 && this.child) void this.stop(this.child) }, this.options.idleMs ?? 5 * 60_000)
       this.idleTimer.unref?.()
     }
   }
@@ -234,20 +243,23 @@ export class GraphReader {
     }
   }
 
-  private stop(child: ChildProcess): void {
+  /** Resolves when the process has ended, which is when Windows lets go of the files it had open. */
+  private stop(child: ChildProcess): Promise<void> {
     if (this.child === child) this.child = null
+    const ended = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise<void>(resolve => child.once('close', () => resolve()))
     child.kill('SIGKILL')
+    return ended
   }
 
   /** Ends the process; the next question starts it again. */
   rest(): void {
-    if (this.child) this.stop(this.child)
+    if (this.child) void this.stop(this.child)
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.closed = true
     if (this.idleTimer) clearTimeout(this.idleTimer)
     this.failWaiting('closed')
-    if (this.child) this.stop(this.child)
+    if (this.child) await this.stop(this.child)
   }
 }

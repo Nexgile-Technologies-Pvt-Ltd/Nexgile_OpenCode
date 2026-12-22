@@ -240,9 +240,16 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     rmSync(gone, { recursive: true })
     const longAgo = new Date(clock - 40 * DAY)
     utimesSync(join(dir, 'store', storeName(old), 'used'), longAgo, longAgo)
+    // What a deletion left that was cut short, and the first build of another process
+    for (const [name, at] of [['half-deleted', longAgo], ['being-built', new Date(clock)]] as const) {
+      mkdirSync(join(dir, 'store', name))
+      writeFileSync(join(dir, 'store', name, 'graph-1.db'), 'graph')
+      utimesSync(join(dir, 'store', name), at, at)
+    }
     graphs = make()
     graphs.sweep()
-    expect(readdirSync(join(dir, 'store'))).toEqual([storeName(kept)])
+    await until(() => readdirSync(join(dir, 'store')).length === 2)
+    expect(readdirSync(join(dir, 'store')).sort()).toEqual(['being-built', storeName(kept)])
   })
 
   it('builds again when the graph on disk is another engine\'s', async () => {
@@ -314,6 +321,23 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     expect(again).toMatchObject({ state: 'answered' })
     expect(again.text.split(' ')[0]).not.toBe(first.text.split(' ')[0])
     expect(builds(path)).toHaveLength(2)
+  })
+
+  // What Windows does while a process still has the graph open; there the test above meets it by itself
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('deletes a graph a moment later when that is refused at first, but not one that came back', async () => {
+    const [path, back] = [project('app'), project('back')]
+    const stores = [path, back].map(each => join(dir, 'store', storeName(each)))
+    for (const each of [path, back]) await graphs.ask({ path: each }, each, 'nxgraph_explore', { query: 'x' })
+    for (const store of stores) chmodSync(store, 0o500)
+    graphs.clear()
+    await Bun.sleep(120)
+    expect(readdirSync(join(dir, 'store'))).toHaveLength(2)
+    // Asked about again before its old graph was deleted: that one answers
+    expect(await graphs.ask({ path: back }, back, 'nxgraph_explore', { query: 'x' })).toMatchObject({ state: 'answered' })
+    for (const store of stores) chmodSync(store, 0o700)
+    await until(() => readdirSync(join(dir, 'store')).length === 1)
+    await Bun.sleep(500)
+    expect(readdirSync(join(dir, 'store'))).toEqual([storeName(back)])
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('goes on with the next repository when a graph has no place to be written', async () => {

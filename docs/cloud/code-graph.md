@@ -46,6 +46,9 @@ secrets, are left out of every answer.
 | Update | at a question, when the last comparison is 2 minutes old (and ten times as long as an update takes) | when the default branch moves, while somebody asked within 7 days; otherwise at the next question |
 | Deleted | after 30 days without a question, when the folder is gone, or when switched off | when the repository is disconnected, or when switched off |
 
+Windows refuses to delete a file that a process has open, and the process that answers keeps the graph open. It is ended
+first and the deletion tried again for about 25 seconds; what is left then goes when the app starts the next time.
+
 In the cloud, a question in Specs works in the workspace's folder, above the repositories. With one repository it is
 answered from that one's graph; with several, the tools take `repository` (`owner/name`), and an answer without it lists
 them. The repository's own `.nexgileignore` holds there too.
