@@ -29,6 +29,10 @@ credential check. The same text gives the same findings in both.
 - The project's terms ([terms.md](terms.md)) are read at most every 30 s while the document is open, and a list that
   changed starts another run. **Replace** under a word that is not to be used adds a suggestion with the agreed one; it
   shows to people who may suggest. Feature and system design documents are checked for terms and placeholders only.
+- A vague word that the catalogue of quality targets has questions for ("fast", "secure") has **Set a target**, which
+  opens [Choose quality targets](quality-targets.md) with that topic, for people who may edit the document. Which criteria
+  have an Active test case is read when the document has a quality target, and again when a test case changes; until it is
+  known nothing is said about any target.
 - The credential warnings come from the API's checks route, read at most every 30 s while the document is open, and
   are listed (not underlined: they are about the stored text).
 
@@ -94,6 +98,7 @@ and the traceability counts them the same way. A document whose sections follow 
 | Front matter that names a language the checks do not know ([below](#languages)) | requirements, bugfix | `SPEC_LANGUAGE_UNKNOWN` | warning |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>` and those of the other languages (`<Auslöser>`, `<déclencheur>`), outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
 | The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
+| Quality targets without a proof (SCP-5, [quality-targets.md](quality-targets.md#proof)): neither an Active test case for the criterion nor `Measured by:` in its note | requirements, product | `SPEC_QUALITY_NO_PROOF` | info |
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |
 | A `fileMatch` document without a pattern, an `auto` one without a description, a name the desktop refuses | steering, product | `SPEC_FRONT_MATTER_PATTERNS`, `SPEC_FRONT_MATTER_DESCRIPTION`, `SPEC_FRONT_MATTER_NAME` | warning |

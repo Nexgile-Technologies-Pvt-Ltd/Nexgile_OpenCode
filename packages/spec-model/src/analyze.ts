@@ -15,6 +15,8 @@
  */
 import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage, type VagueKind } from './ears-languages.ts';
 import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
+import type { QualityTopic } from './quality-catalogue.ts';
+import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
 export type FindingSeverity = 'error' | 'warning' | 'info';
@@ -30,6 +32,8 @@ export interface RequirementsFinding {
   criterionId?: string;
   /** 0-based line in requirements.md. */
   line?: number;
+  /** SCP-5: for a vague word that a quality target can put a number to: the topic of the catalogue that asks for it. */
+  qualityTopic?: QualityTopic;
 }
 
 export interface RequirementsAnalysis {
@@ -93,11 +97,11 @@ function quantityReader(language: SpecLanguage): QuantityReader | null {
   else {
     const units = words.units.map((u) => u.read).join('|');
     const number =
-      language === 'en' ? '\\d+(?:\\.\\d+)?' : `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:${words.decimal}\\d+)?|\\d+(?:[${words.decimal}.]\\d+)?`;
+      language === 'en' ? `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?` : `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:${words.decimal}\\d+)?|\\d+(?:[${words.decimal}.]\\d+)?`;
     const thousands = words.thousands ? new RegExp(`[${words.thousands}](?=\\d{3}(?!\\d))`, 'g') : null;
     reader = {
       // (`\b` knows only A to Z)
-      re: language === 'en' ? new RegExp(`(${number})\\s*(${units})\\b`, 'gi') : new RegExp(`(?<![\\p{L}\\d.,])(${number})\\s*(${units})(?![\\p{L}\\p{N}])`, 'giu'),
+      re: language === 'en' ? new RegExp(`(?<![\\d.,])(${number})\\s*(${units})\\b`, 'gi') : new RegExp(`(?<![\\p{L}\\d.,])(${number})\\s*(${units})(?![\\p{L}\\p{N}])`, 'giu'),
       units: words.units.map((u) => ({ read: new RegExp(`^(?:${u.read})$`, 'iu'), unit: u.unit, factor: u.factor ?? 1 })),
       value: (text) => Number((thousands ? text.replace(thousands, '') : text).replace(words.decimal, '.')),
     };
@@ -371,7 +375,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         message: `Requirement ${req.id}'s user story is not in the "${documentLanguage === 'en' ? 'As a …, I want …, so that …' : vocabulary.userStory.replace(/<[^>]*>/g, '…')}" form.`,
       });
     }
-    if (req.criteria.length === 0) {
+    // SCP-5: quality targets that were all found not relevant, with the reasons, are an answer too
+    if (req.criteria.length === 0 && !(isQualityTitle(req.title) && req.notes.length > 0)) {
       add({ category: 'structure', severity: 'error', requirementId: req.id, line: req.line, message: `Requirement ${req.id} has no acceptance criteria.` });
     }
     for (const c of req.criteria) {
@@ -398,6 +403,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
       const m = re.exec(c.text);
       if (m && !hits.has(m[0].toLowerCase())) {
         hits.add(m[0].toLowerCase());
+        const qualityTopic = qualityTopicOfVague(kind, m[0]);
         add({
           category: 'ambiguity',
           severity: 'warning',
@@ -406,6 +412,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
           line: c.line,
           message: `Criterion ${c.id} uses the vague term "${m[0]}".`,
           suggestion: VAGUE_HINTS[kind],
+          ...(qualityTopic ? { qualityTopic } : {}),
         });
       }
     }
@@ -462,6 +469,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     const qa = pa.quantities;
     const qb = pb.quantities;
     const clash = qa.find((x) => qb.some((y) => y.unit === x.unit && y.value !== x.value));
+    // SCP-5: "95 of 100 within 800 ms" and "99 of 100 within 2 s" are two targets, not two limits for one behaviour
+    if (clash && a.quality && b.quality && otherNumbers(a.text, documentLanguage) !== otherNumbers(b.text, documentLanguage)) continue;
     if (clash && overlap >= 0.4) {
       add({
         category: 'inconsistency',
@@ -483,8 +492,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   const subjects = new Map<string, string>();
   for (const { c } of allCriteria) {
     if (!c.ears) continue;
-    // a criterion in another language names the system in that language
-    if (c.language) continue;
+    // a criterion in another language names the system in that language; a quality target may be the help desk's
+    if (c.language || c.quality) continue;
     const s = c.ears.system.toLowerCase().replace(SUBJECT_ARTICLE[documentLanguage], '');
     if (!subjects.has(s)) subjects.set(s, c.id);
   }
@@ -499,7 +508,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   // --- missing edge cases (per requirement) ---
   const withEdgeCase = new Set<string>();
   for (const req of doc.requirements) {
-    if (req.criteria.length === 0) continue;
+    // SCP-5: a list of quality targets describes no feature whose errors and empty lists could be missing
+    if (req.criteria.length === 0 || req.criteria.every((c) => c.quality)) continue;
     const subject = [req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' ');
     const criteriaText = req.criteria.map((c) => c.text).join(' ');
     for (const [id, ec] of Object.entries(vocabulary.checks.edgeCases ?? {}) as Array<[EdgeCaseId, EdgeCaseWords]>) {
@@ -544,6 +554,12 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     ...(doc.language ? { language: doc.language } : {}),
     ...(unavailable ? { unavailable } : {}),
   };
+}
+
+/** The numbers of a target that are not amounts with a unit: how many people, how many of 100. */
+function otherNumbers(text: string, language: SpecLanguage): string {
+  const reader = quantityReader(language);
+  return ((reader ? text.replace(reader.re, ' ') : text).match(/\d[\d.,]*/g) ?? []).join(' ');
 }
 
 /** The article before the system's name, left out when names are compared. */

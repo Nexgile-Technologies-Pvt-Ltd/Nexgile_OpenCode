@@ -16,8 +16,8 @@ import { writeToolsCalled } from '../route.ts'
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
-/** AGT-2.2's proposal tools, TST-2's, DSI-1's and DSI-4's, the chat's alone. */
-const PROPOSE = ['propose_contract', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items'] as const
+/** AGT-2.2's proposal tools, TST-2's, DSI-1's, DSI-4's and SCP-5's, the chat's alone. */
+const PROPOSE = ['propose_contract', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'suggest_quality_targets'] as const
 /** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
 const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug', ...FEEDBACK_WRITES]

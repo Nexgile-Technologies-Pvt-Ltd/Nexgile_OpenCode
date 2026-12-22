@@ -200,6 +200,10 @@ describe('the registry', () => {
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
+      // SCP-5: the list answers enabled: false instead
+      'specs.quality.create': 'specs.quality_targets',
+      'specs.quality.put': 'specs.quality_targets',
+      'specs.quality.reset': 'specs.quality_targets',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',

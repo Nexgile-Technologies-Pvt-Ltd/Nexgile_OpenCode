@@ -277,6 +277,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   personalData: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
+  // Specs product: SCP-5 (the catalogue of quality targets).
+  quality: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).

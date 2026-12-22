@@ -2919,6 +2919,26 @@ three `spec-migration-*` templates.
 - **Events**: `specs.rehearsal.added` (how many checks, how many did not hold) and `specs.rehearsal.deleted`, never a
   name or a value.
 
+## Quality targets
+
+`src/specs/quality.ts` (SCP-5, #1054): an organisation's own entries in the catalogue of questions about quality
+([docs/specs/quality-targets.md](../../docs/specs/quality-targets.md)). The catalogue itself is
+`@nexgile/spec-model/quality-catalogue`; a `quality_entries` row (migration `0190_quality_entries.sql`, forced row-level
+security with the usual policies) holds only what an organisation added, changed or hid. The rules of an entry
+(`qualityEntryProblems`: its sentence is a requirement without a vague word, its usual values have a source) are the same
+in the app's form and here.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/quality-entries` | member | `enabled` is the kill switch `specs.quality_targets`; the list reads with it off |
+| `POST …/quality-entries` | `org.update` | 400 `validation_failed` with a problem list, 422 `limit_reached` at 100 own entries |
+| `PUT …/quality-entries/:entryId` | `org.update` | `revision`: 409 `stale_revision`; a save that changes nothing answers the entry as it is |
+| `DELETE …/quality-entries/:entryId` | `org.update` | 404 when there is nothing to take back |
+
+The targets of a document are only in its text (`@nexgile/spec-model/quality-targets` reads them), so there is no second
+copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
+and read through `@nexgile/spec-editor/quality-section`, as the app does.
+
 ## Terms
 
 `src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which

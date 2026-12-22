@@ -9,6 +9,9 @@
  * DSI-4: a word the project's terms say not to use has **Replace** for people who may suggest: the agreed word becomes a
  * suggestion in its place, which someone accepts or rejects like any other.
  *
+ * SCP-5: a vague word that the catalogue of quality targets has questions for has **Set a target**, which opens them
+ * (`quality/QualityTargetsHost.tsx`); quality targets without a proof are a group of their own.
+ *
  * LNG-3: a requirements document or a bug report has its language above the findings (`DocumentLanguage.tsx`).
  *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
@@ -22,6 +25,8 @@ import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
+import { TOPIC_KEYS } from '../quality/labels'
+import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
 import { findingsAt, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
 import { DocumentLanguage } from './DocumentLanguage'
@@ -35,6 +40,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',
   terms: 'specs.productDocs.checks.source.terms',
+  quality: 'specs.productDocs.checks.source.quality',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',
   contract: 'specs.contracts.checks.source',
@@ -64,11 +70,13 @@ function fileName({ file, document }: ShownFinding): string {
   return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
 }
 
-export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'allowed' | 'mode' | 'editor'>> }) {
+export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'orgId' | 'kind' | 'name' | 'shared' | 'allowed' | 'mode' | 'editor'>> }) {
   const { t } = useTranslation()
   const view = useSpecChecksView(ctx.documentId)
   const groups = checksGroups(view)
   const maySuggest = ctx.allowed?.includes('document.suggest') === true
+  const { orgId, kind, mode, editor, allowed } = ctx
+  const maySetTargets = orgId !== undefined && kind !== undefined && mode !== undefined && qualityTargetsVisible({ orgId, kind, mode, editor: editor ?? null, allowed: allowed ?? [], shared: ctx.shared, name: ctx.name })
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0)
   return (
     <div className="flex flex-col gap-3" data-checks-panel="" data-checks-status={view.status}>
@@ -101,6 +109,18 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
                     finding={finding}
                     onReplace={() => checksStore.replace(ctx.documentId, finding.id)}
                   />
+                )}
+                {finding.file === view.kind && finding.qualityTopic !== undefined && maySetTargets && (
+                  <div className="px-1 pb-1">
+                    <button
+                      type="button"
+                      className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]"
+                      onClick={() => openQualityTargets(ctx.documentId, finding.qualityTopic)}
+                      data-check-set-target={finding.qualityTopic}
+                    >
+                      {t('specs.quality.checks.setTarget', { topic: t(TOPIC_KEYS[finding.qualityTopic]) })}
+                    </button>
+                  </div>
                 )}
               </li>
             ))}

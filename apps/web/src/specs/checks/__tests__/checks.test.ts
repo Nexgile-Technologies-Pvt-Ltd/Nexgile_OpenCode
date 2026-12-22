@@ -618,6 +618,112 @@ describe('the checks of the open document', () => {
   })
 })
 
+describe('SCP-5: quality targets', () => {
+  const PROJECT = { orgId: 'o', projectId: 'p', specId: 's', documentId: DOCUMENT_ID, kind: 'requirements' as const }
+  const TARGETS = [
+    '# Requirements Document', '', '## Introduction', '', 'A shop.', '',
+    '### Requirement 1: Quality targets', '', '**User Story:** As the owner of this system, I want targets with numbers, so that we can test how well it works.', '',
+    '#### Acceptance Criteria', '',
+    '1. WHEN 500 people search at the same time THEN THE shop SHALL answer 95 of 100 searches within 800 ms', '', '   _Quality target: Answer time_', '',
+    '2. WHEN the database fails THEN THE shop SHALL take orders again within 30 minutes', '', '   _Quality target: Back after a failure. Measured by: a restart each quarter_', '',
+  ].join('\n')
+  let stop: (() => void) | null = null
+  afterEach(() => {
+    stop?.()
+    stop = null
+  })
+  const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'quality')
+
+  /** The checks with an API whose test cases answer `counts()`; `event` tells of a change in the project. */
+  function start(markdown: string, counts: () => Promise<unknown>, overrides: { on?: boolean; specId?: string | null; kind?: 'requirements' | 'product' } = {}) {
+    forgetProjectTerms()
+    const editor = standIn(markdown)
+    let reads = 0
+    let tell: (event: { verb: string }) => void = () => {}
+    let stopped = 0
+    const api = {
+      call: async (route: string) => {
+        if (route === 'specs.testCases.criteria') {
+          reads += 1
+          return counts()
+        }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const target = { ...PROJECT, ...(overrides.specId === undefined ? {} : { specId: overrides.specId }), ...(overrides.kind ? { kind: overrides.kind } : {}) }
+    stop = startSpecChecks(editor as never, target, {
+      client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5,
+      qualityOn: () => overrides.on ?? true,
+      onEvent: (_o, _p, listener) => {
+        tell = listener
+        return () => (stopped += 1)
+      },
+    })
+    return { editor, reads: () => reads, event: (verb: string) => tell({ verb }), stopped: () => stopped }
+  }
+  const ready = () => until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+
+  test('a target without a test case and without a measurement is listed; a test case takes it off the list when it is added', async () => {
+    let active = 0
+    const page = start(TARGETS, async () => ({ counts: [{ criterionId: '1.1', active }] }))
+    await until(() => found().length > 0)
+    expect(found().map((f) => [f.code, f.severity, f.text])).toEqual([['SPEC_QUALITY_NO_PROOF', 'info', en('specs.quality.checks.noProof', { id: '1.1', name: 'Answer time' })]])
+    const html = render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID } }))
+    expect(textOf(html)).toContain(en('specs.productDocs.checks.source.quality'))
+    active = 1
+    page.event('specs.document.renamed')
+    await wait(30)
+    expect(page.reads()).toBe(1)
+    page.event('specs.test_case.created')
+    await until(() => found().length === 0)
+    expect(page.reads()).toBe(2)
+    stop!()
+    stop = null
+    expect(page.stopped()).toBe(1)
+  })
+
+  test('while the test cases cannot be read nothing is said about a target; no right to read them leaves the measurement as the proof', async () => {
+    start(TARGETS, async () => Promise.reject(Object.assign(new Error('x'), { status: 503, code: 'service_unavailable' })))
+    await ready()
+    await wait(30)
+    expect(found()).toEqual([])
+  })
+
+  test('the constraints document has no test cases: each target needs a named measurement, and nothing is read', async () => {
+    const page = start(TARGETS, async () => ({ counts: [] }), { specId: null, kind: 'product' })
+    await until(() => found().length > 0)
+    expect(found().map((f) => f.text)).toEqual([en('specs.quality.checks.noMeasurement', { id: '1.1', name: 'Answer time' })])
+    expect(page.reads()).toBe(0)
+  })
+
+  test('the switch off, and a document without a target, read and list nothing', async () => {
+    for (const [markdown, on] of [[TARGETS, false], [DOC, true]] as const) {
+      const page = start(markdown, async () => ({ counts: [] }), { on })
+      await ready()
+      await wait(30)
+      expect([found(), page.reads()]).toEqual([[], 0])
+      stop?.()
+      stop = null
+    }
+  })
+
+  test('a vague word the catalogue has questions for offers Set a target to people who may write the document', () => {
+    const { result } = checked(DOC)
+    const fast = result.findings.find((f) => f.qualityTopic !== undefined)!
+    expect(fast.qualityTopic).toBe('answer_time')
+    checksStore.update('quality-doc', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'requirements', findings: [{ ...fast, id: 'f', text: fast.message, underlined: true }] })
+    const ctx = { documentId: 'quality-doc', orgId: 'o', kind: 'requirements' as const, mode: 'editing' as const, editor: { isEditable: true } as never, allowed: ['document.edit' as const], shared: false }
+    const shown = (overrides: Partial<Parameters<typeof ChecksPanel>[0]['ctx']> = {}) => render(createElement(ChecksPanel, { ctx: { ...ctx, ...overrides } }))
+    expect(shown()).toContain('data-check-set-target="answer_time"')
+    expect(textOf(shown())).toContain('Set a target: Answer time')
+    // a Commenter, a page that shares one document, and the Viewing mode only read the finding
+    for (const other of [{ allowed: ['document.suggest' as const] }, { shared: true }, { mode: 'viewing' as const }]) expect(shown(other)).not.toContain('data-check-set-target')
+    // a finding of another document of the spec has no place here
+    checksStore.update('quality-doc', { kind: 'design' })
+    expect(shown()).not.toContain('data-check-set-target')
+  })
+})
+
 describe('the Checks tab', () => {
   test('groups findings by the check that found them, with the server credential warnings', () => {
     const result: SpecChecksResult = runSpecChecks([{ kind: 'requirements', markdown: DOC }])

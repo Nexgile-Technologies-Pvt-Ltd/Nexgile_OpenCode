@@ -429,6 +429,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.org_term.created` | `spec_term` | `language`, `state` |  | A term was added to the organisation's list, the base of every project's. |
 | `specs.org_term.updated` | `spec_term` | `language`, `state`, `fields` |  | A term of the organisation's list was changed (the field names only). |
 | `specs.org_term.deleted` | `spec_term` | `language`, `state` |  | A term of the organisation's list was deleted. |
+| `specs.quality_entry.created` | `quality_entry` | `hidden` |  | An entry of the organisation's own was added to its quality targets. |
+| `specs.quality_entry.updated` | `quality_entry` | `of`, `hidden`, `fields` |  | An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words). |
+| `specs.quality_entry.reset` | `quality_entry` | `of` |  | The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted. |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

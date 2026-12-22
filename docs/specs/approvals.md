@@ -118,6 +118,9 @@ reopened.
 A design whose review is requested is checked against the company's standards at once, when the organisation does that
 ([standards.md](standards.md)). The Approve dialog says how many rules it breaks; approving never waits for the check.
 
+For requirements with [quality targets](quality-targets.md#proof) the dialog says how many there are, which have no proof
+yet, and what the document calls not relevant, with each reason. It keeps nobody from approving.
+
 ## History
 
 Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The spec's

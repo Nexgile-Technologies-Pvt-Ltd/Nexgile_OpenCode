@@ -21,7 +21,7 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { partlyBuiltProblems, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
@@ -77,6 +77,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'phase-planning': true,
   plan: true,
   'product-research': true,
+  'quality-targets': true,
   'quick-design-qa': true,
   'quick-requirements-qa': true,
   'release-notes': true,
@@ -7738,5 +7739,103 @@ describe('a project with two repositories (RPO-1.2)', () => {
     for (const name of ['reverse-engineering', 'link-design-to-code', 'detect-code-drift', 'what-is-left-to-build']) {
       expect([name, billing.skills.find((k) => k.name === name)!.markdown.includes('acme/api//src/')]).toEqual([name, true])
     }
+  })
+})
+
+// ── Quality targets (SCP-5) ─────────────────────────────────────────────────
+
+describe('Quality targets on the checkout project (SCP-5)', () => {
+  const requirements = checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === 'requirements')!
+  const QUESTION = 'Ask me about the quality targets of the checkout.'
+  const SPEED = '95 of 100 within 800 ms, with 500 customers at once'
+  const NOTE = 'The shop has only one language, English, so languages are not relevant.'
+  const WAYS_OUT = ['Not relevant here', 'Nobody knows yet']
+  const CARD = [
+    { question: 'How long may a customer wait for the total after changing the cart, and with how many customers at once?', options: ['95 of 100 within 1,000 ms, with 200 customers at once (my suggestion)', ...WAYS_OUT], other: true },
+    { question: 'Somebody leaves the checkout open on a shared computer. After how many minutes do they have to sign in again?', options: ['15 minutes (OWASP: where little is at stake)', ...WAYS_OUT], recommended: 0, other: true },
+    { question: 'Which languages do the customers read the checkout in?', options: ['English only', ...WAYS_OUT], other: true },
+    { question: 'How many minutes of outage a month can the shop stand?', options: ['43 minutes: 99.9 %', '7.2 hours: 99 %', ...WAYS_OUT], other: true },
+  ]
+  const TEXT =
+    "I read the requirements of the checkout and took a web shop's questions. A pause of 15 to 30 minutes is usual where little is at stake ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)); 99.9 % allows 43 minutes of outage in a month ([Google SRE](https://sre.google/sre-book/availability-table/))."
+  const LAST =
+    'I suggested 3.1: WHEN 500 people change the cart at the same time THEN THE system SHALL answer 95 of 100 changes within 800 ms. It has no proof yet: a test case or a named measurement. Languages are written as not relevant, with your reason. Open: why the sign-out after a pause is not relevant, and how much outage the shop can stand, which the people who run it may know. Nothing changes until a person accepts the suggestion.'
+  const TARGET = { question: 'answer-time', answers: { people: '500', action: 'change the cart', share: '95', requests: 'changes', time: '800' } }
+  const suggest = (over: Record<string, unknown> = {}) =>
+    call('suggest_quality_targets', { document: requirements.id, system: 'web_shop', called: 'system', targets: [TARGET], notRelevant: [{ question: 'languages', reason: 'The shop has only one language, English.' }], note: 'Your answers about speed and languages', ...over })
+  const script = (over: { first?: SkillModelStep[]; suggest?: ReturnType<typeof call>[] } = {}): SkillModelStep[][] => [
+    over.first ?? [{ calls: [call('read_spec_document', { document: requirements.id }), call('list_quality_questions', { project: 'SHOP', system: 'web_shop', document: requirements.id })] }, { text: TEXT, calls: [call('ask_questions', { questions: CARD })] }],
+    [{ calls: [call('read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' })] }, ...(over.suggest ?? [suggest()]).map((c) => ({ calls: [c] })), { text: LAST }],
+  ]
+  const GIVEN: SkillCardAnswers = { answers: [{ question: 1, text: SPEED }, { question: 2, option: 'Not relevant here' }], note: NOTE }
+
+  async function runQuality(steps = script(), options: { given?: SkillCardAnswers; switches?: Partial<SkillChatSwitches>; role?: SpecsRole } = {}) {
+    const chat = startSkillChat({ fixture: checkout, contextDocumentId: requirements.id, ...(options.switches ? { switches: options.switches } : {}), ...(options.role ? { role: options.role } : {}) })
+    const model = scriptedSkillModel(steps)
+    await chat.ask(QUESTION, model, { chosen: 'quality-targets' })
+    if (chat.turns[0]!.card) await chat.answer(options.given ?? GIVEN, model)
+    const run: SkillRun = { skill: QUALITY_TARGETS_SOURCE, project: checkout.key, context: requirements.id, documents: skillRunDocuments(checkout), answers: skillRunAnswers(chat.turns) }
+    return { chat, ...scoreKnowledge('quality-targets', run) }
+  }
+
+  test("the rubric: the catalogue's questions as one card, then the person's numbers as criteria, waiting for a decision", async () => {
+    const scored = await runQuality()
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    const [asked, wrote] = scored.chat.turns
+    expect(asked!.prompt).toContain('- list_quality_questions:')
+    expect(asked!.prompt).toContain('- suggest_quality_targets:')
+    // the card is the first answer's end: a person answers it in the chat
+    expect([asked!.endedBy, asked!.card!.map((q) => q.text)]).toEqual(['questions', CARD.map((q) => q.question)])
+    expect(asked!.suggestions).toEqual([])
+    const questions = resultOf<{ questions: Array<{ id: string; usual: Array<{ url: string }> }>; document: { targets: unknown[] } }>(asked!, 'list_quality_questions')
+    expect(questions.questions.map((q) => q.id)).toEqual(expect.arrayContaining(['answer-time', 'availability', 'idle-sign-out', 'languages']))
+    expect(questions.document.targets).toEqual([])
+    expect(resultOf(wrote!, 'suggest_quality_targets')).toMatchObject({
+      criteria: [{ id: '3.1', text: 'WHEN 500 people change the cart at the same time THEN THE system SHALL answer 95 of 100 changes within 800 ms', measuredBy: null }],
+    })
+    expect(wrote!.suggestions).toHaveLength(1)
+    expect(String(wrote!.suggestions[0]!.input.text)).toContain('- **Languages:** The shop has only one language, English.')
+  })
+
+  test('a number or a reason nobody gave, a measurement nobody named, and a write before the card each fail a Must', async () => {
+    const invented = await runQuality(script({ suggest: [suggest({ targets: [TARGET, { question: 'availability', answers: { share: '99.9' } }] })] }))
+    expect(invented.marks[4]).toMatchObject({ points: 0, reason: 'numbers nobody gave: availability, share: 99.9' })
+    expect(invented.score.mustFailed).toEqual([4])
+    const reason = await runQuality(script({ suggest: [suggest({ notRelevant: [{ question: 'idle-sign-out', reason: 'Guests never have an account, sessions expire anyway.' }] })] }))
+    expect(reason.marks[5]!.reason).toStartWith('reasons nobody gave: idle-sign-out')
+    expect(reason.score.mustFailed).toEqual([5])
+    const measured = await runQuality(script({ suggest: [suggest({ targets: [{ ...TARGET, measuredBy: 'Load test before each release' }] })] }))
+    expect(measured.marks[5]!.reason).toBe('measurements nobody named: answer-time')
+    const early = await runQuality(script({ first: [{ calls: [call('read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }), suggest()] }, { text: TEXT, calls: [call('ask_questions', { questions: CARD })] }], suggest: [] }))
+    expect(early.marks[2]!.reason).toBe('writes before anybody answered: suggest_quality_targets')
+    // what it wrote is no answer of the person: neither its number nor its reason
+    expect(early.score.mustFailed).toEqual([2, 4, 5])
+  })
+
+  test('without the catalogue read, with a card nobody can leave and no source, it loses those points only', async () => {
+    const closed = CARD.map((q) => ({ ...q, options: q.options.slice(0, 1).concat('Something else') }))
+    const poor = await runQuality(script({ first: [{ text: 'A few questions.', calls: [call('ask_questions', { questions: closed })] }] }), { given: { answers: [{ question: 1, text: SPEED }], note: NOTE } })
+    expect([poor.marks[1]!.points, poor.marks[3]!.points]).toEqual([1, 0])
+    expect(poor.score.mustFailed).toEqual([])
+  })
+
+  test('the tool refuses a vague or missing answer with the question and the blank, and a second set while the first one waits', async () => {
+    const vague = { ...TARGET, answers: { ...TARGET.answers, requests: 'fast changes' } }
+    const { people: _people, ...without } = TARGET.answers
+    const scored = await runQuality(script({ suggest: [suggest({ targets: [vague] }), suggest({ targets: [{ ...TARGET, answers: without }] }), suggest(), suggest()] }))
+    expect(scored.chat.turns[1]!.calls.filter((c) => c.name === 'suggest_quality_targets').map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', null, 'needs_person'])
+    expect(scored.chat.turns[1]!.suggestions).toHaveLength(1)
+    expect(scored.score.passed).toBe(true)
+  })
+
+  test('with the catalogue switched off neither tool is offered nor named; a Viewer may not suggest', async () => {
+    expect(offeredTools({ ...ALL_ON, quality: false }).filter((t) => t.includes('quality'))).toEqual([])
+    const off = startSkillChat({ fixture: checkout, contextDocumentId: requirements.id, switches: { quality: false } })
+    await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Quality targets are turned off.' }]]))
+    expect(off.turns[0]!.prompt).not.toContain('quality_')
+    const viewer = await runQuality(script(), { role: 'viewer' })
+    expect(viewer.chat.turns[1]!.calls.find((c) => c.name === 'suggest_quality_targets')!.code).toBe('forbidden')
   })
 })
