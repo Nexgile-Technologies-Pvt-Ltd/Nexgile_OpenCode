@@ -1,0 +1,67 @@
+/**
+ * Run the guard tests: the ones that read the whole repository, so a change in one place turns them red in another.
+ *
+ *   bun run test:guards
+ *
+ * Each row names a list, a document or a rule that a new table, route, string, switch or migration must also satisfy.
+ * They take about 20 seconds together. Run them before every push to `main`: the tests of the module you changed do
+ * not include them, and a push that misses one is found only by CI, after other people have built on it.
+ * A guard that fails on `main` and is not here belongs in this list.
+ */
+
+import { existsSync } from 'fs'
+import { resolve } from 'path'
+
+/** A test file or folder, and what a change must keep in step for it to pass. */
+export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
+  { path: 'infra/dr/__tests__/tables-list.test.ts', keeps: 'infra/dr/tables.json lists every table a migration makes' },
+  { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
+  { path: 'scripts/__tests__/data-inventory.test.ts', keeps: 'docs/privacy/data-inventory.md names every table and column with personal data' },
+  { path: 'apps/platform-api/src/privacy/__tests__/export.test.ts', keeps: 'the personal export covers the tables that hold a person' },
+  { path: 'apps/platform-api/src/__tests__', keeps: 'each use of the system database is on the allowed list' },
+  { path: 'apps/platform-api/src/config.test.ts', keeps: 'every setting of platform-api is read and documented' },
+  { path: 'apps/platform-api/src/audit/__tests__/catalogue.test.ts', keeps: 'docs/cloud/audit-log.md, and who may read audit_events' },
+  { path: 'apps/platform-api/src/modules/storage/__tests__/classes.test.ts', keeps: 'the classes of stored objects and their owners' },
+  { path: 'apps/platform-api/src/http/__tests__/openapi.test.ts', keeps: 'the OpenAPI snapshot (cd apps/platform-api && bun scripts/openapi.ts)' },
+  { path: 'apps/platform-api/src/mcp/__tests__/tools-snapshot.test.ts', keeps: 'the snapshot of the MCP tools' },
+  { path: 'apps/platform-api/src/flags/__tests__', keeps: 'kill switches: registry, runbook and expiry' },
+  { path: 'apps/platform-api/src/notifications/__tests__/catalogue.test.ts', keeps: 'the catalogue of notification types' },
+  { path: 'apps/web/src/notifications/__tests__/catalogue.test.ts', keeps: 'the web app shows every notification type' },
+  { path: 'apps/web/src/shell/__tests__/space-wording.test.tsx', keeps: 'a sentence that says "organisation" has its wording for a personal space' },
+  { path: 'packages/shared/src/projects/__tests__/one-project-concept.test.ts', keeps: 'the word "project" (NAM-05)' },
+  { path: 'packages/shared/src/i18n/__tests__', keeps: 'names, key prefixes and the size of the English strings' },
+  { path: 'apps/web/src/shell/__tests__/platform-calls.test.ts', keeps: 'the shell calls the API only through the platform client' },
+  { path: 'apps/web/src/specs/__tests__/platform-calls.test.ts', keeps: 'Specs calls the API only through the platform client' },
+  { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
+  { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
+  { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },
+  { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },
+  { path: 'scripts/__tests__/metric-catalogue.test.ts', keeps: 'the catalogue of metrics' },
+  { path: 'scripts/__tests__/cloud-features-doc.test.ts', keeps: 'docs/cloud-features.md names every channel' },
+  { path: 'scripts/__tests__/runbook-index.test.ts', keeps: 'docs/runbooks/README.md lists every runbook' },
+  { path: 'scripts/__tests__/runbook-links.test.ts', keeps: 'each alert has its runbook, and links lead somewhere' },
+  { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
+  { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },
+  { path: 'scripts/__tests__/package-scripts.test.ts', keeps: 'every script of package.json names a file that exists' },
+  { path: 'scripts/__tests__/mock-module-hygiene.test.ts', keeps: 'module mocks stay out of files that share a process' },
+  { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },
+  { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
+  { path: 'infra/dev/seed/__tests__/github-fixtures.test.ts', keeps: 'the repositories of the fake GitHub' },
+]
+
+/** The rows whose file or folder is gone. */
+export function missingGuards(root: string): string[] {
+  return GUARD_TESTS.filter(({ path }) => !existsSync(resolve(root, path))).map(({ path }) => path)
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dir, '..')
+  const missing = missingGuards(root)
+  if (missing.length > 0) {
+    console.error(`test:guards: not found, correct scripts/run-guard-tests.ts: ${missing.join(', ')}`)
+    process.exit(1)
+  }
+  const run = Bun.spawnSync([process.execPath, 'test', ...GUARD_TESTS.map(({ path }) => `./${path}`)], { cwd: root, stdout: 'inherit', stderr: 'inherit', stdin: 'ignore' })
+  if (run.exitCode !== 0) console.error('\nWhat each guard keeps in step is in scripts/run-guard-tests.ts.')
+  process.exit(run.exitCode ?? 1)
+}
